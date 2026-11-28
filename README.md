@@ -6,15 +6,14 @@
 
 **Federated BIM review, coordination and presentation for Windows, Linux and FreeBSD.**
 
-Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open city formats together; run clash detection and model checks;<br>
-produce 2D drawings, reports and path-traced renders — and stay in sync with Revit and Navisworks.
+Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open city formats together; run clash detection and model checks; produce 2D drawings, reports and path-traced renders — and stay in sync with Revit and Navisworks.
 
-[![Download for Windows](https://img.shields.io/badge/Download-Windows%20installer%200.29-2563eb?style=for-the-badge&logo=windows)](https://github.com/Latinu2020/ManageBIM/releases/latest)
+[![Download for Windows](https://img.shields.io/badge/Download-Windows%20installer%200.29.5-2563eb?style=for-the-badge&logo=windows)](https://github.com/Latinu2020/ManageBIM/releases/latest)
 &nbsp;
 [![All releases](https://img.shields.io/badge/All%20releases-Linux%20%C2%B7%20FreeBSD%20%C2%B7%20Windows-334155?style=for-the-badge&logo=github)](https://github.com/Latinu2020/ManageBIM/releases)
 
 [![Build](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml/badge.svg)](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/version-0.29-blue)
+![Version](https://img.shields.io/badge/version-0.29.5-blue)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20FreeBSD-0078d4)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -29,7 +28,7 @@ produce 2D drawings, reports and path-traced renders — and stay in sync with R
 
 - [Overview](#overview)
 - [Download and install](#download-and-install)
-- [What's new in 0.29](#whats-new-in-029)
+- [What's new in 0.29.5](#whats-new-in-0295)
 - [Features](#features)
 - [Supported formats](#supported-formats)
 - [Gallery](#gallery)
@@ -72,9 +71,9 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 | Platform | Package | Notes |
 |---|---|---|
-| **Windows 10 / 11** (x64) | [ManageBIM-Setup-0.29.x.exe](https://github.com/Latinu2020/ManageBIM/releases/latest) | Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, the OpenCascade runtime, Intel Open Image Denoise, a software OpenGL fallback and the scanned PBR material library. Per-user install, no administrator rights. |
-| **Linux** (x86-64) | [ManageBIM-0.29.x-x86_64.AppImage](https://github.com/Latinu2020/ManageBIM/releases/latest) | Single file: `chmod +x` and run. |
-| **FreeBSD** (x86-64) | [ManageBIM-0.29.x-freebsd-x86_64.tar.gz](https://github.com/Latinu2020/ManageBIM/releases/latest) | Unpack and run `./ManageBIM`; requires `pkg install mesa-libs libxkbcommon`. |
+| **Windows 10 / 11** (x64) | [ManageBIM-Setup-0.29.5.exe](https://github.com/Latinu2020/ManageBIM/releases/latest) | Setup wizard with Revit, Navisworks and AutoCAD / Plant 3D add-ins, OpenCascade runtime, Intel Open Image Denoise, software OpenGL fallback and scanned PBR material library. Per-user install, no administrator rights. |
+| **Linux** (x86-64) | [ManageBIM-0.29.5-x86_64.AppImage](https://github.com/Latinu2020/ManageBIM/releases/latest) | Single file: `chmod +x` and run. |
+| **FreeBSD** (x86-64) | [ManageBIM-0.29.5-freebsd-x86_64.tar.gz](https://github.com/Latinu2020/ManageBIM/releases/latest) | Unpack and run `./ManageBIM`; requires `pkg install mesa-libs libxkbcommon`. |
 
 **Windows notes**
 
@@ -88,36 +87,25 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 ---
 
-## What's new in 0.29
+## What's new in 0.29.5
 
-**0.29.5** (local build, not published)
-- **Headless model checks for CI**: `ManageBIM --check model.ifc [more] [--ids spec.ids] [--out report.json]` runs the quick checks and the IDS rules without a window or a graphics card; the JSON report contains every failure and the process exits 0 (pass), 1 (failures) or 2 (load / IDS error).
-- **5D cost**: load a price catalog from Excel / CSV (code, description, unit, unit price, optional budget), price the quantities, compare budget with actual, and export the result to Excel or CSV. The catalog and the chosen quantity column are saved in the project.
-- **MCP for testing**: new tools `get_performance`, `set_performance`, `run_check`, `get_log`, `load_price_catalog`, `get_cost` and `export_cost` - an assistant can now measure what was drawn, run the checks, read the errors and verify 5D numbers through the same connection used for `capture_view`.
-- **Performance measurement (C1)**: `get_performance` reports FPS, elements / triangles total vs. drawn, hidden and frustum / section / LOD culled counts, draw calls and point-cloud points; the viewport already culls by frustum and uses adaptive LOD.
-- **Notifications and exit**: toasts wrap on several lines instead of one, and closing the window (X, Alt+F4 or File › Exit) asks for confirmation, with save-and-close / close-without-saving / cancel.
-- **Top bar**: no more Light button (use View › Lighting), larger **ManageBIM** title on the left with the version beside it.
-- **Code quality / CI**: clippy baseline lowered from 33 to 0 (`as_chunks`, Rust 1.88+), `quality.sh` accepts a zero-warning baseline, and the FreeBSD memory test no longer assumes `/proc/meminfo` exists.
+- **Headless model checks for CI** — `ManageBIM --check model.ifc [more] [--ids spec.ids] [--out report.json]` runs quick checks and IDS rules without a window or graphics card. JSON report with every failure; exit codes: 0 (pass), 1 (failures), 2 (load / IDS error).
+- **5D cost estimation** — load a price catalog from Excel / CSV (code, description, unit, unit price, optional budget), price the quantities, compare budget with actual, export to Excel or CSV. Catalog and chosen quantity column saved in the project.
+- **MCP for automated testing** — new tools `get_performance`, `set_performance`, `run_check`, `get_log`, `load_price_catalog`, `get_cost`, `export_cost`. Measure what was drawn, run checks, read errors and verify 5D numbers programmatically.
+- **Performance measurement (C1)** — `get_performance` reports FPS, elements / triangles total vs. drawn, hidden and frustum / section / LOD culled counts, draw calls and point-cloud points.
+- **Notifications and exit** — toasts wrap on several lines; closing the window (X, Alt+F4 or File › Exit) asks for confirmation with Save and close / Close without saving / Cancel.
+- **Top bar** — removed the redundant **Light** button (use View › Lighting); larger **ManageBIM** title on the left with the version beside it.
+- **Code quality / CI** — clippy baseline lowered from 33 to 0 (`as_chunks`, Rust 1.88+); `quality.sh` accepts a zero-warning baseline; FreeBSD memory test no longer assumes `/proc/meminfo` exists.
 
-**0.29.2**
-- **Interactive Ray Trace fixes**: no black rectangle at startup, no flicker between half and full resolution, and the path-traced image stays on screen while it refines instead of switching back to the raster view between samples.
-- **Stability**: damaged HDR headers can no longer request gigabytes or panic the RLE decoder, damaged LAZ headers are capped, OpenGL resources are freed on failed allocations, and incomplete render targets are never reused.
-- **Functional fixes**: lights placed in 3D land on the surface with a real face normal, OSNAP *Surface* respects its checkbox, viewpoint **Update**/**Go to** keep the same state and selection, cable trays and Romanian pipes are classified correctly, IFC angle properties are exported in radians, and MCP `run_script` no longer runs each script twice.
-- **Verification**: MCP tools `get_render_status` and `capture_view(live: true)`, plus `tools\test-raytrace.ps1`, `tools\verify-release.ps1` and fuzz targets for HDR / BIMC / LAS.
+<details>
+<summary><b>Previous releases (0.29.0 – 0.29.2)</b></summary>
 
-**0.29.1**
-- **Multi-bounce indirect light** in renders and the Ray Trace view (CPU and GPU): sun and lamp light bounces up to four times between surfaces, so interiors are brighter and corners are no longer dark. Adjustable in the Path Trace window.
-- **Faster Ray Trace refinement** on fast graphics cards — up to 64 samples per frame within the frame budget.
-- **Stability**: damaged LAS point clouds, out-of-memory on the graphics card and missing data in quantities, 4D and reports no longer close the application; robustness testing extended to over 6,500 damaged files.
-- **AI connection**: new `render_settings` tool for Ray Trace, light bounces, brightness and sun.
-- Code quality: clippy warnings reduced from 130 to 33, the 3D view and application state restructured.
+**0.29.2** — Interactive Ray Trace fixes (no black rectangle, no flicker, stable accumulation), damaged HDR/LAZ hardening, OpenGL resource cleanup, functional fixes (light placement, OSNAP Surface, viewpoint state, MEP classification, IFC angles, `run_script` double execution), verification tools (`get_render_status`, `capture_view(live: true)`, `test-raytrace.ps1`, `verify-release.ps1`, fuzz targets).
 
-**0.29.0**
-- **Path tracing on the graphics card** and an **interactive Ray Trace view** that refines while the camera stands still, with an edge-aware filter while moving and Intel Open Image Denoise when converged.
-- **All length units** including feet-inches; **OSNAP** up to 40 px with a visible capture zone.
-- **Level & Storey Manager**, a **detailed Dashboard report** with clash and viewpoint sheets, IFC Mapping in its own window.
-- **Add-ins that never close the host program**, tested automatically; damaged files of every supported format are handled without crashing.
-- **Nothing else to install on Windows** — the C runtime and a software OpenGL fallback (Mesa) are included.
+**0.29.1** — Multi-bounce indirect light (up to 4 bounces, CPU and GPU), faster Ray Trace refinement on fast GPUs (up to 64 samples/frame), stability improvements (damaged LAS, OOM handling, missing data in quantities/4D/reports), new `render_settings` MCP tool, clippy warnings 130 → 33.
+
+**0.29.0** — GPU path tracing and interactive Ray Trace view, all length units including ft-in, OSNAP up to 40 px, Level & Storey Manager, Dashboard report with clash/viewpoint sheets, IFC Mapping window, crash-safe add-ins, damaged file handling, no Visual C++ Redistributable required on Windows.
+</details>
 
 Full history: [CHANGELOG](CHANGELOG.md) · Planned work: [ROADMAP](ROADMAP.md)
 
@@ -273,6 +261,7 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 - Ready-to-copy client configurations in the AI connection window; `ManageBIM.exe --mcp-stdio` bridges clients that use stdio.
 - A read-only mode blocks every tool that changes the model.
 - `get_render_status` reports Ray Trace samples, resolution, denoise state and GPU errors; `capture_view(live: true)` returns the accumulated 3D view instead of a new offscreen render.
+- New in 0.29.5: `get_performance`, `set_performance`, `run_check`, `get_log`, `load_price_catalog`, `get_cost`, `export_cost` — full test and 5D verification from the assistant.
 
 ---
 
