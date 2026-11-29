@@ -89,9 +89,11 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 ## What's new in 0.30.0
 
-Stability release:
+Stability release with a new 2D coordination view:
+- **🗺 Clash Map** (button in the **Coordination** ribbon tab) — a 2D top view of every clash in the test. Clashes are dots coloured by status (red = New, orange = Reviewed, green = Resolved); numbered labels appear when you zoom in. Scroll = zoom, drag = pan, **Reset view** restores the default. Click a dot (or a result in the Clash panel) to focus the 3D camera on that clash.
+- **Move suggestions, purely informative** — for the selected clash the map draws an arrow from the element to the nearest collision-free position (distance + clearance), checked against all nearby elements so it never suggests moving into a third obstacle. The right-hand panel explains **How to fix** in plain language (MEP elements first — pipes, ducts, cable trays are easier to reroute than walls and slabs), lets you change the clash **status** and edit / save **comments**, and has a **🎯 Focus + Section box** button that flies the camera to the clash and wraps the two elements in a section box. Nothing in the model is moved.
 - **Path Trace timer fix** — a GPU job that ends with 0 samples no longer leaves the progress label counting up for ever; the window title no longer claims "CPU" (rendering can run on the GPU).
-- **Clash suggestion, simplified** — one **💡 Suggest fix** button toggles an informative overlay (arrow + ghost + distance / clearance). It is purely a suggestion: **nothing in the model is moved**. The position is checked against all nearby elements, so it never suggests moving into a third obstacle; safety margin is configurable in Settings.
+- **MCP connection** — the AI connection window has a one-click **Start / Stop server** button in its header, next to the live status.
 - **Verification hardening** — `tools\backcheck.ps1` runs before the build/installer (version consistency, scripts, CHANGELOG, clippy 0 warnings); `verify-release.ps1` also runs the headless `--check` CLI and UI screenshot smoke tests.
 
 <details>
@@ -285,7 +287,7 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 - Ready-to-copy client configurations in the AI connection window; `ManageBIM.exe --mcp-stdio` bridges clients that use stdio.
 - A read-only mode blocks every tool that changes the model.
 - `get_render_status` reports Ray Trace samples, resolution, denoise state and GPU errors; `capture_view(live: true)` returns the accumulated 3D view instead of a new offscreen render.
-- New in 0.30.0: clash suggestion overlay (informative, no model changes), pre-build backcheck, headless `--check` + UI screenshot smoke in verify-release.
+- New in 0.30.0: 2D Clash Map with move suggestions, editable status / comments and Focus + Section box; one-click MCP start/stop; pre-build backcheck; headless `--check` + UI screenshot smoke in verify-release.
 - New in 0.29.6: welcome dialog, Settings search, recently closed panels, Alt+1..4 focus, High Contrast theme, workspace presets, colour-blind clash colours, contextual F1, annotation scale, ribbon tab groups (all from the UX roadmap).
 - New in 0.29.5: `get_performance`, `set_performance`, `run_check`, `get_log`, `load_price_catalog`, `get_cost`, `export_cost` — full test and 5D verification from the assistant.
 

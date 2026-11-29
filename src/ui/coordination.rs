@@ -802,6 +802,13 @@ impl App {
                         } else {
                             pnt.circle_filled(c, 5.5, col);
                         }
+                        // labels appear when zoomed in (easy to find a specific clash)
+                        if z > 2.0 || selected {
+                            let lbl = if selected { format!("{} ●", i + 1) } else { format!("{}", i + 1) };
+                            pnt.text(c + EV::new(9.0, -9.0), Align2::LEFT_BOTTOM, lbl,
+                                egui::FontId::proportional(11.0),
+                                if selected { Color32::from_rgb(255, 214, 0) } else { Color32::from_white_alpha(190) });
+                        }
                     }
                 }
 
@@ -865,7 +872,7 @@ impl App {
             ui.vertical(|ui| {
                 ui.set_width(detail_w);
                 egui::Frame::none().fill(Color32::from_rgb(22, 26, 34)).rounding(crate::theme::RADIUS_MD).inner_margin(egui::Margin::same(8.0)).show(ui, |ui| {
-                    ui.label(RichText::new("Selected clash").strong());
+                    ui.label(RichText::new("Selected clash").size(16.0).strong());
                     ui.separator();
                     if let Some(i) = sel {
                         let info = self.clash.tests.get(ti).and_then(|t| t.results.get(i)).map(|r| {
@@ -874,20 +881,20 @@ impl App {
                             (r.name.clone(), r.dist, a, b, r.status, r.comment.clone())
                         });
                         if let Some((name, dist, a, b, status, mut comment)) = info {
-                            ui.label(RichText::new(&name).strong().color(Color32::from_rgb(255, 214, 0)));
+                            ui.label(RichText::new(&name).size(15.0).strong().color(Color32::from_rgb(255, 214, 0)));
                             ui.horizontal_wrapped(|ui| {
-                                ui.label(RichText::new(status.label()).small().color(c32(status.color())));
-                                ui.label(RichText::new(format!("· {:.0} mm", dist * 1000.0)).small().weak());
+                                ui.label(RichText::new(status.label()).size(14.0).color(c32(status.color())));
+                                ui.label(RichText::new(format!("· {:.0} mm", dist * 1000.0)).size(14.0).weak());
                             });
                             ui.add_space(4.0);
-                            ui.label(RichText::new(format!("A: {} ({})", a.1, a.0)).small());
-                            ui.label(RichText::new(format!("B: {} ({})", b.1, b.0)).small());
+                            ui.label(RichText::new(format!("A: {} ({})", a.1, a.0)).size(14.0));
+                            ui.label(RichText::new(format!("B: {} ({})", b.1, b.0)).size(14.0));
                             ui.add_space(4.0);
                             let (d, dd) = cached.as_ref().and_then(|(_,_,_,h)| h.as_ref()).map(|h| (h.distance, h.dir_label.to_string())).unwrap_or((0.3, "->".into()));
-                            ui.label(RichText::new("How to fix").small().strong().color(Color32::from_rgb(255, 214, 0)));
-                            ui.label(RichText::new(crate::routing::resolution_advice(&a.0, &b.0, &dd, d)).small());
+                            ui.label(RichText::new("How to fix").size(14.0).strong().color(Color32::from_rgb(255, 214, 0)));
+                            ui.label(RichText::new(crate::routing::resolution_advice(&a.0, &b.0, &dd, d)).size(14.0));
                             ui.add_space(6.0);
-                            ui.label(RichText::new("Status").small().strong());
+                            ui.label(RichText::new("Status").size(14.0).strong());
                             let mut st = status;
                             egui::ComboBox::from_id_salt("map_status").width(120.0).selected_text(st.label()).show_ui(ui, |ui| {
                                 for s in ClashStatus::ALL { ui.selectable_value(&mut st, s, s.label()); }
@@ -897,7 +904,7 @@ impl App {
                                 self.settings.save();
                             }
                             ui.add_space(6.0);
-                            ui.label(RichText::new("Comment").small().strong());
+                            ui.label(RichText::new("Comment").size(14.0).strong());
                             ui.add(egui::TextEdit::multiline(&mut comment).desired_width(detail_w - 16.0).desired_rows(3));
                             if ui.button("Save comment").clicked() {
                                 if let Some(r) = self.clash.tests.get_mut(ti).and_then(|t| t.results.get_mut(i)) { r.comment = comment.clone(); }
@@ -908,6 +915,11 @@ impl App {
                         ui.label("Click a dot on the map to see its details.");
                     }
                     ui.add_space(6.0);
+                    if let Some(i) = sel {
+                        if ui.button("🎯 Focus + Section box").on_hover_text("Zoom the 3D view to this clash and put a section box around the two elements").clicked() {
+                            self.focus_clash_with_section(ti, i);
+                        }
+                    }
                     if ui.small_button("Reset view").clicked() { self.clash_map_view = (1.0, 0.0, 0.0); }
                 });
             });

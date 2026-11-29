@@ -101,8 +101,17 @@ impl App {
                         ui.label(RichText::new(crate::i18n::tr("Let AI assistants read and drive the open model.")).weak());
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        // one-click start / stop server, right in the header
+                        let label = if self.settings.mcp.enabled { "⏹ Stop server" } else { "▶ Start server" };
+                        if ui.add(egui::Button::new(RichText::new(label).strong()).fill(if self.settings.mcp.enabled { RED.gamma_multiply(0.75) } else { GREEN.gamma_multiply(0.85) }).rounding(8.0)).clicked() {
+                            self.settings.mcp.enabled = !self.settings.mcp.enabled;
+                            self.settings.save();
+                            self.mcp.status.clear();
+                            restart = true;
+                        }
+                        ui.add_space(6.0);
                         egui::Frame::none().fill(col.gamma_multiply(0.18)).rounding(12.0).inner_margin(egui::Margin::symmetric(10.0, 4.0)).show(ui, |ui| {
-                            ui.label(RichText::new(format!("â— {state}")).color(col).strong());
+                            ui.label(RichText::new(format!("● {state}")).color(col).strong());
                         });
                     });
                 });

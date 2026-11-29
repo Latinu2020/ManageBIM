@@ -25,6 +25,23 @@ impl App {
         out
     }
 
+    /// Focus the camera on the selected clash and put a section box around it,
+    /// so the two clashing elements are isolated in the 3D view.
+    pub fn focus_clash_with_section(&mut self, ti: usize, i: usize) {
+        self.apply(crate::app::Action::FocusClash(ti, i));
+        // after FocusClash the selection holds both elements; wrap them in a section box
+        let ids: Vec<ElemId> = self.selected.iter().copied().collect();
+        let bb = self.ids_aabb(&ids);
+        if bb.is_valid() {
+            let pad = Vec3::splat((bb.size().length() * 0.02).max(0.05));
+            self.section.enabled = true;
+            self.section.mode = crate::app::SectionMode::Box;
+            self.section.bmin = (bb.min - pad).to_array();
+            self.section.bmax = (bb.max + pad).to_array();
+            self.colors_dirty = true;
+        }
+    }
+
     /// Compute (and cache) the suggestion for the clash currently selected in
     /// Clash Detective. Works for EVERY clash: when the selection changes, the
     /// cache key changes and the suggestion is recomputed once. Within a frame
