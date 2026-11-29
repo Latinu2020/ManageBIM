@@ -983,6 +983,16 @@ impl App {
                     ui.menu_button(if status_compact { "＋" } else { "＋ Add panel" }, |ui| {
                         ui.label(RichText::new("Add a panel to the bottom toolbar").small().weak());
                         ui.separator();
+                        // nothing is lost: restore everything, or put every panel in this bar at once
+                        if ui.button("⟲ Restore all panels").on_hover_text("Bring back every panel (nothing hidden, all open)").clicked() {
+                            self.settings.layout.restore_all_panels();
+                            ui.close_menu();
+                        }
+                        if ui.button("＋ Add all panels here").on_hover_text("Put every panel as a tab in this bottom bar").clicked() {
+                            self.settings.layout.add_all_to_bottom();
+                            ui.close_menu();
+                        }
+                        ui.separator();
                         for p in crate::layout::ALL_PANELS {
                             let in_bottom = self.settings.layout.get(p).map(|s| s.dock == Dock::Bottom).unwrap_or(false);
                             if !in_bottom && ui.button(p.title()).clicked() {

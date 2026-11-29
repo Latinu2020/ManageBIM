@@ -267,6 +267,26 @@ impl UiLayout {
         }
         self.fixup();
     }
+    /// Bring every panel back: nothing hidden, every panel open on its docked area.
+    pub fn restore_all_panels(&mut self) {
+        self.hide_all = false;
+        self.autohide = [false; 3];
+        for p in ALL_PANELS {
+            let s = self.get_mut(p);
+            s.open = true;
+            // keep user's chosen dock; a Float panel is brought back to its default dock
+            if s.dock == Dock::Float { s.dock = p.default_dock(); }
+        }
+        self.bottom_open = true;
+        self.fixup();
+    }
+    /// Put every panel as a tab in the bottom (status) bar and raise it.
+    pub fn add_all_to_bottom(&mut self) {
+        self.hide_all = false;
+        for p in ALL_PANELS { self.move_to(p, Dock::Bottom); }
+        self.bottom_open = true;
+        self.fixup();
+    }
     /// visible on screen right now (active tab of its area, or a floating window)
     /// the panel is actually visible on screen: shown, not hidden (F11), and the bottom zone raised (when it is at the bottom)
     pub fn visible(&self, p: Panel) -> bool {
@@ -294,4 +314,39 @@ impl UiLayout {
 }
 pub fn yes() -> bool {
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restore_all_panels_brings_everything_back() {
+        let mut l = UiLayout { hide_all: true, autohide: [true; 3], ..Default::default() };
+        for p in ALL_PANELS { l.close(p); }
+        l.restore_all_panels();
+        assert!(!l.hide_all);
+        assert_eq!(l.autohide, [false; 3]);
+        for p in ALL_PANELS {
+            assert!(l.is_open(p), "{p:?} should be open");
+            assert_ne!(l.get(p).unwrap().dock, Dock::Float);
+        }
+        // still intact after repair
+        l.fixup();
+        assert!(ALL_PANELS.iter().all(|&p| l.is_open(p)));
+    }
+
+    #[test]
+    fn add_all_to_bottom_puts_every_panel_in_the_status_bar() {
+        let mut l = UiLayout { hide_all: true, ..Default::default() };
+        l.add_all_to_bottom();
+        assert!(!l.hide_all);
+        assert!(l.bottom_open);
+        for p in ALL_PANELS {
+            let s = l.get(p).unwrap();
+            assert_eq!(s.dock, Dock::Bottom, "{p:?} should be at the bottom");
+            assert!(s.open);
+        }
+        assert_eq!(l.in_area(Dock::Bottom).len(), ALL_PANELS.len());
+    }
 }

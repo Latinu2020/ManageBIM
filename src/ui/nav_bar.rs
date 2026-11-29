@@ -119,7 +119,11 @@ impl App {
                                 self.section.bmax = (bb.max + Vec3::splat(0.3)).to_array();
                             }
                         }
-                        let red = matches!(self.tool, Tool::Redline(_) | Tool::RedErase);
+                        // levels on / off (close / open level lines in the 3D view)
+                if big(ui, "≡", "Levels", "Show / hide level lines in the 3D view", self.level.show_lines, true) {
+                    self.level.show_lines = !self.level.show_lines;
+                }
+                let red = matches!(self.tool, Tool::Redline(_) | Tool::RedErase);
                         if big(ui, "✏", "Markup", "Markups on the current view (cloud; more in Review › Redline) - saved with a viewpoint", red, true) {
                             self.cur_measure.clear();
                             self.tool = if red { Tool::Select } else { Tool::Redline(crate::markup::RedKind::Cloud) };
