@@ -20,6 +20,12 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 - [ ] At 8192 px each GPU layer is 256 MB. The current limit is 3 layers = 1 PBR material (2 packed layers + headroom), so assigning more textured materials at 8K logs `Too many textured materials...` for every rejected material. Decide: raise the layer budget / add a GPU-memory setting, or keep 8K for one hero material and document 4K/2K for large material sets.
 - [ ] Mark a rejected PBR material as failed once (per signature) so the error is logged once instead of on every UI frame, and fix the hint text (a *lower* texture size gives more layers, not a higher one).
 
+### Next — Clash Map: resize, clean toolbar, section-aware points
+- [ ] The Clash Map window can currently be resized only horizontally; make vertical resize work too (the content is still sized from the saved window size, so the window must not grow by itself).
+- [ ] Remove the two **Levels** buttons from the Clash Map top toolbar (the `≡ Levels` / `✏ Levels` pair); keep the level toggle in the main horizontal toolbar / ribbon instead.
+- [ ] Draw the clash dots on the **TOP section footprint**: when a section box is active, use the TOP view of the section as the map background and project the clash points onto it (2D section style with dots).
+- [ ] After adjusting the section box, show on the map only the clashes that fall inside the box (filter by the section AABB), so the map matches the 3D section view.
+
 ### 0.29.7 (pushed, CI pending)
 - [x] Clash move suggestion overlay (opt-in) — superseded by 0.30.1 simplification.
 
