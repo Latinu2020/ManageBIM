@@ -3,7 +3,11 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
-## 0.30.5 - 2026-11-29 (Clash Map rebuild)
+## 0.30.6 - 2026-11-29 (docs and tools)
+- **`tools\set-recommended-settings.ps1`** (new): applies the recommended settings on a machine after installing (texture size 2K by default), with a backup of the previous file. The settings are per machine and not in git, so this is the way to get the same behaviour on another computer.
+- **README: "Working from another computer"** — clone / pull and build, or install from Releases, plus the table of what is per machine (settings, texture size, project paths, MCP token) and how to carry it over.
+
+## 0.30.6 - 2026-11-29 (Clash Map rebuild)
 - **Clash Map rebuilt on the real 2D drawing**: the window now shows the actual TOP view produced by the same code as the DWG / PDF export and the "2D Drawing Preview" — Inventor style, thick cut outline, visible edges, dashed hidden lines, hatch, dimensions and annotations — on a cream sheet that fills the whole window (zoom with the wheel, pan with drag, double-click = fit). The 2D Drawing Preview window itself is untouched.
 - **Clash markers where the clash is**: every clash of the current test is drawn on the sheet at its real position, as a small sphere coloured by status (with a highlight and a dark outline so it reads on paper); the selected one gets a yellow ring and a number, numbers appear when zoomed in. Clashes respect the same status filter as the results list and, with a section box on, only those inside the box.
 - **Suggestion on the sheet**: the arrow to the nearest collision-free position and the alternative MEP route with the penetration rectangle are drawn in the same coordinates as the drawing.
