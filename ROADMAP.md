@@ -28,6 +28,28 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 - [x] `verify-release.ps1` now runs headless `--check` + `test-ui.ps1` screenshot smoke.
 - [ ] Commit + publish 0.30.6 after `verify-release.ps1` passes.
 
+### Next — recommended (in this order)
+
+Housekeeping first:
+- [ ] Commit + publish 0.30.6 (README: the `.bimd` note is not committed yet).
+- [ ] Clean the stale tags on GitHub: `v0.30.2`, `v0.30.3` and a `v0.30.4` pointing at the same commit as `v0.30.5` — they confuse "Latest release".
+
+High value, low risk:
+- [ ] **Export the Clash Map to PDF / DWG** (📄 / 📐 buttons like the 2D Drawing Preview): now that the sheet *is* the real 2D drawing, publish it with the clash markers and a legend for coordination meetings.
+- [ ] Clash Map: level filter and "next unresolved clash" navigation (key / button), the everyday workflow.
+- [ ] Load the secondary PBR maps (normal / roughness / metallic / AO) at half the albedo resolution — about 2.5× faster material loading, no visible difference.
+- [ ] Clash Map legend + clash count on the sheet (bottom-right), so an exported sheet stands on its own.
+
+Robustness (what trust in the application depends on):
+- [ ] Run the fuzz targets (`tools\fuzz.ps1`, needs nightly + cargo-fuzz) for HDR / BIMC / LAS.
+- [ ] Repeat the damaged-file robustness run (6,559 variants) and the 40-reload endurance test.
+- [ ] Full `cargo test --release` on CI — it has never completed locally.
+- [ ] Navisworks add-in blocked by COM (`CO_E_SERVER_EXEC_FAILURE`) — investigate separately.
+- [ ] Clash "Apply move" hardening (only if moves ever become applicable): clean undo, audit log, confirmation dialog, atomic `Outbox\moves.txt`.
+
+Optional:
+- [ ] Sign the Windows installer so SmartScreen stops warning new users.
+
 ### Next — texture layer budget at 8K
 - [ ] At 8192 px each GPU layer is 256 MB. The current limit is 3 layers = 1 PBR material (2 packed layers + headroom), so assigning more textured materials at 8K logs `Too many textured materials...` for every rejected material. Decide: raise the layer budget / add a GPU-memory setting, or keep 8K for one hero material and document 4K/2K for large material sets.
 - [ ] Mark a rejected PBR material as failed once (per signature) so the error is logged once instead of on every UI frame, and fix the hint text (a *lower* texture size gives more layers, not a higher one).

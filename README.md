@@ -410,7 +410,7 @@ These are **per machine** and are not in git — copy or redo them after moving:
 |---|---|---|
 | Settings (theme, units, texture size, shortcuts) | `%APPDATA%\ManageBIM\settings.json` (`~/.config/ManageBIM` on Linux) | run `powershell -ExecutionPolicy Bypass -File tools\set-recommended-settings.ps1` on the new machine, or copy the file |
 | Recommended texture size (2K — fast, all materials load) | in the settings file | the script above sets it; 8K costs about 1 GB of graphics memory per material |
-| Projects | `.bimr` keeps **absolute** paths to the models | copy the models together with the project, or reopen the IFC / RVT exports |
+| Projects | `.bimr` keeps **absolute** paths to the models | **File › 📦 Publish .bimd…** packs the project and the models into one file (up to 4 GB) — copy that file. Otherwise copy the models together with the `.bimr`, or reopen the IFC / RVT exports |
 | AI connection (MCP) | token and port are stored locally | open **Share › AI connection** and copy the configuration again |
 
 ---
