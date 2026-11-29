@@ -3,7 +3,10 @@
 What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature index is in
 [FEATURE_BACKLOG.md](FEATURE_BACKLOG.md).
 
-## Current build — 0.30.2 (maintenance release)
+## Current build — 0.30.3 (maintenance release)
+
+- [x] Clash Map 2D section drawing: footprints of the elements inside the section box cube, clash dots filtered by the box (X/Y/Z), preview drawn as a real 2D top view (visible / hidden edges) with every clash in the cube projected on it.
+- [x] README redesign in the UI-brief style, in English, with screenshots and the exported application icon.
 
 - [x] Clash Map window resizes only by user drag; no self-moving / self-growing; layout adapts to narrow windows.
 - [x] Levels on / off button in the horizontal toolbar and in the Clash Map toolbar; model grids + levels visible by default.
@@ -14,20 +17,20 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 - [x] Suggestion validated against all nearby elements; configurable safety margin (default 0.3 m).
 - [x] Pre-build `tools\backcheck.ps1` (version consistency, scripts wired, CHANGELOG, clippy 0 warnings).
 - [x] `verify-release.ps1` now runs headless `--check` + `test-ui.ps1` screenshot smoke.
-- [ ] Commit + publish 0.30.2 after `verify-release.ps1` passes.
+- [ ] Commit + publish 0.30.3 after `verify-release.ps1` passes.
 
 ### Next — texture layer budget at 8K
 - [ ] At 8192 px each GPU layer is 256 MB. The current limit is 3 layers = 1 PBR material (2 packed layers + headroom), so assigning more textured materials at 8K logs `Too many textured materials...` for every rejected material. Decide: raise the layer budget / add a GPU-memory setting, or keep 8K for one hero material and document 4K/2K for large material sets.
 - [ ] Mark a rejected PBR material as failed once (per signature) so the error is logged once instead of on every UI frame, and fix the hint text (a *lower* texture size gives more layers, not a higher one).
 
-### Next — Clash Map: resize, clean toolbar, section-aware points
-- [ ] The Clash Map window can currently be resized only horizontally; make vertical resize work too (the content is still sized from the saved window size, so the window must not grow by itself).
-- [ ] Remove the two **Levels** buttons from the Clash Map top toolbar (the `≡ Levels` / `✏ Levels` pair); keep the level toggle in the main horizontal toolbar / ribbon instead.
-- [ ] Draw the clash dots on the **TOP section footprint**: when a section box is active, use the TOP view of the section as the map background and project the clash points onto it (2D section style with dots).
-- [ ] After adjusting the section box, show on the map only the clashes that fall inside the box (filter by the section AABB), so the map matches the 3D section view.
+### Done in 0.30.2 — Clash Map: resize, clean toolbar, section-aware points
+- [x] The Clash Map window can be resized vertically too (content sized from the saved window size, so the window does not grow by itself).
+- [x] The two **Levels** buttons were removed from the Clash Map top toolbar; the level toggle stays in the main horizontal toolbar / ribbon.
+- [x] Clash dots are drawn on the **TOP section footprint**: when a section box is active, the map uses the TOP view of the section as its background with the element footprints inside the box.
+- [x] After adjusting the section box, only the clashes inside the box are shown (filter by the section AABB), so the map matches the 3D section view.
 
 ### 0.29.7 (pushed, CI pending)
-- [x] Clash move suggestion overlay (opt-in) — superseded by 0.30.2 simplification.
+- [x] Clash move suggestion overlay (opt-in) — superseded by 0.30.3 simplification.
 
 ### 0.29.6 (published)
 
@@ -47,7 +50,7 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 
 ## Focus now — stability of the existing application
 
-### Deferred to 0.30.2 — clash "Apply move" hardening
+### Deferred to 0.30.3 — clash "Apply move" hardening
 - [ ] Undo clean for `apply_move_hint` (verify Ctrl+Z restores `elem_offsets`).
 - [ ] Audit log for every move (GUID + delta + timestamp), not only the Outbox file.
 - [ ] Confirmation dialog before applying a move (avoid accidental edits).

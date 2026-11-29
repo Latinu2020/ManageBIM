@@ -825,12 +825,32 @@ impl App {
                     Pos2::new(rect.min.x + 14.0 + sx * (rect.width() - 28.0), rect.max.y - 14.0 - sy * (rect.height() - 28.0))
                 };
 
-                // the active section box (TOP footprint) drawn on the map
+                // the active section box (TOP footprint) drawn on the map, with the
+                // footprints of the elements inside it — a 2D section look, clash dots on top
                 if sec_on {
+                    let sbox = crate::model::Aabb {
+                        min: Vec3::from(self.section.bmin),
+                        max: Vec3::from(self.section.bmax),
+                    };
+                    let cyan = Color32::from_rgb(90, 220, 255);
+                    let mut drawn = 0usize;
+                    for (_, m) in self.loaded_models() {
+                        for e in &m.elements {
+                            if drawn >= 3000 { break; }
+                            let bb = e.aabb;
+                            if !bb.is_valid() || !bb.overlaps(&sbox, 0.0) { continue; }
+                            let a = ts(bb.min.x.min(bb.max.x), bb.min.y.min(bb.max.y));
+                            let b = ts(bb.max.x.max(bb.min.x), bb.max.y.max(bb.min.y));
+                            let r = egui::Rect::from_two_pos(a, b).intersect(rect);
+                            if r.width() < 0.5 || r.height() < 0.5 { continue; }
+                            pnt.rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(140, 180, 230, 10));
+                            pnt.rect_stroke(r, 0.0, Stroke::new(0.7_f32, Color32::from_rgba_unmultiplied(140, 180, 230, 80)));
+                            drawn += 1;
+                        }
+                    }
                     let p1 = ts(minx - pad * 0.5, miny - pad * 0.5);
                     let p2 = ts(maxx + pad * 0.5, maxy + pad * 0.5);
                     let rsec = egui::Rect::from_two_pos(p1, p2);
-                    let cyan = Color32::from_rgb(90, 220, 255);
                     pnt.rect_stroke(rsec, crate::theme::RADIUS_MD, Stroke::new(1.5_f32, cyan));
                     pnt.rect_filled(rsec, 1.0, Color32::from_rgba_unmultiplied(90, 220, 255, 12));
                     pnt.text(rsec.center(), egui::Align2::CENTER_CENTER, "SECTION TOP",
@@ -988,12 +1008,13 @@ impl App {
                     if ui.small_button("Reset view").clicked() { self.clash_map_view = (1.0, 0.0, 0.0); }
 
                     // Preview of the selected clash in the free space under the controls:
-                    // a close-up top view with the footprints of both elements and the clash point.
+                    // a 2D top drawing (visible / hidden edges) like the "2D view" of the section box.
                     // fixed preview height: it must not depend on the window size
                     let preview_h = 170.0_f32;
                     if let Some(i) = sel {
                         ui.add_space(6.0);
-                        ui.label(RichText::new("Clash preview · top view").size(14.0).strong());
+                        ui.label(RichText::new("Clash preview · 2D top drawing").size(14.0).strong());
+                        let sec_on = self.section.enabled && self.section.mode == crate::app::SectionMode::Box;
                         let h = preview_h;
                         let w = (detail_w - 16.0).max(80.0);
                         let (pr, _) = ui.allocate_exact_size(EV::new(w, h), Sense::hover());
@@ -1004,37 +1025,96 @@ impl App {
                             let aa = self.elem(r.a).map(|(_, e)| e.aabb);
                             let bb = self.elem(r.b).map(|(_, e)| e.aabb);
                             if let (Some(aa), Some(bb)) = (aa, bb) {
+                                // with a section box active: everything INSIDE the cube. Otherwise just
+                                // the two clashing elements.
+                                let box3 = if sec_on {
+                                    crate::model::Aabb { min: Vec3::from(self.section.bmin), max: Vec3::from(self.section.bmax) }
+                                } else {
+                                    crate::model::Aabb { min: aa.min.min(bb.min), max: aa.max.max(bb.max) }
+                                };
                                 let pad = 0.05_f32;
-                                let minx = aa.min.x.min(bb.min.x) - pad;
-                                let maxx = aa.max.x.max(bb.max.x) + pad;
-                                let miny = aa.min.y.min(bb.min.y) - pad;
-                                let maxy = aa.max.y.max(bb.max.y) + pad;
+                                let minx = box3.min.x - pad;
+                                let maxx = box3.max.x + pad;
+                                let miny = box3.min.y - pad;
+                                let maxy = box3.max.y + pad;
                                 let sx = (pr.width() - 16.0) / (maxx - minx).max(1e-3);
                                 let sy = (pr.height() - 16.0) / (maxy - miny).max(1e-3);
-                                let to = |x: f32, y: f32| Pos2::new(
-                                    pr.min.x + 8.0 + (x - minx) * sx,
-                                    pr.max.y - 8.0 - (y - miny) * sy,
+                                let to = |v: Vec3| Pos2::new(
+                                    pr.min.x + 8.0 + (v.x - minx) * sx,
+                                    pr.max.y - 8.0 - (v.y - miny) * sy,
                                 );
-                                let rect_of = |b: crate::model::Aabb| {
-                                    let a = to(b.min.x, b.min.y);
-                                    let c = to(b.max.x, b.max.y);
-                                    Rect::from_min_max(Pos2::new(a.x.min(c.x), a.y.min(c.y)), Pos2::new(a.x.max(c.x), a.y.max(c.y)))
+                                // the same hidden-line removal as the "2D view" of the section box,
+                                // on all the elements inside the cube (capped for a fluid preview)
+                                let mut tris: Vec<Vec<[Vec3; 3]>> = Vec::new();
+                                let mut budget = 200_000usize;
+                                for (mi, m) in self.loaded_models() {
+                                    for (ei, e) in m.elements.iter().enumerate() {
+                                        if budget == 0 { break; }
+                                        if e.tri_count == 0 || e.default_hidden || self.hidden.contains(&ElemId { m: mi as u32, e: ei as u32 }) { continue; }
+                                        if sec_on {
+                                            if !e.aabb.overlaps(&box3, 0.0) { continue; }
+                                        } else if ![(r.a), (r.b)].iter().any(|id| id.m == mi as u32 && id.e == ei as u32) {
+                                            continue;
+                                        }
+                                        let mut t = Vec::with_capacity(e.tri_count as usize);
+                                        for k in e.tri_start..e.tri_start + e.tri_count {
+                                            let i = k as usize * 3;
+                                            if let (Some(a), Some(b), Some(c)) = (m.pos.get(i), m.pos.get(i + 1), m.pos.get(i + 2)) {
+                                                t.push([*a, *b, *c]);
+                                            }
+                                        }
+                                        budget = budget.saturating_sub(t.len());
+                                        if !t.is_empty() { tris.push(t); }
+                                    }
+                                }
+                                let plane = if sec_on { box3.max.z } else { r.point[2] };
+                                let hv = crate::hlr::HlrView {
+                                    axis: 2,
+                                    plane,
+                                    sign: -1.0,
+                                    bmin: Vec3::new(minx, miny, box3.min.z.min(plane - 0.01)),
+                                    bmax: Vec3::new(maxx, maxy, plane + 0.01),
+                                    res: 320,
                                 };
-                                let ra = rect_of(aa);
-                                let rb = rect_of(bb);
-                                let blue = Color32::from_rgb(90, 170, 255);
-                                let orange = Color32::from_rgb(255, 165, 70);
-                                p.rect_filled(ra, 2.0, Color32::from_rgba_unmultiplied(90, 170, 255, 40));
-                                p.rect_stroke(ra, 2.0, Stroke::new(2.0_f32, blue));
-                                p.rect_filled(rb, 2.0, Color32::from_rgba_unmultiplied(255, 165, 70, 40));
-                                p.rect_stroke(rb, 2.0, Stroke::new(2.0_f32, orange));
-                                let cp = to(r.point[0], r.point[1]);
-                                p.circle_filled(cp, 5.0, Color32::from_rgb(255, 214, 0));
-                                p.circle_stroke(cp, 8.0, Stroke::new(1.5_f32, Color32::WHITE));
-                                p.text(ra.min + EV::new(3.0, 2.0), Align2::LEFT_TOP, "A", FontId::proportional(12.0), blue);
-                                p.text(rb.min + EV::new(3.0, 2.0), Align2::LEFT_TOP, "B", FontId::proportional(12.0), orange);
+                                let hlr = crate::hlr::compute(&hv, &tris, true, 2000);
+                                let ink = Color32::from_rgb(222, 232, 245);
+                                let ghost = Color32::from_rgba_unmultiplied(222, 232, 245, 110);
+                                for (a, b) in &hlr.hidden {
+                                    let (p0, p1) = (to(*a), to(*b));
+                                    let d = (p1 - p0).normalized();
+                                    let len = (p1 - p0).length();
+                                    let mut t = 0.0_f32;
+                                    while t < len {
+                                        let e = (t + 4.0).min(len);
+                                        p.line_segment([p0 + d * t, p0 + d * e], Stroke::new(1.0_f32, ghost));
+                                        t = e + 3.0;
+                                    }
+                                }
+                                for (a, b) in &hlr.visible {
+                                    p.line_segment([to(*a), to(*b)], Stroke::new(1.6_f32, ink));
+                                }
+                                // every clash inside the cube, projected on the 2D top drawing
+                                let mut shown = 0usize;
+                                if let Some(t) = self.clash.tests.get(ti) {
+                                    for (k, cr) in t.results.iter().enumerate() {
+                                        if sec_on && (cr.point[0] < box3.min.x || cr.point[0] > box3.max.x
+                                            || cr.point[1] < box3.min.y || cr.point[1] > box3.max.y
+                                            || cr.point[2] < box3.min.z || cr.point[2] > box3.max.z) { continue; }
+                                        let c = to(Vec3::new(cr.point[0], cr.point[1], plane));
+                                        if !pr.contains(c) { continue; }
+                                        let is_sel = k == i;
+                                        let rad = if is_sel { 7.0 } else { 4.0 };
+                                        let col = if is_sel { Color32::from_rgb(255, 214, 0) } else { c32(cr.status.color()) };
+                                        p.circle_filled(c, rad + 3.0, Color32::from_rgba_unmultiplied(10, 12, 16, 170));
+                                        p.circle_filled(c, rad, col);
+                                        p.circle_stroke(c, rad + 1.0, Stroke::new(1.0_f32, Color32::from_white_alpha(160)));
+                                        p.circle_filled(c - EV::new(1.6, 1.6), rad * 0.28, Color32::from_white_alpha(190));
+                                        shown += 1;
+                                    }
+                                }
                                 p.text(pr.min + EV::new(8.0, pr.height() - 6.0), Align2::LEFT_BOTTOM,
-                                    format!("{:.0} mm · z {:+.2} m", r.dist * 1000.0, r.point[2]),
+                                    format!("{:.0} mm · z {:+.2} m · {} clash{} {}", r.dist * 1000.0, r.point[2], shown,
+                                        if shown == 1 { "" } else { "es" }, if sec_on { "in box" } else { "in view" }),
                                     FontId::proportional(11.0), Color32::from_white_alpha(200));
                             }
                         }

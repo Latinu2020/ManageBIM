@@ -3,7 +3,9 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
-## 0.30.2 - 2026-11-29 (maintenance release)
+## 0.30.3 - 2026-11-29 (maintenance release)
+- **Clash Map — 2D section drawing**: with a section box active, the map draws the footprints of all elements inside the cube and shows only the clashes inside it (X/Y/Z). The preview in the details panel is now a real 2D top drawing with visible (solid) and hidden (dashed) edges from the same hidden-line removal used by the "2D view" of the section box, and it projects every clash inside the cube as a sphere marker. The window keeps its vertical resize (content sized from the saved window size; details scroll independently).
+- **README**: redesigned in the style of the UI brief (design direction, principles, preserved layout, visual rules, zone styling, interactive states, acceptance criteria), in English, with screenshots and the new application icon exported from `tools/icon_gen.rs` (`docs/images/managebim-icon.png`).
 - **Clash Map window stability**: it no longer moves or grows by itself — egui remembers the size/position and the content never asks for more room than the window has. Resizing is done only by dragging the window edge; the two-column layout adapts to narrow widths.
 - **Levels on / off** in the horizontal toolbar (and the Clash Map toolbar), showing / hiding level lines; grids + levels defined in the model are visible by default.
 - **Add panel** menu: **Restore all panels** (undo F11 / autohide / closed panels) and **Add all panels** to the status bar; no panel is lost.
