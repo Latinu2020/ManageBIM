@@ -751,14 +751,6 @@ impl App {
                 self.clash_map_view.0 = (self.clash_map_view.0 / 1.2).clamp(0.5, 8.0);
             }
             ui.separator();
-            // close / open levels (level lines in the 3D view + the Levels editor)
-            if ui.selectable_label(self.level.show_lines, "≡ Levels").on_hover_text("Show / hide level lines").clicked() {
-                self.level.show_lines = !self.level.show_lines;
-            }
-            if ui.selectable_label(self.level.show_editor, "✏ Levels").on_hover_text("Open / close the Levels editor (your own levels, names, elevations)").clicked() {
-                self.level.show_editor = !self.level.show_editor;
-            }
-            ui.separator();
             if let Some(i) = sel {
                 if ui.small_button("🎯 Focus + Section").on_hover_text("Zoom the 3D view to this clash and put a section box around the two elements").clicked() {
                     self.focus_clash_with_section(ti, i);
@@ -786,11 +778,23 @@ impl App {
                 pnt.rect_filled(rect, crate::theme::RADIUS_MD, Color32::from_rgb(12, 14, 19));
                 pnt.rect_stroke(rect, crate::theme::RADIUS_MD, Stroke::new(1.0_f32, crate::theme::border()));
 
-                // bounds of clash points (X/Y)
+                // bounds of clash points (X/Y), or of the active section box (TOP footprint)
                 let (mut minx, mut miny) = (f32::INFINITY, f32::INFINITY);
                 let (mut maxx, mut maxy) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+                let sec_on = self.section.enabled && self.section.mode == crate::app::SectionMode::Box;
+                if sec_on {
+                    // the Top section: X/Y bounds of the section box
+                    let amin = [self.section.bmin[0], self.section.bmin[1]];
+                    let amax = [self.section.bmax[0], self.section.bmax[1]];
+                    minx = amin[0].min(amax[0]);
+                    maxx = amin[0].max(amax[0]);
+                    miny = amin[1].min(amax[1]);
+                    maxy = amin[1].max(amax[1]);
+                }
                 if let Some(t) = self.clash.tests.get(ti) {
                     for r in &t.results {
+                        let keep = !sec_on || (r.point[0] >= minx - 0.05 && r.point[0] <= maxx + 0.05 && r.point[1] >= miny - 0.05 && r.point[1] <= maxy + 0.05);
+                        if !keep { continue; }
                         minx = minx.min(r.point[0]); miny = miny.min(r.point[1]);
                         maxx = maxx.max(r.point[0]); maxy = maxy.max(r.point[1]);
                     }
@@ -815,11 +819,23 @@ impl App {
                     self.clash_map_view.2 = (self.clash_map_view.2 - d.y / rect.height().max(1.0)).clamp(-0.9, 0.9);
                 }
                 let (px, py, z) = (self.clash_map_view.1, self.clash_map_view.2, self.clash_map_view.0.clamp(0.5, 8.0));
-                let to_screen = |x: f32, y: f32| -> Pos2 {
+                let ts = |x: f32, y: f32| -> Pos2 {
                     let sx = ((x - minx) / spanx - 0.5) * z + 0.5 + px;
                     let sy = ((y - miny) / spany - 0.5) * z + 0.5 + py;
                     Pos2::new(rect.min.x + 14.0 + sx * (rect.width() - 28.0), rect.max.y - 14.0 - sy * (rect.height() - 28.0))
                 };
+
+                // the active section box (TOP footprint) drawn on the map
+                if sec_on {
+                    let p1 = ts(minx - pad * 0.5, miny - pad * 0.5);
+                    let p2 = ts(maxx + pad * 0.5, maxy + pad * 0.5);
+                    let rsec = egui::Rect::from_two_pos(p1, p2);
+                    let cyan = Color32::from_rgb(90, 220, 255);
+                    pnt.rect_stroke(rsec, crate::theme::RADIUS_MD, Stroke::new(1.5_f32, cyan));
+                    pnt.rect_filled(rsec, 1.0, Color32::from_rgba_unmultiplied(90, 220, 255, 12));
+                    pnt.text(rsec.center(), egui::Align2::CENTER_CENTER, "SECTION TOP",
+                        egui::FontId::proportional(11.0), cyan);
+                }
 
                 // smooth alternative route + penetration rectangle (MEP only)
                 let route: crate::routing::Route = sel.and_then(|i| {
@@ -837,7 +853,7 @@ impl App {
                 // clash dots (no grid)
                 if let Some(t) = self.clash.tests.get(ti) {
                     for (i, r) in t.results.iter().enumerate() {
-                        let c = to_screen(r.point[0], r.point[1]);
+                        let c = ts(r.point[0], r.point[1]);
                         if !rect.contains(c) { continue; }
                         let selected = sel == Some(i);
                         let col = c32(r.status.color());
@@ -859,8 +875,8 @@ impl App {
 
                 // suggested move: from the element to the free position
                 if let Some((_, _, _, Some(hint))) = &cached {
-                    let from = to_screen(hint.from.x, hint.from.y);
-                    let to = to_screen(hint.to.x, hint.to.y);
+                    let from = ts(hint.from.x, hint.from.y);
+                    let to = ts(hint.to.x, hint.to.y);
                     let d = to - from;
                     if d.length() > 2.0 {
                         pnt.line_segment([from, to], Stroke::new(3.0_f32, Color32::from_rgb(255, 214, 0)));
@@ -879,11 +895,11 @@ impl App {
                 if !route.0.is_empty() {
                     let cyan = Color32::from_rgb(90, 220, 255);
                     for w in route.0.windows(2) {
-                        pnt.line_segment([to_screen(w[0].0, w[0].1), to_screen(w[1].0, w[1].1)], Stroke::new(2.5_f32, cyan));
+                        pnt.line_segment([ts(w[0].0, w[0].1), ts(w[1].0, w[1].1)], Stroke::new(2.5_f32, cyan));
                     }
                     if let Some((cx, cy, w, h)) = route.1 {
-                        let a = to_screen(cx - w * 0.5, cy - h * 0.5);
-                        let b = to_screen(cx + w * 0.5, cy + h * 0.5);
+                        let a = ts(cx - w * 0.5, cy - h * 0.5);
+                        let b = ts(cx + w * 0.5, cy + h * 0.5);
                         let r = egui::Rect::from_min_max(a, b);
                         pnt.rect_filled(r, 2.0, Color32::from_rgba_unmultiplied(90, 220, 255, 45));
                         pnt.rect_stroke(r, 2.0, Stroke::new(2.0_f32, cyan));
@@ -897,7 +913,7 @@ impl App {
                         let mut best: Option<(usize, f32)> = None;
                         if let Some(t) = self.clash.tests.get(ti) {
                             for (i, r) in t.results.iter().enumerate() {
-                                let c = to_screen(r.point[0], r.point[1]);
+                                let c = ts(r.point[0], r.point[1]);
                                 let dd = c.distance(pos);
                                 if dd < 14.0 && best.map(|(_, b)| dd < b).unwrap_or(true) { best = Some((i, dd)); }
                             }
@@ -988,7 +1004,7 @@ impl App {
                             let aa = self.elem(r.a).map(|(_, e)| e.aabb);
                             let bb = self.elem(r.b).map(|(_, e)| e.aabb);
                             if let (Some(aa), Some(bb)) = (aa, bb) {
-                                let pad = 0.3_f32;
+                                let pad = 0.05_f32;
                                 let minx = aa.min.x.min(bb.min.x) - pad;
                                 let maxx = aa.max.x.max(bb.max.x) + pad;
                                 let miny = aa.min.y.min(bb.min.y) - pad;

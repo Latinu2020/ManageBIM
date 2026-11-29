@@ -3,7 +3,7 @@
 What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature index is in
 [FEATURE_BACKLOG.md](FEATURE_BACKLOG.md).
 
-## Current build — 0.30.1 (maintenance release)
+## Current build — 0.30.2 (maintenance release)
 
 - [x] Clash Map window resizes only by user drag; no self-moving / self-growing; layout adapts to narrow windows.
 - [x] Levels on / off button in the horizontal toolbar and in the Clash Map toolbar; model grids + levels visible by default.
@@ -14,7 +14,7 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 - [x] Suggestion validated against all nearby elements; configurable safety margin (default 0.3 m).
 - [x] Pre-build `tools\backcheck.ps1` (version consistency, scripts wired, CHANGELOG, clippy 0 warnings).
 - [x] `verify-release.ps1` now runs headless `--check` + `test-ui.ps1` screenshot smoke.
-- [ ] Commit + publish 0.30.1 after `verify-release.ps1` passes.
+- [ ] Commit + publish 0.30.2 after `verify-release.ps1` passes.
 
 ### Next — texture layer budget at 8K
 - [ ] At 8192 px each GPU layer is 256 MB. The current limit is 3 layers = 1 PBR material (2 packed layers + headroom), so assigning more textured materials at 8K logs `Too many textured materials...` for every rejected material. Decide: raise the layer budget / add a GPU-memory setting, or keep 8K for one hero material and document 4K/2K for large material sets.
@@ -27,7 +27,7 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 - [ ] After adjusting the section box, show on the map only the clashes that fall inside the box (filter by the section AABB), so the map matches the 3D section view.
 
 ### 0.29.7 (pushed, CI pending)
-- [x] Clash move suggestion overlay (opt-in) — superseded by 0.30.1 simplification.
+- [x] Clash move suggestion overlay (opt-in) — superseded by 0.30.2 simplification.
 
 ### 0.29.6 (published)
 
@@ -47,7 +47,7 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 
 ## Focus now — stability of the existing application
 
-### Deferred to 0.30.1 — clash "Apply move" hardening
+### Deferred to 0.30.2 — clash "Apply move" hardening
 - [ ] Undo clean for `apply_move_hint` (verify Ctrl+Z restores `elem_offsets`).
 - [ ] Audit log for every move (GUID + delta + timestamp), not only the Outbox file.
 - [ ] Confirmation dialog before applying a move (avoid accidental edits).
