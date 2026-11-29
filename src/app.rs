@@ -843,7 +843,7 @@ impl App {
             sets: Vec::new(),
             find_rules: vec![SearchRule::new(ITEM_CAT, "IFC Type", SearchOp::Equals, "", false)],
             find_count: None,
-            clash: ClashState { tests: vec![ClashTest::new("Test 1".into())], job: None, focus: None, others: Others::Dim, highlight_all: false, auto_zoom: true, subtab: 0, filter: None, filter_sel: 0, focus_mode: false, show_move_hint: false, move_hint_cache: None, queue: Vec::new() },
+            clash: ClashState { tests: vec![ClashTest::new("Test 1".into())], job: None, focus: None, others: Others::Dim, highlight_all: false, auto_zoom: true, subtab: 0, filter: None, filter_sel: 0, focus_mode: false, show_move_hint: false, move_hint_cache: None, queue: Vec::new(), map_window_size: (880.0, 600.0) },
             mats: MaterialsState { assign: Vec::new(), sel: 0, cache: None, preview: None, filter: String::new(), window: false, scroll: false, thumbs: HashMap::new(), thumb_job: None },
             mcp: McpState { server: None, open: false, status: String::new(), capture: None },
             cur_test: 0,
@@ -1324,6 +1324,9 @@ pub struct ClashState {
     /// cached suggestion: (selected clash index, safety margin, model signature, hint).
     /// Avoids rescanning the whole model on every UI frame (60x/second).
     pub move_hint_cache: Option<(usize, f32, u64, Option<crate::routing::MoveHint>)>,
+    /// Clash Map window size from its last frame. The content is sized from THIS value,
+    /// not from `ui.available_*()` (which is the whole screen and made the window grow).
+    pub map_window_size: (f32, f32),
     pub queue: Vec<usize>,
 }
 

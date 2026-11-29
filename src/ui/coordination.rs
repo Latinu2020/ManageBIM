@@ -700,21 +700,21 @@ impl App {
         if !self.show_clash_map { return; }
         let mut open = true;
         let ti = self.cur_test.min(self.clash.tests.len().saturating_sub(1));
-        // Resizable by the user only. egui's Resize state remembers the size/position;
-        // we do NOT force default_pos / constrain_to on every frame (that made the window
-        // move by itself) and the content never asks for more space than the window has
-        // (that made it grow by itself). Default `constrain` still keeps it on screen.
-        let screen = ctx.screen_rect();
-        let def_w = 880.0_f32.min((screen.width() - 40.0).max(320.0));
-        let def_h = 500.0_f32.min((screen.height() - 40.0).max(240.0));
-        egui::Window::new("🗺 Clash Map")
+        // Resizable by the user, fixed otherwise. The content is sized from the window's
+        // own saved size - NOT from ui.available_*(), which reports the whole screen and
+        // made the window grow to full screen. egui keeps the position / drag-resize state.
+        let (w, h) = self.clash.map_window_size;
+        let response = egui::Window::new("🗺 Clash Map")
             .id(egui::Id::new("clash_map_window"))
             .open(&mut open)
-            .default_size([def_w, def_h])
+            .default_size([w.max(320.0), h.max(220.0)])
             .min_size([320.0, 220.0])
             .resizable(true)
             .show(ctx, |ui| self.clash_map_ui(ui, ti));
-
+        if let Some(r) = response {
+            let s = r.response.rect.size();
+            self.clash.map_window_size = (s.x.max(320.0), s.y.max(220.0));
+        }
         self.show_clash_map = open;
     }
 
@@ -767,16 +767,20 @@ impl App {
         });
         ui.separator();
 
-        // map on the left, details panel on the right
+        // map on the left, details panel on the right.
+        // Size from the WINDOW's own saved size, never from ui.available_*() (that is the
+        // whole screen and made the window grow to full screen).
+        // subtract more than the real chrome (frame + title + toolbar) so the content
+        // is always SMALLER than the window - otherwise it grows by a few px each frame.
+        let inner_w = (self.clash.map_window_size.0 - 48.0).max(280.0);
+        let inner_h = (self.clash.map_window_size.1 - 120.0).max(160.0);
         // responsive: on a small window the details column shrinks; the map keeps working
-        let total_w = ui.available_width().max(1.0);
-        // never demand more width than the window has, so egui never grows it by itself
-        let detail_w = (total_w * 0.34).clamp(140.0, 320.0);
+        let detail_w = (inner_w * 0.34).clamp(140.0, 320.0);
         ui.horizontal_top(|ui| {
             // ---------------- left: the 2D map
             ui.vertical(|ui| {
-                let avail = ui.available_width() - detail_w - 12.0;
-                let h = (ui.available_height() - 8.0).max(120.0);
+                let avail = inner_w - detail_w - 12.0;
+                let h = inner_h.max(120.0);
                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(avail.max(120.0), h), Sense::click_and_drag());
                 let pnt = ui.painter();
                 pnt.rect_filled(rect, crate::theme::RADIUS_MD, Color32::from_rgb(12, 14, 19));
@@ -911,7 +915,11 @@ impl App {
             // ---------------- right: details panel
             ui.add_space(8.0);
             ui.vertical(|ui| {
+                // Fixed box from the window size; the details scroll inside it.
+                // Without this, the content min-size pushed the window to full screen.
+                ui.allocate_ui_with_layout(EV::new(detail_w, inner_h), egui::Layout::top_down(egui::Align::Min), |ui| {
                 ui.set_width(detail_w);
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 egui::Frame::none().fill(Color32::from_rgb(22, 26, 34)).rounding(crate::theme::RADIUS_MD).inner_margin(egui::Margin::same(8.0)).show(ui, |ui| {
                     ui.label(RichText::new("Selected clash").size(16.0).strong());
                     ui.separator();
@@ -965,11 +973,12 @@ impl App {
 
                     // Preview of the selected clash in the free space under the controls:
                     // a close-up top view with the footprints of both elements and the clash point.
-                    let free_h = ui.available_height();
-                    if let (true, Some(i)) = (free_h > 110.0, sel) {
+                    // fixed preview height: it must not depend on the window size
+                    let preview_h = 170.0_f32;
+                    if let Some(i) = sel {
                         ui.add_space(6.0);
                         ui.label(RichText::new("Clash preview · top view").size(14.0).strong());
-                        let h = free_h.min(260.0) - 22.0;
+                        let h = preview_h;
                         let w = (detail_w - 16.0).max(80.0);
                         let (pr, _) = ui.allocate_exact_size(EV::new(w, h), Sense::hover());
                         let p = ui.painter();
@@ -1014,6 +1023,8 @@ impl App {
                             }
                         }
                     }
+                });
+                });
                 });
             });
         });
