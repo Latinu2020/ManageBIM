@@ -85,6 +85,12 @@ impl App {
                 .iter()
                 .map(|r| {
                     let loc = self.grid_location(Vec3::from(r.point));
+                    let ta = self.elem(r.a).map(|(_, e)| e.ifc_type.clone()).unwrap_or_default();
+                    let tb = self.elem(r.b).map(|(_, e)| e.ifc_type.clone()).unwrap_or_default();
+                    let (side, _) = crate::routing::preferred_side(&ta, &tb);
+                    let what = if side == 0 { &ta } else { &tb };
+                    let advice = crate::routing::resolution_advice(&ta, &tb, "→", 0.3).replace("0.30 m", &format!("{:.2} m", (r.dist.abs() + 0.3).max(0.3)));
+                    let _ = what;
                     crate::dashboard::ResultRow {
                         name: r.name.clone(),
                         group: r.group.clone(),
@@ -97,6 +103,7 @@ impl App {
                         assigned: r.assigned.clone(),
                         comment: r.comment.clone(),
                         found: r.found.clone(),
+                        advice,
                         image: None,
                     }
                 })
@@ -260,6 +267,19 @@ impl App {
                                 goto = Some(Panel::Clash);
                             }
                         });
+                        // top 3 actionable suggestions from the clash map
+                        let mut tips: Vec<&str> = s.clash.iter().flat_map(|c| c.results.iter()).filter(|r| !r.advice.is_empty()).map(|r| r.advice.as_str()).collect();
+                        tips.truncate(3);
+                        if !tips.is_empty() {
+                            ui.add_space(6.0);
+                            ui.label(RichText::new(crate::i18n::tr("How to fix (suggestions):")).small().strong().color(accent()));
+                            for tip in tips {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(RichText::new("💡").color(Color32::from_rgb(255, 214, 0)));
+                                    ui.label(RichText::new(tip).small());
+                                });
+                            }
+                        }
                     });
                     // ---- issues
                     card(ui, "Viewpoints & issues", &mut |ui| {

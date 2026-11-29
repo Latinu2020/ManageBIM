@@ -54,6 +54,8 @@ pub struct ResultRow {
     pub assigned: String,
     pub comment: String,
     pub found: String,
+    /// actionable suggestion on how to resolve this clash (from clash routing)
+    pub advice: String,
     /// the view capture on the clash (JPEG, width, height) - only for the results chosen for sheets
     pub image: Option<Jpeg>,
 }
@@ -830,6 +832,7 @@ fn sample_results() -> Vec<ResultRow> {
             assigned: "MEP - HVAC".into(),
             comment: if i == 1 { "Lower the duct by 150 mm under the beam; check the ceiling void.".into() } else { String::new() },
             found: "2026-11-26 08:44 UTC".into(),
+            advice: "Mută conducta cu 0.30 m → (ușor de retras MEP); lasă grinda pe loc.".into(),
             image: if i <= 2 { Some((jpg.clone(), w, h)) } else { None },
         })
         .collect()

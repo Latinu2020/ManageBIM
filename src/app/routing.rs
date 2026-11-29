@@ -48,8 +48,9 @@ impl App {
     }
 
     /// Recompute and store the cache. Called once per frame from the UI, before drawing.
+    /// Computed whenever a clash is selected — the 2D map needs it even when the 3D
+    /// overlay is off, so it must not depend on `show_move_hint`.
     pub fn update_hint_cache(&mut self) {
-        if !self.clash.show_move_hint { return; }
         let Some(i) = self.cur_result.or_else(|| self.sel_results.iter().next().copied()) else { return };
         let margin = self.settings.clash_ui.move_margin.clamp(0.05, 2.0);
         let msig = self.model_sig();

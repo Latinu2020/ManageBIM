@@ -540,6 +540,10 @@ pub struct App {
     /// the section box face being dragged now (0..5: -X +X -Y +Y -Z +Z)
     pub box_drag: Option<usize>,
     pub show_clash_matrix: bool,
+    /// separate Clash Map window with suggestions (opened from the Clash panel)
+    pub show_clash_map: bool,
+    /// zoom/pan of the 2D clash map: (zoom, pan x, pan y)
+    pub clash_map_view: (f32, f32, f32),
     /// the last grid import from DWG / DXF: the file, the layers with lines, the layer used
     pub grid_import: Option<GridImport>,
     /// the grid generator (the origin and direction can be picked with a click in the model)
@@ -624,8 +628,8 @@ pub struct App {
     pub scenario_index: Option<(u64, std::sync::Arc<crate::script_builder::PropIndex>)>,
     /// the application settings window (View › Settings / the ⚙ button)
     pub settings_open: bool,
-    /// test hook: open the Clash Map tab at startup (screenshot smoke tests)
-    pub clash_map_test: bool,
+    /// test-only window selector for UI screenshot smoke tests
+    pub test_window: String,
     /// interactive Ray Trace view (GPU path tracing in the viewport, like Navisworks)
     pub rt: RtState,
     /// the IFC Mapping window (BIM › Map classes)
@@ -931,6 +935,8 @@ impl App {
             title_block_open: false,
             box_drag: None,
             show_clash_matrix: false,
+            show_clash_map: false,
+            clash_map_view: (1.0, 0.0, 0.0),
             grid_import: None,
             grid_gen: GridGen::default(),
             grid_pick: 0,
@@ -986,8 +992,8 @@ impl App {
             scenario_index: None,
             script_help_open: false,
             settings_open: std::env::var_os("MANAGEBIM_TEST_OPEN_SETTINGS").is_some(),
-            // test hook: open the Clash panel on the 2D Map tab (used by screenshot smoke tests)
-            clash_map_test: std::env::var_os("MANAGEBIM_TEST_CLASH_MAP").is_some(),
+            // test-only: open a window for the UI screenshot smoke test
+            test_window: std::env::var("MANAGEBIM_TEST_WINDOW").unwrap_or_default(),
             rt: RtState::default(),
             ifc_map_open: false,
             still_path: None,

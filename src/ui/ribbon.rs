@@ -772,6 +772,9 @@ impl App {
     pub(super) fn ribbon_coord(&mut self, ui: &mut egui::Ui) {
         rgroup(ui, "Coordination", |ui| {
             self.panel_btn(ui, Panel::Clash, "⚠", "Clash", "Clash Detective — clashes are shown only while this panel is visible");
+            if rbtn(ui, "🗺", "Clash Map", "2D top view of all clashes with move suggestions and editable comments", self.show_clash_map, true).clicked() {
+                self.show_clash_map = !self.show_clash_map;
+            }
             self.panel_btn(ui, Panel::Check, "✔", "Checker", "Model Checker: check properties and data against rules or a buildingSMART IDS file - results to Excel / BCF");
             self.panel_btn(ui, Panel::TimeLiner, "📅", "TimeLiner", "4D schedule and simulation");
         });

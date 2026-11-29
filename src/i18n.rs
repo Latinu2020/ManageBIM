@@ -326,4 +326,5 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("empty", "gol"),
     // ---- colour-blind palette
     ("Colour-blind safe clash colours", "Culori clash sigure pentru daltonism"),
+    ("Cum poți rezolva (sugestii):", "Cum poți rezolva (sugestii):"),
 ];

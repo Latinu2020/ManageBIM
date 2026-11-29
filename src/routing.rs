@@ -83,8 +83,63 @@ pub fn orthogonal_detour(from: Vec3, dir: (f32, f32), obstacle: &Aabb, clearance
     vec![(from.x, from.y), p1, p2, p3]
 }
 
+/// A 2D route: waypoints + optional penetration rectangle (x, y, w, h).
+pub type Route = (Vec<(f32, f32)>, Option<(f32, f32, f32, f32)>);
+
+/// A smooth 2D route around an obstacle (not only 90° elbows): it goes to the
+/// nearest corner of the obstacle, skirts it with a short diagonal, and exits.
+/// Returns (waypoints, penetration rectangle) where the rectangle marks where
+/// the route crosses the wall — the sleeve / opening to cut in the wall.
+pub fn detour_route(from: Vec3, to: Vec3, obstacle: &Aabb, clearance: f32) -> Route {
+    if !obstacle.is_valid() { return (vec![(from.x, from.y), (to.x, to.y)], None); }
+    let c = obstacle.center();
+    let h = obstacle.size() * 0.5;
+    let dx = to.x - from.x;
+    let dy = to.y - from.y;
+    let along = (dx * dx + dy * dy).sqrt().max(1e-6);
+    let ux = dx / along;
+    let uy = dy / along;
+    let nx = -uy;
+    let ny = ux;
+    // project the obstacle centre on the route line to know where the crossing is
+    let t = ((c.x - from.x) * ux + (c.y - from.y) * uy).clamp(0.0, along);
+    let cross = Vec3::new(from.x + ux * t, from.y + uy * t, from.z);
+    // choose the side of the obstacle with more room
+    let side = if (c.x - cross.x) * nx + (c.y - cross.y) * ny >= 0.0 { 1.0 } else { -1.0 };
+    let off = h.x.max(h.y) + clearance;
+    let apex = (cross.x + nx * off * side, cross.y + ny * off * side);
+    // penetration rectangle: a sleeve through the wall at the crossing point
+    let sleeve = Some((cross.x - clearance, cross.y - clearance, clearance * 2.0, clearance * 2.0));
+    let pts = vec![
+        (from.x, from.y),
+        ((from.x + apex.0) * 0.5, (from.y + apex.1) * 0.5),
+        apex,
+        ((apex.0 + to.x) * 0.5, (apex.1 + to.y) * 0.5),
+        (to.x, to.y),
+    ];
+    (pts, sleeve)
+}
+
 pub fn is_mep(ifc_type: &str) -> bool {
     move_difficulty(ifc_type) == 0
+}
+
+/// Human-readable, actionable advice for resolving a clash, given the two IFC
+/// types and the suggested direction / distance. Shown in the Clash Map window.
+pub fn resolution_advice(type_a: &str, type_b: &str, dir: &str, distance: f32) -> String {
+    let (side, reason) = preferred_side(type_a, type_b);
+    let what = if side == 0 { type_a } else { type_b };
+    let fixed = if side == 0 { type_b } else { type_a };
+    if is_mep(what) {
+        format!("Move {} by {:.2} m {} ({}) — the pipe/duct can be rerouted; keep {} in place.",
+            what, distance, dir, reason, fixed)
+    } else if move_difficulty(what) <= 2 {
+        format!("Move {} by {:.2} m {} ({}). Check that no new clash appears; keep {} in place.",
+            what, distance, dir, reason, fixed)
+    } else {
+        format!("{} is structural ({}) — do not move it. Move {} by {:.2} m {} instead and verify the new position.",
+            what, reason, fixed, distance, dir)
+    }
 }
 
 /// The 8 horizontal directions, with an arrow glyph for the hint label.

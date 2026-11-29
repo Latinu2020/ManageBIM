@@ -168,14 +168,23 @@ impl eframe::App for App {
             self.open_path(&p, true);
         }
         self.shortcuts(ctx);
-        // test hook: open Clash Detective on the 2D Map tab
-        if self.clash_map_test {
-            self.clash_map_test = false;
-            self.settings.layout.open(crate::layout::Panel::Clash);
-            self.clash.subtab = 4;
-            // run the current clash test so the map has data (screenshot hook only)
-            if self.clash.tests.first().is_some_and(|t| t.results.is_empty()) {
-                self.run_clash_blocking(0);
+        // test-only: open the requested window (UI screenshot smoke tests)
+        if !self.test_window.is_empty() {
+            let w = std::mem::take(&mut self.test_window);
+            match w.as_str() {
+                "clash-map" => {
+                    self.show_clash_map = true;
+                    if self.clash.tests.first().is_some_and(|t| t.results.is_empty()) {
+                        self.run_clash_blocking(0);
+                    }
+                    // run_clash_blocking clears the selection; select the first clash for the suggestion
+                    if self.clash.tests.first().is_some_and(|t| !t.results.is_empty()) {
+                        self.cur_result = Some(0);
+                    }
+                }
+                "dashboard" => self.dash_open = true,
+                "settings" => self.settings_open = true,
+                _ => {}
             }
         }
         // refresh the clash suggestion cache once per frame (not per draw, not 60x)
@@ -1312,6 +1321,9 @@ impl App {
                     _ => {}
                 }
             }
+        }
+        if self.show_clash_map {
+            self.clash_map_window(ctx);
         }
         if self.show_clash_matrix {
             self.clash_matrix_window(ctx);
