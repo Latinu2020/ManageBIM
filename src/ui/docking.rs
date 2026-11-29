@@ -100,12 +100,17 @@ impl App {
     pub(super) fn dock_strip(&mut self, ui: &mut egui::Ui, d: Dock) {
         let tabs = self.settings.layout.in_area(d);
         let show = |ui: &mut egui::Ui, p: Panel, this: &mut Self| {
+            let title = p.title().trim_start_matches(|c: char| !c.is_alphanumeric()).to_string();
             let icon = crate::theme::ph(p.title().split_whitespace().next().unwrap_or("•")).to_string();
             let on = this.flyout.map(|f| f.1 == p).unwrap_or(false);
-            let r = ui.add(egui::Button::new(RichText::new(icon).font(crate::theme::icon_font(15.0))).selected(on).min_size(EV::new(24.0, 24.0))).on_hover_text(p.title().trim_start_matches(|c: char| !c.is_alphanumeric()).to_string());
+            let r = ui.add(egui::Button::new(RichText::new(icon).font(crate::theme::icon_font(15.0))).selected(on).min_size(EV::new(24.0, 24.0))).on_hover_text(title.clone());
             if r.hovered() || r.clicked() {
                 this.flyout = Some((d, p));
                 this.flyout_seen = Instant::now();
+            }
+            // the name appears next to the icon while hovering (auto-hide strip stays compact)
+            if r.hovered() && d == Dock::Bottom {
+                ui.label(RichText::new(&title).small().color(crate::theme::accent()));
             }
         };
         if d == Dock::Bottom {

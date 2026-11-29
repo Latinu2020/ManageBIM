@@ -292,7 +292,8 @@ impl App {
         let ghost = !roles.is_empty();
         let others = self.clash.others;
         // the clash colours (Settings in the Results tab): A, B and the „pale” ones of the other open clashes
-        let (ca, cb, dim_a) = (self.settings.clash_ui.col_a, self.settings.clash_ui.col_b, self.settings.clash_ui.dim_alpha);
+        let (ca, cb) = crate::theme::effective_clash_colors(&self.settings);
+        let dim_a = self.settings.clash_ui.dim_alpha;
         let pale = |c: [u8; 3]| [((c[0] as u16 + 255) / 2) as u8, ((c[1] as u16 + 255) / 2) as u8, ((c[2] as u16 + 255) / 2) as u8, 235];
         let (role_a, role_b, role_pa, role_pb) = ([ca[0], ca[1], ca[2], 255], [cb[0], cb[1], cb[2], 255], pale(ca), pale(cb));
         let sim = self.sim_view();

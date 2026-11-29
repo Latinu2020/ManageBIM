@@ -3,7 +3,20 @@
 Versiunea apare în **View › Help › About** și în proprietățile fișierului `ManageBIM-Setup-<versiune>.exe`.
 La fiecare livrare: crește versiunea în `Cargo.toml` (și `installers\setup\Cargo.toml`) și adaugă o secțiune aici.
 
-## 0.29.5 - 2026-11-28 (local build, not published)
+## 0.29.6 - 2026-11-29 (polish release)
+UI/UX polish from the roadmap — the application is functionally complete, these make it easier to discover and use:
+- **Welcome dialog on first run**: a one-time dialog with the essential shortcuts (Ctrl+K palette, Ctrl+O / Ctrl+S, Ctrl+Z / Y, F1, F5 / Ctrl+F5, Ctrl+F, Alt+1..4, Home / Ctrl+0), with "Got it" and "Open Settings" buttons. `first_run` is saved in settings.json.
+- **Search in Settings**: a search box filters the sections (Appearance, Selection, Sections & export, Navigation, Keyboard shortcuts, Profile, Workspaces, Scripts, Files) by keyword; the query lives in app state, not in the saved file.
+- **Recently closed panels**: the last 5 closed panels are remembered in the layout and offered at the top of the View › Windows › Panels menu.
+- **Alt+1..4 focus panels**: Alt+1 / 2 / 3 focuses the Left / Right / Bottom dock area (raises it and un-hides it), Alt+4 opens Properties.
+- **High Contrast theme** (WCAG AA): pure black / white with a yellow accent and cyan selection; strong outlines kept (skips the "borderless" softening pass); available in View › Theme, Settings › Appearance and the command palette.
+- **Workspace presets**: 4 slots in Settings that save / restore the whole panel arrangement (dock positions, open panels, active tabs, autohide).
+- **Colour-blind safe clash colours**: blue / orange (Okabe–Ito) instead of red / green for clash elements A / B, with text labels always shown alongside colours.
+- **Contextual F1 help**: F1 opens the manual on the page matching the active ribbon tab (was: only the keyboard-shortcuts window).
+- **Annotation scale**: measurement labels, tags and grid bubbles in the 3D view can be scaled (0.7×–2×) independently of the interface font.
+- **Test hook**: `MANAGEBIM_TEST_OPEN_SETTINGS` opens the Settings window at startup (used by the screenshot smoke tests), alongside the existing `MANAGEBIM_SCREENSHOT`.
+
+## 0.29.5 - 2026-11-28 (published)
 - **Headless model checks**: `ManageBIM --check <model> [more models] [--ids spec.ids] [--out report.json]` runs the quality checks and the IDS rules without opening a window. The JSON report has the models, the quick checks, the rules and every failing element (name, type, level, GUID, reason); exit code 0 = pass, 1 = failures, 2 = usage / load / IDS error. On Windows it attaches to the console that started it.
 - **5D cost** (`src/cost.rs`, Quantities › 5D cost): a price catalog read from Excel / CSV (`Code`, `Description`, `Unit`, `Unit price`, optional `Budget`; decimal comma and thousands separators accepted) is matched to the quantified groups by code or description. Each group gets quantity × unit price, budget and variance (budget − amount); totals, matched / unmatched counts and the catalog are saved in the project. Export to Excel (`Cost` sheet with SUM totals) or CSV through the UI, the CLI-independent MCP tools or the file menu.
 - **MCP test tooling**: `get_performance`, `set_performance`, `run_check`, `get_log`, `load_price_catalog`, `get_cost`, `export_cost`. Together with `get_render_status`, `capture_view` and `test-raytrace.ps1` this covers performance, checks, logs and cost without a human watching the screen.

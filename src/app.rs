@@ -484,6 +484,8 @@ pub struct App {
     pub palette_open: bool,
     pub palette_q: String,
     pub palette_sel: usize,
+    /// the settings search query (filters the settings sections)
+    pub settings_palette_query: String,
     /// the built-in manual
     pub manual_open: bool,
     pub manual_page: usize,
@@ -893,6 +895,7 @@ impl App {
             palette_open: false,
             palette_q: String::new(),
             palette_sel: 0,
+            settings_palette_query: std::env::var("MANAGEBIM_TEST_SETTINGS_SEARCH").unwrap_or_default(),
             manual_open: false,
             manual_page: 0,
             manual_q: String::new(),
@@ -979,7 +982,7 @@ impl App {
             scenario: crate::script_builder::Scenario { name: "My script".into(), steps: Vec::new() },
             scenario_index: None,
             script_help_open: false,
-            settings_open: false,
+            settings_open: std::env::var_os("MANAGEBIM_TEST_OPEN_SETTINGS").is_some(),
             rt: RtState::default(),
             ifc_map_open: false,
             still_path: None,

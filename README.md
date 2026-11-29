@@ -8,12 +8,12 @@
 
 Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open city formats together; run clash detection and model checks; produce 2D drawings, reports and path-traced renders — and stay in sync with Revit and Navisworks.
 
-[![Download for Windows](https://img.shields.io/badge/Download-Windows%20installer%200.29.5-2563eb?style=for-the-badge&logo=windows)](https://github.com/Latinu2020/ManageBIM/releases/latest)
+[![Download for Windows](https://img.shields.io/badge/Download-Windows%20installer%200.29.6-2563eb?style=for-the-badge&logo=windows)](https://github.com/Latinu2020/ManageBIM/releases/latest)
 &nbsp;
 [![All releases](https://img.shields.io/badge/All%20releases-Linux%20%C2%B7%20FreeBSD%20%C2%B7%20Windows-334155?style=for-the-badge&logo=github)](https://github.com/Latinu2020/ManageBIM/releases)
 
 [![Build](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml/badge.svg)](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/version-0.29.5-blue)
+![Version](https://img.shields.io/badge/version-0.29.6-blue)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20FreeBSD-0078d4)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -28,7 +28,7 @@ Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open cit
 
 - [Overview](#overview)
 - [Download and install](#download-and-install)
-- [What's new in 0.29.5](#whats-new-in-0295)
+- [What's new in 0.29.6](#whats-new-in-0296)
 - [Features](#features)
 - [Supported formats](#supported-formats)
 - [Gallery](#gallery)
@@ -71,9 +71,9 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 | Platform | Package | Notes |
 |---|---|---|
-| **Windows 10 / 11** (x64) | [ManageBIM-Setup-0.29.5.exe](https://github.com/Latinu2020/ManageBIM/releases/latest) | Setup wizard with Revit, Navisworks and AutoCAD / Plant 3D add-ins, OpenCascade runtime, Intel Open Image Denoise, software OpenGL fallback and scanned PBR material library. Per-user install, no administrator rights. |
-| **Linux** (x86-64) | [ManageBIM-0.29.5-x86_64.AppImage](https://github.com/Latinu2020/ManageBIM/releases/latest) | Single file: `chmod +x` and run. |
-| **FreeBSD** (x86-64) | [ManageBIM-0.29.5-freebsd-x86_64.tar.gz](https://github.com/Latinu2020/ManageBIM/releases/latest) | Unpack and run `./ManageBIM`; requires `pkg install mesa-libs libxkbcommon`. |
+| **Windows 10 / 11** (x64) | [ManageBIM-Setup-0.29.6.exe](https://github.com/Latinu2020/ManageBIM/releases/latest) | Setup wizard with Revit, Navisworks and AutoCAD / Plant 3D add-ins, OpenCascade runtime, Intel Open Image Denoise, software OpenGL fallback and scanned PBR material library. Per-user install, no administrator rights. |
+| **Linux** (x86-64) | [ManageBIM-0.29.6-x86_64.AppImage](https://github.com/Latinu2020/ManageBIM/releases/latest) | Single file: `chmod +x` and run. |
+| **FreeBSD** (x86-64) | [ManageBIM-0.29.6-freebsd-x86_64.tar.gz](https://github.com/Latinu2020/ManageBIM/releases/latest) | Unpack and run `./ManageBIM`; requires `pkg install mesa-libs libxkbcommon`. |
 
 **Windows notes**
 
@@ -87,7 +87,19 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 ---
 
-## What's new in 0.29.5
+## What's new in 0.29.6
+
+UI/UX polish from the roadmap — the application is functionally complete, these make it easier to discover and use:
+- **Welcome dialog on first run** with the essential shortcuts and an „Open Settings" button.
+- **Search in Settings** — type a keyword to filter the sections (theme, units, shortcuts, files…).
+- **Recently closed panels** in the View › Windows menu, plus **Alt+1..4** to focus Left / Right / Bottom / Properties.
+- **High Contrast theme** (WCAG AA): black / white, yellow accent, strong outlines — in View › Theme and Settings.
+- **Workspace presets** — 4 slots to save / restore the whole panel arrangement.
+- **Colour-blind safe clash colours** (blue / orange) and an **annotation scale** for 3D labels independent of the UI font.
+- **Contextual F1 help** (opens the manual page for the active ribbon tab), **ribbon tab groups** (Groups menu) and shortcut hints in tooltips.
+
+<details>
+<summary><b>Previous release — 0.29.5</b></summary>
 
 - **Headless model checks for CI** — `ManageBIM --check model.ifc [more] [--ids spec.ids] [--out report.json]` runs quick checks and IDS rules without a window or graphics card. JSON report with every failure; exit codes: 0 (pass), 1 (failures), 2 (load / IDS error).
 - **5D cost estimation** — load a price catalog from Excel / CSV (code, description, unit, unit price, optional budget), price the quantities, compare budget with actual, export to Excel or CSV. Catalog and chosen quantity column saved in the project.
@@ -97,8 +109,10 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 - **Top bar** — removed the redundant **Light** button (use View › Lighting); larger **ManageBIM** title on the left with the version beside it.
 - **Code quality / CI** — clippy baseline lowered from 33 to 0 (`as_chunks`, Rust 1.88+); `quality.sh` accepts a zero-warning baseline; FreeBSD memory test no longer assumes `/proc/meminfo` exists.
 
+</details>
+
 <details>
-<summary><b>Previous releases (0.29.0 – 0.29.2)</b></summary>
+<summary><b>Older releases (0.29.0 – 0.29.2)</b></summary>
 
 **0.29.2** — Interactive Ray Trace fixes (no black rectangle, no flicker, stable accumulation), damaged HDR/LAZ hardening, OpenGL resource cleanup, functional fixes (light placement, OSNAP Surface, viewpoint state, MEP classification, IFC angles, `run_script` double execution), verification tools (`get_render_status`, `capture_view(live: true)`, `test-raytrace.ps1`, `verify-release.ps1`, fuzz targets).
 
@@ -261,6 +275,7 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 - Ready-to-copy client configurations in the AI connection window; `ManageBIM.exe --mcp-stdio` bridges clients that use stdio.
 - A read-only mode blocks every tool that changes the model.
 - `get_render_status` reports Ray Trace samples, resolution, denoise state and GPU errors; `capture_view(live: true)` returns the accumulated 3D view instead of a new offscreen render.
+- New in 0.29.6: welcome dialog, Settings search, recently closed panels, Alt+1..4 focus, High Contrast theme, workspace presets, colour-blind clash colours, contextual F1, annotation scale, ribbon tab groups (all from the UX roadmap).
 - New in 0.29.5: `get_performance`, `set_performance`, `run_check`, `get_log`, `load_price_catalog`, `get_cost`, `export_cost` — full test and 5D verification from the assistant.
 
 ---

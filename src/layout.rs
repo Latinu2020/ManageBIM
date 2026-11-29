@@ -161,6 +161,9 @@ pub struct UiLayout {
     /// the layout version (one-time migrations; 1 = the bottom zone starts lowered)
     #[serde(default)]
     pub version: u32,
+    /// recently closed panels (last 5)
+    #[serde(default)]
+    pub panel_history: Vec<Panel>,
 }
 
 impl Default for UiLayout {
@@ -175,6 +178,7 @@ impl Default for UiLayout {
             bottom_open: false,
             bottom_tall: false,
             version: 1,
+            panel_history: Vec::new(),
         }
     }
 }
@@ -235,6 +239,12 @@ impl UiLayout {
     }
     pub fn close(&mut self, p: Panel) {
         self.get_mut(p).open = false;
+        // track recently closed panels (last 5)
+        self.panel_history.retain(|&x| x != p);
+        self.panel_history.insert(0, p);
+        if self.panel_history.len() > 5 {
+            self.panel_history.truncate(5);
+        }
         self.fixup();
     }
     pub fn toggle(&mut self, p: Panel) {

@@ -67,7 +67,7 @@ fn to_screen(vp: &Mat4, rect: Rect, p: Vec3) -> Option<Pos2> {
 }
 
 fn label_bg(p: &egui::Painter, pos: Pos2, text: &str, col: Color32) {
-    let g = p.layout_no_wrap(text.to_string(), FontId::proportional(13.0), Color32::WHITE);
+    let g = p.layout_no_wrap(text.to_string(), FontId::proportional(crate::theme::annotation_font_size(13.0)), Color32::WHITE);
     let r = Rect::from_min_size(pos + EV::new(8.0, -8.0 - g.size().y), g.size()).expand(4.0);
     p.rect_filled(r, 4.0, Color32::from_black_alpha(190));
     p.rect_stroke(r, 4.0, Stroke::new(1.0_f32, col));
@@ -76,7 +76,7 @@ fn label_bg(p: &egui::Painter, pos: Pos2, text: &str, col: Color32) {
 
 /// like `label_bg`, centered horizontally on `pos` (the text above the point)
 fn label_bg_center(p: &egui::Painter, pos: Pos2, text: &str, col: Color32) {
-    let w = p.layout_no_wrap(text.to_string(), FontId::proportional(13.0), Color32::WHITE).size().x;
+    let w = p.layout_no_wrap(text.to_string(), FontId::proportional(crate::theme::annotation_font_size(13.0)), Color32::WHITE).size().x;
     label_bg(p, pos - EV::new(w * 0.5 + 8.0, 0.0), text, col);
 }
 
@@ -135,6 +135,7 @@ impl eframe::App for App {
         ctx.set_zoom_factor(self.settings.ui_scale);
         // text height (0 = default); the themes read it when applied
         theme::set_font_base(self.settings.font_size);
+        theme::set_annotation_scale(self.settings.annotation_scale);
         // a font change applies immediately (re-fonting is expensive, only on change)
         if self.font_family_cur != self.settings.font_family {
             self.font_family_cur = self.settings.font_family.clone();
@@ -167,6 +168,11 @@ impl eframe::App for App {
             self.open_path(&p, true);
         }
         self.shortcuts(ctx);
+
+        // Welcome dialog on first run
+        if self.settings.first_run {
+            self.show_welcome_dialog(ctx);
+        }
 
         self.settings.layout.fixup();
         if self.immersive_mode {
@@ -390,9 +396,10 @@ impl App {
             self.palette_q.clear();
             self.palette_sel = 0;
         }
-        // F1 = keyboard shortcuts
+        // F1 = contextual help: opens the manual on the page matching the active ribbon tab
         if ctx.input(|i| i.key_pressed(Key::F1)) {
-            self.keys_open = !self.keys_open;
+            self.manual_page = Self::help_page_for_tab(self.ribbon_tab);
+            self.manual_open = true;
         }
         // F5 = Refresh modified models, Ctrl+F5 = reload everything
         if ctx.input(|i| i.key_pressed(Key::F5)) {
@@ -412,6 +419,18 @@ impl App {
                     self.apply_view_template(i);
                     break;
                 }
+            }
+        }
+        // Alt+1..4: focus Left / Right / Bottom / Properties panel
+        if ctx.input(|i| i.modifiers.alt && !typing) {
+            if ctx.input(|k| k.key_pressed(Key::Num1)) {
+                self.focus_panel(Dock::Left);
+            } else if ctx.input(|k| k.key_pressed(Key::Num2)) {
+                self.focus_panel(Dock::Right);
+            } else if ctx.input(|k| k.key_pressed(Key::Num3)) {
+                self.focus_panel(Dock::Bottom);
+            } else if ctx.input(|k| k.key_pressed(Key::Num4)) {
+                self.open_panel(Panel::Properties);
             }
         }
         if typing {
@@ -1526,6 +1545,73 @@ impl App {
         }
     }
 
+    /// Welcome dialog on first run - shows key shortcuts.
+    fn show_welcome_dialog(&mut self, ctx: &egui::Context) {
+        let mut open = self.settings.first_run;
+        egui::Window::new(crate::i18n::tr("Welcome to ManageBIM"))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.set_max_width(500.0);
+                ui.vertical_centered(|ui| {
+                    ui.add_space(10.0);
+                    ui.label(RichText::new(crate::i18n::tr("Welcome to ManageBIM!")).size(22.0).strong().color(accent()));
+                    ui.add_space(8.0);
+                    ui.label(crate::i18n::tr("A native BIM viewer for IFC, DWG, NWD, Revit and Navisworks models."));
+                    ui.add_space(16.0);
+                    
+                    // Key shortcuts
+                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(crate::i18n::tr("Essential shortcuts")).size(14.0).strong());
+                            ui.add_space(8.0);
+                            
+                            let shortcuts = [
+                                ("Ctrl+K", crate::i18n::tr("Command Palette — search any command")),
+                                ("Ctrl+O", crate::i18n::tr("Open Model")),
+                                ("Ctrl+S", crate::i18n::tr("Save Project")),
+                                ("Ctrl+Z / Y", crate::i18n::tr("Undo / Redo view (selection, camera, section)")),
+                                ("F1", crate::i18n::tr("All keyboard shortcuts")),
+                                ("F5 / Ctrl+F5", crate::i18n::tr("Refresh / Reload all models")),
+                                ("Ctrl+F", crate::i18n::tr("Find Items")),
+                                ("Alt+1..4", crate::i18n::tr("Focus Left / Right / Bottom / Properties panel")),
+                                ("H / Ctrl+0", crate::i18n::tr("Home view / Fit all in view")),
+                            ];
+                            
+                            for (key, desc) in shortcuts {
+                                ui.horizontal(|ui| {
+                                    ui.label(RichText::new(key).font(FontId::monospace(12.0)).color(accent()).strong());
+                                    ui.add_space(8.0);
+                                    ui.label(desc);
+                                });
+                                ui.add_space(4.0);
+                            }
+                        });
+                    });
+                    
+                    ui.add_space(16.0);
+                    ui.label(RichText::new(crate::i18n::tr("You can change these in Settings › Keyboard shortcuts.")).weak().small());
+                    ui.add_space(16.0);
+                    
+                    ui.horizontal(|ui| {
+                        if ui.button(crate::i18n::tr("Got it")).clicked() {
+                            self.settings.first_run = false;
+                            self.settings.save();
+                        }
+                        if ui.button(crate::i18n::tr("Open Settings")).clicked() {
+                            self.settings.first_run = false;
+                            self.settings.save();
+                            self.settings_open = true;
+                        }
+                    });
+                    ui.add_space(10.0);
+                });
+            });
+        self.settings.first_run = open;
+    }
+
     /// The question shown when the window is closed (X, Alt+F4 or File › Exit).
     fn exit_dialog(&mut self, ctx: &egui::Context) {
         if !self.exit_ask {
@@ -1672,10 +1758,30 @@ fn ribbon_label_lines(ui: &egui::Ui, label: &str, w: f32) -> Vec<(String, FontId
     vec![(label.to_string(), FontId::proportional(8.8))]
 }
 
+/// Shortcut shown in a ribbon button tooltip when the tip itself does not mention it.
+fn ribbon_shortcut(label: &str) -> Option<&'static str> {
+    Some(match label {
+        "Open" => "Ctrl+O", "Save" => "Ctrl+S", "Select All" => "Ctrl+A",
+        "Find Items" => "Ctrl+F", "Undo" => "Ctrl+Z", "Redo" => "Ctrl+Y",
+        "Hide" => "H", "Hide Unsel." => "I", "Home" => "Home",
+        "Select" | "Window" | "Clear" | "Stop" => "Esc",
+        "Hide panels" => "F11", "Refresh" => "F5",
+        "Commands" => "Ctrl+K", "Same Type" => "Ctrl+Shift+A",
+        _ => return None,
+    })
+}
+
 fn rbtn(ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, on: bool, enabled: bool) -> egui::Response {
+    let shortcut = ribbon_shortcut(label);
     let label = crate::i18n::tr(label);
     let tip = crate::i18n::tr_lines(tip);
-    let tip = tip.as_str();
+    let mut tip_owned = tip.clone();
+    if let Some(key) = shortcut {
+        if !tip_owned.contains(key) {
+            tip_owned.push_str(&format!("  {key}"));
+        }
+    }
+    let tip = tip_owned.as_str();
     let enabled = enabled && ui.is_enabled();
     let compact = crate::theme::RIBBON_COMPACT.load(std::sync::atomic::Ordering::Relaxed);
     let font = FontId::proportional(10.5);
@@ -2254,6 +2360,7 @@ fn commands() -> Vec<Cmd> {
         c!("Theme: Light", "View", "☀", "tema luminoasa", |a| a.set_theme(Theme::Light)),
         c!("Theme: Tokyo Night", "View", "🌃", "tema", |a| a.set_theme(Theme::TokyoNight)),
         c!("Theme: Nord", "View", "❄", "tema", |a| a.set_theme(Theme::Nord)),
+        c!("Theme: High Contrast", "View", "◐", "tema contrast ridicat accessibility", |a| a.set_theme(Theme::HighContrast)),
         c!("Ribbon: Full / Compact / Mini", "View", "≡", "ribbon panglica marime", |a| {
             a.settings.ribbon_mode = a.settings.ribbon_mode.next();
             a.settings.save();
@@ -2444,6 +2551,26 @@ const MANUAL: [(&str, &str, &str); 14] = [
 ];
 
 impl App {
+    /// F1 contextual help: map the active ribbon tab to the matching manual page.
+    fn help_page_for_tab(tab: usize) -> usize {
+        match tab {
+            0 => 0,  // Home -> Getting started
+            1 => 2,  // Select -> Selection & visibility
+            2 => 11, // Viewpoint -> Viewpoints, issues & markups
+            3 => 7,  // Review -> Model Checker
+            4 => 4,  // Sections -> Sections & levels
+            5 => 4,  // Annotation -> Sections & levels (2D drawings)
+            6 => 8,  // BIM -> Live Link / classification
+            7 => 6,  // Coordination -> Clash Detective
+            8 => 5,  // Analyze -> Measure & relocate
+            9 => 3,  // Render -> Visual styles & appearance
+            10 => 12,// Export -> Export & share
+            11 => 12,// Share -> Export & share
+            12 => 0, // Script -> Getting started
+            13 => 3, // View -> Visual styles & appearance
+            _ => 0,
+        }
+    }
 }
 
 impl App {

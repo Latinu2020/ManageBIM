@@ -27,6 +27,21 @@ impl App {
         self.settings.layout.shown(p)
     }
 
+    /// Focus a panel area: raises it if auto-hidden, switches to the active tab.
+    pub fn focus_panel(&mut self, dock: Dock) {
+        let layout = &mut self.settings.layout;
+        if layout.autohide[dock.idx()] {
+            layout.autohide[dock.idx()] = false;
+        }
+        if dock == Dock::Bottom {
+            layout.bottom_open = true;
+        }
+        // Focus the active tab in this area
+        if let Some(p) = layout.active[dock.idx()] {
+            layout.open(p);
+        }
+    }
+
     // ------------------------------------------------------------------ viewpoints
     pub fn save_viewpoint(&mut self) {
         let n = self.viewpoints.len() + 1;

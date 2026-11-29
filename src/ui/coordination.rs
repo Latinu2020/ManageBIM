@@ -1369,7 +1369,7 @@ impl App {
                 ui.label(RichText::new(format!("Resolved: {} {}", r.resolved_by, r.resolved_at)).small().weak());
             }
         });
-        let (ca, cb) = (self.settings.clash_ui.col_a, self.settings.clash_ui.col_b);
+        let (ca, cb) = crate::theme::effective_clash_colors(&self.settings);
         let items = [("Item 1", r.a, ca, false), ("Item 2", r.b, cb, r.b_is_scan)];
         ui.columns(2, |cols| {
             for (k, (title, id, col, scan)) in items.into_iter().enumerate() {

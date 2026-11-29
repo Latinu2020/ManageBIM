@@ -3,8 +3,14 @@
 What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature index is in
 [FEATURE_BACKLOG.md](FEATURE_BACKLOG.md).
 
-## Current build — 0.29.5 (local, not published)
+## Current build — 0.29.6 (to be published)
 
+- [x] UX/UI polish from the table below: welcome dialog, Settings search, recently closed panels, Alt+1..4 panel focus, High Contrast theme, workspace presets, colour-blind clash colours, contextual F1 help, annotation scale, ribbon tab groups and shortcut hints.
+- [x] Verify the build through MCP on a fresh instance and with screenshots of the new UI.
+- [ ] Generate the 0.29.6 installer, run the CI and publish **only on request**.
+- [ ] Full `cargo test --release` on CI (the full test link takes >30 min locally).
+
+### 0.29.5 (published)
 - [x] Headless `ManageBIM --check` (quick checks + IDS, JSON report, CI exit codes), tested on the demo IFC with 2 IDS rules.
 - [x] 5D cost: Excel / CSV price catalog, priced take-off, budget vs. variance, Excel / CSV export, saved in the project.
 - [x] MCP test tools: `get_performance`, `set_performance`, `run_check`, `get_log`, `load_price_catalog`, `get_cost`, `export_cost`.
@@ -12,8 +18,6 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 - [x] Notifications on several lines and a close confirmation dialog.
 - [x] Clippy baseline 0 (`as_chunks`, Rust 1.88), `quality.sh` guard fixed, FreeBSD memory test fixed.
 - [x] `cargo clippy --all-targets`: 0 warnings / 0 errors; `cargo test --release --lib`: 123 passed, 0 failed, 2 ignored.
-- [ ] Verify the 0.29.5 build through MCP on a fresh instance, then review the installer and publish **only on request**.
-- [ ] Full `cargo test --release` on CI (the full test link takes >30 min locally).
 
 ## Focus now — stability of the existing application
 
@@ -37,3 +41,22 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 ## Not planned
 
 Tauri rewrite, Eevee, MaterialX C++ FFI, BCF live sync, code signing (excluded for this round).
+
+## UX / UI Improvements (polish — not functional gaps)
+
+| # | Improvement | Effort | Impact | Segment | Status |
+|---|-------------|--------|--------|---------|--------|
+| 1 | Shortcut hints in ribbon button tooltips (central map in `rbtn`) | 1 h | High | All | ☑ 0.29.6 |
+| 2 | Welcome dialog on first run (essential shortcuts + Open Settings) | 2 h | High | New users | ☑ 0.29.6 |
+| 3 | Search box in Settings window (filters sections by keyword) | 3–4 h | High | All | ☑ 0.29.6 |
+| 4 | "Recently closed panels" menu (View › Windows › last 5 closed) | 3 h | Medium | Power users | ☑ 0.29.6 |
+| 5 | High Contrast theme (WCAG AA) | 4 h | Medium | Accessibility | ☑ 0.29.6 |
+| 6 | Ribbon tab groups: Modeling / Coordination / Output / Advanced (Groups menu) | 1–2 d | Medium | Small screens | ☑ 0.29.6 |
+| 7 | Centralised keyboard shortcut manager (already in Settings UI) | 1 w | High | Power users | ☑ 0.29.0 |
+| 8 | Panel auto-hide strips: name + icon on hover (bottom strip) | 2 h | Medium | All | ☑ 0.29.6 |
+| 9 | Contextual F1 help (opens the manual page for the active ribbon tab) | 1 w | Medium | All | ☑ 0.29.6 |
+| 10 | Workspace presets: 4 save/restore layout slots | 3 d | Medium | Power users | ☑ 0.29.6 |
+| 11 | Color-blind safe clash palette (Okabe–Ito blue / orange + text labels) | 2 d | Medium | Accessibility | ☑ 0.29.6 |
+| 12 | Annotation scale separate from UI font size (3D labels / tags) | 2 d | Medium | Drawings | ☑ 0.29.6 |
+
+> These are **polish items** — the application is functionally complete. They improve discoverability, accessibility and power-user efficiency.

@@ -11,10 +11,13 @@ open**; there is no need to re-read thousands of lines of old notes.
 | **C1 — Instancing + occlusion culling in the viewport** | Repeated elements (columns, bolts) are still drawn one by one; the renderer already does frustum culling + adaptive LOD, and `get_performance` now reports drawn / total triangles and cull reasons so a change can be measured. | open |
 | **C2 — Progressive IFC import (progress + cancel)** | Loading already runs in the background, but there is no progress bar or cancel button; a big model looks frozen. | open |
 | **Property write-back to the host applications** | Voids and levels already go back to Revit/Navisworks; writing arbitrary user properties back (by GUID) does not. | idea |
-| **BCF live sync (server, not just file)** | BCF export/import exists; synchronising issues and comments with a BCF server does not. | not planned for 0.29.5 |
+| **BCF live sync (server, not just file)** | BCF export/import exists; synchronising issues and comments with a BCF server does not. | not planned for 0.29.6 |
 
 ## Already shipped (kept here only as an index)
 
+- **0.29.6 UX polish**: welcome dialog, Settings search, recently closed panels, Alt+1..4 focus,
+  High Contrast theme, workspace presets, colour-blind clash colours, contextual F1, annotation scale,
+  ribbon tab groups, shortcut hints in tooltips.
 - **Foundation / quick wins**: OSNAP and real units, split-view comparison, custom keybindings, batch
   export (PDF / HTML / Excel / BCF), shareable `.mbprofile`.
 - **BIM**: space checks (Headroom / Egress), OpenPBR parameters + MaterialX XML subset, IBL/HDRI and

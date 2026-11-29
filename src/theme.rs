@@ -14,6 +14,8 @@ pub enum Theme {
     TokyoNight,
     /// Studio: almost black, electric blue accent, panels like cards (the look of a modern BIM application)
     Studio,
+    /// High Contrast (WCAG AA): pure black / white with a yellow accent and cyan selection
+    HighContrast,
 }
 
 impl Theme {
@@ -27,6 +29,7 @@ impl Theme {
             Theme::Nord => "Nord",
             Theme::TokyoNight => "Tokyo Night",
             Theme::Studio => "Studio",
+            Theme::HighContrast => "High Contrast",
         }
     }
     /// the next theme on click on the button in the tab bar
@@ -35,7 +38,8 @@ impl Theme {
             Theme::Dark => Theme::Nord,
             Theme::Nord => Theme::TokyoNight,
             Theme::TokyoNight => Theme::Studio,
-            Theme::Studio => Theme::Light,
+            Theme::Studio => Theme::HighContrast,
+            Theme::HighContrast => Theme::Light,
             Theme::Light => Theme::Dark,
         }
     }
@@ -65,6 +69,18 @@ pub fn border() -> Color32 {
 
 /// The base text height (px); 0 = the egui default. Set from `update()`.
 static FONT_BASE_PX: AtomicU32 = AtomicU32::new(0);
+
+/// Annotation scale (multiplier for dimensions / tags in the 3D viewport), separate from the UI font.
+static ANNOT_SCALE: AtomicU32 = AtomicU32::new(0);
+
+pub fn set_annotation_scale(v: f32) {
+    ANNOT_SCALE.store(v.to_bits(), Ordering::Relaxed);
+}
+
+pub fn annotation_font_size(base: f32) -> f32 {
+    let v = f32::from_bits(ANNOT_SCALE.load(Ordering::Relaxed));
+    if v.is_finite() && v > 0.0 { base * v } else { base }
+}
 
 pub fn set_font_base(px: f32) {
     FONT_BASE_PX.store(px.to_bits(), Ordering::Relaxed);
@@ -116,6 +132,16 @@ pub fn clash_col_a() -> [u8; 3] {
 
 pub fn clash_col_b() -> [u8; 3] {
     [40, 200, 70]
+}
+
+/// Clash colours actually used: the colour-blind safe pair (blue / orange, Okabe–Ito)
+/// replaces red / green when the preference is on. Text labels are always shown too.
+pub fn effective_clash_colors(s: &Settings) -> ([u8; 3], [u8; 3]) {
+    if s.color_blind {
+        ([0, 114, 178], [230, 159, 0])
+    } else {
+        (s.clash_ui.col_a, s.clash_ui.col_b)
+    }
 }
 
 pub fn dim_alpha_default() -> u8 {
@@ -318,6 +344,26 @@ pub struct Settings {
     /// the local MCP server (AI assistants: Claude, OpenCode, Ollama through an MCP client); off by default
     #[serde(default)]
     pub mcp: crate::mcp::McpSettings,
+    /// true on first run: shows welcome dialog with key shortcuts
+    #[serde(default = "yes")]
+    pub first_run: bool,
+    /// saved workspace presets (panel layouts), up to 4
+    #[serde(default = "default_workspaces")]
+    pub workspaces: [Option<crate::layout::UiLayout>; 4],
+    /// colour-blind safe clash palette (blue / orange instead of red / green)
+    #[serde(default)]
+    pub color_blind: bool,
+    /// annotation text scale in the 3D viewport (dimensions, tags, labels), independent of UI font
+    #[serde(default = "default_annotation_scale")]
+    pub annotation_scale: f32,
+}
+
+fn default_annotation_scale() -> f32 {
+    1.0
+}
+
+fn default_workspaces() -> [Option<crate::layout::UiLayout>; 4] {
+    [None, None, None, None]
 }
 
 fn default_vp_bg() -> String {
@@ -400,7 +446,7 @@ fn default_walk() -> f32 {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Theme::Dark, auto_cache: true, use_cache: true, recent: Vec::new(), tools: Default::default(), layout: Default::default(), walk_speed: default_walk(), gravity: false, collision: false, eye_height: 1.7, tree_levels: crate::app::default_tree_levels(), ribbon_min: false, ribbon_mode: RibbonMode::Full, sync_selection: false, sync_follow: true, visual_style: crate::render::VisualStyle::Realistic, nav_bar: true, units_mm: false, navis_units: auto(), romanian: false, ui_scale: default_ui_scale(), font_family: default_font_family(), font_size: default_font_size(), cad_view: crate::app::CadView::Current, cad_view_pos: default_cad_view_pos(), bcf_version: default_bcf_version(), section_cut_offset: default_cut_offset(), snap_cut_to_grid: true, scripts_dir: String::new(), script_params: std::collections::BTreeMap::new(), show_cad_plane: false, show_section_box: true, show_section_behind: true, snap_radius: default_snap_radius(), snap_types: default_snap_types(), unit_system: "m".into(), unit_precision: default_precision(), keybinds: std::collections::BTreeMap::new(), vp_root_label: default_vp_root(), clash_ui: ClashUiPrefs::default(), sel_rgb: default_sel_rgb(), sel_mix: default_sel_mix(), recent_cmds: Vec::new(), color_icons: true, vp_bg: default_vp_bg(), render_denoise: true, pt_gpu: true, software_gl: false, rt_samples: default_rt_samples(), light_bounces: default_light_bounces(), tex_res: 0, no_lod: false, ifc_mvd: crate::ifc_mvd::Mvd::Reference, ifc_map: crate::ifc_map::default_rules(), classifications: crate::classification::builtin(), check_updates: true, mcp: Default::default() }
+        Settings { theme: Theme::Dark, auto_cache: true, use_cache: true, recent: Vec::new(), tools: Default::default(), layout: Default::default(), walk_speed: default_walk(), gravity: false, collision: false, eye_height: 1.7, tree_levels: crate::app::default_tree_levels(), ribbon_min: false, ribbon_mode: RibbonMode::Full, sync_selection: false, sync_follow: true, visual_style: crate::render::VisualStyle::Realistic, nav_bar: true, units_mm: false, navis_units: auto(), romanian: false, ui_scale: default_ui_scale(), font_family: default_font_family(), font_size: default_font_size(), cad_view: crate::app::CadView::Current, cad_view_pos: default_cad_view_pos(), bcf_version: default_bcf_version(), section_cut_offset: default_cut_offset(), snap_cut_to_grid: true, scripts_dir: String::new(), script_params: std::collections::BTreeMap::new(), show_cad_plane: false, show_section_box: true, show_section_behind: true, snap_radius: default_snap_radius(), snap_types: default_snap_types(), unit_system: "m".into(), unit_precision: default_precision(), keybinds: std::collections::BTreeMap::new(), vp_root_label: default_vp_root(), clash_ui: ClashUiPrefs::default(), sel_rgb: default_sel_rgb(), sel_mix: default_sel_mix(), recent_cmds: Vec::new(), color_icons: true, vp_bg: default_vp_bg(), render_denoise: true, pt_gpu: true, software_gl: false, rt_samples: default_rt_samples(), light_bounces: default_light_bounces(), tex_res: 0, no_lod: false, ifc_mvd: crate::ifc_mvd::Mvd::Reference, ifc_map: crate::ifc_map::default_rules(), classifications: crate::classification::builtin(), check_updates: true, mcp: Default::default(), first_run: true, workspaces: default_workspaces(), color_blind: false, annotation_scale: 1.0 }
     }
 }
 
@@ -603,6 +649,22 @@ pub fn palette(t: Theme) -> Palette {
             label_bg: Color32::from_rgba_unmultiplied(17, 19, 23, 230),
             border: Color32::from_rgb(48, 54, 65),
         },
+        // High Contrast: pure black / white, yellow accent (WCAG AA on black), cyan selection
+        Theme::HighContrast => Palette {
+            accent: Color32::from_rgb(255, 214, 0),
+            vp_top: Color32::from_rgb(0, 0, 0),
+            vp_bottom: Color32::from_rgb(20, 20, 20),
+            overlay_text: Color32::WHITE,
+            overlay_weak: Color32::from_white_alpha(210),
+            overlay_btn: Color32::from_rgba_unmultiplied(0, 0, 0, 240),
+            elem_a: Color32::from_rgb(255, 85, 85),
+            elem_b: Color32::from_rgb(85, 255, 170),
+            gantt_bg: Color32::BLACK,
+            gantt_grid: Color32::from_rgb(90, 90, 90),
+            gantt_text: Color32::WHITE,
+            label_bg: Color32::from_rgba_unmultiplied(0, 0, 0, 240),
+            border: Color32::from_rgb(180, 180, 180),
+        },
     }
 }
 
@@ -642,6 +704,26 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
             v.error_fg_color = Color32::from_rgb(191, 97, 106);
             v.window_shadow = Shadow { offset: egui::vec2(0.0, 6.0), blur: 18.0, spread: 0.0, color: Color32::from_black_alpha(90) };
             v.popup_shadow = Shadow { offset: egui::vec2(0.0, 4.0), blur: 12.0, spread: 0.0, color: Color32::from_black_alpha(80) };
+        }
+        Theme::HighContrast => {
+            v.panel_fill = Color32::BLACK;
+            v.window_fill = Color32::BLACK;
+            v.extreme_bg_color = Color32::BLACK;
+            v.faint_bg_color = Color32::from_rgb(20, 20, 20);
+            v.code_bg_color = Color32::BLACK;
+            v.window_stroke = Stroke::new(2.0_f32, Color32::WHITE);
+            widget(&mut v.widgets.noninteractive, Color32::BLACK, Color32::WHITE, Color32::WHITE, 2.0);
+            widget(&mut v.widgets.inactive, Color32::from_rgb(20, 20, 20), Color32::WHITE, Color32::WHITE, 2.0);
+            widget(&mut v.widgets.hovered, Color32::from_rgb(50, 50, 50), p.accent, Color32::WHITE, 2.0);
+            widget(&mut v.widgets.active, p.accent, Color32::WHITE, Color32::BLACK, 2.0);
+            widget(&mut v.widgets.open, Color32::from_rgb(30, 30, 30), Color32::WHITE, Color32::WHITE, 2.0);
+            v.selection.bg_fill = Color32::from_rgb(0, 150, 255);
+            v.selection.stroke = Stroke::new(2.0_f32, Color32::WHITE);
+            v.hyperlink_color = Color32::from_rgb(0, 200, 255);
+            v.warn_fg_color = Color32::from_rgb(255, 214, 0);
+            v.error_fg_color = Color32::from_rgb(255, 85, 85);
+            v.window_shadow = Shadow::NONE;
+            v.popup_shadow = Shadow::NONE;
         }
         Theme::Studio => {
             v.panel_fill = Color32::from_rgb(17, 19, 24);
@@ -726,7 +808,8 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
     }
     // ---- "borderless" look (redesign): depth comes from surfaces, not from outlines.
     // All themes inherit the same rules; each keeps its own colours.
-    {
+    // High Contrast keeps its strong outlines (WCAG AA), so it skips this softening pass.
+    if t != Theme::HighContrast {
         let dark = v.dark_mode;
         // the tone a few units lighter (darker in the Light theme) than the panel
         let tone = |c: Color32, d: i16| {

@@ -23,7 +23,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.style_mut().spacing.item_spacing.x = 3.0;
                 // the Nord accent is light (cyan): dark text for contrast
-                let ftxt = match self.settings.theme { Theme::Nord => Color32::from_rgb(46, 52, 64), Theme::TokyoNight => Color32::from_rgb(26, 27, 38), _ => Color32::WHITE };
+                let ftxt = match self.settings.theme { Theme::Nord => Color32::from_rgb(46, 52, 64), Theme::TokyoNight => Color32::from_rgb(26, 27, 38), Theme::HighContrast => Color32::BLACK, _ => Color32::WHITE };
                 let fb = egui::Button::new(crate::theme::icon_job("≡", crate::i18n::tr("File "), 14.0, ftxt)).fill(accent()).rounding(crate::theme::RADIUS_MD).min_size(EV::new(78.0, 26.0));
                 let r = ui.add(fb);
                 let popup = ui.make_persistent_id("file_menu");
@@ -31,7 +31,33 @@ impl App {
                     ui.memory_mut(|m| m.toggle_popup(popup));
                 }
                 egui::popup_below_widget(ui, popup, &r, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| self.file_menu(ui));
-                ui.add_space(8.0);
+                ui.add_space(4.0);
+                // grouped tabs: Modeling / Coordination / Output / Advanced (collapsible menu)
+                let groups: [(&str, &[usize]); 4] = [
+                    ("Modeling", &[0, 1, 2]),
+                    ("Coordination", &[3, 4, 5, 6, 7]),
+                    ("Output", &[8, 9, 10, 11]),
+                    ("Advanced", &[12, 13]),
+                ];
+                let tab_names = ["Home", "Select", "Viewpoint", "Review", "Sections", "Annotation", "BIM", "Coordination", "Analyze", "Render", "Export", "Share", "Script", "View"];
+                let gr = ui.add(egui::Button::new(RichText::new("Groups ⏷").size(12.0)).fill(Color32::TRANSPARENT).stroke(Stroke::NONE).rounding(crate::theme::RADIUS_LG).min_size(EV::new(62.0, 26.0)));
+                let gid = ui.make_persistent_id("tab_groups");
+                if gr.clicked() { ui.memory_mut(|m| m.toggle_popup(gid)); }
+                egui::popup_below_widget(ui, gid, &gr, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+                    ui.set_min_width(170.0);
+                    for (gname, tabs) in groups {
+                        ui.label(RichText::new(gname).size(11.0).strong().color(accent()));
+                        for &i in tabs.iter() {
+                            if ui.selectable_label(self.ribbon_tab == i, crate::i18n::tr(tab_names[i])).clicked() {
+                                self.ribbon_tab = i;
+                                self.settings.ribbon_mode = crate::theme::RibbonMode::Full;
+                                ui.close_menu();
+                            }
+                        }
+                        ui.add_space(3.0);
+                    }
+                });
+                ui.add_space(4.0);
                 // The tabs now have the full width: the top bar is separate.
                 // Scrolling remains only for very narrow windows.
                 // narrow window: the tabs shrink (smaller minimum width, slightly smaller text) so that
@@ -1064,6 +1090,21 @@ impl App {
             }
             egui::popup_below_widget(ui, id, &r, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
                 ui.set_min_width(200.0);
+                // Recently closed panels
+                let history = self.settings.layout.panel_history.clone();
+                if !history.is_empty() {
+                    ui.label(RichText::new(crate::i18n::tr("Recently closed")).size(12.0).strong().color(accent()));
+                    ui.add_space(4.0);
+                    for p in history.iter().take(5) {
+                        if ui.selectable_label(false, crate::theme::title_job(p.title(), 14.0, ui.visuals().text_color())).clicked() {
+                            self.open_panel(*p);
+                            ui.close_menu();
+                        }
+                    }
+                    ui.separator();
+                    ui.add_space(4.0);
+                }
+                // All panels
                 for p in crate::layout::ALL_PANELS.iter() {
                     let mut open = self.settings.layout.is_open(*p);
                     if ui.checkbox(&mut open, crate::theme::title_job(p.title(), 14.0, ui.visuals().text_color())).changed() {
@@ -1130,6 +1171,7 @@ impl App {
                 (Theme::Dark, "🌙", "Dark theme"),
                 (Theme::Nord, "❄", "Nord theme"),
                 (Theme::TokyoNight, "🌃", "Tokyo Night theme"),
+                (Theme::HighContrast, "◐", "High Contrast theme (WCAG AA): black / white with yellow accent"),
                 (Theme::Light, "☀", "Light theme"),
             ] {
                 if rbtn(ui, icon, t.label(), tip, cur == t, true).clicked() && cur != t {

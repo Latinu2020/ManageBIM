@@ -64,7 +64,7 @@ impl App {
             let bw = side_w - 36.0;
             // vector icon + text (emojis have no glyphs in the UI font)
             let tcol = ui.visuals().text_color();
-            let on_accent = match self.settings.theme { Theme::Nord | Theme::TokyoNight => Color32::from_rgb(30, 36, 48), _ => Color32::WHITE };
+            let on_accent = match self.settings.theme { Theme::Nord | Theme::TokyoNight => Color32::from_rgb(30, 36, 48), Theme::HighContrast => Color32::BLACK, _ => Color32::WHITE };
             let big = |t: &str| egui::Button::new(crate::theme::title_job(t, 14.0, tcol)).min_size(EV::new(bw, 34.0)).fill(card_bg).stroke(Stroke::new(1.0_f32, border)).rounding(8.0);
             // Open… with a menu (model / project), like the Open button in Navisworks
             ui.horizontal(|ui| {
