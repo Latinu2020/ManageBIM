@@ -3,7 +3,12 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
-## 0.30.4 - 2026-11-29 (maintenance release)
+## 0.30.5 - 2026-11-29 (Clash Map rebuild)
+- **Clash Map rebuilt on the real 2D drawing**: the window now shows the actual TOP view produced by the same code as the DWG / PDF export and the "2D Drawing Preview" — Inventor style, thick cut outline, visible edges, dashed hidden lines, hatch, dimensions and annotations — on a cream sheet that fills the whole window (zoom with the wheel, pan with drag, double-click = fit). The 2D Drawing Preview window itself is untouched.
+- **Clash markers where the clash is**: every clash of the current test is drawn on the sheet at its real position, as a small sphere coloured by status (with a highlight and a dark outline so it reads on paper); the selected one gets a yellow ring and a number, numbers appear when zoomed in. Clashes respect the same status filter as the results list and, with a section box on, only those inside the box.
+- **Suggestion on the sheet**: the arrow to the nearest collision-free position and the alternative MEP route with the penetration rectangle are drawn in the same coordinates as the drawing.
+- **Window sizing**: the sheet and the details column take exactly the space the window has (like the 2D preview), so there is no empty area and the window can be dragged smaller / larger in any direction.
+- **Right column**: name, elements A / B, "How to fix" suggestion, status, editable comment, 🎯 Focus + Section box and the 2D close-up preview.
 - **Clash Map vertical resize unblocked**: the saved window height now subtracts only the real chrome (76 px) instead of 120 px, and the minimum height dropped to 180 px — the window can be dragged shorter/taller without the content forcing a minimum size. The 2D section drawing in the zoom preview is unchanged.
 - **8K texture error logged once**: a PBR material rejected by the layer limit is marked as failed per signature, so the `Too many textured materials for 8192 px` message no longer repeats on every UI frame. The hint now says to *lower* the texture size (lower resolution gives more layers).
 - **Texture upload without the huge staging buffer**: the GPU array is allocated once per size and filled layer by layer with `texSubImage3D` instead of copying every layer into one ~1 GB buffer in RAM (visible at 8K, where a layer is 256 MB).

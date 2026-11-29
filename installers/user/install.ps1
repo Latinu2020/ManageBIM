@@ -26,7 +26,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 # stamped by tools\make-setup.ps1 from Cargo.toml (the wizard and Settings > Apps show it)
-$version = '0.30.4'
+$version = '0.30.5'
 
 # --- locatii (redirectionate in modul test)
 if ($TestRoot) {

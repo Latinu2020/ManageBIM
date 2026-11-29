@@ -700,21 +700,21 @@ impl App {
         if !self.show_clash_map { return; }
         let mut open = true;
         let ti = self.cur_test.min(self.clash.tests.len().saturating_sub(1));
-        // Resizable by the user, fixed otherwise. The content is sized from the window's
-        // own saved size - NOT from ui.available_*(), which reports the whole screen and
-        // made the window grow to full screen. egui keeps the position / drag-resize state.
-        let (w, h) = self.clash.map_window_size;
-        let response = egui::Window::new("🗺 Clash Map")
+        // The same shell as the "2D Drawing Preview" window (icon title, size from the screen,
+        // resizable both ways). The content takes the space the window has - nothing is sized
+        // from a saved size, so the window can be dragged smaller or larger without fighting
+        // its own contents.
+        let screen = ctx.screen_rect();
+        let size = egui::vec2(980.0f32.min(screen.width() * 0.66), 640.0f32.min(screen.height() * 0.66));
+        egui::Window::new(crate::theme::icon_job("🗺", "Clash Map — top view", 13.0, ctx.style().visuals.text_color()))
             .id(egui::Id::new("clash_map_window"))
             .open(&mut open)
-            .default_size([w.max(320.0), h.max(180.0)])
-            .min_size([320.0, 180.0])
+            .default_size(size)
+            .min_width(420.0)
+            .min_height(300.0)
             .resizable(true)
+            .collapsible(false)
             .show(ctx, |ui| self.clash_map_ui(ui, ti));
-        if let Some(r) = response {
-            let s = r.response.rect.size();
-            self.clash.map_window_size = (s.x.max(320.0), s.y.max(180.0));
-        }
         self.show_clash_map = open;
     }
 
@@ -759,54 +759,59 @@ impl App {
         });
         ui.separator();
 
-        // map on the left, details panel on the right.
-        // Size from the WINDOW's own saved size, never from ui.available_*() (that is the
-        // whole screen and made the window grow to full screen).
-        // subtract more than the real chrome (frame + title + toolbar) so the content
-        // is always SMALLER than the window - otherwise it grows by a few px each frame.
-        let inner_w = (self.clash.map_window_size.0 - 48.0).max(280.0);
-        // subtract only the real chrome (frame + title + toolbar + caption), so the window
-        // can be dragged to a short height; the details panel scrolls inside its own box.
-        let inner_h = (self.clash.map_window_size.1 - 76.0).max(96.0);
-        // responsive: on a small window the details column shrinks; the map keeps working
-        let detail_w = (inner_w * 0.34).clamp(140.0, 320.0);
+        // The sheet takes ALL the space the window has left (like the 2D Drawing Preview), so
+        // there is no empty area and the window resizes freely in any direction.
+        let avail = ui.available_size();
+        let detail_w = (avail.x * 0.30).clamp(200.0, 320.0);
         ui.horizontal_top(|ui| {
-            // ---------------- left: the 2D map
+            // ---------------- left: the 2D top drawing
             ui.vertical(|ui| {
-                let avail = inner_w - detail_w - 12.0;
-                let h = inner_h.max(96.0);
-                let (rect, resp) = ui.allocate_exact_size(egui::vec2(avail.max(120.0), h), Sense::click_and_drag());
+                let a = ui.available_size();
+                let w = (a.x - detail_w - 14.0).max(160.0);
+                let h = a.y.max(120.0);
+                let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, h), Sense::click_and_drag());
                 let pnt = ui.painter();
-                pnt.rect_filled(rect, crate::theme::RADIUS_MD, Color32::from_rgb(12, 14, 19));
-                pnt.rect_stroke(rect, crate::theme::RADIUS_MD, Stroke::new(1.0_f32, crate::theme::border()));
+                // cream sheet, like the "2D Drawing Preview" window
+                let paper = Color32::from_rgb(246, 243, 232);
+                let ink = Color32::from_rgb(20, 22, 26);
+                pnt.rect_filled(rect, crate::theme::RADIUS_MD, paper);
+                pnt.rect_stroke(rect, crate::theme::RADIUS_MD, Stroke::new(1.0_f32, Color32::from_rgb(120, 124, 132)));
+                let frame = rect.shrink(10.0);
+                pnt.rect_stroke(frame, 0.0, Stroke::new(1.2_f32, ink));
+                // double-click = fit, like the 2D preview window
+                if resp.double_clicked() {
+                    self.clash_map_view = (1.0, 0.0, 0.0);
+                }
 
-                // bounds of clash points (X/Y), or of the active section box (TOP footprint)
-                let (mut minx, mut miny) = (f32::INFINITY, f32::INFINITY);
-                let (mut maxx, mut maxy) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
-                let sec_on = self.section.enabled && self.section.mode == crate::app::SectionMode::Box;
-                if sec_on {
-                    // the Top section: X/Y bounds of the section box
-                    let amin = [self.section.bmin[0], self.section.bmin[1]];
-                    let amax = [self.section.bmax[0], self.section.bmax[1]];
-                    minx = amin[0].min(amax[0]);
-                    maxx = amin[0].max(amax[0]);
-                    miny = amin[1].min(amax[1]);
-                    maxy = amin[1].max(amax[1]);
+                // The REAL 2D drawing of the TOP view - the same source as the DWG / PDF export
+                // and as the "2D Drawing Preview": Inventor style, thick cut outline, visible
+                // edges, dashed hidden lines, hatch, dimensions.
+                let prev_view = self.settings.cad_view;
+                self.settings.cad_view = crate::app::CadView::Top;
+                let drawing = self.section_drawing();
+                self.settings.cad_view = prev_view;
+                let o = self.origin_f64();
+                let draw_area = frame.shrink(6.0);
+                let (segs, texts) = drawing.map(|(s, t, _, _)| (s, t)).unwrap_or_default();
+
+                // bounds: the drawing AND every clash point, so both are always in view
+                let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+                for (_, s) in &segs {
+                    x0 = x0.min(s[0]).min(s[2]);
+                    y0 = y0.min(s[1]).min(s[3]);
+                    x1 = x1.max(s[0]).max(s[2]);
+                    y1 = y1.max(s[1]).max(s[3]);
                 }
                 if let Some(t) = self.clash.tests.get(ti) {
                     for r in &t.results {
-                        let keep = !sec_on || (r.point[0] >= minx - 0.05 && r.point[0] <= maxx + 0.05 && r.point[1] >= miny - 0.05 && r.point[1] <= maxy + 0.05);
-                        if !keep { continue; }
-                        minx = minx.min(r.point[0]); miny = miny.min(r.point[1]);
-                        maxx = maxx.max(r.point[0]); maxy = maxy.max(r.point[1]);
+                        let (wx, wy) = (r.point[0] as f64 + o.x, r.point[1] as f64 + o.y);
+                        x0 = x0.min(wx); x1 = x1.max(wx);
+                        y0 = y0.min(wy); y1 = y1.max(wy);
                     }
                 }
-                let pad = 1.0_f32;
-                minx -= pad; miny -= pad; maxx += pad; maxy += pad;
-                let spanx = (maxx - minx).max(1e-6);
-                let spany = (maxy - miny).max(1e-6);
+                let has_drawing = x0 <= x1;
 
-                // zoom (scroll) + pan (drag), clamped so the map never leaves the view
+                // zoom (wheel) + pan (drag), clamped so the sheet never leaves the view
                 let zoom = self.clash_map_view.0.clamp(0.5, 8.0);
                 if resp.hovered() {
                     let sc = ui.input(|i| i.raw_scroll_delta.y);
@@ -820,43 +825,60 @@ impl App {
                     self.clash_map_view.1 = (self.clash_map_view.1 + d.x / rect.width().max(1.0)).clamp(-0.9, 0.9);
                     self.clash_map_view.2 = (self.clash_map_view.2 - d.y / rect.height().max(1.0)).clamp(-0.9, 0.9);
                 }
-                let (px, py, z) = (self.clash_map_view.1, self.clash_map_view.2, self.clash_map_view.0.clamp(0.5, 8.0));
-                let ts = |x: f32, y: f32| -> Pos2 {
-                    let sx = ((x - minx) / spanx - 0.5) * z + 0.5 + px;
-                    let sy = ((y - miny) / spany - 0.5) * z + 0.5 + py;
-                    Pos2::new(rect.min.x + 14.0 + sx * (rect.width() - 28.0), rect.max.y - 14.0 - sy * (rect.height() - 28.0))
+                let z = self.clash_map_view.0.clamp(0.5, 8.0);
+                let (bw, bh) = ((x1 - x0).max(1e-3), (y1 - y0).max(1e-3));
+                let fit = ((draw_area.width() as f64 / bw).min(draw_area.height() as f64 / bh)) as f32;
+                let sc = fit * z;
+                let c = draw_area.center() + EV::new(self.clash_map_view.1 * draw_area.width(), -self.clash_map_view.2 * draw_area.height());
+                let (cx, cy) = ((x0 + x1) * 0.5, (y0 + y1) * 0.5);
+                // model coordinates (metres, with the project origin) -> sheet pixels
+                let ts = |x: f64, y: f64| -> Pos2 {
+                    Pos2::new(c.x + ((x - cx) as f32) * sc, c.y - ((y - cy) as f32) * sc)
                 };
+                // local model coordinates (a clash point) -> sheet pixels
+                let tsl = |x: f32, y: f32| -> Pos2 { ts(x as f64 + o.x, y as f64 + o.y) };
 
-                // the active section box (TOP footprint) drawn on the map, with the
-                // footprints of the elements inside it — a 2D section look, clash dots on top
-                if sec_on {
-                    let sbox = crate::model::Aabb {
-                        min: Vec3::from(self.section.bmin),
-                        max: Vec3::from(self.section.bmax),
+                if !has_drawing {
+                    pnt.text(rect.center(), Align2::CENTER_CENTER,
+                        "No drawing yet - turn on the section box (or load a model) to see the top view",
+                        FontId::proportional(13.0), Color32::from_rgb(90, 90, 90));
+                } else {
+                    let clip = pnt.with_clip_rect(draw_area.expand(2.0));
+                    let rank = |l: &str| match l.to_ascii_uppercase().as_str() {
+                        "HATCH" | "GRIDS" | "LEVELS" | "DIMS" => 0,
+                        "HIDDEN" | "BEHIND" => 1,
+                        "VISIBLE" => 2,
+                        _ => 3,
                     };
-                    let cyan = Color32::from_rgb(90, 220, 255);
-                    let mut drawn = 0usize;
-                    for (_, m) in self.loaded_models() {
-                        for e in &m.elements {
-                            if drawn >= 3000 { break; }
-                            let bb = e.aabb;
-                            if !bb.is_valid() || !bb.overlaps(&sbox, 0.0) { continue; }
-                            let a = ts(bb.min.x.min(bb.max.x), bb.min.y.min(bb.max.y));
-                            let b = ts(bb.max.x.max(bb.min.x), bb.max.y.max(bb.min.y));
-                            let r = egui::Rect::from_two_pos(a, b).intersect(rect);
-                            if r.width() < 0.5 || r.height() < 0.5 { continue; }
-                            pnt.rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(140, 180, 230, 10));
-                            pnt.rect_stroke(r, 0.0, Stroke::new(0.7_f32, Color32::from_rgba_unmultiplied(140, 180, 230, 80)));
-                            drawn += 1;
+                    let mut order: Vec<usize> = (0..segs.len()).collect();
+                    order.sort_by_key(|&i| rank(&segs[i].0));
+                    let thick = (1.7 * z.sqrt()).clamp(1.2, 3.0);
+                    for i in order {
+                        let (layer, s) = &segs[i];
+                        let (a, b) = (ts(s[0], s[1]), ts(s[2], s[3]));
+                        if !draw_area.expand(40.0).intersects(egui::Rect::from_two_pos(a, b)) {
+                            continue;
+                        }
+                        match rank(layer) {
+                            0 => {
+                                let col = if layer.eq_ignore_ascii_case("HATCH") { Color32::from_rgb(150, 150, 145) } else { Color32::from_rgb(70, 95, 140) };
+                                clip.line_segment([a, b], Stroke::new(0.6_f32, col));
+                            }
+                            1 => {
+                                clip.extend(egui::Shape::dashed_line(&[a, b], Stroke::new(0.8_f32, Color32::from_rgb(95, 98, 105)), 5.0, 3.0));
+                            }
+                            2 => {
+                                clip.line_segment([a, b], Stroke::new(1.0_f32, ink));
+                            }
+                            _ => {
+                                clip.line_segment([a, b], Stroke::new(thick, ink));
+                            }
                         }
                     }
-                    let p1 = ts(minx - pad * 0.5, miny - pad * 0.5);
-                    let p2 = ts(maxx + pad * 0.5, maxy + pad * 0.5);
-                    let rsec = egui::Rect::from_two_pos(p1, p2);
-                    pnt.rect_stroke(rsec, crate::theme::RADIUS_MD, Stroke::new(1.5_f32, cyan));
-                    pnt.rect_filled(rsec, 1.0, Color32::from_rgba_unmultiplied(90, 220, 255, 12));
-                    pnt.text(rsec.center(), egui::Align2::CENTER_CENTER, "SECTION TOP",
-                        egui::FontId::proportional(11.0), cyan);
+                    for t in &texts {
+                        let size = (t.mm as f32 * 2.2 * z.sqrt()).clamp(7.0, 18.0);
+                        clip.text(ts(t.x, t.y), Align2::LEFT_BOTTOM, &t.s, FontId::proportional(size), Color32::from_rgb(25, 30, 40));
+                    }
                 }
 
                 // smooth alternative route + penetration rectangle (MEP only)
@@ -872,33 +894,45 @@ impl App {
                     Some(crate::routing::detour_route(from, goal, &bb, 0.3))
                 }).unwrap_or_default();
 
-                // clash dots (no grid)
+                // The clashes are the ones of the current test, with the same filter as the
+                // results list and only inside the section box when it is on - so the sheet and
+                // the Clash Detective always show the same set.
+                let sec_on = self.section.enabled && self.section.mode == crate::app::SectionMode::Box;
+                let (bmin, bmax) = (self.section.bmin, self.section.bmax);
+                let flt = self.clash.filter;
+                // the clash markers: a small sphere at the exact position of each clash
                 if let Some(t) = self.clash.tests.get(ti) {
                     for (i, r) in t.results.iter().enumerate() {
-                        let c = ts(r.point[0], r.point[1]);
+                        if flt.is_some_and(|f| r.status != f) { continue; }
+                        if sec_on && (r.point[0] < bmin[0] || r.point[0] > bmax[0]
+                            || r.point[1] < bmin[1] || r.point[1] > bmax[1]
+                            || r.point[2] < bmin[2] || r.point[2] > bmax[2]) { continue; }
+                        let c = tsl(r.point[0], r.point[1]);
                         if !rect.contains(c) { continue; }
                         let selected = sel == Some(i);
                         let col = c32(r.status.color());
+                        let rad = if selected { 8.0 } else { 5.5 };
+                        pnt.circle_filled(c, rad, col);
+                        pnt.circle_stroke(c, rad, Stroke::new(1.2_f32, Color32::from_rgb(20, 22, 26)));
+                        // the highlight makes it read as a sphere, not a flat dot
+                        pnt.circle_filled(c - EV::new(rad * 0.32, rad * 0.32), rad * 0.34, Color32::from_white_alpha(210));
                         if selected {
-                            pnt.circle_filled(c, 8.0, Color32::from_rgb(255, 214, 0));
-                            pnt.circle_stroke(c, 11.0, Stroke::new(2.0_f32, Color32::WHITE));
-                        } else {
-                            pnt.circle_filled(c, 5.5, col);
+                            pnt.circle_stroke(c, rad + 4.5, Stroke::new(2.0_f32, Color32::from_rgb(255, 214, 0)));
                         }
                         // labels appear when zoomed in (easy to find a specific clash)
                         if z > 2.0 || selected {
                             let lbl = if selected { format!("{} ●", i + 1) } else { format!("{}", i + 1) };
-                            pnt.text(c + EV::new(9.0, -9.0), Align2::LEFT_BOTTOM, lbl,
+                            pnt.text(c + EV::new(rad + 3.0, -rad - 3.0), Align2::LEFT_BOTTOM, lbl,
                                 egui::FontId::proportional(11.0),
-                                if selected { Color32::from_rgb(255, 214, 0) } else { Color32::from_white_alpha(190) });
+                                if selected { Color32::from_rgb(120, 84, 0) } else { Color32::from_rgb(60, 62, 70) });
                         }
                     }
                 }
 
                 // suggested move: from the element to the free position
                 if let Some((_, _, _, Some(hint))) = &cached {
-                    let from = ts(hint.from.x, hint.from.y);
-                    let to = ts(hint.to.x, hint.to.y);
+                    let from = tsl(hint.from.x, hint.from.y);
+                    let to = tsl(hint.to.x, hint.to.y);
                     let d = to - from;
                     if d.length() > 2.0 {
                         pnt.line_segment([from, to], Stroke::new(3.0_f32, Color32::from_rgb(255, 214, 0)));
@@ -917,11 +951,11 @@ impl App {
                 if !route.0.is_empty() {
                     let cyan = Color32::from_rgb(90, 220, 255);
                     for w in route.0.windows(2) {
-                        pnt.line_segment([ts(w[0].0, w[0].1), ts(w[1].0, w[1].1)], Stroke::new(2.5_f32, cyan));
+                        pnt.line_segment([tsl(w[0].0, w[0].1), tsl(w[1].0, w[1].1)], Stroke::new(2.5_f32, cyan));
                     }
                     if let Some((cx, cy, w, h)) = route.1 {
-                        let a = ts(cx - w * 0.5, cy - h * 0.5);
-                        let b = ts(cx + w * 0.5, cy + h * 0.5);
+                        let a = tsl(cx - w * 0.5, cy - h * 0.5);
+                        let b = tsl(cx + w * 0.5, cy + h * 0.5);
                         let r = egui::Rect::from_min_max(a, b);
                         pnt.rect_filled(r, 2.0, Color32::from_rgba_unmultiplied(90, 220, 255, 45));
                         pnt.rect_stroke(r, 2.0, Stroke::new(2.0_f32, cyan));
@@ -935,7 +969,7 @@ impl App {
                         let mut best: Option<(usize, f32)> = None;
                         if let Some(t) = self.clash.tests.get(ti) {
                             for (i, r) in t.results.iter().enumerate() {
-                                let c = ts(r.point[0], r.point[1]);
+                                let c = tsl(r.point[0], r.point[1]);
                                 let dd = c.distance(pos);
                                 if dd < 14.0 && best.map(|(_, b)| dd < b).unwrap_or(true) { best = Some((i, dd)); }
                             }
@@ -947,15 +981,21 @@ impl App {
                         }
                     }
                 }
-                ui.label(RichText::new(format!("{} clashes · scroll = zoom · drag = pan", n)).weak().small());
+                // the zoom indicator is painted INSIDE the sheet (like the 2D preview window):
+                // a label below the sheet would add height and push the window to grow
+                pnt.text(rect.min + EV::new(14.0, rect.height() - 14.0), Align2::LEFT_BOTTOM,
+                    format!("TOP view  ·  {:.0}%  ·  {} clashes  ·  wheel: zoom  ·  drag: pan  ·  double-click: fit",
+                        self.clash_map_view.0.clamp(0.5, 8.0) * 100.0, n),
+                    FontId::proportional(10.0), Color32::from_rgb(110, 110, 110));
             });
 
             // ---------------- right: details panel
             ui.add_space(8.0);
             ui.vertical(|ui| {
-                // Fixed box from the window size; the details scroll inside it.
-                // Without this, the content min-size pushed the window to full screen.
-                ui.allocate_ui_with_layout(EV::new(detail_w, inner_h), egui::Layout::top_down(egui::Align::Min), |ui| {
+                // The details take the height the window has and scroll inside it: the content
+                // never asks for more, so the window does not grow by itself.
+                let dh = ui.available_height().max(120.0);
+                ui.allocate_ui_with_layout(EV::new(detail_w, dh), egui::Layout::top_down(egui::Align::Min), |ui| {
                 ui.set_width(detail_w);
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 egui::Frame::none().fill(Color32::from_rgb(22, 26, 34)).rounding(crate::theme::RADIUS_MD).inner_margin(egui::Margin::same(8.0)).show(ui, |ui| {
