@@ -1580,6 +1580,10 @@ impl App {
                 label_bg(painter, lp, &m.value(), mcol);
             }
         }
+        // --- move suggestion for the selected clash (opt-in, Clash Detective)
+        if self.clash.show_move_hint {
+            self.draw_move_hint(painter, &vp, rect);
+        }
         if let Tool::Measure(k) = self.tool {
             let mut pts = self.cur_measure.clone();
             if let Some(s) = snap {
@@ -1860,7 +1864,76 @@ impl App {
         }
     }
 
-    pub(super) fn draw_measure(&self, painter: &egui::Painter, vp: &Mat4, rect: Rect, k: MeasureKind, pts: &[Vec3], col: Color32) {
+    /// Draws the optional "move suggestion" arrow + ghost outline for the selected clash.
+/// Called only when `clash.show_move_hint` is on, so the 3D view stays clean by default.
+fn draw_move_hint(&self, painter: &egui::Painter, vp: &Mat4, rect: Rect) {
+    // the clash currently selected in the Clash Detective results
+    let Some(i) = self.cur_result.or_else(|| self.sel_results.iter().next().copied()) else { return };
+    let Some(test) = self.clash.tests.get(self.cur_test) else { return };
+    let Some(found) = test.results.get(i) else { return };
+    let Some((_, ea)) = self.elem(found.a) else { return };
+    let Some((_, eb)) = self.elem(found.b) else { return };
+    if !ea.aabb.is_valid() || !eb.aabb.is_valid() { return; }
+
+    // 0.25 m clearance grid, look up to 3 m away
+    let mut hint = crate::routing::suggest_move(&ea.aabb, &eb.aabb, 0.25, 3.0);
+    if hint.is_none() {
+        hint = crate::routing::suggest_move_vertical(&ea.aabb, &eb.aabb, 0.25, 3.0);
+    }
+    let Some(hint) = hint else { return };
+
+    let yellow = Color32::from_rgb(255, 214, 0);
+    let Some(from) = to_screen(vp, rect, hint.from) else { return };
+    let Some(to) = to_screen(vp, rect, hint.to) else { return };
+
+    // dashed arrow from current position to the suggested one
+    let seg = to - from;
+    let len = seg.length();
+    if len > 1.0 {
+        let dir = seg / len;
+        let normal = EV::new(-dir.y, dir.x);
+        let mut t = 0.0;
+        while t < len {
+            let e = (t + 9.0).min(len);
+            painter.line_segment([from + dir * t, from + dir * e], Stroke::new(2.5_f32, yellow));
+            t += 15.0;
+        }
+        // arrowhead
+        let tip = to;
+        let back = tip - dir * 12.0;
+        let w = normal * 5.0;
+        painter.line_segment([tip, back + w], Stroke::new(2.5_f32, yellow));
+        painter.line_segment([tip, back - w], Stroke::new(2.5_f32, yellow));
+    }
+
+    // ghost outline of element A at the suggested position (bounding box corners)
+    let size = ea.aabb.size();
+    let c = hint.to;
+    let corners = [
+        c + Vec3::new(-size.x, -size.y, -size.z) * 0.5,
+        c + Vec3::new( size.x, -size.y, -size.z) * 0.5,
+        c + Vec3::new( size.x,  size.y, -size.z) * 0.5,
+        c + Vec3::new(-size.x,  size.y, -size.z) * 0.5,
+        c + Vec3::new(-size.x, -size.y,  size.z) * 0.5,
+        c + Vec3::new( size.x, -size.y,  size.z) * 0.5,
+        c + Vec3::new( size.x,  size.y,  size.z) * 0.5,
+        c + Vec3::new(-size.x,  size.y,  size.z) * 0.5,
+    ];
+    let sp: Vec<Option<Pos2>> = corners.iter().map(|p| to_screen(vp, rect, *p)).collect();
+    for (a, b) in [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)] {
+        if let (Some(p), Some(q)) = (sp[a], sp[b]) {
+            painter.line_segment([p, q], Stroke::new(1.5_f32, yellow.gamma_multiply(0.75)));
+        }
+    }
+
+    // origin marker
+    painter.circle_stroke(from, 5.0, Stroke::new(2.0_f32, yellow));
+    // label with distance, direction and clearance
+    let label = format!("{} mută {:.2} m · clearance {:.2} m", hint.dir_label, hint.distance, hint.clearance);
+    label_bg(painter, to + EV::new(0.0, -14.0), &label, yellow);
+}
+
+pub(super) fn draw_measure(&self, painter: &egui::Painter, vp: &Mat4, rect: Rect, k: MeasureKind, pts: &[Vec3], col: Color32) {
         let sp: Vec<Option<Pos2>> = pts.iter().map(|p| to_screen(vp, rect, *p)).collect();
         for w in sp.windows(2) {
             if let (Some(a), Some(b)) = (w[0], w[1]) {

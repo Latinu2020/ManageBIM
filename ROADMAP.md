@@ -21,6 +21,16 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 
 ## Focus now — stability of the existing application
 
+### Deferred to 0.30.0 — clash "Apply move" hardening
+- [ ] Undo clean for `apply_move_hint` (verify Ctrl+Z restores `elem_offsets`).
+- [ ] Audit log for every move (GUID + delta + timestamp), not only the Outbox file.
+- [ ] Confirmation dialog before applying a move (avoid accidental edits).
+- [ ] Atomic write + validation for `Outbox\moves.txt` (temp + rename, checksum line).
+- [ ] Geometry-based validation of the suggested position (tri-tri test, not just AABB).
+- [ ] Configurable safety margin (default 0.3 m instead of the fixed 0.25 m).
+- [ ] Integration test: clash → suggestion → apply → Outbox → undo.
+- [ ] MCP tools `get_move_suggestion` / `apply_move`.
+
 - [ ] Run the fuzz targets (`tools\fuzz.ps1`, needs nightly + cargo-fuzz) for HDR / BIMC / LAS.
 - [ ] Repeat the damaged-file robustness run (6,559 variants in 0.29.1) and the 40-reload endurance test.
 - [ ] Add-in matrix on every installed Autodesk version. Result here: AutoCAD 2025 4/4 PASS,
