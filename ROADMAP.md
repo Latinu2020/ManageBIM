@@ -3,7 +3,12 @@
 What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature index is in
 [FEATURE_BACKLOG.md](FEATURE_BACKLOG.md).
 
-## Current build — 0.30.3 (maintenance release)
+## Current build — 0.30.4 (maintenance release)
+
+- [x] Clash Map window can be resized vertically (chrome margin 76 px, minimum height 180 px).
+- [x] 8K texture limit error is logged once per rejected material (signature) and the hint says to lower the texture resolution for more layers.
+- [x] Texture upload no longer builds a ~1 GB staging buffer in RAM (layers are sent one by one); 8K carries a warning in Settings.
+- [ ] Optional: load the secondary PBR maps (normal / roughness / metallic / AO) at half the albedo resolution — at 8K they are 4 of the 5 maps decoded per material and the detail difference is invisible.
 
 - [x] Clash Map 2D section drawing: footprints of the elements inside the section box cube, clash dots filtered by the box (X/Y/Z), preview drawn as a real 2D top view (visible / hidden edges) with every clash in the cube projected on it.
 - [x] README redesign in the UI-brief style, in English, with screenshots and the exported application icon.
@@ -17,7 +22,7 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 - [x] Suggestion validated against all nearby elements; configurable safety margin (default 0.3 m).
 - [x] Pre-build `tools\backcheck.ps1` (version consistency, scripts wired, CHANGELOG, clippy 0 warnings).
 - [x] `verify-release.ps1` now runs headless `--check` + `test-ui.ps1` screenshot smoke.
-- [ ] Commit + publish 0.30.3 after `verify-release.ps1` passes.
+- [ ] Commit + publish 0.30.4 after `verify-release.ps1` passes.
 
 ### Next — texture layer budget at 8K
 - [ ] At 8192 px each GPU layer is 256 MB. The current limit is 3 layers = 1 PBR material (2 packed layers + headroom), so assigning more textured materials at 8K logs `Too many textured materials...` for every rejected material. Decide: raise the layer budget / add a GPU-memory setting, or keep 8K for one hero material and document 4K/2K for large material sets.
@@ -30,7 +35,7 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 - [x] After adjusting the section box, only the clashes inside the box are shown (filter by the section AABB), so the map matches the 3D section view.
 
 ### 0.29.7 (pushed, CI pending)
-- [x] Clash move suggestion overlay (opt-in) — superseded by 0.30.3 simplification.
+- [x] Clash move suggestion overlay (opt-in) — superseded by 0.30.4 simplification.
 
 ### 0.29.6 (published)
 
@@ -50,7 +55,7 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 
 ## Focus now — stability of the existing application
 
-### Deferred to 0.30.3 — clash "Apply move" hardening
+### Deferred to 0.30.4 — clash "Apply move" hardening
 - [ ] Undo clean for `apply_move_hint` (verify Ctrl+Z restores `elem_offsets`).
 - [ ] Audit log for every move (GUID + delta + timestamp), not only the Outbox file.
 - [ ] Confirmation dialog before applying a move (avoid accidental edits).

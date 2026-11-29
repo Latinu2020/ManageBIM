@@ -707,13 +707,13 @@ impl App {
         let response = egui::Window::new("🗺 Clash Map")
             .id(egui::Id::new("clash_map_window"))
             .open(&mut open)
-            .default_size([w.max(320.0), h.max(220.0)])
-            .min_size([320.0, 220.0])
+            .default_size([w.max(320.0), h.max(180.0)])
+            .min_size([320.0, 180.0])
             .resizable(true)
             .show(ctx, |ui| self.clash_map_ui(ui, ti));
         if let Some(r) = response {
             let s = r.response.rect.size();
-            self.clash.map_window_size = (s.x.max(320.0), s.y.max(220.0));
+            self.clash.map_window_size = (s.x.max(320.0), s.y.max(180.0));
         }
         self.show_clash_map = open;
     }
@@ -765,14 +765,16 @@ impl App {
         // subtract more than the real chrome (frame + title + toolbar) so the content
         // is always SMALLER than the window - otherwise it grows by a few px each frame.
         let inner_w = (self.clash.map_window_size.0 - 48.0).max(280.0);
-        let inner_h = (self.clash.map_window_size.1 - 120.0).max(160.0);
+        // subtract only the real chrome (frame + title + toolbar + caption), so the window
+        // can be dragged to a short height; the details panel scrolls inside its own box.
+        let inner_h = (self.clash.map_window_size.1 - 76.0).max(96.0);
         // responsive: on a small window the details column shrinks; the map keeps working
         let detail_w = (inner_w * 0.34).clamp(140.0, 320.0);
         ui.horizontal_top(|ui| {
             // ---------------- left: the 2D map
             ui.vertical(|ui| {
                 let avail = inner_w - detail_w - 12.0;
-                let h = inner_h.max(120.0);
+                let h = inner_h.max(96.0);
                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(avail.max(120.0), h), Sense::click_and_drag());
                 let pnt = ui.painter();
                 pnt.rect_filled(rect, crate::theme::RADIUS_MD, Color32::from_rgb(12, 14, 19));

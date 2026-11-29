@@ -123,6 +123,12 @@ impl App {
                             }
                             ui.label(RichText::new(format!("(max {} layers)", crate::materials::max_textures())).small().weak());
                         });
+                        // 8K costs ~1 GB of GPU memory for a single material and freezes the view
+                        // while the maps are decoded: say it where the option is chosen.
+                        if crate::materials::tex_size() >= 8192 {
+                            ui.label(egui::RichText::new("⚠ 8K is very heavy: about 1 GB of graphics memory for ONE material and a long freeze while the textures load. Choose 4K unless you render close-ups or print large.")
+                                .small().color(egui::Color32::from_rgb(255, 170, 60)));
+                        }
                         if ui.checkbox(&mut self.settings.no_lod, "Full detail in 3D view (disable adaptive LOD)")
                             .on_hover_text("Normally small elements are skipped while the camera moves to keep the view smooth; the PNG / path trace render always uses the full model. Turn this on to see every element even while moving.")
                             .changed()

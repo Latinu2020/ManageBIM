@@ -80,6 +80,10 @@ pub struct Renderer {
     pub captured: Option<Result<Frame, String>>,
     fbo: Option<(glow::Framebuffer, glow::Renderbuffer, glow::Renderbuffer, u32, u32)>,
     tex: Option<glow::Texture>,
+    /// the size (px) and the allocated depth of the texture array, so new layers are uploaded
+    /// one by one (texSubImage3D) instead of re-sending the whole array every time
+    tex_n: u32,
+    tex_depth: usize,
     /// contact shading (SSAO): the program, the targets (cached by size) and an empty VAO for the full-screen triangle
     aoprog: Option<glow::Program>,
     ao_targets: Vec<AoTargets>,
@@ -542,7 +546,7 @@ impl Default for Renderer {
 
 impl Renderer {
     pub fn new() -> Renderer {
-        Renderer { lists: None, prog: None, meshes: HashMap::new(), pprog: None, points: HashMap::new(), aoprog: None, ao_targets: Vec::new(), ao_vao: None, ao_failed: false, sprog: None, shadow_fbo: None, shadow_state: None, shadow_failed: false, pending: Vec::new(), error: None, capture: None, captured: None, fbo: None, tex: None, pt_live: None, gpu_live: Default::default(), pt_job: None, gpu_off: Default::default() }
+        Renderer { lists: None, prog: None, meshes: HashMap::new(), pprog: None, points: HashMap::new(), aoprog: None, ao_targets: Vec::new(), ao_vao: None, ao_failed: false, sprog: None, shadow_fbo: None, shadow_state: None, shadow_failed: false, pending: Vec::new(), error: None, capture: None, captured: None, fbo: None, tex: None, tex_n: 0, tex_depth: 0, pt_live: None, gpu_live: Default::default(), pt_job: None, gpu_off: Default::default() }
     }
 
     unsafe fn init(&mut self, gl: &glow::Context) {
@@ -606,6 +610,10 @@ impl Renderer {
         self.upload_textures(gl, &[vec![200u8; n * n * 4]]);
     }
 
+    /// The array holds exactly the layers in use. Each layer is sent with texSubImage3D, so the
+    /// driver never has to copy the whole set (at 8K that intermediate buffer was ~1 GB of RAM).
+    /// Note: a GL array texture cannot grow, so adding a layer still recreates it - which is why
+    /// 8K (256 MB / layer) stays expensive and 4K is the sane choice for several materials.
     unsafe fn upload_textures(&mut self, gl: &glow::Context, layers: &[Vec<u8>]) {
         if layers.is_empty() {
             return;
@@ -613,16 +621,19 @@ impl Renderer {
         if let Some(t) = self.tex.take() {
             gl.delete_texture(t);
         }
-        let n = crate::materials::tex_size() as i32;
+        let n = crate::materials::tex_size();
+        let layer = (n as usize) * (n as usize) * 4;
         let Ok(t) = gl.create_texture() else { return };
         gl.active_texture(glow::TEXTURE1);
         gl.bind_texture(glow::TEXTURE_2D_ARRAY, Some(t));
-        let mut all = Vec::with_capacity(layers.len() * (n * n * 4) as usize);
-        for l in layers {
-            all.extend_from_slice(l);
-        }
         gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
-        gl.tex_image_3d(glow::TEXTURE_2D_ARRAY, 0, glow::RGBA8 as i32, n, n, layers.len() as i32, 0, glow::RGBA, glow::UNSIGNED_BYTE, Some(&all));
+        gl.tex_image_3d(glow::TEXTURE_2D_ARRAY, 0, glow::RGBA8 as i32, n as i32, n as i32, layers.len() as i32, 0, glow::RGBA, glow::UNSIGNED_BYTE, None);
+        for (k, l) in layers.iter().enumerate() {
+            if l.len() < layer {
+                continue;
+            }
+            gl.tex_sub_image_3d(glow::TEXTURE_2D_ARRAY, 0, 0, 0, k as i32, n as i32, n as i32, 1, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(&l[..layer]));
+        }
         gl.generate_mipmap(glow::TEXTURE_2D_ARRAY);
         gl.tex_parameter_i32(glow::TEXTURE_2D_ARRAY, glow::TEXTURE_MIN_FILTER, glow::LINEAR_MIPMAP_LINEAR as i32);
         gl.tex_parameter_i32(glow::TEXTURE_2D_ARRAY, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
@@ -631,6 +642,8 @@ impl Renderer {
         gl.bind_texture(glow::TEXTURE_2D_ARRAY, None);
         gl.active_texture(glow::TEXTURE0);
         self.tex = Some(t);
+        self.tex_n = n;
+        self.tex_depth = layers.len();
     }
 
     unsafe fn apply_uploads(&mut self, gl: &glow::Context) {

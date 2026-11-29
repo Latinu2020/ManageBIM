@@ -8,12 +8,12 @@
 
 Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open city formats together; run clash detection and model checks; produce 2D drawings, reports and path-traced renders — and stay in sync with Revit and Navisworks.
 
-[![Download for Windows](https://img.shields.io/badge/Download-Windows%20installer%200.30.3-2563eb?style=for-the-badge&logo=windows)](https://github.com/Latinu2020/ManageBIM/releases/latest)
+[![Download for Windows](https://img.shields.io/badge/Download-Windows%20installer%200.30.4-2563eb?style=for-the-badge&logo=windows)](https://github.com/Latinu2020/ManageBIM/releases/latest)
 &nbsp;
 [![All releases](https://img.shields.io/badge/All%20releases-Linux%20%C2%B7%20FreeBSD%20%C2%B7%20Windows-334155?style=for-the-badge&logo=github)](https://github.com/Latinu2020/ManageBIM/releases)
 
 [![Build](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml/badge.svg)](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/version-0.30.3-blue)
+![Version](https://img.shields.io/badge/version-0.30.4-blue)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20FreeBSD-0078d4)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -29,7 +29,7 @@ Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open cit
 - [Overview](#overview)
 - [Design direction](#design-direction)
 - [Download and install](#download-and-install)
-- [What's new in 0.30.3](#whats-new-in-0301)
+- [What's new in 0.30.4](#whats-new-in-0301)
 - [Features](#features)
 - [Supported formats](#supported-formats)
 - [Gallery](#gallery)
@@ -150,9 +150,9 @@ Verify final combinations with a contrast tool — WCAG AA targets: at least **4
 
 | Platform | Package | Notes |
 |---|---|---|
-| **Windows 10 / 11** (x64) | [ManageBIM-Setup-0.30.3.exe](https://github.com/Latinu2020/ManageBIM/releases/latest) | Setup wizard with Revit, Navisworks and AutoCAD / Plant 3D add-ins, OpenCascade runtime, Intel Open Image Denoise, software OpenGL fallback and scanned PBR material library. Per-user install, no administrator rights. |
-| **Linux** (x86-64) | [ManageBIM-0.30.3-x86_64.AppImage](https://github.com/Latinu2020/ManageBIM/releases/latest) | Single file: `chmod +x` and run. |
-| **FreeBSD** (x86-64) | [ManageBIM-0.30.3-freebsd-x86_64.tar.gz](https://github.com/Latinu2020/ManageBIM/releases/latest) | Unpack and run `./ManageBIM`; requires `pkg install mesa-libs libxkbcommon`. |
+| **Windows 10 / 11** (x64) | [ManageBIM-Setup-0.30.4.exe](https://github.com/Latinu2020/ManageBIM/releases/latest) | Setup wizard with Revit, Navisworks and AutoCAD / Plant 3D add-ins, OpenCascade runtime, Intel Open Image Denoise, software OpenGL fallback and scanned PBR material library. Per-user install, no administrator rights. |
+| **Linux** (x86-64) | [ManageBIM-0.30.4-x86_64.AppImage](https://github.com/Latinu2020/ManageBIM/releases/latest) | Single file: `chmod +x` and run. |
+| **FreeBSD** (x86-64) | [ManageBIM-0.30.4-freebsd-x86_64.tar.gz](https://github.com/Latinu2020/ManageBIM/releases/latest) | Unpack and run `./ManageBIM`; requires `pkg install mesa-libs libxkbcommon`. |
 
 **Windows notes**
 
@@ -166,7 +166,7 @@ Verify final combinations with a contrast tool — WCAG AA targets: at least **4
 
 ---
 
-## What's new in 0.30.3
+## What's new in 0.30.4
 
 Maintenance release on top of 0.30.0:
 - **Clash Map window** — now resizes only when *you* drag it: no more moving or growing by itself. The window is small enough to fit any display, and the two-column layout adapts to narrow widths.
@@ -376,7 +376,7 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 - Ready-to-copy client configurations in the AI connection window; `ManageBIM.exe --mcp-stdio` bridges clients that use stdio.
 - A read-only mode blocks every tool that changes the model.
 - `get_render_status` reports Ray Trace samples, resolution, denoise state and GPU errors; `capture_view(live: true)` returns the accumulated 3D view instead of a new offscreen render.
-- New in 0.30.3: 2D Clash Map with move suggestions, editable status / comments and Focus + Section box; one-click MCP start/stop; pre-build backcheck; headless `--check` + UI screenshot smoke in verify-release.
+- New in 0.30.4: 2D Clash Map with move suggestions, editable status / comments and Focus + Section box; one-click MCP start/stop; pre-build backcheck; headless `--check` + UI screenshot smoke in verify-release.
 - New in 0.29.6: welcome dialog, Settings search, recently closed panels, Alt+1..4 focus, High Contrast theme, workspace presets, colour-blind clash colours, contextual F1, annotation scale, ribbon tab groups (all from the UX roadmap).
 - New in 0.29.5: `get_performance`, `set_performance`, `run_check`, `get_log`, `load_price_catalog`, `get_cost`, `export_cost` — full test and 5D verification from the assistant.
 

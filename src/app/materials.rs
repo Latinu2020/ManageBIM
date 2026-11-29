@@ -77,6 +77,8 @@ impl App {
         }
     }
 
+    /// Sends the whole set: a GL array texture cannot grow, so it is recreated. The renderer
+    /// uploads it layer by layer (no big intermediate buffer in RAM).
     fn push_textures(&mut self) {
         let all: Vec<Vec<u8>> = self.tex_layers.iter().map(|t| t.1.clone()).collect();
         self.renderer.lock().unwrap_or_else(|e| e.into_inner()).pending.push(Upload::Textures(all));
@@ -89,6 +91,11 @@ impl App {
             return self.texture_layer(&m.texture);
         }
         let sig = format!("{}|{}|{}|{}|{}|{}|{}|{}|{}", m.texture, m.normal_map, m.roughness_map, m.metallic_map, m.ao_map, m.height_map, m.normal_strength, m.rough_mult, m.metal_mult);
+        // a material that could not be uploaded is remembered, so the error is logged once
+        // per signature instead of on every UI frame
+        if self.tex_failed.contains(&sig) {
+            return None;
+        }
         if self.tex_loaded_res != crate::materials::tex_size() {
             self.tex_layers.clear();
             self.pbr_layers.clear();
@@ -99,8 +106,9 @@ impl App {
             return Some(*l);
         }
         if self.tex_layers.len() + 2 > crate::materials::max_textures() {
+            self.tex_failed.insert(sig);
             self.error(format!(
-                "Too many textured materials for {} px (max {} layers / {} textured materials). Only materials used in Assignments load textures - remove unused rules or increase Texture size in Settings › Appearance (higher resolution means fewer layers, lower means more).",
+                "Too many textured materials for {} px (max {} layers / {} textured materials). Only materials used in Assignments load textures - remove unused rules or lower Texture size in Settings › Appearance (lower resolution means more layers, higher means fewer).",
                 crate::materials::tex_size(), crate::materials::max_textures(), crate::materials::max_textures() / 2
             ));
             return None;

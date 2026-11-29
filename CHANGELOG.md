@@ -3,7 +3,12 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
-## 0.30.3 - 2026-11-29 (maintenance release)
+## 0.30.4 - 2026-11-29 (maintenance release)
+- **Clash Map vertical resize unblocked**: the saved window height now subtracts only the real chrome (76 px) instead of 120 px, and the minimum height dropped to 180 px — the window can be dragged shorter/taller without the content forcing a minimum size. The 2D section drawing in the zoom preview is unchanged.
+- **8K texture error logged once**: a PBR material rejected by the layer limit is marked as failed per signature, so the `Too many textured materials for 8192 px` message no longer repeats on every UI frame. The hint now says to *lower* the texture size (lower resolution gives more layers).
+- **Texture upload without the huge staging buffer**: the GPU array is allocated once per size and filled layer by layer with `texSubImage3D` instead of copying every layer into one ~1 GB buffer in RAM (visible at 8K, where a layer is 256 MB).
+- **8K warning in Settings**: choosing 8K now shows that it costs about 1 GB of graphics memory for a single material and freezes the view while the maps load; 4K is recommended for normal use.
+- **`tools\test-project-check.ps1`** (new): opens a real project through MCP on a separate instance with a temporary profile, measures how long the models and the materials take and reports the texture errors — used to confirm the 8K cost on this machine.
 - **Clash Map — 2D section drawing**: with a section box active, the map draws the footprints of all elements inside the cube and shows only the clashes inside it (X/Y/Z). The preview in the details panel is now a real 2D top drawing with visible (solid) and hidden (dashed) edges from the same hidden-line removal used by the "2D view" of the section box, and it projects every clash inside the cube as a sphere marker. The window keeps its vertical resize (content sized from the saved window size; details scroll independently).
 - **README**: redesigned in the style of the UI brief (design direction, principles, preserved layout, visual rules, zone styling, interactive states, acceptance criteria), in English, with screenshots and the new application icon exported from `tools/icon_gen.rs` (`docs/images/managebim-icon.png`).
 - **Clash Map window stability**: it no longer moves or grows by itself — egui remembers the size/position and the content never asks for more room than the window has. Resizing is done only by dragging the window edge; the two-column layout adapts to narrow widths.
