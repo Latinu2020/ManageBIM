@@ -281,7 +281,7 @@ impl App {
                 if ui.selectable_label(self.show_clash_matrix, "▦ Matrix").on_hover_text("Clash matrix: Selection A × Selection B, the results of each test").clicked() {
                     self.show_clash_matrix = !self.show_clash_matrix;
                 }
-            });
+                            });
         });
         if let Some(job) = &self.clash.job {
             let left = self.clash.queue.len();
@@ -294,21 +294,28 @@ impl App {
                 }
             });
         }
-        // ---- the tabs: Rules | Select | Results | Report
+        // ---- the tabs: Rules | Select | Results | Map (only with clashes) | Report
         let ti = self.cur_test.min(self.clash.tests.len() - 1);
+        let has_clashes = self.clash.tests[ti].results.iter().any(|r| r.status != ClashStatus::Resolved);
         ui.horizontal(|ui| {
             let nres = self.clash.tests[ti].results.len();
             let nrules = self.clash.tests[ti].rules.count(self.clash.tests[ti].ignore_same_file);
             ui.selectable_value(&mut self.clash.subtab, 1, format!("Rules ({nrules})"));
             ui.selectable_value(&mut self.clash.subtab, 2, "Select");
             ui.selectable_value(&mut self.clash.subtab, 0, format!("Results ({nres})"));
+            if has_clashes {
+                ui.selectable_value(&mut self.clash.subtab, 4, "🗺 Map");
+            }
             ui.selectable_value(&mut self.clash.subtab, 3, "Report");
         });
         ui.separator();
+        // if the Map tab was selected but clashes were cleared, fall back to Results
+        if self.clash.subtab == 4 && !has_clashes { self.clash.subtab = 0; }
         match self.clash.subtab {
             1 => self.clash_rules_ui(ui, ti),
             2 => self.clash_select_ui(ui, ti),
             3 => self.clash_report_ui(ui, ti),
+            4 => self.clash_map_ui(ui, ti),
             _ => self.clash_results(ui, ti),
         }
     }
@@ -695,8 +702,152 @@ impl App {
         }
     }
 
-    /// The Report tab: the reports and exports of the current test / all tests.
-    pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
+    /// 2D Clash Map tab: top view (X/Y) with all clashes and the suggestion for
+    /// the selected one. Visible only while the test has clashes.
+    pub(super) fn clash_map_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
+        // copy the data we need so no borrow of `self` survives into the closures below
+        let pts: Vec<[f32; 3]> = self.clash.tests.get(ti).map(|t| t.results.iter().map(|r| r.point).collect()).unwrap_or_default();
+        let cols: Vec<Color32> = self.clash.tests.get(ti).map(|t| t.results.iter().map(|r| c32(r.status.color())).collect()).unwrap_or_default();
+        let n = pts.len();
+        if n == 0 {
+            ui.label("No clashes in this test yet — run the test first.");
+            return;
+        }
+        ui.label(RichText::new("Top view (X → right, Y → up) · click a dot to select the clash in 3D").small().weak());
+        ui.add_space(4.0);
+
+        let mut min = egui::vec2(f32::INFINITY, f32::INFINITY);
+        let mut max = egui::vec2(f32::NEG_INFINITY, f32::NEG_INFINITY);
+        for p in &pts {
+            min.x = min.x.min(p[0]); min.y = min.y.min(p[1]);
+            max.x = max.x.max(p[0]); max.y = max.y.max(p[1]);
+        }
+        let pad = 0.6f32;
+        min -= egui::Vec2::splat(pad);
+        max += egui::Vec2::splat(pad);
+
+        let h = (ui.available_height() - 52.0).max(180.0);
+        let (rect, map_resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), h), Sense::click());
+        let pnt = ui.painter();
+        pnt.rect_filled(rect, crate::theme::RADIUS_MD, Color32::from_rgb(16, 18, 24));
+        pnt.rect_stroke(rect, crate::theme::RADIUS_MD, Stroke::new(1.0_f32, crate::theme::border()));
+
+        let to_screen = |x: f32, y: f32| -> Pos2 {
+            let sx = (x - min.x) / (max.x - min.x).max(1e-6);
+            let sy = (y - min.y) / (max.y - min.y).max(1e-6);
+            Pos2::new(rect.min.x + 12.0 + sx * (rect.width() - 24.0), rect.max.y - 12.0 - sy * (rect.height() - 24.0))
+        };
+
+        for k in 1..4 {
+            let t = k as f32 / 4.0;
+            let gx = rect.min.x + 12.0 + t * (rect.width() - 24.0);
+            let gy = rect.max.y - 12.0 - t * (rect.height() - 24.0);
+            pnt.line_segment([Pos2::new(gx, rect.min.y + 8.0), Pos2::new(gx, rect.max.y - 8.0)], Stroke::new(1.0_f32, Color32::from_white_alpha(12)));
+            pnt.line_segment([Pos2::new(rect.min.x + 8.0, gy), Pos2::new(rect.max.x - 8.0, gy)], Stroke::new(1.0_f32, Color32::from_white_alpha(12)));
+        }
+
+        let sel = self.cur_result.or_else(|| self.sel_results.iter().next().copied());
+        let cached = self.clash.move_hint_cache.clone();
+        // alternative route (Plant 3D style) for the selected MEP clash
+        let alt_route: Vec<(f32, f32)> = sel.and_then(|i| {
+            let r = self.clash.tests.get(ti)?.results.get(i)?;
+            let ta = self.elem(r.a).map(|(_, e)| e.ifc_type.as_str()).unwrap_or("");
+            let tb = self.elem(r.b).map(|(_, e)| e.ifc_type.as_str()).unwrap_or("");
+            if !crate::routing::is_mep(ta) && !crate::routing::is_mep(tb) { return None; }
+            let obs_id = if crate::routing::is_mep(ta) { r.b } else { r.a };
+            let bb = self.elem(obs_id)?.1.aabb;
+            let dir = (1.0_f32, 0.0);
+            Some(crate::routing::orthogonal_detour(Vec3::from(r.point), dir, &bb, 0.3, 2.0))
+        }).unwrap_or_default();
+        for (i, pt) in pts.iter().enumerate() {
+            let c = to_screen(pt[0], pt[1]);
+            let selected = sel == Some(i);
+            if selected {
+                if let Some((_, _, _, Some(hint))) = &cached {
+                    let to = to_screen(hint.to.x, hint.to.y);
+                    let d = to - c;
+                    if d.length() > 2.0 {
+                        pnt.line_segment([c, to], Stroke::new(2.0_f32, Color32::from_rgb(255, 214, 0)));
+                        let dir = d / d.length();
+                        let nn = EV::new(-dir.y, dir.x) * 4.0;
+                        pnt.line_segment([to, to - dir * 8.0 + nn], Stroke::new(2.0_f32, Color32::from_rgb(255, 214, 0)));
+                        pnt.line_segment([to, to - dir * 8.0 - nn], Stroke::new(2.0_f32, Color32::from_rgb(255, 214, 0)));
+                    }
+                }
+                pnt.circle_filled(c, 6.0, Color32::from_rgb(255, 214, 0));
+                pnt.circle_stroke(c, 8.0, Stroke::new(2.0_f32, Color32::WHITE));
+            } else {
+                pnt.circle_filled(c, 4.0, cols.get(i).copied().unwrap_or(Color32::WHITE));
+            }
+        }
+
+        // draw the alternative route as a dashed orthogonal line with elbows
+        if alt_route.len() > 1 {
+            let cyan = Color32::from_rgb(90, 220, 255);
+            for w in alt_route.windows(2) {
+                let a = to_screen(w[0].0, w[0].1);
+                let b = to_screen(w[1].0, w[1].1);
+                let d = b - a;
+                let len = d.length();
+                if len < 1.0 { continue; }
+                let u = d / len;
+                let mut t = 0.0;
+                while t < len {
+                    let e = (t + 7.0).min(len);
+                    pnt.line_segment([a + u * t, a + u * e], Stroke::new(2.0_f32, cyan));
+                    t += 12.0;
+                }
+            }
+            // elbow markers
+            for p in alt_route.iter().skip(1).take(alt_route.len() - 2) {
+                let q = to_screen(p.0, p.1);
+                pnt.circle_filled(q, 3.0, cyan);
+            }
+        }
+
+        if let Some(pos) = map_resp.interact_pointer_pos() {
+            if rect.contains(pos) {
+                let mut best: Option<(usize, f32)> = None;
+                for (i, pt) in pts.iter().enumerate() {
+                    let c = to_screen(pt[0], pt[1]);
+                    let d = c.distance(pos);
+                    if d < 12.0 && best.map(|(_, bd)| d < bd).unwrap_or(true) { best = Some((i, d)); }
+                }
+                if let Some((i, _)) = best {
+                    self.cur_result = Some(i);
+                    self.apply(crate::app::Action::FocusClash(ti, i));
+                }
+            }
+        }
+
+        ui.add_space(6.0);
+        // recommendation: which side of the clash is easier to move
+        if let Some(i) = sel {
+            let types = self.clash.tests.get(ti).and_then(|t| t.results.get(i)).map(|r| {
+                let a = self.elem(r.a).map(|(_, e)| e.ifc_type.clone()).unwrap_or_default();
+                let b = self.elem(r.b).map(|(_, e)| e.ifc_type.clone()).unwrap_or_default();
+                (a, b)
+            }).unwrap_or_default();
+            let (side, reason) = crate::routing::preferred_side(&types.0, &types.1);
+            let what = if side == 0 { &types.0 } else { &types.1 };
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("💡").color(Color32::from_rgb(255, 214, 0)));
+                ui.label(RichText::new(format!("Easier to move: {} — {}", what, reason)).small());
+            });
+        }
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(format!("{n} clashes")).weak().small());
+            if !alt_route.is_empty() {
+                ui.label(RichText::new("· cyan = alternative route (MEP)").small().color(Color32::from_rgb(90, 220, 255)));
+            }
+            if ui.button("💡 Show in 3D").on_hover_text("Show the suggestion arrow in the 3D view for the selected clash").clicked() {
+                self.clash.show_move_hint = !self.clash.show_move_hint;
+                self.update_hint_cache();
+            }
+        });
+    }
+
+pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
         let has = !self.clash.tests[ti].results.is_empty();
         egui::Grid::new("creport").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
             ui.strong("Current test");
@@ -829,7 +980,10 @@ impl App {
                 }
             });
             ui.checkbox(&mut self.clash.highlight_all, "Highlight all clashes").on_hover_text("Colour the items of every open clash (A light red, B light green)");
-            ui.checkbox(&mut self.clash.show_move_hint, "Show move suggestion").on_hover_text("For the selected clash: draw an arrow and a ghost outline of Item 1 at the nearest collision-free position, with the distance and clearance. Turn it off to keep the 3D view clean.");
+            let hint_label = if self.clash.show_move_hint { "💡 Hide suggestion" } else { "💡 Suggest fix" };
+            if ui.button(hint_label).on_hover_text("Show an arrow + ghost in 3D with the nearest collision-free position for Item 1. Click again to hide.").clicked() {
+                self.clash.show_move_hint = !self.clash.show_move_hint;
+            }
             ui.checkbox(&mut self.clash.auto_zoom, "Auto-zoom");
             let mut prefs = self.settings.clash_ui.clone();
             ui.checkbox(&mut prefs.animate, "Animate").on_hover_text("The camera flies smoothly to each clash (Animate transitions)");
@@ -879,7 +1033,7 @@ impl App {
             if ui.button("⇄ SwitchBack").on_hover_text("Send this clash back to Revit / Navisworks: camera + the two elements, as a ManageBIM issue viewpoint").clicked() {
                 self.switchback();
             }
-        });
+            });
         // ---- status / grouping / export
         ui.horizontal_wrapped(|ui| {
             for s in ClashStatus::ALL {

@@ -438,14 +438,20 @@ impl App {
 
     pub fn pathtrace_step(&mut self, ctx: &eframe::egui::Context) {
         let Some(job) = self.pt.job.clone() else { return; };
-        let count = job.count.load(std::sync::atomic::Ordering::Relaxed);
-        if count == 0 {
-            ctx.request_repaint();
-            return;
-        }
         // The worker holds the mutex while it renders a whole sample. With try_lock
         // we do not block the UI thread (at 512/1024 px the app would otherwise seem frozen).
         let done = job.done.load(std::sync::atomic::Ordering::Relaxed);
+        // Freeze the elapsed time as soon as the render is done, even when it finished
+        // with 0 samples (e.g. the GPU job ended before the first read-back). Otherwise
+        // `done_at` stays None and the progress label keeps counting up for ever.
+        if done && self.pt.done_at.is_none() {
+            self.pt.done_at = Some(job.started.elapsed().as_secs_f32());
+        }
+        let count = job.count.load(std::sync::atomic::Ordering::Relaxed);
+        if count == 0 {
+            if !done { ctx.request_repaint(); }
+            return;
+        }
         // after it finishes the image no longer changes: we do not rebuild the texture every frame
         if done && self.pt.notified && self.pt.tex.is_some() {
             return;

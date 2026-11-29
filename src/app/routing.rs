@@ -1,0 +1,79 @@
+//! Application-side helper for the clash "move suggestion" overlay (0.30.0).
+//! Purely informative: it computes where element A could go to clear the clash,
+//! without changing the model. The user decides what to do in the authoring tool.
+
+use super::*;
+
+impl App {
+    /// Nearby bounding boxes of every loaded element except `skip`, within `radius`
+    /// of a clash point.
+    fn nearby_obstacles(&self, point: Vec3, radius: f32, skip: ElemId) -> Vec<Aabb> {
+        let region = Aabb {
+            min: point - Vec3::splat(radius),
+            max: point + Vec3::splat(radius),
+        };
+        let mut out = Vec::new();
+        for (mi, m) in self.loaded_models() {
+            for (e, el) in m.elements.iter().enumerate() {
+                let id = ElemId { m: mi as u32, e: e as u32 };
+                if id == skip || !el.aabb.is_valid() { continue; }
+                if el.aabb.overlaps(&region, 0.0) {
+                    out.push(el.aabb);
+                }
+            }
+        }
+        out
+    }
+
+    /// Compute (and cache) the suggestion for the clash currently selected in
+    /// Clash Detective. Works for EVERY clash: when the selection changes, the
+    /// cache key changes and the suggestion is recomputed once. Within a frame
+    /// the cached value is reused, so the whole model is not rescanned 60x/second.
+    /// The safety margin comes from Settings › Clash (default 0.3 m).
+    pub fn current_move_hint(&self) -> Option<crate::routing::MoveHint> {
+        let i = self.cur_result.or_else(|| self.sel_results.iter().next().copied())?;
+        let margin = self.settings.clash_ui.move_margin.clamp(0.05, 2.0);
+        let msig = self.model_sig();
+        if let Some((ci, cm, csig, cached)) = &self.clash.move_hint_cache {
+            if *ci == i && (*cm - margin).abs() < 1e-6 && *csig == msig {
+                return cached.clone();
+            }
+        }
+
+        let hint = self.compute_move_hint(i, margin);
+        // `self` is borrowed immutably by this method; the caller updates the cache
+        // through update_hint_cache() on the next mutable borrow. Store the key here
+        // via interior mutability is not needed: see update_hint_cache().
+        hint
+    }
+
+    /// Recompute and store the cache. Called once per frame from the UI, before drawing.
+    pub fn update_hint_cache(&mut self) {
+        if !self.clash.show_move_hint { return; }
+        let Some(i) = self.cur_result.or_else(|| self.sel_results.iter().next().copied()) else { return };
+        let margin = self.settings.clash_ui.move_margin.clamp(0.05, 2.0);
+        let msig = self.model_sig();
+        if let Some((ci, cm, csig, _)) = &self.clash.move_hint_cache {
+            if *ci == i && (*cm - margin).abs() < 1e-6 && *csig == msig { return; }
+        }
+        let hint = self.compute_move_hint(i, margin);
+        self.clash.move_hint_cache = Some((i, margin, msig, hint));
+    }
+
+    fn compute_move_hint(&self, i: usize, margin: f32) -> Option<crate::routing::MoveHint> {
+        let test = self.clash.tests.get(self.cur_test)?;
+        let found = test.results.get(i)?;
+        let (_, ea) = self.elem(found.a)?;
+        let (_, eb) = self.elem(found.b)?;
+        if !ea.aabb.is_valid() || !eb.aabb.is_valid() { return None; }
+
+        let obstacles = self.nearby_obstacles(Vec3::from(found.point), 4.0, found.a);
+        let mut hint = crate::routing::suggest_move_among(&ea.aabb, &obstacles, margin, 3.0);
+        if hint.is_none() {
+            hint = crate::routing::suggest_move_vertical_among(&ea.aabb, &obstacles, margin, 3.0);
+        }
+        let mut hint = hint?;
+        hint.id = found.a;
+        Some(hint)
+    }
+}

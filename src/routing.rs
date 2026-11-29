@@ -13,6 +13,10 @@ use glam::Vec3;
 pub struct MoveHint {
     /// the element that would be moved (clash item A)
     pub id: ElemId,
+    /// which side of the clash was chosen (0 = item A, 1 = item B)
+    pub side: u8,
+    /// why this side was chosen (e.g. "easy to reroute (MEP)")
+    pub reason: &'static str,
     /// current centre of the element
     pub from: Vec3,
     /// suggested centre (first collision-free position found)
@@ -23,6 +27,64 @@ pub struct MoveHint {
     pub clearance: f32,
     /// direction, as a short arrow label (e.g. "↖", "→")
     pub dir_label: &'static str,
+}
+
+/// How easy it is to move an element to resolve a clash (lower = easier / preferred).
+/// Pipes, ducts and cables are routed around structure; walls and slabs are usually
+/// fixed. Used by the Clash Map to recommend which side of a clash to move.
+pub fn move_difficulty(ifc_type: &str) -> u8 {
+    let t = ifc_type.to_ascii_lowercase();
+    if t.contains("pipe") || t.contains("duct") || t.contains("cable") || t.contains("conduit") || t.contains("flowterminal") || t.contains("flowsegment") { 0 }
+    else if t.contains("covering") || t.contains("plate") || t.contains("member") { 1 }
+    else if t.contains("door") || t.contains("window") || t.contains("furnishing") { 2 }
+    else if t.contains("beam") || t.contains("column") || t.contains("wall") || t.contains("slab") || t.contains("footing") || t.contains("pile") { 4 }
+    else { 3 }
+}
+
+pub fn difficulty_label(ifc_type: &str) -> &'static str {
+    match move_difficulty(ifc_type) {
+        0 => "easy to reroute (MEP)",
+        1 => "moderate (covering / plate)",
+        2 => "moderate (door / window)",
+        3 => "review",
+        _ => "structural — avoid moving",
+    }
+}
+
+/// Choose the side of a clash that is easier to move. Returns (element index 0/1, reason).
+pub fn preferred_side(type_a: &str, type_b: &str) -> (u8, &'static str) {
+    let da = move_difficulty(type_a);
+    let db = move_difficulty(type_b);
+    if da < db { (0, difficulty_label(type_a)) }
+    else if db < da { (1, difficulty_label(type_b)) }
+    else { (0, "both similar — review") }
+}
+
+/// A simple orthogonal (90° elbow) alternative route in 2D, in the style of
+/// Plant 3D: from the clash point, step sideways around the obstacle, then
+/// forward past it, then back toward the original direction. Returns the
+/// waypoints (X/Y) of the detour, or an empty vector if no route is needed.
+///
+/// `obstacle` is the AABB of the element we must avoid; `dir` is the intended
+/// route direction (unit X/Y); `clearance` is the margin around the obstacle.
+pub fn orthogonal_detour(from: Vec3, dir: (f32, f32), obstacle: &Aabb, clearance: f32, extent: f32) -> Vec<(f32, f32)> {
+    if !obstacle.is_valid() { return Vec::new(); }
+    let c = obstacle.center();
+    let half = obstacle.size() * 0.5;
+    // pick the side (left / right of `dir`) with more free room
+    let normal = (-dir.1, dir.0);
+    let to_obs = Vec3::new(c.x - from.x, c.y - from.y, 0.0);
+    let side = if to_obs.x * normal.0 + to_obs.y * normal.1 >= 0.0 { 1.0 } else { -1.0 };
+    let off = half.x.max(half.y) + clearance;
+    let back = extent;
+    let p1 = (from.x + normal.0 * off * side, from.y + normal.1 * off * side);
+    let p2 = (p1.0 + dir.0 * back, p1.1 + dir.1 * back);
+    let p3 = (p2.0 - normal.0 * off * side, p2.1 - normal.1 * off * side);
+    vec![(from.x, from.y), p1, p2, p3]
+}
+
+pub fn is_mep(ifc_type: &str) -> bool {
+    move_difficulty(ifc_type) == 0
 }
 
 /// The 8 horizontal directions, with an arrow glyph for the hint label.
@@ -70,6 +132,7 @@ pub fn suggest_move(
                 if best.as_ref().is_none_or(|b| d < b.distance) {
                     best = Some(MoveHint {
                         id: ElemId { m: 0, e: 0 }, // filled in by the caller
+                        side: 0, reason: "", // filled in by compute_move_hint
                         from,
                         to,
                         distance: d,
@@ -82,6 +145,51 @@ pub fn suggest_move(
         r += step;
     }
     best
+}
+
+/// Like `suggest_move`, but checks the candidate against *all* nearby obstacles.
+/// Avoids "solving" a clash by moving an element into a third, unrelated wall.
+pub fn suggest_move_among(a_bb: &Aabb, obstacles: &[Aabb], step: f32, max_dist: f32) -> Option<MoveHint> {
+    if !a_bb.is_valid() { return None; }
+    let from = a_bb.center();
+    let size = a_bb.size();
+    let mut best: Option<MoveHint> = None;
+    let mut r = step;
+    while r <= max_dist {
+        for (dx, dy, label) in DIRS {
+            let to = Vec3::new(from.x + dx * r, from.y + dy * r, from.z);
+            let moved = Aabb { min: to - size * 0.5, max: to + size * 0.5 };
+            if obstacles.iter().all(|o| !moved.overlaps(o, 0.0)) {
+                let clearance = obstacles.iter().map(|o| moved.dist(o)).fold(f32::INFINITY, f32::min);
+                let d = (to - from).length();
+                if best.as_ref().is_none_or(|b| d < b.distance) {
+                    best = Some(MoveHint { id: ElemId { m: 0, e: 0 }, side: 0, reason: "", from, to, distance: d, clearance, dir_label: label });
+                }
+            }
+        }
+        r += step;
+    }
+    best
+}
+
+/// Vertical fallback checked against all obstacles.
+pub fn suggest_move_vertical_among(a_bb: &Aabb, obstacles: &[Aabb], step: f32, max_dist: f32) -> Option<MoveHint> {
+    if !a_bb.is_valid() { return None; }
+    let from = a_bb.center();
+    let size = a_bb.size();
+    let mut r = step;
+    while r <= max_dist {
+        for (dz, label) in [(1.0_f32, "↑ over"), (-1.0_f32, "↓ under")] {
+            let to = Vec3::new(from.x, from.y, from.z + dz * r);
+            let moved = Aabb { min: to - size * 0.5, max: to + size * 0.5 };
+            if obstacles.iter().all(|o| !moved.overlaps(o, 0.0)) {
+                let clearance = obstacles.iter().map(|o| moved.dist(o)).fold(f32::INFINITY, f32::min);
+                return Some(MoveHint { id: ElemId { m: 0, e: 0 }, side: 0, reason: "", from, to, distance: (to - from).length(), clearance, dir_label: label });
+            }
+        }
+        r += step;
+    }
+    None
 }
 
 /// Vertical fallback: try moving up (over) or down (under) the obstacle. Used
@@ -102,6 +210,7 @@ pub fn suggest_move_vertical(a_bb: &Aabb, b_bb: &Aabb, step: f32, max_dist: f32)
                 let d = (to - from).length();
                 return Some(MoveHint {
                     id: ElemId { m: 0, e: 0 },
+                    side: 0, reason: "",
                     from,
                     to,
                     distance: d,
@@ -141,6 +250,17 @@ mod tests {
         let a = bb(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
         let b = bb(0.0, 0.0, 0.0, 100.0, 100.0, 100.0);
         assert!(suggest_move(&a, &b, 0.5, 4.0).is_none());
+    }
+
+    #[test]
+    fn avoids_a_third_unrelated_obstacle() {
+        let a = bb(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+        let b = bb(1.0, 0.0, 0.0, 1.0, 1.0, 2.0);
+        let third = bb(-1.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+        let h = suggest_move_among(&a, &[b, third], 0.5, 4.0).unwrap();
+        let moved = bb(h.to.x, h.to.y, h.to.z, 1.0, 1.0, 1.0);
+        assert!(!moved.overlaps(&third, 0.0), "moved into a third element: {:?}", h.to);
+        assert!(!moved.overlaps(&b, 0.0), "still clashes with B: {:?}", h.to);
     }
 
     #[test]

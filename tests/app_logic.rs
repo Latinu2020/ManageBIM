@@ -283,3 +283,4 @@ fn undo_covers_model_changes() {
     app.redo_view();
     assert!(app.overrides.contains_key(&id), "colour redone");
 }
+

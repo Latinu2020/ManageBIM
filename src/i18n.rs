@@ -272,6 +272,7 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("Export PNG is ready", "Export PNG este disponibil"),
     ("samples", "mostre"),
     ("Preparing scene / first sample", "Pregătire scenă / prima mostră"),
+    ("No image - the render ended before the first sample. Try CPU or a lower resolution.", "Nicio imagine - randarea s-a încheiat înainte de prima mostră. Încearcă CPU sau o rezoluție mai mică."),
     ("Finished", "Terminat"),
     ("left", "rămase"),
     ("Ready - press Export PNG to save the image.", "Gata — apasă Export PNG pentru a salva imaginea."),

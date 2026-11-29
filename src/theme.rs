@@ -124,6 +124,13 @@ pub struct ClashUiPrefs {
     /// the opacity of the other elements with "Dim other" (0 = invisible, 255 = opaque)
     #[serde(default = "dim_alpha_default")]
     pub dim_alpha: u8,
+    /// safety margin (m) used when suggesting a clash-free position
+    #[serde(default = "default_move_margin")]
+    pub move_margin: f32,
+}
+
+fn default_move_margin() -> f32 {
+    0.3
 }
 
 pub fn clash_col_a() -> [u8; 3] {
@@ -174,6 +181,7 @@ impl Default for ClashUiPrefs {
             col_a: clash_col_a(),
             col_b: clash_col_b(),
             dim_alpha: dim_alpha_default(),
+            move_margin: default_move_margin(),
         }
     }
 }

@@ -18,6 +18,7 @@ mod selection;
 mod search;
 mod project;
 mod transforms;
+mod routing;
 mod analysis;
 mod issues;
 pub(crate) mod clash_logic;
@@ -623,6 +624,8 @@ pub struct App {
     pub scenario_index: Option<(u64, std::sync::Arc<crate::script_builder::PropIndex>)>,
     /// the application settings window (View › Settings / the ⚙ button)
     pub settings_open: bool,
+    /// test hook: open the Clash Map tab at startup (screenshot smoke tests)
+    pub clash_map_test: bool,
     /// interactive Ray Trace view (GPU path tracing in the viewport, like Navisworks)
     pub rt: RtState,
     /// the IFC Mapping window (BIM › Map classes)
@@ -836,7 +839,7 @@ impl App {
             sets: Vec::new(),
             find_rules: vec![SearchRule::new(ITEM_CAT, "IFC Type", SearchOp::Equals, "", false)],
             find_count: None,
-            clash: ClashState { tests: vec![ClashTest::new("Test 1".into())], job: None, focus: None, others: Others::Dim, highlight_all: false, auto_zoom: true, subtab: 0, filter: None, filter_sel: 0, focus_mode: false, show_move_hint: false, queue: Vec::new() },
+            clash: ClashState { tests: vec![ClashTest::new("Test 1".into())], job: None, focus: None, others: Others::Dim, highlight_all: false, auto_zoom: true, subtab: 0, filter: None, filter_sel: 0, focus_mode: false, show_move_hint: false, move_hint_cache: None, queue: Vec::new() },
             mats: MaterialsState { assign: Vec::new(), sel: 0, cache: None, preview: None, filter: String::new(), window: false, scroll: false, thumbs: HashMap::new(), thumb_job: None },
             mcp: McpState { server: None, open: false, status: String::new(), capture: None },
             cur_test: 0,
@@ -983,6 +986,8 @@ impl App {
             scenario_index: None,
             script_help_open: false,
             settings_open: std::env::var_os("MANAGEBIM_TEST_OPEN_SETTINGS").is_some(),
+            // test hook: open the Clash panel on the 2D Map tab (used by screenshot smoke tests)
+            clash_map_test: std::env::var_os("MANAGEBIM_TEST_CLASH_MAP").is_some(),
             rt: RtState::default(),
             ifc_map_open: false,
             still_path: None,
@@ -1310,6 +1315,9 @@ pub struct ClashState {
     pub focus_mode: bool,
     /// show the suggested move (arrow + ghost) for the selected clash in the 3D view
     pub show_move_hint: bool,
+    /// cached suggestion: (selected clash index, safety margin, model signature, hint).
+    /// Avoids rescanning the whole model on every UI frame (60x/second).
+    pub move_hint_cache: Option<(usize, f32, u64, Option<crate::routing::MoveHint>)>,
     pub queue: Vec<usize>,
 }
 

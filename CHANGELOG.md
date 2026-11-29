@@ -3,6 +3,15 @@
 Versiunea apare în **View › Help › About** și în proprietățile fișierului `ManageBIM-Setup-<versiune>.exe`.
 La fiecare livrare: crește versiunea în `Cargo.toml` (și `installers\setup\Cargo.toml`) și adaugă o secțiune aici.
 
+## 0.30.0 - 2026-11-29 (stability release)
+- **Path Trace timer fix**: the GPU job could finish with 0 samples (driver error / cancel) and leave the progress label counting up for ever ("Preparing scene · 36 s" with Start still enabled). The elapsed time is now frozen as soon as the job is done and the label says the render ended before the first sample. The window title no longer claims "progressive CPU" — rendering can run on the GPU.
+- **Clash move suggestion, simplified**: one button "Suggest fix" shows / hides the overlay; no Apply button, no model edits — the suggestion is purely informative (arrow + ghost + distance / clearance), computed against all nearby elements so it never suggests moving into a third obstacle.
+- **Safety margin** for the suggestion is configurable in Settings (Clash UI), default 0.3 m.
+- **Verification hardening**: `tools\backcheck.ps1` runs before the build/installer (version consistency, scripts wired, CHANGELOG, clippy baseline); `verify-release.ps1` now also runs the headless `--check` CLI (JSON report + version assertion) and `tools\test-ui.ps1` (screenshot smoke for the welcome dialog and Settings search).
+
+## 0.29.7 - 2026-11-29 (local build)
+- Clash "move suggestion" overlay: opt-in (`show_move_hint`, off by default), arrow + ghost of Item 1 at the nearest collision-free position with distance and clearance, vertical fallback (over / under) when no horizontal spot is free.
+
 ## 0.29.6 - 2026-11-29 (polish release)
 UI/UX polish from the roadmap — the application is functionally complete, these make it easier to discover and use:
 - **Welcome dialog on first run**: a one-time dialog with the essential shortcuts (Ctrl+K palette, Ctrl+O / Ctrl+S, Ctrl+Z / Y, F1, F5 / Ctrl+F5, Ctrl+F, Alt+1..4, Home / Ctrl+0), with "Got it" and "Open Settings" buttons. `first_run` is saved in settings.json.

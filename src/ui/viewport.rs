@@ -1867,20 +1867,9 @@ impl App {
     /// Draws the optional "move suggestion" arrow + ghost outline for the selected clash.
 /// Called only when `clash.show_move_hint` is on, so the 3D view stays clean by default.
 fn draw_move_hint(&self, painter: &egui::Painter, vp: &Mat4, rect: Rect) {
-    // the clash currently selected in the Clash Detective results
-    let Some(i) = self.cur_result.or_else(|| self.sel_results.iter().next().copied()) else { return };
-    let Some(test) = self.clash.tests.get(self.cur_test) else { return };
-    let Some(found) = test.results.get(i) else { return };
-    let Some((_, ea)) = self.elem(found.a) else { return };
-    let Some((_, eb)) = self.elem(found.b) else { return };
-    if !ea.aabb.is_valid() || !eb.aabb.is_valid() { return; }
-
-    // 0.25 m clearance grid, look up to 3 m away
-    let mut hint = crate::routing::suggest_move(&ea.aabb, &eb.aabb, 0.25, 3.0);
-    if hint.is_none() {
-        hint = crate::routing::suggest_move_vertical(&ea.aabb, &eb.aabb, 0.25, 3.0);
-    }
-    let Some(hint) = hint else { return };
+    // the clash currently selected, checked against the whole nearby model
+    let Some(hint) = self.current_move_hint() else { return };
+    let Some((_, ea)) = self.elem(hint.id) else { return };
 
     let yellow = Color32::from_rgb(255, 214, 0);
     let Some(from) = to_screen(vp, rect, hint.from) else { return };

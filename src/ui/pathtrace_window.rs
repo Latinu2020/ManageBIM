@@ -6,7 +6,7 @@ impl App {
     pub(super) fn pathtrace_window(&mut self, ctx: &egui::Context) {
         let mut open = self.pt.open;
         let running = self.pt.job.as_ref().map(|j| !j.done.load(std::sync::atomic::Ordering::Relaxed)).unwrap_or(false);
-        egui::Window::new("Path trace (progressive CPU)")
+        egui::Window::new(crate::i18n::tr("Path Trace"))
             .open(&mut open)
             // large window: the settings on the left, the render preview on the right (0.28)
             .default_size([(ctx.screen_rect().width() * 0.72).clamp(760.0, 1400.0), (ctx.screen_rect().height() * 0.75).clamp(520.0, 900.0)])
@@ -139,8 +139,14 @@ impl App {
                     let total = job.samples_target;
                     let frac = if total > 0 { n as f32 / total as f32 } else { 0.0 };
                     let done = job.done.load(std::sync::atomic::Ordering::Relaxed);
-                    // the timer stops at „Ready": we keep the seconds since finishing
-                    let secs = if done { self.pt.done_at.unwrap_or(job.started.elapsed().as_secs_f32()) } else { job.started.elapsed().as_secs_f32() };
+                    // the timer stops at „Ready": freeze the seconds, never grow after finishing
+                    let secs = if done {
+                        // defensive: a finished job with no recorded finish time (older session) must
+                        // freeze at 0, not keep counting up for ever
+                        self.pt.done_at.unwrap_or(0.0)
+                    } else {
+                        job.started.elapsed().as_secs_f32()
+                    };
                     let fmt_dur = |s: f32| -> String {
                         if s < 60.0 { format!("{s:.0}s") } else { format!("{}m {:02}s", (s / 60.0) as u32, (s % 60.0) as u32) }
                     };
@@ -153,7 +159,11 @@ impl App {
                     } else {
                         String::new()
                     };
-                    let txt = if n == 0 {
+                    let txt = if done && n == 0 {
+                        // GPU job ended before the first sample (driver error / cancelled): say so,
+                        // instead of claiming it is still preparing the scene with a running timer.
+                        format!("{} · {:.1} s", crate::i18n::tr("No image - the render ended before the first sample. Try CPU or a lower resolution."), secs)
+                    } else if n == 0 {
                         format!("{} · {:.1} s", crate::i18n::tr("Preparing scene / first sample"), secs)
                     } else if done {
                         format!("{} · {n} {} · {:.1} s", crate::i18n::tr("Finished"), crate::i18n::tr("samples"), secs)

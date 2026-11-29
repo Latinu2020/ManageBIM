@@ -168,6 +168,18 @@ impl eframe::App for App {
             self.open_path(&p, true);
         }
         self.shortcuts(ctx);
+        // test hook: open Clash Detective on the 2D Map tab
+        if self.clash_map_test {
+            self.clash_map_test = false;
+            self.settings.layout.open(crate::layout::Panel::Clash);
+            self.clash.subtab = 4;
+            // run the current clash test so the map has data (screenshot hook only)
+            if self.clash.tests.first().is_some_and(|t| t.results.is_empty()) {
+                self.run_clash_blocking(0);
+            }
+        }
+        // refresh the clash suggestion cache once per frame (not per draw, not 60x)
+        self.update_hint_cache();
 
         // Welcome dialog on first run
         if self.settings.first_run {

@@ -36,6 +36,9 @@ fn main() {
         if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
             println!("cargo:rustc-link-arg-bin=ManageBIM=/DELAYLOAD:opengl32.dll");
             println!("cargo:rustc-link-arg-bin=ManageBIM=delayimp.lib");
+            // the test harness links the same bin without importing opengl32.dll:
+            // ignore LNK4199 ("delayload ignored") instead of emitting a warning
+            println!("cargo:rustc-link-arg-bin=ManageBIM=/IGNORE:4199");
         }
     }
     // FBX: ufbx (MIT, third_party/ufbx) + stratul C src/fbx/mbfbx.c, legate static

@@ -3,7 +3,19 @@
 What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature index is in
 [FEATURE_BACKLOG.md](FEATURE_BACKLOG.md).
 
-## Current build — 0.29.6 (to be published)
+## Current build — 0.30.0 (stability release)
+
+- [x] Path Trace timer no longer runs after a GPU job ends with 0 samples; window title no longer says "CPU".
+- [x] Clash suggestion simplified: one "Suggest fix" button toggles the overlay; **no model changes**, purely informative.
+- [x] Suggestion validated against all nearby elements; configurable safety margin (default 0.3 m).
+- [x] Pre-build `tools\backcheck.ps1` (version consistency, scripts wired, CHANGELOG, clippy 0 warnings).
+- [x] `verify-release.ps1` now runs headless `--check` + `test-ui.ps1` screenshot smoke.
+- [ ] Commit + publish 0.30.0 after `verify-release.ps1` passes.
+
+### 0.29.7 (pushed, CI pending)
+- [x] Clash move suggestion overlay (opt-in) — superseded by 0.30.0 simplification.
+
+### 0.29.6 (published)
 
 - [x] UX/UI polish from the table below: welcome dialog, Settings search, recently closed panels, Alt+1..4 panel focus, High Contrast theme, workspace presets, colour-blind clash colours, contextual F1 help, annotation scale, ribbon tab groups and shortcut hints.
 - [x] Verify the build through MCP on a fresh instance and with screenshots of the new UI.
