@@ -96,15 +96,20 @@ impl App {
                         });
                         ui.horizontal(|ui| {
                             ui.label("PBR texture size");
-                            let tier = self.settings.tex_res;
+                            let mut tier = self.settings.tex_res;
                             let mut changed = false;
-                            for (t, label) in [(0u32, "512 px"), (1, "1024 px"), (2, "2048 px")] {
-                                let tip = match t {
-                                    2 => "Sharp textures from freepbr.com 2K packs. Uses more GPU memory, so fewer textures can be loaded at once.",
-                                    1 => "Good detail without using too much GPU memory.",
-                                    _ => "Fastest, lowest memory. Textures are resampled down to 512 px.",
+                            for (t, px) in crate::materials::TEX_TIERS.iter().enumerate() {
+                                let (label, tip) = match *px {
+                                    8192 => ("8K", "Native 8192 px images, best for close-ups and large-format print. Uses ~256 MB per layer, so only one textured material loads at a time; needs a GPU with MAX_TEXTURE_SIZE ≥ 8192."),
+                                    4096 => ("4K", "4096 px. Sharp detail, ~64 MB per layer; fewer materials load at once."),
+                                    2048 => ("2K", "2048 px, from PBR 2K packs. ~16 MB per layer."),
+                                    1024 => ("1K", "Good detail without using too much GPU memory."),
+                                    _ => ("512", "Fastest, lowest memory. Textures are resampled down to 512 px."),
                                 };
-                                changed |= ui.selectable_label(tier == t, label).on_hover_text(tip).clicked();
+                                if ui.selectable_label(tier == t as u32, label).on_hover_text(tip).clicked() {
+                                    tier = t as u32;
+                                    changed = true;
+                                }
                             }
                             if changed {
                                 self.settings.tex_res = tier;

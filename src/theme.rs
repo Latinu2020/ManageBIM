@@ -331,7 +331,7 @@ pub struct Settings {
     /// how many times the sun and lamp light bounce between surfaces in renders and the Ray Trace view (1 - 4)
     #[serde(default = "default_light_bounces")]
     pub light_bounces: u32,
-    /// the resolution of the PBR textures on the GPU: 0 = 512, 1 = 1024, 2 = 2048
+    /// the resolution of the PBR textures on the GPU: 0 = 512, 1 = 1024, 2 = 2048, 3 = 4096, 4 = 8192
     #[serde(default)]
     pub tex_res: u32,
     /// disables the adaptive LOD in the viewport (draws all elements, also while moving)
@@ -533,7 +533,7 @@ impl Settings {
         if s.bcf_version != 2 && s.bcf_version != 3 {
             s.bcf_version = default_bcf_version();
         }
-        if s.tex_res > 2 {
+        if s.tex_res >= crate::materials::TEX_TIERS.len() as u32 {
             s.tex_res = 0;
         }
         crate::materials::set_tex_tier(s.tex_res);

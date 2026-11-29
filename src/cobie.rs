@@ -1,6 +1,6 @@
 //! Export COBie (Construction Operations Building Information Exchange) in XLSX.
-//! Foiile sint cele din specificatia COBie 2.4: Contact, Facility, Floor,
-//! Type, Component, System. Datele vin din modelele incarcate (IFC / user data).
+//! The sheets are the ones from the COBie 2.4 specification: Contact, Facility, Floor,
+//! Type, Component, System. The data comes from the loaded models (IFC / user data).
 
 use crate::qto::{Cell, Sheet};
 
@@ -8,7 +8,7 @@ fn s(v: impl Into<String>) -> Cell {
     Cell::S(v.into())
 }
 
-/// Genereaza registrul COBie pentru modelele deschise.
+/// Generates the COBie workbook for the open models.
 pub fn workbook(app: &crate::app::App) -> Vec<u8> {
     let project = app
         .project_path

@@ -511,7 +511,7 @@ impl App {
                     ui.label(RichText::new("✨ Professional PBR library").strong().color(accent()));
                     let included = crate::materials::bundled_library_dir().is_some();
                     ui.label(RichText::new(if included { format!("✓ {} scanned materials included (concrete, brick, plaster, metals, wood, tiles, roof, stone, grass…) - ambientCG, CC0. Download 2K for sharper close-ups.", crate::pro_materials::PRO_LIBRARY.len()) } else { format!("{} scanned materials (concrete, brick, plaster, metals, wood, tiles, roof, stone, grass…) from ambientCG - CC0, free for commercial use.", crate::pro_materials::PRO_LIBRARY.len()) }).small().weak());
-                    for (res, size, tip) in [("1K", "~85 MB", "1024 px - fast, good for the 3D view"), ("2K", "~500 MB", "2048 px - sharper close-ups and print renders (set Settings › Appearance › Texture size to 2048)")] {
+                    for (res, size, tip) in [("1K", "~85 MB", "1024 px - fast, good for the 3D view"), ("2K", "~500 MB", "2048 px - sharper close-ups and print renders. Your own 4K / 8K images also work: set Settings › Appearance › Texture size to 4096 / 8192 (8K needs a GPU with MAX_TEXTURE_SIZE ≥ 8192 and loads one textured material at a time)")] {
                         if included && res == "1K" {
                             continue;
                         }

@@ -1893,7 +1893,7 @@ pub fn data_root() -> Option<std::path::PathBuf> {
 }
 
 /// Safe write: the content goes to a temporary file (synced to disk), the old version becomes
-/// `<fisier>.bak`, then the temporary file takes the place of the file. A crash / power cut during saving leaves
+/// `<file>.bak`, then the temporary file takes the place of the file. A crash / power cut during saving leaves
 /// either the old file or the new one intact - never a half-written one.
 pub fn write_atomic(path: &Path, data: &[u8], backup: bool) -> std::io::Result<()> {
     use std::io::Write;

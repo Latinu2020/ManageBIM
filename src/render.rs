@@ -561,6 +561,9 @@ impl Renderer {
             self.error = Some(hint);
             return;
         }
+        // 8K textures need a driver that reports at least 8192; downgrade gracefully
+        let max_texture = gl.get_parameter_i32(glow::MAX_TEXTURE_SIZE).max(512) as u32;
+        crate::materials::clamp_tex_size(max_texture);
         let header = if v.is_embedded { "#version 300 es\nprecision highp float;\nprecision highp sampler2DArray;\n" } else { "#version 330 core\n" };
         let Ok(prog) = gl.create_program() else {
             self.error = Some(hint);

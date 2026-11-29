@@ -700,30 +700,21 @@ impl App {
         if !self.show_clash_map { return; }
         let mut open = true;
         let ti = self.cur_test.min(self.clash.tests.len().saturating_sub(1));
-        // Stability: always fit on screen. The window is clamped to the display, has a
-        // small minimum size (never bigger than the screen), can't run away off-screen,
-        // and its size is NOT auto-grown by the content - it only changes when you drag it.
+        // Resizable by the user only. egui's Resize state remembers the size/position;
+        // we do NOT force default_pos / constrain_to on every frame (that made the window
+        // move by itself) and the content never asks for more space than the window has
+        // (that made it grow by itself). Default `constrain` still keeps it on screen.
         let screen = ctx.screen_rect();
-        let margin = 8.0_f32;
-        let max_w = (screen.width() - 2.0 * margin).max(240.0);
-        let max_h = (screen.height() - 2.0 * margin).max(200.0);
-        let def_w = 880.0_f32.min(max_w);
-        let def_h = 500.0_f32.min(max_h);
-        let min_w = 300.0_f32.min(max_w);
-        let min_h = 220.0_f32.min(max_h);
+        let def_w = 880.0_f32.min((screen.width() - 40.0).max(320.0));
+        let def_h = 500.0_f32.min((screen.height() - 40.0).max(240.0));
         egui::Window::new("🗺 Clash Map")
             .id(egui::Id::new("clash_map_window"))
             .open(&mut open)
-            .default_pos(screen.min + EV::new(margin, margin))
             .default_size([def_w, def_h])
-            .min_size([min_w, min_h])
-            .max_size([max_w, max_h])
+            .min_size([320.0, 220.0])
             .resizable(true)
-            .constrain_to(screen.shrink(margin))
-            .show(ctx, |ui| {
-                // content scrolls instead of pushing the window larger than the screen
-                egui::ScrollArea::neither().auto_shrink([false, false]).show(ui, |ui| self.clash_map_ui(ui, ti));
-            });
+            .show(ctx, |ui| self.clash_map_ui(ui, ti));
+
         self.show_clash_map = open;
     }
 
@@ -779,13 +770,14 @@ impl App {
         // map on the left, details panel on the right
         // responsive: on a small window the details column shrinks; the map keeps working
         let total_w = ui.available_width().max(1.0);
-        let detail_w = (total_w * 0.34).clamp(200.0, 320.0);
+        // never demand more width than the window has, so egui never grows it by itself
+        let detail_w = (total_w * 0.34).clamp(140.0, 320.0);
         ui.horizontal_top(|ui| {
             // ---------------- left: the 2D map
             ui.vertical(|ui| {
                 let avail = ui.available_width() - detail_w - 12.0;
                 let h = (ui.available_height() - 8.0).max(120.0);
-                let (rect, resp) = ui.allocate_exact_size(egui::vec2(avail.max(200.0), h), Sense::click_and_drag());
+                let (rect, resp) = ui.allocate_exact_size(egui::vec2(avail.max(120.0), h), Sense::click_and_drag());
                 let pnt = ui.painter();
                 pnt.rect_filled(rect, crate::theme::RADIUS_MD, Color32::from_rgb(12, 14, 19));
                 pnt.rect_stroke(rect, crate::theme::RADIUS_MD, Stroke::new(1.0_f32, crate::theme::border()));

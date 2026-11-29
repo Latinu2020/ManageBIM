@@ -1,7 +1,13 @@
-# ManageBIM - ce s-a schimbat
+# ManageBIM - changelog
 
-Versiunea apare în **View › Help › About** și în proprietățile fișierului `ManageBIM-Setup-<versiune>.exe`.
-La fiecare livrare: crește versiunea în `Cargo.toml` (și `installers\setup\Cargo.toml`) și adaugă o secțiune aici.
+The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
+For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
+
+## 0.30.1 - 2026-11-29 (maintenance release)
+- **Clash Map window stability**: it no longer moves or grows by itself — egui remembers the size/position and the content never asks for more room than the window has. Resizing is done only by dragging the window edge; the two-column layout adapts to narrow widths.
+- **Levels on / off** in the horizontal toolbar (and the Clash Map toolbar), showing / hiding level lines; grids + levels defined in the model are visible by default.
+- **Add panel** menu: **Restore all panels** (undo F11 / autohide / closed panels) and **Add all panels** to the status bar; no panel is lost.
+- **8K PBR textures**: Settings › Appearance › Texture size now has 512 / 1K / 2K / 4K / 8K. Native 8192 px images are kept when the GPU supports them and downgraded gracefully otherwise; the layer budget is adjusted so GPU memory stays sane (one 8K textured material). Texture settings now actually apply when clicked.
 
 ## 0.30.0 - 2026-11-29 (stability release)
 - **Path Trace timer fix**: the GPU job could finish with 0 samples (driver error / cancel) and leave the progress label counting up for ever ("Preparing scene · 36 s" with Start still enabled). The elapsed time is now frozen as soon as the job is done and the label says the render ended before the first sample. The window title no longer claims "progressive CPU" — rendering can run on the GPU.

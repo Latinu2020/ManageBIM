@@ -588,7 +588,7 @@ pub struct App {
     pub base_models: Vec<Option<Arc<Model>>>,
     pub model_xf: Vec<ModelXf>,
     pub elem_offsets: HashMap<ElemId, [f32; 3]>,
-    /// scale per-element (stil SketchUp) - non-distructiv
+    /// scale per element (SketchUp style) - non-destructive
     pub elem_scale: HashMap<ElemId, [f32; 3]>,
     pub xf_draft: HashMap<usize, ModelXf>,
     pub move_delta: [f64; 3],

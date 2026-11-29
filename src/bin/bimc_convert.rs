@@ -1,8 +1,8 @@
 //! bimc-convert: converts models (IFC, glTF, STEP, DWG, OBJ, FBX...) to the native ManageBIM format (.bimc),
 //! from the command line. The .bimc file opens instantly in ManageBIM.
 //!
-//!   bimc-convert model.ifc                 -> model.ifc.bimc (langa model)
-//!   bimc-convert model.ifc iesire.bimc      -> iesire.bimc
+//!   bimc-convert model.ifc                 -> model.ifc.bimc (next to the model)
+//!   bimc-convert model.ifc output.bimc      -> output.bimc
 //!   bimc-convert a.ifc b.ifc c.dwg          -> one .bimc for each
 use std::process::ExitCode;
 

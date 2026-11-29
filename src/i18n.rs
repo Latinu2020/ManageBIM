@@ -303,24 +303,14 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("Undo / Redo view (selection, camera, section)", "Anulează / Refacă vizualizarea (seleție, cameră, secțiune)"),
     ("All keyboard shortcuts", "Toate scurtăturile de la tastatură"),
     ("Refresh / Reload all models", "Reîmprospătează / Reîncarcă toate modelele"),
-    ("Find Items", "Găsește Elemente"),
-    ("Focus Left / Right / Bottom / Properties panel", "Focus panelă Stânga / Dreapta / Jos / Proprietăți"),
-    ("Home view / Fit all in view", "Vedere Acasă / Încape totul în vedere"),
-    ("You can change these in Settings › Keyboard shortcuts.", "Poți schimba acestea în Setări › Scurtături de la tastatură."),
-    ("Got it", "Am înțeles"),
     ("Open Settings", "Deschide Setările"),
     // ---- recently closed panels
     ("Recently closed", "Închise recent"),
-    // ---- shortcuts
-    ("Focus Left / Right / Bottom / Properties panel", "Focus panelă Stânga / Dreapta / Jos / Proprietăți"),
-    ("Home view / Fit all in view", "Vedere Acasă / Încape totul în vedere"),
-    ("You can change these in Settings › Keyboard shortcuts.", "Poți schimba acestea în Setări › Scurtături de la tastatură."),
-    ("Got it", "Am înțeles"),
+    // ---- shortcuts (the four texts above are shared with the welcome dialog)
     ("Search settings…", "Caută setările…"),
     ("Type to filter sections and options", "Scrie pentru a filtra secțiunile și opțiunile"),
     // ---- workspace presets
     ("Save and restore the whole panel arrangement (Coordination, Modeling, Presentation, 4D…).", "Salvează și restaurează întreaga aranjare a panourilor (Coordonare, Modelare, Prezentare, 4D…)."),
-    ("Save", "Salvează"),
     ("Restore", "Restaurează"),
     ("saved", "salvat"),
     ("empty", "gol"),

@@ -4,29 +4,45 @@ use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The texture resolution on the GPU: all layers of the array have the same size.
-/// 512 = 1 MB/layer, 1024 = 4 MB, 2048 = 16 MB (at 2048 we limit the number of layers).
+/// 512 = 1 MB/layer, 1024 = 4 MB, 2048 = 16 MB, 4096 = 64 MB, 8192 = 256 MB
+/// (at higher resolutions we limit the number of layers).
 pub const DEFAULT_TEX_SIZE: u32 = 512;
 static TEX_RES: AtomicU32 = AtomicU32::new(DEFAULT_TEX_SIZE);
+
+/// All supported texture sizes, in settings order (the index is the saved tier).
+pub const TEX_TIERS: [u32; 5] = [512, 1024, 2048, 4096, 8192];
 
 pub fn tex_size() -> u32 {
     TEX_RES.load(Ordering::Relaxed)
 }
 
-/// 0 = 512, 1 = 1024, 2 = 2048. Returns the current value.
+/// 0 = 512, 1 = 1024, 2 = 2048, 3 = 4096, 4 = 8192. Returns the current value.
 pub fn set_tex_tier(tier: u32) -> u32 {
-    let s = match tier { 1 => 1024, 2 => 2048, _ => 512 };
+    let s = TEX_TIERS.get(tier as usize).copied().unwrap_or(DEFAULT_TEX_SIZE);
     TEX_RES.store(s, Ordering::Relaxed);
     s
 }
 
 pub fn tex_tier() -> u32 {
-    match tex_size() { 1024 => 1, 2048 => 2, _ => 0 }
+    TEX_TIERS.iter().position(|&s| s == tex_size()).unwrap_or(0) as u32
 }
 
-/// The maximum number of layers in the array, so we do not exceed ~256 MB of GPU memory.
+/// Keep the GPU upload within the graphics driver's `MAX_TEXTURE_SIZE`.
+/// Called when the renderer starts; downgrades 8K only on hardware that cannot do it.
+pub fn clamp_tex_size(max_size: u32) -> u32 {
+    let cur = tex_size();
+    if cur <= max_size { return cur; }
+    let s = TEX_TIERS.iter().copied().rev().find(|&s| s <= max_size).unwrap_or(DEFAULT_TEX_SIZE);
+    TEX_RES.store(s, Ordering::Relaxed);
+    s
+}
+
+/// The maximum number of layers in the array, so we stay in a sane GPU-memory budget.
+/// 8192 px = 256 MB/layer; one 8K PBR material uses two layers (plus the neutral layer).
 pub fn max_textures() -> usize {
-    // 512 px = 1 MB/layer, 1024 = 4 MB, 2048 = 16 MB
     match tex_size() {
+        8192 => 3,
+        4096 => 6,
         2048 => 16,
         1024 => 64,
         _ => 192,
@@ -344,6 +360,19 @@ pub fn decode_file(path: &str) -> Result<(u32, u32, Vec<u8>), String> {
 
 /// Bilinear resize to n x n; `flip` puts the top row of the image at the bottom (GPU textures).
 fn resample_impl(w: u32, h: u32, rgba: &[u8], n: u32, flip: bool) -> Vec<u8> {
+    // fast path for native resolution (e.g. 8K source at 8K texture size)
+    if w == n && h == n && rgba.len() >= (n as usize) * (n as usize) * 4 {
+        let mut out = rgba[..(n as usize) * (n as usize) * 4].to_vec();
+        if flip {
+            let row = n as usize * 4;
+            for y in 0..n as usize / 2 {
+                let a = y * row;
+                let b = (n as usize - 1 - y) * row;
+                for x in 0..row { out.swap(a + x, b + x); }
+            }
+        }
+        return out;
+    }
     let mut out = vec![0u8; (n * n * 4) as usize];
     for y in 0..n {
         let fy = (y as f32 + 0.5) * h as f32 / n as f32 - 0.5;
@@ -468,7 +497,7 @@ pub fn bundled_library() -> Vec<Material> {
     mats
 }
 
-/// Material from the old procedural library (gen_pbr_library): images in `Materials\PBR Library\<nume>\albedo.png`.
+/// Material from the old procedural library (gen_pbr_library): images in `Materials\PBR Library\<name>\albedo.png`.
 pub fn is_generated(m: &Material) -> bool {
     let t = m.texture.replace('\\', "/").to_ascii_lowercase();
     t.contains("/materials/pbr library/") && t.ends_with("/albedo.png")
@@ -576,7 +605,7 @@ fn avg(rgba: &[u8], ch: usize) -> f32 {
 }
 
 /// Imports a PBR pack (downloaded .zip archive or the unzipped folder) into the user library:
-/// the images are copied to `dest\<nume>\`, and the material gets the color texture (albedo),
+/// the images are copied to `dest\<name>\`, and the material gets the color texture (albedo),
 /// the gloss from the roughness map and the metalness from the metallic map.
 pub fn import_pbr(path: &str, dest_root: &std::path::Path) -> Result<Material, String> {
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
@@ -703,6 +732,8 @@ pub fn adopt_maps(m: &mut Material) -> usize {
 #[cfg(test)]
 mod bundled_tests {
     use super::*;
+    // the texture resolution is a global: serialise the tests that change it
+    static TIER_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     #[test]
     fn generated_procedural_textures_are_recognised() {
@@ -713,5 +744,50 @@ mod bundled_tests {
         assert!(!is_generated(&m));
         m.texture = r"D:\textures\my_brick.png".into();
         assert!(!is_generated(&m));
+    }
+
+    #[test]
+    fn texture_tiers_up_to_8k() {
+        let _g = TIER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        for (t, s) in TEX_TIERS.iter().enumerate() {
+            assert_eq!(set_tex_tier(t as u32), *s);
+            assert_eq!(tex_tier(), t as u32);
+        }
+        assert_eq!(set_tex_tier(99), DEFAULT_TEX_SIZE); // invalid tier -> safe default
+        set_tex_tier(0);
+    }
+
+    #[test]
+    fn gpu_limit_downgrades_only_when_needed() {
+        let _g = TIER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        assert_eq!(set_tex_tier(4), 8192);
+        assert_eq!(clamp_tex_size(8192), 8192);
+        assert_eq!(clamp_tex_size(4096), 4096);
+        assert_eq!(clamp_tex_size(512), 512);
+        set_tex_tier(0);
+    }
+
+    #[test]
+    fn high_resolution_limits_the_layer_count() {
+        let _g = TIER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        assert_eq!(set_tex_tier(4), 8192);
+        assert_eq!(max_textures(), 3);
+        assert_eq!(set_tex_tier(3), 4096);
+        assert_eq!(max_textures(), 6);
+        set_tex_tier(0);
+    }
+
+    #[test]
+    fn resample_native_size_is_a_copy() {
+        // no resampling work when the image is already at the requested size
+        let w = 16u32;
+        let px: Vec<u8> = (0..w * w * 4).map(|i| (i % 251) as u8).collect();
+        let out = resample(w, w, &px, w);
+        assert_eq!(out, px);
+        let flipped = resample_impl(w, w, &px, w, true);
+        let row = w as usize * 4;
+        for y in 0..w as usize {
+            assert_eq!(&flipped[y * row..(y + 1) * row], &px[(w as usize - 1 - y) * row..(w as usize - y) * row]);
+        }
     }
 }

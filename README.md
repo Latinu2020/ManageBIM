@@ -8,12 +8,12 @@
 
 Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open city formats together; run clash detection and model checks; produce 2D drawings, reports and path-traced renders — and stay in sync with Revit and Navisworks.
 
-[![Download for Windows](https://img.shields.io/badge/Download-Windows%20installer%200.30.0-2563eb?style=for-the-badge&logo=windows)](https://github.com/Latinu2020/ManageBIM/releases/latest)
+[![Download for Windows](https://img.shields.io/badge/Download-Windows%20installer%200.30.1-2563eb?style=for-the-badge&logo=windows)](https://github.com/Latinu2020/ManageBIM/releases/latest)
 &nbsp;
 [![All releases](https://img.shields.io/badge/All%20releases-Linux%20%C2%B7%20FreeBSD%20%C2%B7%20Windows-334155?style=for-the-badge&logo=github)](https://github.com/Latinu2020/ManageBIM/releases)
 
 [![Build](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml/badge.svg)](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/version-0.30.0-blue)
+![Version](https://img.shields.io/badge/version-0.30.1-blue)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20FreeBSD-0078d4)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -28,7 +28,7 @@ Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open cit
 
 - [Overview](#overview)
 - [Download and install](#download-and-install)
-- [What's new in 0.30.0](#whats-new-in-0300)
+- [What's new in 0.30.1](#whats-new-in-0301)
 - [Features](#features)
 - [Supported formats](#supported-formats)
 - [Gallery](#gallery)
@@ -71,9 +71,9 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 | Platform | Package | Notes |
 |---|---|---|
-| **Windows 10 / 11** (x64) | [ManageBIM-Setup-0.30.0.exe](https://github.com/Latinu2020/ManageBIM/releases/latest) | Setup wizard with Revit, Navisworks and AutoCAD / Plant 3D add-ins, OpenCascade runtime, Intel Open Image Denoise, software OpenGL fallback and scanned PBR material library. Per-user install, no administrator rights. |
-| **Linux** (x86-64) | [ManageBIM-0.30.0-x86_64.AppImage](https://github.com/Latinu2020/ManageBIM/releases/latest) | Single file: `chmod +x` and run. |
-| **FreeBSD** (x86-64) | [ManageBIM-0.30.0-freebsd-x86_64.tar.gz](https://github.com/Latinu2020/ManageBIM/releases/latest) | Unpack and run `./ManageBIM`; requires `pkg install mesa-libs libxkbcommon`. |
+| **Windows 10 / 11** (x64) | [ManageBIM-Setup-0.30.1.exe](https://github.com/Latinu2020/ManageBIM/releases/latest) | Setup wizard with Revit, Navisworks and AutoCAD / Plant 3D add-ins, OpenCascade runtime, Intel Open Image Denoise, software OpenGL fallback and scanned PBR material library. Per-user install, no administrator rights. |
+| **Linux** (x86-64) | [ManageBIM-0.30.1-x86_64.AppImage](https://github.com/Latinu2020/ManageBIM/releases/latest) | Single file: `chmod +x` and run. |
+| **FreeBSD** (x86-64) | [ManageBIM-0.30.1-freebsd-x86_64.tar.gz](https://github.com/Latinu2020/ManageBIM/releases/latest) | Unpack and run `./ManageBIM`; requires `pkg install mesa-libs libxkbcommon`. |
 
 **Windows notes**
 
@@ -87,14 +87,24 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 ---
 
-## What's new in 0.30.0
+## What's new in 0.30.1
 
-Stability release with a new 2D coordination view:
-- **🗺 Clash Map** (button in the **Coordination** ribbon tab) — a 2D top view of every clash in the test. Clashes are dots coloured by status (red = New, orange = Reviewed, green = Resolved); numbered labels appear when you zoom in. Scroll = zoom, drag = pan, **Reset view** restores the default. Click a dot (or a result in the Clash panel) to focus the 3D camera on that clash.
+Maintenance release on top of 0.30.0:
+- **Clash Map window** — now resizes only when *you* drag it: no more moving or growing by itself. The window is small enough to fit any display, and the two-column layout adapts to narrow widths.
+- **Levels on / off** — a `≡ Levels` button in the horizontal toolbar (and in the Clash Map toolbar) shows / hides the level lines; grids + levels defined in the model are visible by default.
+- **Add panel** — the status-bar menu can **Restore all panels** or **Add all panels** as tabs (no panel is lost).
+- **PBR textures up to 8K** — Texture size now offers 512 / 1K / 2K / 4K / 8K; 8K images are uploaded natively when the GPU reports `MAX_TEXTURE_SIZE ≥ 8192` and are downgraded gracefully on older hardware. High resolutions limit the number of loaded layers to stay within GPU memory (one 8K textured material).
+- **🗺 Clash Map** (from 0.30.0, button in the **Coordination** ribbon tab) — a 2D top view of every clash in the test. Clashes are dots coloured by status (red = New, orange = Reviewed, green = Resolved); numbered labels appear when you zoom in. Scroll = zoom, drag = pan, **Reset view** restores the default. Click a dot (or a result in the Clash panel) to focus the 3D camera on that clash.
 - **Move suggestions, purely informative** — for the selected clash the map draws an arrow from the element to the nearest collision-free position (distance + clearance), checked against all nearby elements so it never suggests moving into a third obstacle. The right-hand panel explains **How to fix** in plain language (MEP elements first — pipes, ducts, cable trays are easier to reroute than walls and slabs), lets you change the clash **status** and edit / save **comments**, and has a **🎯 Focus + Section box** button that flies the camera to the clash and wraps the two elements in a section box. Nothing in the model is moved.
 - **Path Trace timer fix** — a GPU job that ends with 0 samples no longer leaves the progress label counting up for ever; the window title no longer claims "CPU" (rendering can run on the GPU).
 - **MCP connection** — the AI connection window has a one-click **Start / Stop server** button in its header, next to the live status.
 - **Verification hardening** — `tools\backcheck.ps1` runs before the build/installer (version consistency, scripts, CHANGELOG, clippy 0 warnings); `verify-release.ps1` also runs the headless `--check` CLI and UI screenshot smoke tests.
+
+<details>
+<summary><b>Previous release — 0.30.0</b></summary>
+
+Stability release: Path Trace timer fix, 2D Clash Map with informative move suggestions, backcheck + verification hardening.
+</details>
 
 <details>
 <summary><b>Previous release — 0.29.6</b></summary>
@@ -287,7 +297,7 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 - Ready-to-copy client configurations in the AI connection window; `ManageBIM.exe --mcp-stdio` bridges clients that use stdio.
 - A read-only mode blocks every tool that changes the model.
 - `get_render_status` reports Ray Trace samples, resolution, denoise state and GPU errors; `capture_view(live: true)` returns the accumulated 3D view instead of a new offscreen render.
-- New in 0.30.0: 2D Clash Map with move suggestions, editable status / comments and Focus + Section box; one-click MCP start/stop; pre-build backcheck; headless `--check` + UI screenshot smoke in verify-release.
+- New in 0.30.1: 2D Clash Map with move suggestions, editable status / comments and Focus + Section box; one-click MCP start/stop; pre-build backcheck; headless `--check` + UI screenshot smoke in verify-release.
 - New in 0.29.6: welcome dialog, Settings search, recently closed panels, Alt+1..4 focus, High Contrast theme, workspace presets, colour-blind clash colours, contextual F1, annotation scale, ribbon tab groups (all from the UX roadmap).
 - New in 0.29.5: `get_performance`, `set_performance`, `run_check`, `get_log`, `load_price_catalog`, `get_cost`, `export_cost` — full test and 5D verification from the assistant.
 

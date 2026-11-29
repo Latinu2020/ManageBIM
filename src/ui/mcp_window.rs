@@ -172,7 +172,7 @@ impl App {
                             ui.label(crate::i18n::tr("Token"));
                             ui.horizontal(|ui| {
                                 let mut show = ui.data(|d| d.get_temp::<bool>(show_tok_id).unwrap_or(false));
-                                let shown = if show { self.settings.mcp.token.clone() } else { "â€¢".repeat(24) };
+                                let shown = if show { self.settings.mcp.token.clone() } else { "•".repeat(24) };
                                 ui.label(RichText::new(shown).monospace());
                                 if ui.add(egui::Button::new(ib(if show { P::EYE_SLASH } else { P::EYE })).small()).on_hover_text(crate::i18n::tr("Show / hide")).clicked() {
                                     show = !show;
@@ -196,7 +196,7 @@ impl App {
                                     let n = s.requests.load(Ordering::Relaxed);
                                     let c = s.client.lock().map(|c| c.clone()).unwrap_or_default();
                                     let who = if c.is_empty() { crate::i18n::tr("no client connected yet").to_string() } else { format!("{}: {c}", crate::i18n::tr("last client")) };
-                                    ui.label(RichText::new(format!("{n} {} Â· {who}", crate::i18n::tr("requests"))).weak());
+                                    ui.label(RichText::new(format!("{n} {} · {who}", crate::i18n::tr("requests"))).weak());
                                 }
                                 None if !self.mcp.status.is_empty() => {
                                     ui.label(RichText::new(&self.mcp.status).color(RED));
@@ -216,10 +216,10 @@ impl App {
                     let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "ManageBIM.exe".into());
                     let clients: [(&str, Vec<&str>, String); 5] = [
                         ("Claude Code", vec!["Open a terminal in any folder.", "Run the command below once.", "Ask Claude: \"what is in the open ManageBIM model?\""], crate::mcp::cfg_claude_code(port, &token)),
-                        ("Claude Desktop", vec!["Claude Desktop â€º Settings â€º Developer â€º Edit Config.", "Paste the block into claude_desktop_config.json (merge with existing servers).", "Restart Claude Desktop. ManageBIM must be running with the server on."], crate::mcp::cfg_claude_desktop(&exe)),
+                        ("Claude Desktop", vec!["Claude Desktop › Settings › Developer › Edit Config.", "Paste the block into claude_desktop_config.json (merge with existing servers).", "Restart Claude Desktop. ManageBIM must be running with the server on."], crate::mcp::cfg_claude_desktop(&exe)),
                         ("OpenCode", vec!["Put this in opencode.json (project folder or ~/.config/opencode/).", "Works with any model, also local Ollama models that support tools (qwen3, llama3.1, mistral-small).", "Run opencode and ask about the model."], crate::mcp::cfg_opencode(port, &token)),
                         ("VS Code", vec!["Create .vscode/mcp.json in your workspace with this content.", "Open Copilot Chat in Agent mode and start the managebim server."], crate::mcp::cfg_vscode(port, &token)),
-                        ("Other", vec!["Any client with Streamable HTTP MCP support (Cursor, Continue, LM Studio, Open WebUIâ€¦).", "Use this endpoint and header."], format!("{}\nAuthorization: Bearer {token}", crate::mcp::url(port))),
+                        ("Other", vec!["Any client with Streamable HTTP MCP support (Cursor, Continue, LM Studio, Open WebUI…).", "Use this endpoint and header."], format!("{}\nAuthorization: Bearer {token}", crate::mcp::url(port))),
                     ];
                     let mut tab = ui.data(|d| d.get_temp::<usize>(tab_id).unwrap_or(0)).min(clients.len() - 1);
                     card(ui, "Connect a client", |ui| {
