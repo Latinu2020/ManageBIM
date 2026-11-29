@@ -962,6 +962,58 @@ impl App {
                         }
                     }
                     if ui.small_button("Reset view").clicked() { self.clash_map_view = (1.0, 0.0, 0.0); }
+
+                    // Preview of the selected clash in the free space under the controls:
+                    // a close-up top view with the footprints of both elements and the clash point.
+                    let free_h = ui.available_height();
+                    if let (true, Some(i)) = (free_h > 110.0, sel) {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new("Clash preview · top view").size(14.0).strong());
+                        let h = free_h.min(260.0) - 22.0;
+                        let w = (detail_w - 16.0).max(80.0);
+                        let (pr, _) = ui.allocate_exact_size(EV::new(w, h), Sense::hover());
+                        let p = ui.painter();
+                        p.rect_filled(pr, crate::theme::RADIUS_MD, Color32::from_rgb(10, 12, 16));
+                        p.rect_stroke(pr, crate::theme::RADIUS_MD, Stroke::new(1.0_f32, crate::theme::border()));
+                        if let Some(r) = self.clash.tests.get(ti).and_then(|t| t.results.get(i)) {
+                            let aa = self.elem(r.a).map(|(_, e)| e.aabb);
+                            let bb = self.elem(r.b).map(|(_, e)| e.aabb);
+                            if let (Some(aa), Some(bb)) = (aa, bb) {
+                                let pad = 0.3_f32;
+                                let minx = aa.min.x.min(bb.min.x) - pad;
+                                let maxx = aa.max.x.max(bb.max.x) + pad;
+                                let miny = aa.min.y.min(bb.min.y) - pad;
+                                let maxy = aa.max.y.max(bb.max.y) + pad;
+                                let sx = (pr.width() - 16.0) / (maxx - minx).max(1e-3);
+                                let sy = (pr.height() - 16.0) / (maxy - miny).max(1e-3);
+                                let to = |x: f32, y: f32| Pos2::new(
+                                    pr.min.x + 8.0 + (x - minx) * sx,
+                                    pr.max.y - 8.0 - (y - miny) * sy,
+                                );
+                                let rect_of = |b: crate::model::Aabb| {
+                                    let a = to(b.min.x, b.min.y);
+                                    let c = to(b.max.x, b.max.y);
+                                    Rect::from_min_max(Pos2::new(a.x.min(c.x), a.y.min(c.y)), Pos2::new(a.x.max(c.x), a.y.max(c.y)))
+                                };
+                                let ra = rect_of(aa);
+                                let rb = rect_of(bb);
+                                let blue = Color32::from_rgb(90, 170, 255);
+                                let orange = Color32::from_rgb(255, 165, 70);
+                                p.rect_filled(ra, 2.0, Color32::from_rgba_unmultiplied(90, 170, 255, 40));
+                                p.rect_stroke(ra, 2.0, Stroke::new(2.0_f32, blue));
+                                p.rect_filled(rb, 2.0, Color32::from_rgba_unmultiplied(255, 165, 70, 40));
+                                p.rect_stroke(rb, 2.0, Stroke::new(2.0_f32, orange));
+                                let cp = to(r.point[0], r.point[1]);
+                                p.circle_filled(cp, 5.0, Color32::from_rgb(255, 214, 0));
+                                p.circle_stroke(cp, 8.0, Stroke::new(1.5_f32, Color32::WHITE));
+                                p.text(ra.min + EV::new(3.0, 2.0), Align2::LEFT_TOP, "A", FontId::proportional(12.0), blue);
+                                p.text(rb.min + EV::new(3.0, 2.0), Align2::LEFT_TOP, "B", FontId::proportional(12.0), orange);
+                                p.text(pr.min + EV::new(8.0, pr.height() - 6.0), Align2::LEFT_BOTTOM,
+                                    format!("{:.0} mm · z {:+.2} m", r.dist * 1000.0, r.point[2]),
+                                    FontId::proportional(11.0), Color32::from_white_alpha(200));
+                            }
+                        }
+                    }
                 });
             });
         });
