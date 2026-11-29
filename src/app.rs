@@ -836,7 +836,7 @@ impl App {
             sets: Vec::new(),
             find_rules: vec![SearchRule::new(ITEM_CAT, "IFC Type", SearchOp::Equals, "", false)],
             find_count: None,
-            clash: ClashState { tests: vec![ClashTest::new("Test 1".into())], job: None, focus: None, others: Others::Dim, highlight_all: false, auto_zoom: true, subtab: 0, filter: None, filter_sel: 0, focus_mode: false, queue: Vec::new() },
+            clash: ClashState { tests: vec![ClashTest::new("Test 1".into())], job: None, focus: None, others: Others::Dim, highlight_all: false, auto_zoom: true, subtab: 0, filter: None, filter_sel: 0, focus_mode: false, show_move_hint: false, queue: Vec::new() },
             mats: MaterialsState { assign: Vec::new(), sel: 0, cache: None, preview: None, filter: String::new(), window: false, scroll: false, thumbs: HashMap::new(), thumb_job: None },
             mcp: McpState { server: None, open: false, status: String::new(), capture: None },
             cur_test: 0,
@@ -1308,6 +1308,8 @@ pub struct ClashState {
     pub filter_sel: u8,
     /// Clash Detective in Focus mode: maximized window, with all the space for tests and results
     pub focus_mode: bool,
+    /// show the suggested move (arrow + ghost) for the selected clash in the 3D view
+    pub show_move_hint: bool,
     pub queue: Vec<usize>,
 }
 

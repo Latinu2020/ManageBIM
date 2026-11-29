@@ -829,6 +829,7 @@ impl App {
                 }
             });
             ui.checkbox(&mut self.clash.highlight_all, "Highlight all clashes").on_hover_text("Colour the items of every open clash (A light red, B light green)");
+            ui.checkbox(&mut self.clash.show_move_hint, "Show move suggestion").on_hover_text("For the selected clash: draw an arrow and a ghost outline of Item 1 at the nearest collision-free position, with the distance and clearance. Turn it off to keep the 3D view clean.");
             ui.checkbox(&mut self.clash.auto_zoom, "Auto-zoom");
             let mut prefs = self.settings.clash_ui.clone();
             ui.checkbox(&mut prefs.animate, "Animate").on_hover_text("The camera flies smoothly to each clash (Animate transitions)");
