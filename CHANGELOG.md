@@ -3,6 +3,10 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## 0.30.10 - 2026-11-30
+- **Navisworks: removed the Live MCP bridge** (AgentPlugin + AgentEventWatcher + tools/navis_mcp_server.py) and its entry in the ManageBIM hub menu. Live Link selection sync (SyncPlugin) is unchanged.
+- **Clash Map**: top-plan sheet keeps all clashes marked inside the section-box cube; adjusting the top plan height keeps the in-cube clashes visible.
+
 ## 0.30.9 - 2026-11-30
 - **Navisworks Live Link + Live MCP bridge (the equivalent of pyRevit in Revit)**: the add-in now also starts a local bridge automatically on 127.0.0.1:8765 (override `MANAGEBIM_NAVIS_PORT`). It answers read-only queries — `/status`, `/selection`, `/elements?filter=&limit=`, `/help` — and safe commands — `/command {"name":"sync"|"select"|"export"}` — on the Navisworks UI thread. `tools/navis_mcp_server.py` exposes these as MCP tools (`navis_status`, `navis_selection`, `navis_elements`, `navis_command`, `navis_live_link`); register it in `opencode.json` under `mcp.navisworks`. Live Link selection sync (existing `SyncPlugin`, `%LOCALAPPDATA%\ManageBIM\Sync\navis.sel`) can be toggled with `navis_live_link`. Verified live on `Architecture.nwc` (status, find "Curtain Wall Dbl Glass", select 12 panels, sync on).
 - **Clash Map verified to clip everything to the section-box cube**: numeric check (0 endpoints outside, incl. a tight 6 m box and a wide box) + rendered SVG inspection + `clash_map_uses_a_top_plan_without_changing_the_2d_view` / `clash_map_drawing_stays_inside_the_section_box`.
