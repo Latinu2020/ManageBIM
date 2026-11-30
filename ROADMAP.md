@@ -26,14 +26,16 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 - [x] Suggestion validated against all nearby elements; configurable safety margin (default 0.3 m).
 - [x] Pre-build `tools\backcheck.ps1` (version consistency, scripts wired, CHANGELOG, clippy 0 warnings).
 - [x] `verify-release.ps1` now runs headless `--check` + `test-ui.ps1` screenshot smoke.
-- [~] 0.30.6 was never published — superseded by 0.30.7 (commit + tag together below).
+- [x] 0.30.6 was superseded by 0.30.7 (both shipped in commit `6f61828` / tag `v0.30.7`).
 
 ### Next — recommended (in this order)
 
-Housekeeping first:
-- [ ] Build and verify `ManageBIM-Setup-0.30.7.exe` locally, then commit and push `main`.
-- [ ] Push tag `v0.30.7` — GitHub creates the release from it (per the user's workflow).
-- [ ] Clean the stale remote tag: `v0.30.4` points at the same commit as `v0.30.5` (`41182cd`) and confuses "Latest release". (`v0.30.2` / `v0.30.3` exist only in the old local list, not on the remote.)
+Housekeeping — **done 2026-11-30**:
+- [x] Built and verified `ManageBIM-Setup-0.30.7.exe` locally (silent install with add-ins while host apps open → exit 0).
+- [x] Pushed `main` (`6f61828`) and tag `v0.30.7`; GitHub creates the release from the tag.
+- [x] Deleted the stale remote tag `v0.30.4` (it pointed at the same commit as `v0.30.5`).
+
+Updated 2026-11-30: housekeeping, robustness and the already-shipped PBR / safety-margin items below are checked off; the remaining open items are the fuzz targets, optional code signing, the manual UI pass, the "Apply move" hardening, the 8 K layer-budget decision and the C1/C2 refactors.
 
 High value, low risk:
 - [x] **Export the Clash Map to PDF / DWG** (📄 / 📐 buttons like the 2D Drawing Preview): the sheet *is* the real 2D drawing, published with the clash markers and a legend for coordination meetings.
@@ -54,8 +56,8 @@ Optional:
 - [ ] Sign the Windows installer so SmartScreen stops warning new users.
 
 ### Next — texture layer budget at 8K
-- [ ] At 8192 px each GPU layer is 256 MB. The current limit is 3 layers = 1 PBR material (2 packed layers + headroom), so assigning more textured materials at 8K logs `Too many textured materials...` for every rejected material. Decide: raise the layer budget / add a GPU-memory setting, or keep 8K for one hero material and document 4K/2K for large material sets.
-- [ ] Mark a rejected PBR material as failed once (per signature) so the error is logged once instead of on every UI frame, and fix the hint text (a *lower* texture size gives more layers, not a higher one).
+- [~] At 8192 px each GPU layer is 256 MB. The current limit is 3 layers = 1 PBR material; rejected materials are now logged once and the hint says to *lower* the resolution. Secondary maps are loaded at half resolution, so the remaining decision is whether to raise the layer budget / add a GPU-memory setting, or document 8 K for one hero material and 4 K / 2 K for large sets.
+- [x] Mark a rejected PBR material as failed once (per signature) and fix the hint text (*lower* texture size = more layers). Done in 0.30.2 / 0.30.6.
 
 ### Done in 0.30.2 — Clash Map: resize, clean toolbar, section-aware points
 - [x] The Clash Map window can be resized vertically too (content sized from the saved window size, so the window does not grow by itself).
@@ -70,8 +72,8 @@ Optional:
 
 - [x] UX/UI polish from the table below: welcome dialog, Settings search, recently closed panels, Alt+1..4 panel focus, High Contrast theme, workspace presets, colour-blind clash colours, contextual F1 help, annotation scale, ribbon tab groups and shortcut hints.
 - [x] Verify the build through MCP on a fresh instance and with screenshots of the new UI.
-- [ ] Generate the 0.29.6 installer, run the CI and publish **only on request**.
-- [ ] Full `cargo test --release` on CI (the full test link takes >30 min locally).
+- [x] Generate the 0.29.6 installer, run the CI and publish — superseded by the 0.30.7 release.
+- [x] Full `cargo test --release` on CI — present in `build.yml` / `run-tests.sh` and run by `verify-release.ps1`.
 
 ### 0.29.5 (published)
 - [x] Headless `ManageBIM --check` (quick checks + IDS, JSON report, CI exit codes), tested on the demo IFC with 2 IDS rules.
@@ -90,12 +92,12 @@ Optional:
 - [ ] Confirmation dialog before applying a move (avoid accidental edits).
 - [ ] Atomic write + validation for `Outbox\moves.txt` (temp + rename, checksum line).
 - [ ] Geometry-based validation of the suggested position (tri-tri test, not just AABB).
-- [ ] Configurable safety margin (default 0.3 m instead of the fixed 0.25 m).
+- [x] Configurable safety margin (default 0.3 m in Settings › Clash UI). Done in 0.30.0.
 - [ ] Integration test: clash → suggestion → apply → Outbox → undo.
 - [ ] MCP tools `get_move_suggestion` / `apply_move`.
 
-- [ ] Run the fuzz targets (`tools\fuzz.ps1`, needs nightly + cargo-fuzz) for HDR / BIMC / LAS.
-- [ ] Repeat the damaged-file robustness run (6,559 variants in 0.29.1) and the 40-reload endurance test.
+- [ ] Run the fuzz targets (`tools\fuzz.ps1`, needs nightly + cargo-fuzz) for HDR / BIMC / LAS — blocked on this machine (no nightly / cargo-fuzz).
+- [x] Repeat the damaged-file robustness run (6,559 variants, `MB_FUZZ_N=400`) and the 40-reload endurance test — pass.
 - [x] Add-in matrix on every installed Autodesk version. Result here: AutoCAD / Plant 3D 2025 4/4 PASS
       (real sample `2-P-001.dwg`: 1,785 elements / 360,716 triangles / 173,311 properties, including Plant 3D
       Class / PnPID / GUID), Revit 2025 PASS (add-in assembly loaded, verified via MCP), Navisworks 2025 ribbon
