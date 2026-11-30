@@ -149,6 +149,14 @@ Tauri rewrite, Eevee, MaterialX C++ FFI, BCF live sync, code signing (excluded f
 
 > These are **polish items** — the application is functionally complete. They improve discoverability, accessibility and power-user efficiency.
 
+## 0.30.12 (in progress)
+
+- [x] **Clash Map never empty**: dacă planul de top ratează cubul (clip gol), revine la planul complet (necropat), astfel încât liniile (Inventor style) rămân vizibile împreună cu sferele de clash.
+- [x] **Clash Map slider** pentru înălțimea planului de top (0.01..înălțimea cubului) — regenerează desenul și păstrează clash-urile din interiorul cubului.
+- [x] **Removed Navisworks Live MCP bridge** (AgentPlugin, AgentEventWatcher, tools/navis_mcp_server.py) + intrarea din meniul ManageBIM; Live Link (SyncPlugin) neschimbat.
+- [x] **CI code signing opțional**: pas în `build.yml` (job `windows`), rulează doar dacă secretul `MANAGEBIM_PFX` este setat (`continue-on-error: true`).
+- [x] **Clash outbox writers** folosesc deja scriere atomică (.tmp + rename) — issues.txt, levels.txt, coordination.txt, walkpath.txt.
+
 ## Recommended next — 0.30.10 review
 
 From the 0.30.10 review (priority high → low):
