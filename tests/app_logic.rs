@@ -114,7 +114,7 @@ fn clash_map_exports_sheet_with_markers_and_legend() {
     app.clash.tests[0].a = Selector { kind: SelKind::Model, value: "Block_A_Architecture_Structure.ifc".into() };
     app.clash.tests[0].b = Selector { kind: SelKind::Model, value: "Block_A_MEP.ifc".into() };
     app.run_clash_blocking(0);
-    assert!(app.clash.tests[0].results.len() > 0);
+    assert!(!app.clash.tests[0].results.is_empty());
     app.section.enabled = true;
     app.section.mode = SectionMode::Box;
     app.section.bmin = [-8.0, -8.0, -1.0];
