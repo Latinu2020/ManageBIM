@@ -787,6 +787,15 @@ impl App {
                 }
             }
             ui.separator();
+            // adjust the top plan height (cut through the section box) and re-draw the sheet
+            if self.section.enabled && self.section.mode == crate::app::SectionMode::Box {
+                let (floor, ceil) = (self.section.bmin[2], self.section.bmax[2]);
+                let h = (ceil - floor).max(0.1);
+                ui.label("Top plan");
+                if ui.add(egui::Slider::new(&mut self.settings.section_cut_offset, 0.01..=h).suffix(" m").fixed_decimals(2)).changed() {
+                    // regenerate happens automatically on next frame via clash_map_drawing()
+                }
+            }
             if ui.small_button("📄 PDF").on_hover_text("Export this exact sheet as PDF, with coloured clash markers and a legend").clicked() {
                 *export = Some(Purpose::ExportClashMapPdf);
             }

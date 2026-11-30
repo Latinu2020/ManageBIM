@@ -3,6 +3,9 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## 0.30.11 - 2026-11-30
+- **Clash Map: slider pentru înălțimea planului de top** în toolbar-ul ferestrei (0.01..înălțimea cubului), regenerează desenul și păstrează clash-urile din interiorul cubului.
+
 ## 0.30.10 - 2026-11-30
 - **Navisworks: removed the Live MCP bridge** (AgentPlugin + AgentEventWatcher + tools/navis_mcp_server.py) and its entry in the ManageBIM hub menu. Live Link selection sync (SyncPlugin) is unchanged.
 - **Clash Map**: top-plan sheet keeps all clashes marked inside the section-box cube; adjusting the top plan height keeps the in-cube clashes visible.
