@@ -225,7 +225,12 @@ namespace ManageBIM.Navis
             if (geo == null) return 0xFFC8C8C8;
             var c = geo.ActiveColor;
             double t = geo.ActiveTransparency;
-            byte r = ToByte(c.R), gg = ToByte(c.G), b = ToByte(c.B), a = ToByte(1.0 - t);
+            // Navisworks reports Revit glazing (curtain panels, window glass) as 100% transparent.
+            // Alpha 0 makes the element disappear in ManageBIM (the shader discards a < 0.01), so
+            // the glass looked "not exported" even though its triangles were in the file. Keep at
+            // least 15% opacity, exactly like the Revit exporter (BimcExportContext.cs) and the
+            // AutoCAD one (alpha >= 40): the glass stays visible and still reads as glass.
+            byte r = ToByte(c.R), gg = ToByte(c.G), b = ToByte(c.B), a = ToByte(Math.Max(0.15, 1.0 - t));
             return (uint)(r | (gg << 8) | (b << 16) | (a << 24));
         }
 

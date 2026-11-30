@@ -287,13 +287,79 @@ impl App {
     /// Builds EXACTLY the 2D drawing of the cut: segments (layer, x1,y1,x2,y2) + texts.
     /// Used both by the DWG / PDF export and by the preview window, so they are identical.
     pub fn section_drawing(&self) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
-        let view = self.settings.cad_view;
-        if view == crate::app::CadView::Current && !self.section.enabled {
+        self.section_drawing_view(self.settings.cad_view, false, None)
+    }
+
+    /// The Clash Map sheet: always a TOP plan, cut at the plan height above the floor
+    /// of the section box. It neither reads nor changes Settings > 2D view, so the 2D
+    /// Drawing Preview keeps its own direction and position while the Clash Map is open.
+    /// If the configured height misses the model (a very small offset, or a box that
+    /// starts below the model), try a proper plan height before giving up.
+    pub fn clash_map_drawing(&self) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
+        let (floor, ceil) = if self.section.enabled && self.section.mode == crate::app::SectionMode::Box {
+            (self.section.bmin[2], self.section.bmax[2])
+        } else {
+            let bb = self.scene_aabb();
+            if bb.is_valid() { (bb.min.z, bb.max.z) } else { (0.0, 10.0) }
+        };
+        let span = (ceil - floor).max(0.0);
+        let box_rect = if self.section.enabled && self.section.mode == crate::app::SectionMode::Box {
+            let o = self.origin_f64();
+            Some([self.section.bmin[0] as f64 + o.x, self.section.bmin[1] as f64 + o.y,
+                  self.section.bmax[0] as f64 + o.x, self.section.bmax[1] as f64 + o.y])
+        } else {
+            None
+        };
+        let mut candidates = vec![
+            floor + self.settings.section_cut_offset.max(0.01),
+            floor + (span * 0.12).clamp(0.4, 1.2),
+            floor + span * 0.4,
+            ceil - 0.01,
+        ];
+        candidates.dedup_by(|a, b| (*a - *b).abs() < 0.02);
+        for z in candidates {
+            if let Some((segs, texts, axis, value)) = self.section_drawing_view(crate::app::CadView::Top, true, Some(z)) {
+                if let Some(r) = box_rect {
+                    // only what is inside the section-box cube (grids and dimensions included)
+                    let segs = clip_cad_segs_to_rect(segs, r);
+                    if segs.is_empty() {
+                        continue;
+                    }
+                    let pad = 1e-3;
+                    let texts = texts.into_iter().filter(|t| {
+                        t.x >= r[0] - pad && t.x <= r[2] + pad && t.y >= r[1] - pad && t.y <= r[3] + pad
+                    }).collect();
+                    return Some((segs, texts, axis, value));
+                }
+                return Some((segs, texts, axis, value));
+            }
+        }
+        None
+    }
+
+    fn section_drawing_view(&self, view: crate::app::CadView, plan: bool, z_override: Option<f32>) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
+        if !plan && view == crate::app::CadView::Current && !self.section.enabled {
             return None;
         }
         // the cut plane: the axis (0 = X, 1 = Y, 2 = Z), the value (local coordinates) and the zone (box only)
         type SectionCut = (usize, f32, Option<([f32; 3], [f32; 3])>);
-        let (axis, value, clip): SectionCut = if view.axis().is_some() {
+        let (axis, value, clip): SectionCut = if plan {
+            // Clash Map: a real plan cut through the section box (bottom + offset), not the
+            // top face of the box. "Top" only selects the projection direction below.
+            let box_clip = if self.section.enabled && self.section.mode == crate::app::SectionMode::Box {
+                Some((self.section.bmin, self.section.bmax))
+            } else {
+                None
+            };
+            let z = z_override.unwrap_or_else(|| match box_clip {
+                Some((a, b)) => (a[2] + self.settings.section_cut_offset.max(0.01)).min(b[2] - 0.01).max(a[2] + 0.01),
+                None => {
+                    let bb = self.scene_aabb();
+                    if bb.is_valid() { bb.min.z + self.settings.section_cut_offset.max(0.01) } else { self.settings.section_cut_offset.max(0.01) }
+                }
+            });
+            (2, z, box_clip)
+        } else if view.axis().is_some() {
             let (a, v) = self.cad_cut_plane()?;
             let box_clip = if self.section.enabled && self.section.mode == crate::app::SectionMode::Box {
                 Some((self.section.bmin, self.section.bmax))
@@ -835,12 +901,9 @@ impl App {
     /// PDF for coordination meetings, DWG / DXF at 1:1 in model space for CAD.
     pub fn export_clash_map(&mut self, path: &str) {
         let ti = self.cur_test.min(self.clash.tests.len().saturating_sub(1));
-        // the map draws the drawing with a temporary TOP override: do the same here so
-        // the exported sheet is the one the user saw, whatever the current export view is
-        let view = self.settings.cad_view;
-        self.settings.cad_view = crate::app::CadView::Top;
-        let drawing = self.section_drawing();
-        self.settings.cad_view = view;
+        // the exported sheet is exactly the map the user saw: a TOP plan at the plan
+        // height, without touching the 2D Drawing Preview direction
+        let drawing = self.clash_map_drawing();
         let Some((mut segs, mut texts, _, _)) = drawing else {
             return self.error("Turn on a section, or load a model, before exporting the Clash Map.");
         };
@@ -1158,6 +1221,41 @@ impl App {
             Err(e) => self.error(format!("Cannot write {}: {e}", p.display())),
         }
     }
+}
+
+/// Liang-Barsky clip of 2D drawing segments to a rectangle (model coordinates).
+/// Used by the Clash Map so nothing from outside the section box is drawn.
+fn clip_cad_segs_to_rect(segs: CadSegs, r: [f64; 4]) -> CadSegs {
+    let (rx0, ry0, rx1, ry1) = (r[0], r[1], r[2], r[3]);
+    let mut out = Vec::with_capacity(segs.len());
+    for (layer, p) in segs {
+        let (x, y, dx, dy) = (p[0], p[1], p[2] - p[0], p[3] - p[1]);
+        let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
+        let mut ok = true;
+        for (a, b) in [(-dx, x - rx0), (dx, rx1 - x), (-dy, y - ry0), (dy, ry1 - y)] {
+            if a.abs() < 1e-12 {
+                if b < 0.0 {
+                    ok = false;
+                    break;
+                }
+                continue;
+            }
+            let t = b / a;
+            if a < 0.0 {
+                t0 = t0.max(t);
+            } else {
+                t1 = t1.min(t);
+            }
+        }
+        if !ok || t0 > t1 {
+            continue;
+        }
+        let c = [x + t0 * dx, y + t0 * dy, x + t1 * dx, y + t1 * dy];
+        if (c[2] - c[0]).abs() + (c[3] - c[1]).abs() > 1e-6 {
+            out.push((layer, c));
+        }
+    }
+    out
 }
 
 /// The MBLEVELS 1 format: one row L <tab> name <tab> elevation (m), sorted ascending by elevation.

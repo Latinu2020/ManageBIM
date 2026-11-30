@@ -121,12 +121,38 @@ impl App {
                                 self.materials_changed();
                                 self.settings.save();
                             }
-                            ui.label(RichText::new(format!("(max {} layers)", crate::materials::max_textures())).small().weak());
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("GPU texture budget").on_hover_text("How much graphics memory the PBR textures may use. Auto = the safe per-resolution default (one 8K material, more at 4K / 2K / 1K). Raise it to load several 8K materials on a large GPU, or lower it on a laptop.");
+                            let mut budget = self.settings.tex_budget_mb;
+                            let mut changed = false;
+                            for (mb, label, tip) in [
+                                (0, "Auto", "The per-resolution default: about 768 MB at 8K, 384 MB at 4K, 256 MB at 2K and below"),
+                                (512, "512 MB", "About two 8K layers (one PBR material) or eight 4K layers"),
+                                (1024, "1 GB", "About four 8K layers (two PBR materials) or sixteen 4K layers"),
+                                (2048, "2 GB", "About eight 8K layers (four PBR materials) or thirty-two 4K layers"),
+                                (4096, "4 GB", "About sixteen 8K layers (eight PBR materials) - for large GPUs"),
+                            ] {
+                                if ui.selectable_label(budget == mb, label).on_hover_text(tip).clicked() {
+                                    budget = mb;
+                                    changed = true;
+                                }
+                            }
+                            if changed {
+                                self.settings.tex_budget_mb = crate::materials::set_texture_budget_mb(budget);
+                                self.tex_layers.clear();
+                                self.pbr_layers.clear();
+                                self.tex_failed.clear();
+                                self.tex_loaded_res = crate::materials::tex_size();
+                                self.materials_changed();
+                                self.settings.save();
+                            }
+                            ui.label(RichText::new(format!("(max {} layers now)", crate::materials::max_textures())).small().weak());
                         });
                         // 8K costs ~1 GB of GPU memory for a single material and freezes the view
                         // while the maps are decoded: say it where the option is chosen.
                         if crate::materials::tex_size() >= 8192 {
-                            ui.label(egui::RichText::new("⚠ 8K is very heavy: about 1 GB of graphics memory for ONE material and a long freeze while the textures load. Choose 4K unless you render close-ups or print large.")
+                            ui.label(egui::RichText::new("⚠ 8K is very heavy: about 1 GB of graphics memory for ONE material and a long freeze while the textures load. Raise the GPU texture budget to load more than one, or choose 4K unless you render close-ups / print large.")
                                 .small().color(egui::Color32::from_rgb(255, 170, 60)));
                         }
                         if ui.checkbox(&mut self.settings.no_lod, "Full detail in 3D view (disable adaptive LOD)")

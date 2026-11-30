@@ -823,15 +823,34 @@ impl App {
                 // The REAL 2D drawing of the TOP view - the same source as the DWG / PDF export
                 // and as the "2D Drawing Preview": Inventor style, thick cut outline, visible
                 // edges, dashed hidden lines, hatch, dimensions.
-                let prev_view = self.settings.cad_view;
-                self.settings.cad_view = crate::app::CadView::Top;
-                let drawing = self.section_drawing();
-                self.settings.cad_view = prev_view;
+                // Always a TOP plan at the plan height, independent of Settings > 2D view:
+                // opening the Clash Map must not change the 2D Drawing Preview direction.
+                let drawing = self.clash_map_drawing();
                 let o = self.origin_f64();
                 let draw_area = frame.shrink(6.0);
                 let (segs, texts) = drawing.map(|(s, t, _, _)| (s, t)).unwrap_or_default();
 
-                // bounds: the drawing AND every clash point, so both are always in view
+                // one visibility rule for the bounds, the dots and the legend: the current
+                // filters and, with a section box, only clashes inside the cube
+                let sec_on = self.section.enabled && self.section.mode == crate::app::SectionMode::Box;
+                let (bmin, bmax) = (self.section.bmin, self.section.bmax);
+                let flt = self.clash.filter;
+                let level_filter = self.clash.level_filter.clone();
+                // resolve the level names BEFORE the closure: capturing &self here would keep
+                // the whole App borrowed while the zoom / pan controls below modify it.
+                let level_names: Vec<String> = self.clash.tests.get(ti)
+                    .map(|t| t.results.iter().map(|r| self.clash_level_name(r)).collect())
+                    .unwrap_or_default();
+                let visible = |i: usize, r: &crate::app::ClashResult| -> bool {
+                    if flt.is_some_and(|f| r.status != f) { return false; }
+                    if level_filter.as_deref().is_some_and(|lv| level_names.get(i).map(|s| s.as_str()) != Some(lv)) { return false; }
+                    if sec_on && (r.point[0] < bmin[0] || r.point[0] > bmax[0]
+                        || r.point[1] < bmin[1] || r.point[1] > bmax[1]
+                        || r.point[2] < bmin[2] || r.point[2] > bmax[2]) { return false; }
+                    true
+                };
+
+                // bounds: the drawing AND every visible clash point, so both are always in view
                 let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
                 for (_, s) in &segs {
                     x0 = x0.min(s[0]).min(s[2]);
@@ -840,7 +859,8 @@ impl App {
                     y1 = y1.max(s[1]).max(s[3]);
                 }
                 if let Some(t) = self.clash.tests.get(ti) {
-                    for r in &t.results {
+                    for (i, r) in t.results.iter().enumerate() {
+                        if !visible(i, r) { continue; }
                         let (wx, wy) = (r.point[0] as f64 + o.x, r.point[1] as f64 + o.y);
                         x0 = x0.min(wx); x1 = x1.max(wx);
                         y0 = y0.min(wy); y1 = y1.max(wy);
@@ -921,6 +941,7 @@ impl App {
                 // smooth alternative route + penetration rectangle (MEP only)
                 let route: crate::routing::Route = sel.and_then(|i| {
                     let r = self.clash.tests.get(ti)?.results.get(i)?;
+                    if !visible(i, r) { return None; }
                     let ta = self.elem(r.a).map(|(_, e)| e.ifc_type.as_str()).unwrap_or("");
                     let tb = self.elem(r.b).map(|(_, e)| e.ifc_type.as_str()).unwrap_or("");
                     if !crate::routing::is_mep(ta) && !crate::routing::is_mep(tb) { return None; }
@@ -934,24 +955,11 @@ impl App {
                 // The clashes are the ones of the current test, with the same filter as the
                 // results list and only inside the section box when it is on - so the sheet and
                 // the Clash Detective always show the same set.
-                let sec_on = self.section.enabled && self.section.mode == crate::app::SectionMode::Box;
-                let (bmin, bmax) = (self.section.bmin, self.section.bmax);
-                let flt = self.clash.filter;
-                let level_filter = self.clash.level_filter.clone();
-                // same visibility rule for the dots and for the legend counts
-                let visible = |r: &crate::app::ClashResult| -> bool {
-                    if flt.is_some_and(|f| r.status != f) { return false; }
-                    if level_filter.as_deref().is_some_and(|lv| self.clash_level_name(r) != lv) { return false; }
-                    if sec_on && (r.point[0] < bmin[0] || r.point[0] > bmax[0]
-                        || r.point[1] < bmin[1] || r.point[1] > bmax[1]
-                        || r.point[2] < bmin[2] || r.point[2] > bmax[2]) { return false; }
-                    true
-                };
                 let mut counts = [0usize; 5];
                 let mut shown = 0usize;
                 if let Some(t) = self.clash.tests.get(ti) {
-                    for r in &t.results {
-                        if !visible(r) { continue; }
+                    for (i, r) in t.results.iter().enumerate() {
+                        if !visible(i, r) { continue; }
                         let k = ClashStatus::ALL.iter().position(|s| *s == r.status).unwrap_or(0);
                         counts[k] += 1;
                         shown += 1;
@@ -960,7 +968,7 @@ impl App {
                 // the clash markers: a small sphere at the exact position of each clash
                 if let Some(t) = self.clash.tests.get(ti) {
                     for (i, r) in t.results.iter().enumerate() {
-                        if !visible(r) { continue; }
+                        if !visible(i, r) { continue; }
                         let c = tsl(r.point[0], r.point[1]);
                         if !rect.contains(c) { continue; }
                         let selected = sel == Some(i);

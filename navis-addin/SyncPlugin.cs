@@ -43,6 +43,8 @@ namespace ManageBIM.Navis
 
         static readonly HashSet<string> IdProps = new HashSet<string> { "IfcGUID", "IFC GUID", "Ifc GUID", "GlobalId", "IfcGlobalId", "UniqueId", "Unique Id" };
 
+        public static bool IsOn { get { return _on; } }
+
         static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ManageBIM", "Sync");
         static string Incoming => Path.Combine(Dir, "managebim.sel");
         static string Outgoing => Path.Combine(Dir, "navis.sel");

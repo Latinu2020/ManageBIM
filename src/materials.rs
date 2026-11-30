@@ -8,6 +8,28 @@ use std::sync::atomic::{AtomicU32, Ordering};
 /// (at higher resolutions we limit the number of layers).
 pub const DEFAULT_TEX_SIZE: u32 = 512;
 static TEX_RES: AtomicU32 = AtomicU32::new(DEFAULT_TEX_SIZE);
+/// Optional GPU texture budget in MB (0 = the per-resolution defaults below).
+/// At 8K one layer is 256 MB, so the default allows a single PBR material; a user
+/// with a large GPU can raise the budget instead of dropping to 4K.
+static TEX_BUDGET_MB: AtomicU32 = AtomicU32::new(0);
+
+/// The budgets offered in Settings (0 = Auto, the resolution defaults).
+pub const TEX_BUDGETS: [u32; 5] = [0, 512, 1024, 2048, 4096];
+
+pub fn texture_budget_mb() -> u32 {
+    TEX_BUDGET_MB.load(Ordering::Relaxed)
+}
+
+/// 0 = automatic. Any other value is rounded to the closest offered budget.
+pub fn set_texture_budget_mb(mb: u32) -> u32 {
+    let v = if mb == 0 {
+        0
+    } else {
+        *TEX_BUDGETS.iter().filter(|b| **b > 0).min_by_key(|b| b.abs_diff(mb)).unwrap_or(&512)
+    };
+    TEX_BUDGET_MB.store(v, Ordering::Relaxed);
+    v
+}
 
 /// All supported texture sizes, in settings order (the index is the saved tier).
 pub const TEX_TIERS: [u32; 5] = [512, 1024, 2048, 4096, 8192];
@@ -40,13 +62,20 @@ pub fn clamp_tex_size(max_size: u32) -> u32 {
 /// The maximum number of layers in the array, so we stay in a sane GPU-memory budget.
 /// 8192 px = 256 MB/layer; one 8K PBR material uses two layers (plus the neutral layer).
 pub fn max_textures() -> usize {
-    match tex_size() {
+    let auto = match tex_size() {
         8192 => 3,
         4096 => 6,
         2048 => 16,
         1024 => 64,
         _ => 192,
+    };
+    let mb = texture_budget_mb();
+    if mb == 0 {
+        return auto;
     }
+    // RGBA8: tex_size^2 * 4 bytes, in MB
+    let layer_mb = ((tex_size() as u64 * tex_size() as u64 * 4) / (1024 * 1024)).max(1);
+    ((mb as u64 / layer_mb) as usize).clamp(1, 192)
 }
 
 /// the special code for the packed PBR materials; the layer is in the next byte (0..255)
@@ -795,10 +824,26 @@ mod bundled_tests {
     #[test]
     fn high_resolution_limits_the_layer_count() {
         let _g = TIER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        set_texture_budget_mb(0);
         assert_eq!(set_tex_tier(4), 8192);
         assert_eq!(max_textures(), 3);
         assert_eq!(set_tex_tier(3), 4096);
         assert_eq!(max_textures(), 6);
+        set_tex_tier(0);
+    }
+
+    #[test]
+    fn texture_budget_raises_the_layer_count_on_a_large_gpu() {
+        let _g = TIER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        assert_eq!(set_tex_tier(4), 8192); // 256 MB per layer
+        assert_eq!(set_texture_budget_mb(700), 512); // nearest offered budget
+        assert_eq!(max_textures(), 2); // one 8K PBR material
+        assert_eq!(set_texture_budget_mb(1024), 1024);
+        assert_eq!(max_textures(), 4); // two 8K PBR materials
+        assert_eq!(set_texture_budget_mb(4096), 4096);
+        assert_eq!(max_textures(), 16);
+        assert_eq!(set_texture_budget_mb(0), 0);
+        assert_eq!(max_textures(), 3); // back to the safe default
         set_tex_tier(0);
     }
 

@@ -9,7 +9,7 @@ open**; there is no need to re-read thousands of lines of old notes.
 | Item | Why | Status |
 |---|---|---|
 | **C1 — Instancing + occlusion culling in the viewport** | Repeated elements (columns, bolts) are still drawn one by one; the renderer already does frustum culling + adaptive LOD, and `get_performance` now reports drawn / total triangles and cull reasons so a change can be measured. | open |
-| **C2 — Progressive IFC import (progress + cancel)** | Loading already runs in the background, but there is no progress bar or cancel button; a big model looks frozen. | open |
+| **C2 — Progressive IFC import (progress + cancel)** | Shipped: loading runs in the background with a progress bar (stage + %), a Cancel button and no stuck "in progress" state (verified in `project.rs` / `viewport.rs`; corrected 0.30.8). | done |
 | **Property write-back to the host applications** | Voids and levels already go back to Revit/Navisworks; writing arbitrary user properties back (by GUID) does not. | idea |
 | **BCF live sync (server, not just file)** | BCF export/import exists; synchronising issues and comments with a BCF server does not. | not planned for 0.29.6 |
 

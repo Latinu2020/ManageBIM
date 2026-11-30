@@ -23,6 +23,7 @@ namespace ManageBIM.Navis
             ("Coordination", "Walk path", "Turn the walk path drawn in ManageBIM into a viewpoint animation (Saved Viewpoints)", () => new WalkPlugin()),
             ("Coordination", "Levels", "Levels from ManageBIM as selection sets and plan viewpoints", () => new LevelsPlugin()),
             ("Live Link", "Sync selection", "Selection follows ManageBIM and Revit, both ways (click again to stop)", () => new SyncPlugin()),
+            ("Live Link", "Live MCP bridge", "Start / stop the local live bridge on 127.0.0.1:8765 for OpenCode / Claude (MCP)", () => new AgentPlugin()),
         };
 
         public override int Execute(params string[] parameters) => Safe.Plugin(GetType().Name.Replace("Plugin", ""), parameters, () => Run(parameters));

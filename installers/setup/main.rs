@@ -452,11 +452,11 @@ impl Wizard {
                 card_frame(NORD_ACCENT.gamma_multiply(0.5)).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("✨").size(16.0));
-                        ui.label(RichText::new("What's new in 0.30.7").strong().size(13.0).color(NORD_ACCENT));
+                        ui.label(RichText::new("What's new in 0.30.9").strong().size(13.0).color(NORD_ACCENT));
                     });
-                    ui.label(RichText::new("• Clash Map: source annotations, level filter, legend and PDF / DWG export").size(11.5).color(NORD_MUTED));
-                    ui.label(RichText::new("• Plant 3D: full SQLite / DCF property import (MB_PLANT_ALL_PROPS=1)").size(11.5).color(NORD_MUTED));
-                    ui.label(RichText::new("• Faster PBR loading: secondary maps at half resolution").size(11.5).color(NORD_MUTED));
+                    ui.label(RichText::new("• Navisworks: glass / curtain-wall panels stay visible (15% opacity instead of 0)").size(11.5).color(NORD_MUTED));
+                    ui.label(RichText::new("• Clash Map: a real TOP plan at the section height, without changing the 2D view").size(11.5).color(NORD_MUTED));
+                    ui.label(RichText::new("• New GPU texture budget: more than one 8K PBR material on a large GPU").size(11.5).color(NORD_MUTED));
                 });
             }
             Page::Components => {

@@ -69,6 +69,46 @@ fn clash_rules_and_groups() {
 }
 
 #[test]
+fn clash_map_uses_a_top_plan_without_changing_the_2d_view() {
+    let mut app = app();
+    app.section.enabled = true;
+    app.section.mode = SectionMode::Box;
+    app.section.bmin = [-8.0, -8.0, 0.0];
+    app.section.bmax = [40.0, 40.0, 10.0];
+    app.settings.section_cut_offset = 1.2;
+    // the 2D Drawing Preview is on a FRONT section at a custom position
+    app.settings.cad_view = CadView::Front;
+    app.settings.cad_view_pos = 0.37;
+    let (_, _, axis, value) = app.clash_map_drawing().expect("the Clash Map has a plan drawing");
+    assert_eq!(axis, 2, "the Clash Map is always a plan (TOP)");
+    assert!((value - 1.2).abs() < 1e-3, "the cut is the section-box floor + offset, got {value}");
+    assert_eq!(app.settings.cad_view, CadView::Front, "the 2D view keeps its direction");
+    assert!((app.settings.cad_view_pos - 0.37).abs() < 1e-6, "the 2D view keeps its position");
+}
+
+#[test]
+fn clash_map_drawing_stays_inside_the_section_box() {
+    let mut app = app();
+    app.section.enabled = true;
+    app.section.mode = SectionMode::Box;
+    app.section.bmin = [-8.0, -8.0, 0.0];
+    app.section.bmax = [8.0, 8.0, 10.0];
+    let o = app.origin_f64();
+    let (segs, texts, _, _) = app.clash_map_drawing().expect("drawing inside the box");
+    assert!(!segs.is_empty());
+    for (_, s) in &segs {
+        for (x, y) in [(s[0], s[1]), (s[2], s[3])] {
+            assert!(x >= -8.0 + o.x - 1e-6 && x <= 8.0 + o.x + 1e-6, "x outside the box: {x}");
+            assert!(y >= -8.0 + o.y - 1e-6 && y <= 8.0 + o.y + 1e-6, "y outside the box: {y}");
+        }
+    }
+    for t in &texts {
+        assert!(t.x >= -8.0 + o.x - 1e-6 && t.x <= 8.0 + o.x + 1e-6, "text outside the box: {}", t.s);
+        assert!(t.y >= -8.0 + o.y - 1e-6 && t.y <= 8.0 + o.y + 1e-6, "text outside the box: {}", t.s);
+    }
+}
+
+#[test]
 fn clash_map_exports_sheet_with_markers_and_legend() {
     let mut app = app();
     app.clash.tests[0].a = Selector { kind: SelKind::Model, value: "Block_A_Architecture_Structure.ifc".into() };
@@ -84,6 +124,9 @@ fn clash_map_exports_sheet_with_markers_and_legend() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
 
+    // a small saved cut offset (0.05 m) with a box that starts below the model must still
+    // produce a plan: the Clash Map falls back to a real plan height when the cut misses.
+    app.settings.section_cut_offset = 0.05;
     let pdf = dir.join("clash_map.pdf");
     app.export_clash_map(pdf.to_string_lossy().as_ref());
     let bytes = std::fs::read(&pdf).expect("PDF written");

@@ -3,6 +3,17 @@
 What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature index is in
 [FEATURE_BACKLOG.md](FEATURE_BACKLOG.md).
 
+## Current build — 0.30.9 (stability + Navisworks Live MCP bridge + Clash Map verification)
+
+- [x] **Navisworks glass**: Revit glazing is reported as 100% transparent; the exporter now keeps 15% opacity, so curtain-wall panels and windows stay visible (verified headless on `Architecture.nwc`: 2,711 panels + 27 windows at alpha 38).
+- [x] **Clash Map plan**: always a TOP plan cut at `section_cut_offset` above the section-box floor, without touching `Settings › 2D view`; every line, label, clash dot and zoom bound is clipped to the section-box cube; the PDF / DWG export uses the same drawing. Verified numerically (0 endpoints outside) + rendered.
+- [x] **GPU texture budget**: Auto / 512 MB / 1 GB / 2 GB / 4 GB in Settings › Appearance; raises the layer count on a large GPU (resolves the 8K layer decision).
+- [x] **C2 — progressive IFC import**: already present (background thread, progress bar with stage, Cancel button, no stuck "in progress" state). Confirmed and moved out of the backlog.
+- [x] **Navisworks Live MCP bridge**: local HTTP bridge inside the add-in on 127.0.0.1:8765 + `tools/navis_mcp_server.py` MCP server (`navis_*` tools); auto-starts; Live Link sync toggle. The Navisworks equivalent of pyRevit agent in Revit. Verified live on `Architecture.nwc`.
+- [x] **Navisworks headless** (`nwd2bimc`) verified: exit 0, 5,454 elements / 1,046,384 triangles / 102,363 properties / 0 warnings; the earlier `CO_E_SERVER_EXEC_FAILURE` did not reproduce.
+- [x] `bimc_info` filter / category summary for host-export diagnostics.
+- [x] `ManageBIM-Setup-0.30.9.exe` built in `Downloads`. Publishing is pending user confirmation.
+
 ## Current build — 0.30.7 (Clash Map rebuild + provenance + Plant 3D properties)
 
 - [x] Clash Map shows the real 2D TOP drawing (same source as the DWG / PDF export and the 2D Drawing Preview): Inventor style, cut outline, visible / hidden edges, hatch, dimensions.
