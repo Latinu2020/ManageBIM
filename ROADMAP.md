@@ -148,3 +148,20 @@ Tauri rewrite, Eevee, MaterialX C++ FFI, BCF live sync, code signing (excluded f
 | 12 | Annotation scale separate from UI font size (3D labels / tags) | 2 d | Medium | Drawings | ☑ 0.29.6 |
 
 > These are **polish items** — the application is functionally complete. They improve discoverability, accessibility and power-user efficiency.
+
+## Recommended next — 0.30.10 review
+
+From the 0.30.10 review (priority high → low):
+
+2. [ ] **Clash Map — slider pentru înălțimea planului de top** (în loc de `section_cut_offset` în Settings), ca utilizatorul să ajusteze vizual și să vadă clash-urile din interiorul cubului.
+3. [ ] **Verificare cap-la-cap Navisworks COM headless** (`nwd2bimc`) pe `Architecture.nwc` — închide ultima cale nevalidată.
+4. [ ] **Clash „Apply move” hardening** (undo curat, audit log, dialog confirmare, scriere atomică `Outbox\moves.txt`, validare geometrică tri-tri, test de integrare, MCP tools `get_move_suggestion` / `apply_move`).
+5. [ ] **Fuzzing** (`cargo fuzz`) pentru HDR / BIMC / LAS — necesită nightly + `cargo-fuzz` (blocat pe mașina curentă).
+6. [ ] **Decizie buget texturi 8K**: ridici `layer budget` cu setting „GPU memory” sau documentezi 8K pentru un material hero și 4K/2K pentru seturi mari.
+7. [ ] **Code signing CI**: secret în GitHub Actions pentru a publica installer semnat automat la tag (SmartScreen).
+8. [ ] **Rulare `cargo test --release` local** periodic, înainte de fiecare tag.
+9. [ ] **`tools\backcheck.ps1`** înainte de fiecare release (consistență versiuni, scripturi, CHANGELOG, clippy 0).
+10. [ ] **`verify-release.ps1`** (headless `--check` + screenshot smoke `test-ui.ps1`).
+11. [ ] **README secțiunea „What's new”** per release.
+12. [ ] **Telemetrie / crash reporting opt-in** (crash.log din `%APPDATA%\ManageBIM`).
+13. [ ] **Localizare**: consolidare chei i18n (RO/EN).
