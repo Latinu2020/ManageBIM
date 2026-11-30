@@ -706,6 +706,8 @@ impl App {
         // its own contents.
         let screen = ctx.screen_rect();
         let size = egui::vec2(980.0f32.min(screen.width() * 0.66), 640.0f32.min(screen.height() * 0.66));
+        // the export dialog is opened after the window closes (like the 2D Drawing Preview)
+        let mut export: Option<Purpose> = None;
         egui::Window::new(crate::theme::icon_job("🗺", "Clash Map — top view", 13.0, ctx.style().visuals.text_color()))
             .id(egui::Id::new("clash_map_window"))
             .open(&mut open)
@@ -714,15 +716,18 @@ impl App {
             .min_height(300.0)
             .resizable(true)
             .collapsible(false)
-            .show(ctx, |ui| self.clash_map_ui(ui, ti));
+            .show(ctx, |ui| self.clash_map_ui(ui, ti, &mut export));
         self.show_clash_map = open;
+        if let Some(p) = export {
+            self.request_path(p);
+        }
     }
 
     /// 2D Clash Map body: top view (X/Y) with all clashes and the suggestion for
     /// the selected one.
     /// 2D Clash Map: map on the left, details on the right. Clash dots, a smooth
     /// alternative route with a wall penetration, status and editable comments.
-    pub(super) fn clash_map_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
+    pub(super) fn clash_map_ui(&mut self, ui: &mut egui::Ui, ti: usize, export: &mut Option<Purpose>) {
         if self.cur_result.is_none() && self.sel_results.is_empty() {
             if let Some(first) = self.clash.tests.get(ti).and_then(|t| t.results.iter().position(|r| r.status != ClashStatus::Resolved)) {
                 self.cur_result = Some(first);
@@ -737,7 +742,21 @@ impl App {
         let sel = self.cur_result.or_else(|| self.sel_results.iter().next().copied());
         let cached = self.clash.move_hint_cache.clone();
 
-        // horizontal toolbar: view controls + close / open levels + focus
+        // N = jump to the next clash that still needs attention (not typing in a field)
+        if !ui.ctx().wants_keyboard_input() && ui.input(|i| i.key_pressed(egui::Key::N)) {
+            self.clash_map_next(ti);
+        }
+        // levels present in this test, for the map filter
+        let mut levels: Vec<String> = Vec::new();
+        if let Some(t) = self.clash.tests.get(ti) {
+            for r in &t.results {
+                let lv = self.clash_level_name(r);
+                if !lv.is_empty() && !levels.contains(&lv) { levels.push(lv); }
+            }
+        }
+        levels.sort();
+
+        // horizontal toolbar: view controls + level filter + next clash + focus
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.label(RichText::new("🗺").strong());
@@ -751,10 +770,28 @@ impl App {
                 self.clash_map_view.0 = (self.clash_map_view.0 / 1.2).clamp(0.5, 8.0);
             }
             ui.separator();
+            if ui.small_button("⏭ Next").on_hover_text("Select the next unresolved clash (N)").clicked() {
+                self.clash_map_next(ti);
+            }
+            egui::ComboBox::from_id_salt("clash_map_level")
+                .selected_text(self.clash.level_filter.as_deref().unwrap_or("All levels"))
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.clash.level_filter, None, "All levels");
+                    for lv in &levels {
+                        ui.selectable_value(&mut self.clash.level_filter, Some(lv.clone()), lv);
+                    }
+                });
             if let Some(i) = sel {
                 if ui.small_button("🎯 Focus + Section").on_hover_text("Zoom the 3D view to this clash and put a section box around the two elements").clicked() {
                     self.focus_clash_with_section(ti, i);
                 }
+            }
+            ui.separator();
+            if ui.small_button("📄 PDF").on_hover_text("Export this exact sheet as PDF, with coloured clash markers and a legend").clicked() {
+                *export = Some(Purpose::ExportClashMapPdf);
+            }
+            if ui.small_button("📐 DWG").on_hover_text("Export this sheet as DWG / DXF at 1:1 in model space").clicked() {
+                *export = Some(Purpose::ExportClashMapCad);
             }
         });
         ui.separator();
@@ -900,13 +937,30 @@ impl App {
                 let sec_on = self.section.enabled && self.section.mode == crate::app::SectionMode::Box;
                 let (bmin, bmax) = (self.section.bmin, self.section.bmax);
                 let flt = self.clash.filter;
+                let level_filter = self.clash.level_filter.clone();
+                // same visibility rule for the dots and for the legend counts
+                let visible = |r: &crate::app::ClashResult| -> bool {
+                    if flt.is_some_and(|f| r.status != f) { return false; }
+                    if level_filter.as_deref().is_some_and(|lv| self.clash_level_name(r) != lv) { return false; }
+                    if sec_on && (r.point[0] < bmin[0] || r.point[0] > bmax[0]
+                        || r.point[1] < bmin[1] || r.point[1] > bmax[1]
+                        || r.point[2] < bmin[2] || r.point[2] > bmax[2]) { return false; }
+                    true
+                };
+                let mut counts = [0usize; 5];
+                let mut shown = 0usize;
+                if let Some(t) = self.clash.tests.get(ti) {
+                    for r in &t.results {
+                        if !visible(r) { continue; }
+                        let k = ClashStatus::ALL.iter().position(|s| *s == r.status).unwrap_or(0);
+                        counts[k] += 1;
+                        shown += 1;
+                    }
+                }
                 // the clash markers: a small sphere at the exact position of each clash
                 if let Some(t) = self.clash.tests.get(ti) {
                     for (i, r) in t.results.iter().enumerate() {
-                        if flt.is_some_and(|f| r.status != f) { continue; }
-                        if sec_on && (r.point[0] < bmin[0] || r.point[0] > bmax[0]
-                            || r.point[1] < bmin[1] || r.point[1] > bmax[1]
-                            || r.point[2] < bmin[2] || r.point[2] > bmax[2]) { continue; }
+                        if !visible(r) { continue; }
                         let c = tsl(r.point[0], r.point[1]);
                         if !rect.contains(c) { continue; }
                         let selected = sel == Some(i);
@@ -926,6 +980,28 @@ impl App {
                                 egui::FontId::proportional(11.0),
                                 if selected { Color32::from_rgb(120, 84, 0) } else { Color32::from_rgb(60, 62, 70) });
                         }
+                    }
+                }
+
+                // legend + clash count, bottom-right: an exported / photographed sheet
+                // explains itself without the results list beside it.
+                let rows = counts.iter().filter(|&&c| c > 0).count();
+                if rows > 0 {
+                    let card = egui::Rect::from_min_max(
+                        Pos2::new(rect.max.x - 158.0, rect.max.y - 16.0 - (19.0 + rows as f32 * 13.0)),
+                        Pos2::new(rect.max.x - 10.0, rect.max.y - 10.0),
+                    );
+                    pnt.rect_filled(card, crate::theme::RADIUS_SM, Color32::from_rgba_unmultiplied(252, 250, 242, 235));
+                    pnt.rect_stroke(card, crate::theme::RADIUS_SM, Stroke::new(1.0_f32, Color32::from_rgb(150, 150, 140)));
+                    pnt.text(card.min + EV::new(8.0, 3.0), Align2::LEFT_TOP,
+                        format!("CLASHES  {shown}"), FontId::proportional(10.5), ink);
+                    let mut y = card.min.y + 18.0;
+                    for (k, st) in ClashStatus::ALL.iter().enumerate() {
+                        if counts[k] == 0 { continue; }
+                        pnt.circle_filled(Pos2::new(card.min.x + 12.0, y + 5.0), 3.5, c32(st.color()));
+                        pnt.text(Pos2::new(card.min.x + 21.0, y), Align2::LEFT_TOP,
+                            format!("{}  {}", st.label(), counts[k]), FontId::proportional(9.5), ink);
+                        y += 13.0;
                     }
                 }
 
@@ -984,8 +1060,8 @@ impl App {
                 // the zoom indicator is painted INSIDE the sheet (like the 2D preview window):
                 // a label below the sheet would add height and push the window to grow
                 pnt.text(rect.min + EV::new(14.0, rect.height() - 14.0), Align2::LEFT_BOTTOM,
-                    format!("TOP view  ·  {:.0}%  ·  {} clashes  ·  wheel: zoom  ·  drag: pan  ·  double-click: fit",
-                        self.clash_map_view.0.clamp(0.5, 8.0) * 100.0, n),
+                    format!("TOP view  ·  {:.0}%  ·  {}/{} clashes  ·  wheel: zoom  ·  drag: pan  ·  double-click: fit",
+                        self.clash_map_view.0.clamp(0.5, 8.0) * 100.0, shown, n),
                     FontId::proportional(10.0), Color32::from_rgb(110, 110, 110));
             });
 
@@ -1002,6 +1078,7 @@ impl App {
                     ui.label(RichText::new("Selected clash").size(16.0).strong());
                     ui.separator();
                     if let Some(i) = sel {
+                        let prov = self.clash_provenance(ti, i);
                         let info = self.clash.tests.get(ti).and_then(|t| t.results.get(i)).map(|r| {
                             let a = self.elem(r.a).map(|(_, e)| (e.ifc_type.clone(), e.name.clone())).unwrap_or_default();
                             let b = self.elem(r.b).map(|(_, e)| (e.ifc_type.clone(), e.name.clone())).unwrap_or_default();
@@ -1016,6 +1093,19 @@ impl App {
                             ui.add_space(4.0);
                             ui.label(RichText::new(format!("A: {} ({})", a.1, a.0)).size(14.0));
                             ui.label(RichText::new(format!("B: {} ({})", b.1, b.0)).size(14.0));
+                            // Where it came from: test, rule, both models / GUIDs / levels,
+                            // grid and coordinates. Always available, even after a model is closed.
+                            if let Some(p) = &prov {
+                                ui.add_space(4.0);
+                                ui.collapsing("Source / provenance", |ui| {
+                                    ui.label(RichText::new(p.to_string()).size(12.0));
+                                    ui.label(RichText::new(format!("Test: {}", p.test)).size(11.0).weak());
+                                    ui.label(RichText::new(format!("Rule: {}", p.rule)).size(11.0).weak());
+                                    ui.label(RichText::new(format!("A: {} · {} · GUID {}", p.model_a, p.elem_a, p.guid_a)).size(11.0).weak());
+                                    ui.label(RichText::new(format!("B: {} · {} · GUID {}", p.model_b, p.elem_b, p.guid_b)).size(11.0).weak());
+                                    ui.label(RichText::new(format!("Levels: {} / {} · Found: {}", p.level_a, p.level_b, p.found)).size(11.0).weak());
+                                });
+                            }
                             ui.add_space(4.0);
                             let (d, dd) = cached.as_ref().and_then(|(_,_,_,h)| h.as_ref()).map(|h| (h.distance, h.dir_label.to_string())).unwrap_or((0.3, "->".into()));
                             ui.label(RichText::new("How to fix").size(14.0).strong().color(Color32::from_rgb(255, 214, 0)));
@@ -1544,6 +1634,11 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
         let show_items = self.settings.clash_ui.items_panel && self.cur_result.is_some_and(|c| c < res_len);
         let avail = ui.available_height();
         let items_h = if show_items { (avail * 0.38).clamp(120.0, 260.0) } else { 0.0 };
+        // computed before the mutable borrow of `test`: a hover on the name explains
+        // where the clash came from without adding a wide column to the table
+        let provenance: Vec<Option<String>> = (0..res_len)
+            .map(|i| self.clash_provenance(ti, i).map(|p| p.to_string()))
+            .collect();
         let test = &mut self.clash.tests[ti];
         let mh = (avail - 26.0 - items_h).max(60.0);
         TableBuilder::new(ui)
@@ -1656,7 +1751,8 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                                 if indent {
                                     ui.add_space(22.0);
                                 }
-                                ui.label(&r.name);
+                                let name = ui.label(&r.name);
+                                if let Some(Some(p)) = provenance.get(i) { name.on_hover_text(p); }
                             });
                             row.col(|ui| {
                                 let mut st = r.status;
@@ -1841,6 +1937,10 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                 ui.label(RichText::new(format!("Resolved: {} {}", r.resolved_by, r.resolved_at)).small().weak());
             }
         });
+        if let Some(p) = self.clash_provenance(ti, i) {
+            ui.label(RichText::new(p.to_string()).small().weak())
+                .on_hover_text(format!("{}\n{}\nA: {} / {}\nB: {} / {}", p.test, p.rule, p.model_a, p.guid_a, p.model_b, p.guid_b));
+        }
         let (ca, cb) = crate::theme::effective_clash_colors(&self.settings);
         let items = [("Item 1", r.a, ca, false), ("Item 2", r.b, cb, r.b_is_scan)];
         ui.columns(2, |cols| {

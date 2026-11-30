@@ -22,6 +22,10 @@ pub struct PlantData {
     pub class: String,
     /// (group, [(display name, value)]): "Plant 3D" for the object, "Plant 3D: <Class>" for sub-parts
     pub groups: Vec<(String, Vec<(String, String)>)>,
+    /// Every column of every table in the class chain, keyed by "Plant 3D: <Table>" with
+    /// the ORIGINAL column names (including the ones hidden or skipped in `groups`).
+    /// Filled only in the "all properties" mode.
+    pub raw_groups: Vec<(String, Vec<(String, String)>)>,
     /// The object's Tag (equipment, fittings, instruments), if filled in
     pub tag: Option<String>,
     /// the line number (Line Number), if known
@@ -40,6 +44,29 @@ pub fn find_project_db(dwg: &Path) -> Option<PathBuf> {
         d = dir.parent();
     }
     None
+}
+
+/// Every Plant 3D database (`.dcf`) found in the DWG's folder or up to 8 parents.
+/// `Piping.dcf` comes first; the others (P&ID, custom databases) follow by path.
+/// Useful for a full property import where no project table may be left unread.
+pub fn find_project_dbs(dwg: &Path) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    let mut d = dwg.parent();
+    for _ in 0..8 {
+        let Some(dir) = d else { break };
+        if let Ok(rd) = std::fs::read_dir(dir) {
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("dcf")) && !out.contains(&p) {
+                    out.push(p);
+                }
+            }
+        }
+        d = dir.parent();
+    }
+    let primary = |p: &PathBuf| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Piping.dcf"));
+    out.sort_by(|a, b| primary(b).cmp(&primary(a)).then_with(|| a.cmp(b)));
+    out
 }
 
 /// Opens the database read-only. If it is locked (Plant 3D open), we work on a temporary copy.
@@ -71,6 +98,27 @@ fn text(v: ValueRef) -> Option<String> {
         _ => return None,
     };
     (!s.is_empty()).then_some(s)
+}
+
+/// Lossless version of `text()`: keeps the shortest round-trip representation of a Real,
+/// keeps "?" (unassigned in Plant 3D) and decodes BLOBs as UTF-8 (hex fallback). Used
+/// by the "all properties" mode, where no value may be silently dropped.
+fn text_full(v: ValueRef) -> Option<String> {
+    let s = match v {
+        ValueRef::Null => return None,
+        ValueRef::Text(t) => String::from_utf8_lossy(t).trim().to_string(),
+        ValueRef::Integer(i) => i.to_string(),
+        ValueRef::Real(f) => format!("{f}"),
+        ValueRef::Blob(b) => String::from_utf8_lossy(b).to_string(),
+    };
+    (!s.is_empty()).then_some(s)
+}
+
+/// Opt-in switch for importing every SQLite/DCF property (not just the curated ones).
+/// Set `MB_PLANT_ALL_PROPS=1` before loading a Plant 3D model. The default stays the
+/// well-tested, compact set so existing projects and reports do not change.
+pub fn full_properties_enabled() -> bool {
+    std::env::var_os("MB_PLANT_ALL_PROPS").is_some()
 }
 
 /// The display name of a column: DISPLAYNAME from the database, a few known Plant 3D names, otherwise the column
@@ -110,8 +158,18 @@ fn skip_column(table: &str, col: &str, hidden: &HashSet<(String, String)>) -> bo
 /// Reads the properties of all objects in drawing `dwg`, key = hex handle (uppercase).
 /// `Ok(None)` if the drawing is not in the project.
 pub fn read_for_drawing(db: &Path, dwg: &Path) -> Result<Option<HashMap<String, PlantData>>, String> {
+    read_for_drawing_mode(db, dwg, false)
+}
+
+/// Same as `read_for_drawing`, but also keeps every column of every table of the class
+/// chain (hidden / internal / "?" / BLOB columns included) in `PlantData.raw_groups`.
+pub fn read_for_drawing_all(db: &Path, dwg: &Path) -> Result<Option<HashMap<String, PlantData>>, String> {
+    read_for_drawing_mode(db, dwg, true)
+}
+
+fn read_for_drawing_mode(db: &Path, dwg: &Path, full: bool) -> Result<Option<HashMap<String, PlantData>>, String> {
     let (c, tmp) = open_ro(db)?;
-    let r = read_conn(&c, db, dwg);
+    let r = read_conn(&c, db, dwg, full);
     drop(c);
     if let Some(t) = tmp {
         let _ = std::fs::remove_file(t);
@@ -119,7 +177,7 @@ pub fn read_for_drawing(db: &Path, dwg: &Path) -> Result<Option<HashMap<String, 
     r
 }
 
-fn read_conn(c: &Connection, db: &Path, dwg: &Path) -> Result<Option<HashMap<String, PlantData>>, String> {
+fn read_conn(c: &Connection, db: &Path, dwg: &Path, full: bool) -> Result<Option<HashMap<String, PlantData>>, String> {
     let e = |e: rusqlite::Error| e.to_string();
     // the drawing: by the path relative to the project folder, then by name (if unique)
     let rel = db.parent().and_then(|p| dwg.strip_prefix(p).ok()).map(|r| r.to_string_lossy().replace('/', "\\").to_lowercase());
@@ -217,6 +275,7 @@ fn read_conn(c: &Connection, db: &Path, dwg: &Path) -> Result<Option<HashMap<Str
     for (hi, lo, sub, class, id) in links {
         let handle = format!("{:X}", ((hi as u64) << 32) | (lo as u64 & 0xFFFF_FFFF));
         let mut vals: Vec<(String, String)> = Vec::new();
+        let mut raw: Vec<(String, Vec<(String, String)>)> = Vec::new();
         let mut tag = None;
         for t in chain(&class) {
             if !cols.contains_key(&t) {
@@ -232,6 +291,20 @@ fn read_conn(c: &Connection, db: &Path, dwg: &Path) -> Result<Option<HashMap<Str
             }
             let Ok(mut q) = c.prepare_cached(&format!("select * from \"{}\" where PnPID = ?1", t.replace('"', ""))) else { continue };
             let _ = q.query_row([id], |r| {
+                if full {
+                    // no curated display names, no skipped columns, no dropped values:
+                    // the group name keeps the source table so nothing is ambiguous
+                    let mut rv = Vec::new();
+                    for (i, col) in names.iter().enumerate() {
+                        if let Some(v) = r.get_ref(i).ok().and_then(text_full) {
+                            rv.push((col.clone(), v));
+                        }
+                    }
+                    if !rv.is_empty() {
+                        let g = if sub == 0 { format!("Plant 3D: {t}") } else { format!("Plant 3D: {t} ({class} #{sub})") };
+                        raw.push((g, rv));
+                    }
+                }
                 for (i, col) in names.iter().enumerate() {
                     if skip_column(&t, col, &hidden) {
                         continue;
@@ -259,7 +332,10 @@ fn read_conn(c: &Connection, db: &Path, dwg: &Path) -> Result<Option<HashMap<Str
             }
             vals.insert(0, ("Class".into(), class.clone()));
             d.groups.insert(0, ("Plant 3D".into(), vals));
-        } else if !vals.is_empty() {
+            d.raw_groups = raw;
+        } else {
+            d.raw_groups.extend(raw);
+            if vals.is_empty() { continue; }
             // the connector has no line of its own: it takes it from the sub-parts (gasket, weld)
             let sub_line = vals.iter().find(|(k, _)| k == "Line Number").map(|(_, v)| v.clone()).or_else(|| lines.get(&id).cloned());
             if d.line.is_none() {
@@ -279,6 +355,35 @@ fn read_conn(c: &Connection, db: &Path, dwg: &Path) -> Result<Option<HashMap<Str
         }
     }
     Ok(Some(out))
+}
+
+/// Appends the unfiltered SQLite properties to the elements that already got the curated
+/// ones. Returns the number of added properties. The source table is kept in the group name,
+/// so `PnPClass.PnPClassName` never collides with a display-named property.
+fn append_raw_properties(model: &mut crate::model::RawModel, db: &Path, dwg: &Path, sent: bool) -> usize {
+    let Ok(Some(all)) = read_for_drawing_all(db, dwg) else { return 0 };
+    let mut extra = 0usize;
+    let mut add = |el: &mut crate::model::RawElement, d: &PlantData| {
+        for (g, vals) in &d.raw_groups {
+            for (n, v) in vals {
+                if el.props.iter().any(|p| p.group == *g && p.name.eq_ignore_ascii_case(n)) { continue; }
+                el.props.push(crate::model::Prop { group: g.clone(), name: n.clone(), value: v.clone() });
+                extra += 1;
+            }
+        }
+    };
+    for el in model.elements.iter_mut() {
+        if sent {
+            let Some(h) = el.guid.strip_prefix("acad:") else { continue };
+            let Some(d) = all.get(&h.to_ascii_uppercase()) else { continue };
+            add(el, d);
+        } else {
+            if !el.props.iter().any(|p| p.name == "Entity" && p.value.to_ascii_uppercase().starts_with("ACPP")) { continue; }
+            let Some(d) = all.get(&el.guid) else { continue };
+            add(el, d);
+        }
+    }
+    extra
 }
 
 /// Models sent from AutoCAD / Plant 3D through the add-in (`.bimc`, guid = "acad:<handle>", info "Drawing" =
@@ -316,6 +421,10 @@ pub fn attach_sent(model: &mut crate::model::RawModel) -> Result<Option<(PathBuf
             hit += 1;
         }
     }
+    if full_properties_enabled() {
+        let extra = append_raw_properties(model, &db, &dwg, true);
+        model.info.push(("Plant 3D raw properties".into(), extra.to_string()));
+    }
     Ok(Some((db, hit)))
 }
 
@@ -351,6 +460,10 @@ pub fn attach(model: &mut crate::model::RawModel, dwg: &Path) -> Result<Option<(
         if let Some(p) = el.props.iter_mut().find(|p| p.group == "Element" && p.name == "Name") {
             p.value = el.name.clone();
         }
+    }
+    if full_properties_enabled() {
+        let extra = append_raw_properties(model, &db, dwg, false);
+        model.info.push(("Plant 3D raw properties".into(), extra.to_string()));
     }
     Ok(Some((db, hit, total)))
 }

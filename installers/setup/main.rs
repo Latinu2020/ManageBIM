@@ -9,6 +9,9 @@
 
 use eframe::egui::{self, Color32, RichText};
 use std::io::{BufRead, Read};
+
+// the same icon as the application exe and the README (tools/icon_gen.rs)
+include!("../../tools/icon_gen.rs");
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -445,6 +448,16 @@ impl Wizard {
                     });
                     ui.add_space(4.0);
                 }
+                ui.add_space(8.0);
+                card_frame(NORD_ACCENT.gamma_multiply(0.5)).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("✨").size(16.0));
+                        ui.label(RichText::new("What's new in 0.30.7").strong().size(13.0).color(NORD_ACCENT));
+                    });
+                    ui.label(RichText::new("• Clash Map: source annotations, level filter, legend and PDF / DWG export").size(11.5).color(NORD_MUTED));
+                    ui.label(RichText::new("• Plant 3D: full SQLite / DCF property import (MB_PLANT_ALL_PROPS=1)").size(11.5).color(NORD_MUTED));
+                    ui.label(RichText::new("• Faster PBR loading: secondary maps at half resolution").size(11.5).color(NORD_MUTED));
+                });
             }
             Page::Components => {
                 title(ui, "Installation options", "Choose where ManageBIM goes and which add-ins to install.");
@@ -670,28 +683,8 @@ impl eframe::App for Wizard {
 }
 
 fn icon() -> egui::IconData {
-    let n = 64u32;
-    let mut rgba = vec![0u8; (n * n * 4) as usize];
-    for y in 0..n {
-        for x in 0..n {
-            let i = ((y * n + x) * 4) as usize;
-            let (fx, fy) = (x as f32 / n as f32, y as f32 / n as f32);
-            let in_box = |x0: f32, y0: f32, s: f32| fx >= x0 && fx < x0 + s && fy >= y0 && fy < y0 + s;
-            let c: Option<[u8; 3]> = if in_box(0.38, 0.08, 0.5) {
-                Some([70, 140, 230])
-            } else if in_box(0.1, 0.32, 0.5) {
-                Some([235, 135, 45])
-            } else if in_box(0.42, 0.5, 0.44) {
-                Some([70, 190, 100])
-            } else {
-                None
-            };
-            if let Some(c) = c {
-                rgba[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
-            }
-        }
-    }
-    egui::IconData { rgba, width: n, height: n }
+    let n = 128u32;
+    egui::IconData { rgba: icon_rgba(n), width: n, height: n }
 }
 
 fn main() {

@@ -1,6 +1,10 @@
 //! PBR import (freepbr.com) and packing of the maps into the GPU layers used by the shader and path trace.
-use bimrust::materials::{pack_pbr, set_tex_tier, tex_size};
+use bimrust::materials::{load_texture_at, pack_pbr, pack_pbr_at, set_tex_tier, tex_size};
 use std::io::Cursor;
+use std::sync::Mutex;
+
+/// The texture tier is global process state: the tier-related tests must not run in parallel.
+static TIER_LOCK: Mutex<()> = Mutex::new(());
 
 fn png_rgba(w: u32, h: u32, f: impl Fn(u32, u32) -> [u8; 4]) -> Vec<u8> {
     let mut px = Vec::with_capacity((w * h * 4) as usize);
@@ -111,6 +115,7 @@ fn packed_layers_have_roughness_metallic_ao_and_normal() {
 
 #[test]
 fn resolution_tiers_change_texture_size() {
+    let _g = TIER_LOCK.lock().unwrap();
     for (tier, size) in [(0u32, 512u32), (1, 1024), (2, 2048), (0, 512)] {
         assert_eq!(set_tex_tier(tier), size);
         assert_eq!(tex_size(), size);
@@ -121,4 +126,24 @@ fn resolution_tiers_change_texture_size() {
     set_tex_tier(2);
     assert!(bimrust::materials::max_textures() <= 16);
     set_tex_tier(0);
+}
+
+#[test]
+fn secondary_maps_pack_at_half_resolution() {
+    let _g = TIER_LOCK.lock().unwrap();
+    set_tex_tier(0); // 512 px
+    let n = tex_size() as usize;
+    let half = n / 2;
+    // a loader at an explicit size must produce exactly that many RGBA pixels
+    let px = load_texture_at("tests/fixtures/tex/tiles_test.png", half as u32).expect("load");
+    assert_eq!(px.len(), half * half * 4);
+
+    // constant maps: half-resolution packing must match full-resolution packing exactly
+    let albedo = vec![200u8; n * n * 4];
+    let full = vec![128u8; n * n * 4];
+    let small = vec![128u8; half * half * 4];
+    let a_full = pack_pbr(&albedo, Some(&full), Some(&full), Some(&full), Some(&full), 1.0, 1.0, 1.0);
+    let a_half = pack_pbr_at(&albedo, Some(&small), Some(&small), Some(&small), Some(&small), half as u32, 1.0, 1.0, 1.0);
+    assert_eq!(a_full.0, a_half.0, "layer A must be identical for constant maps");
+    assert_eq!(a_full.1, a_half.1, "layer B must be identical for constant maps");
 }

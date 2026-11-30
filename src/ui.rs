@@ -1172,6 +1172,8 @@ impl App {
                 Purpose::ExportAsBuilt => "As-built report (Excel)",
                 Purpose::ExportSectionCad => "Section cut (DWG / DXF)",
                 Purpose::ExportSectionPdf => "Section cut on sheet (PDF)",
+                Purpose::ExportClashMapCad => "Clash Map (DWG / DXF)",
+                Purpose::ExportClashMapPdf => "Clash Map on sheet (PDF)",
                 Purpose::ExportMultiView => "Multi-view drawing",
                 Purpose::ExportCobie => "COBie handover (Excel)",
                 Purpose::ImportOverlay => "DWG overlay",

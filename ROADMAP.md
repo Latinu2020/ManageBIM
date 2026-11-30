@@ -3,7 +3,7 @@
 What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature index is in
 [FEATURE_BACKLOG.md](FEATURE_BACKLOG.md).
 
-## Current build — 0.30.6 (Clash Map rebuild)
+## Current build — 0.30.7 (Clash Map rebuild + provenance + Plant 3D properties)
 
 - [x] Clash Map shows the real 2D TOP drawing (same source as the DWG / PDF export and the 2D Drawing Preview): Inventor style, cut outline, visible / hidden edges, hatch, dimensions.
 - [x] Clash markers (spheres) at the real clash position, coloured by status, with the suggestion arrow and the alternative route on the same sheet.
@@ -12,7 +12,7 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 - [x] Clash Map window can be resized vertically (chrome margin 76 px, minimum height 180 px).
 - [x] 8K texture limit error is logged once per rejected material (signature) and the hint says to lower the texture resolution for more layers.
 - [x] Texture upload no longer builds a ~1 GB staging buffer in RAM (layers are sent one by one); 8K carries a warning in Settings.
-- [ ] Optional: load the secondary PBR maps (normal / roughness / metallic / AO) at half the albedo resolution — at 8K they are 4 of the 5 maps decoded per material and the detail difference is invisible.
+- [x] Optional: load the secondary PBR maps (normal / roughness / metallic / AO) at half the albedo resolution — at 8K they are 4 of the 5 maps decoded per material and the detail difference is invisible.
 
 - [x] Clash Map 2D section drawing: footprints of the elements inside the section box cube, clash dots filtered by the box (X/Y/Z), preview drawn as a real 2D top view (visible / hidden edges) with every clash in the cube projected on it.
 - [x] README redesign in the UI-brief style, in English, with screenshots and the exported application icon.
@@ -26,25 +26,28 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 - [x] Suggestion validated against all nearby elements; configurable safety margin (default 0.3 m).
 - [x] Pre-build `tools\backcheck.ps1` (version consistency, scripts wired, CHANGELOG, clippy 0 warnings).
 - [x] `verify-release.ps1` now runs headless `--check` + `test-ui.ps1` screenshot smoke.
-- [ ] Commit + publish 0.30.6 after `verify-release.ps1` passes.
+- [~] 0.30.6 was never published — superseded by 0.30.7 (commit + tag together below).
 
 ### Next — recommended (in this order)
 
 Housekeeping first:
-- [ ] Commit + publish 0.30.6 (README: the `.bimd` note is not committed yet).
-- [ ] Clean the stale tags on GitHub: `v0.30.2`, `v0.30.3` and a `v0.30.4` pointing at the same commit as `v0.30.5` — they confuse "Latest release".
+- [ ] Build and verify `ManageBIM-Setup-0.30.7.exe` locally, then commit and push `main`.
+- [ ] Push tag `v0.30.7` — GitHub creates the release from it (per the user's workflow).
+- [ ] Clean the stale remote tag: `v0.30.4` points at the same commit as `v0.30.5` (`41182cd`) and confuses "Latest release". (`v0.30.2` / `v0.30.3` exist only in the old local list, not on the remote.)
 
 High value, low risk:
-- [ ] **Export the Clash Map to PDF / DWG** (📄 / 📐 buttons like the 2D Drawing Preview): now that the sheet *is* the real 2D drawing, publish it with the clash markers and a legend for coordination meetings.
-- [ ] Clash Map: level filter and "next unresolved clash" navigation (key / button), the everyday workflow.
-- [ ] Load the secondary PBR maps (normal / roughness / metallic / AO) at half the albedo resolution — about 2.5× faster material loading, no visible difference.
-- [ ] Clash Map legend + clash count on the sheet (bottom-right), so an exported sheet stands on its own.
+- [x] **Export the Clash Map to PDF / DWG** (📄 / 📐 buttons like the 2D Drawing Preview): the sheet *is* the real 2D drawing, published with the clash markers and a legend for coordination meetings.
+- [x] Clash Map: level filter and "next unresolved clash" navigation (button / key **N**), the everyday workflow.
+- [x] Load the secondary PBR maps (normal / roughness / metallic / AO) at half the albedo resolution — 64 MB instead of 256 MB per map at 8 K, no visible difference.
+- [x] Clash Map legend + clash count on the sheet (bottom-right), so an exported sheet stands on its own.
+- [x] Clash provenance annotations: test, rule, source models, element names, GUIDs, levels, grid and coordinates in the Clash Map details, results hover, Item 1/2 panel and the 3D clash label.
+- [x] Plant 3D: opt-in full SQLite/DCF property import (`MB_PLANT_ALL_PROPS=1`) — every column of every class table with original names, full precision, BLOB / hidden / `?` values; discovery of all `.dcf` files.
 
 Robustness (what trust in the application depends on):
-- [ ] Run the fuzz targets (`tools\fuzz.ps1`, needs nightly + cargo-fuzz) for HDR / BIMC / LAS.
-- [ ] Repeat the damaged-file robustness run (6,559 variants) and the 40-reload endurance test.
-- [ ] Full `cargo test --release` on CI — it has never completed locally.
-- [ ] Navisworks add-in blocked by COM (`CO_E_SERVER_EXEC_FAILURE`) — investigate separately.
+- [ ] Run the fuzz targets (`tools\fuzz.ps1`, needs nightly + cargo-fuzz) for HDR / BIMC / LAS — **blocked on this machine**: `cargo fuzz` is not installed and no nightly toolchain is present.
+- [x] Repeat the damaged-file robustness run (6,559 variants, `MB_FUZZ_N=400`) and the 40-reload endurance test — both pass, 0 panics / 0 memory growth.
+- [x] Full `cargo test --release` on CI — already present in `.github/workflows/build.yml` (Windows step "Test") and `packaging/ci/run-tests.sh` for Linux / FreeBSD; `verify-release.ps1` runs it locally too.
+- [~] Navisworks COM (`CO_E_SERVER_EXEC_FAILURE`) — the headless `nwd2bimc` path is still untested, but the **ribbon** path was verified with a real model: Tools › Addons 1 › "Send to ManageBIM" on `Architecture.nwc` produced 5,454 elements / 1,046,384 triangles / 102,363 properties / 0 warnings.
 - [ ] Clash "Apply move" hardening (only if moves ever become applicable): clean undo, audit log, confirmation dialog, atomic `Outbox\moves.txt`.
 
 Optional:
@@ -93,9 +96,11 @@ Optional:
 
 - [ ] Run the fuzz targets (`tools\fuzz.ps1`, needs nightly + cargo-fuzz) for HDR / BIMC / LAS.
 - [ ] Repeat the damaged-file robustness run (6,559 variants in 0.29.1) and the 40-reload endurance test.
-- [ ] Add-in matrix on every installed Autodesk version. Result here: AutoCAD 2025 4/4 PASS,
-      Revit 2025 PASS, Navisworks 2025 blocked by COM Automation (`CO_E_SERVER_EXEC_FAILURE`) —
-      environment issue, not a code regression.
+- [x] Add-in matrix on every installed Autodesk version. Result here: AutoCAD / Plant 3D 2025 4/4 PASS
+      (real sample `2-P-001.dwg`: 1,785 elements / 360,716 triangles / 173,311 properties, including Plant 3D
+      Class / PnPID / GUID), Revit 2025 PASS (add-in assembly loaded, verified via MCP), Navisworks 2025 ribbon
+      PASS (real `Architecture.nwc` export, see above); only the headless COM path remains blocked by
+      `CO_E_SERVER_EXEC_FAILURE` — environment issue, not a code regression.
 - [ ] Manual pass on the installed build: Ray Trace with the Light bounces slider, sections, measure,
       4D, a LAS point cloud, 5D cost and the close confirmation.
 

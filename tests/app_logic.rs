@@ -69,6 +69,59 @@ fn clash_rules_and_groups() {
 }
 
 #[test]
+fn clash_map_exports_sheet_with_markers_and_legend() {
+    let mut app = app();
+    app.clash.tests[0].a = Selector { kind: SelKind::Model, value: "Block_A_Architecture_Structure.ifc".into() };
+    app.clash.tests[0].b = Selector { kind: SelKind::Model, value: "Block_A_MEP.ifc".into() };
+    app.run_clash_blocking(0);
+    assert!(app.clash.tests[0].results.len() > 0);
+    app.section.enabled = true;
+    app.section.mode = SectionMode::Box;
+    app.section.bmin = [-8.0, -8.0, -1.0];
+    app.section.bmax = [40.0, 40.0, 20.0];
+
+    let dir = std::env::temp_dir().join(format!("mb_clashmap_export_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let pdf = dir.join("clash_map.pdf");
+    app.export_clash_map(pdf.to_string_lossy().as_ref());
+    let bytes = std::fs::read(&pdf).expect("PDF written");
+    assert!(bytes.starts_with(b"%PDF"));
+    let s = String::from_utf8_lossy(&bytes);
+    assert!(s.contains("CLASHES"), "the legend must be on the PDF: {s:.200}");
+    assert!(s.contains("Clash Map"), "the title must name the sheet");
+
+    let dxf = dir.join("clash_map.dxf");
+    app.export_clash_map(dxf.to_string_lossy().as_ref());
+    let d = std::fs::read_to_string(&dxf).expect("DXF written");
+    assert!(d.contains("CLASH_NEW"), "markers keep their status layer in CAD: {d:.200}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn clash_provenance_traces_model_element_level_and_test() {
+    let mut app = app();
+    app.clash.tests[0].a = Selector { kind: SelKind::Model, value: "Block_A_Architecture_Structure.ifc".into() };
+    app.clash.tests[0].b = Selector { kind: SelKind::Model, value: "Block_A_MEP.ifc".into() };
+    app.run_clash_blocking(0);
+    let n = app.clash.tests[0].results.len();
+    assert!(n > 0);
+    let p = app.clash_provenance(0, 0).expect("provenance");
+    assert_eq!(p.test, app.clash.tests[0].name);
+    assert!(p.rule.contains("Hard") || p.rule.contains("Clearance"), "{}", p.rule);
+    assert!(p.model_a.contains("Block_A_Architecture_Structure"), "{}", p.model_a);
+    assert!(p.model_b.contains("Block_A_MEP"), "{}", p.model_b);
+    assert!(!p.elem_a.is_empty() && !p.elem_b.is_empty());
+    assert!(!p.guid_a.is_empty() && !p.guid_b.is_empty());
+    assert!(!p.level.is_empty() && !p.found.is_empty());
+    let text = p.to_string();
+    assert!(text.contains(&p.elem_a) && text.contains(&p.elem_b), "{text}");
+    // a missing result has no provenance
+    assert!(app.clash_provenance(0, n + 10).is_none());
+}
+
+#[test]
 fn clash_status_follows_navisworks_lifecycle() {
     let mut app = app();
     let mep = "Block_A_MEP.ifc";

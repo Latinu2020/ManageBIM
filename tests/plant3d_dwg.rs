@@ -434,3 +434,56 @@ fn plant3d_project_database_properties() {
     assert_eq!(g(&sent.elements[1], "Plant 3D", "Service").as_deref(), Some("FO"));
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// The opt-in "all properties" mode keeps every SQLite column, including internal,
+/// hidden, "?" and BLOB values that the curated (default) reader drops.
+#[test]
+fn plant3d_all_properties_keeps_every_column_and_name() {
+    use bimrust::plant3d_db::{find_project_dbs, read_for_drawing, read_for_drawing_all};
+
+    let root = std::env::temp_dir().join(format!("mb_plantdb_full_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let models = root.join("Models");
+    std::fs::create_dir_all(&models).unwrap();
+    let dwg = models.join("a.dwg");
+    std::fs::write(&dwg, b"").unwrap();
+    let db = root.join("Piping.dcf");
+    {
+        let c = rusqlite::Connection::open(&db).unwrap();
+        c.execute_batch(
+            r#"
+            create table PnPTables (TableName text, BaseTable text);
+            insert into PnPTables values ('PnPBase',''), ('EngineeringItems','PnPBase');
+            create table PnPColumnAttributes (TableName text, ColumnName text, AttributeName text, AttributeValue text);
+            insert into PnPColumnAttributes values ('EngineeringItems','Tag','ISHIDDEN','TRUE');
+            create table EngineeringItems (PnPID integer primary key, PnPClassName text, PnPGuid blob, Tag text, MyReal real, MyBlob blob, Question text, NullCol text);
+            insert into EngineeringItems values (100,'VALVE',x'0102','V-1',0.123456789012345,x'68656c6c6f','?',null);
+            create table PnPDrawings (PnPID integer primary key, [Dwg Name] text, PnPRelativePath text, PnPType text);
+            insert into PnPDrawings values (5,'a.dwg','Models\a.dwg','DWG');
+            create table PnPDataLinks (PnPID integer primary key, RowId integer, DwgId integer, DwgHandleLow integer, DwgHandleHigh integer, DwgSubIndex integer, RowClassName text);
+            insert into PnPDataLinks values (1,100,5,42,0,0,'EngineeringItems');
+            "#,
+        ).unwrap();
+    }
+    std::fs::write(root.join("PID.dcf"), b"not a database").unwrap();
+
+    let cur = read_for_drawing(&db, &dwg).unwrap().unwrap();
+    let curated = &cur["2A"].groups;
+    assert!(!curated.iter().any(|(g, _)| g.starts_with("Plant 3D: EngineeringItems")), "curated mode has no raw table groups");
+
+    let all = read_for_drawing_all(&db, &dwg).unwrap().unwrap();
+    let d = &all["2A"];
+    let raw = d.raw_groups.iter().find(|(g, _)| g == "Plant 3D: EngineeringItems").expect("raw table group");
+    let get = |n: &str| raw.1.iter().find(|(k, _)| k == n).map(|(_, v)| v.as_str());
+    assert_eq!(get("PnPClassName"), Some("VALVE"), "internal column kept with its original name");
+    assert_eq!(get("Tag"), Some("V-1"), "hidden column kept");
+    assert_eq!(get("Question"), Some("?"), "unassigned value kept");
+    assert_eq!(get("MyBlob"), Some("hello"), "BLOB decoded");
+    assert_eq!(get("MyReal"), Some("0.123456789012345"), "full precision, not rounded to 6 decimals");
+    assert!(get("NullCol").is_none(), "SQL NULL has no value");
+
+    let dbs = find_project_dbs(&dwg);
+    assert_eq!(dbs[0], db, "Piping.dcf comes first");
+    assert_eq!(dbs.len(), 2, "other .dcf files are discovered too");
+    let _ = std::fs::remove_dir_all(&root);
+}

@@ -185,13 +185,15 @@ Say "Installing ManageBIM $version for $env:USERNAME..."
 
 # 1) the application: an upgrade starts from an empty folder, so no file of an older version stays behind
 if (Test-ManageBIMDir $AppDir) {
+    $oldFiles = (Get-ChildItem $AppDir -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object).Count
     Remove-Item $AppDir -Recurse -Force
-    Ok 'Previous version removed'
+    Ok "Previous version removed ($oldFiles old files deleted)"
 }
 # installed somewhere else before: that copy goes too (only if it really is a ManageBIM installation)
 if ($Prev -and -not (Test-SamePath $Prev $AppDir) -and (Test-ManageBIMDir $Prev)) {
+    $oldFiles = (Get-ChildItem $Prev -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object).Count
     Remove-Item $Prev -Recurse -Force
-    Ok "Previous installation removed from $Prev"
+    Ok "Previous installation removed from $Prev ($oldFiles files)"
 }
 New-Item -ItemType Directory -Force $AppDir | Out-Null
 Copy-Item (Join-Path $pkg '*') $AppDir -Recurse -Force
@@ -262,3 +264,7 @@ if (-not $NoAddins) {
 Say ''
 Say "Done. Start ManageBIM from the Start Menu or the Desktop shortcut."
 Say "Uninstall: Settings > Apps > ManageBIM, or run Uninstall-ManageBIM.cmd."
+
+# The add-in installers can return 1 when a host application is open (their files are
+# still written). Do not let that last child exit code mark a successful install as failed.
+exit 0

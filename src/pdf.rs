@@ -226,9 +226,22 @@ pub fn sheets(project: &str, items: &[ReportItem], date: &str, tb: &TitleBlock) 
     write_pdf(&pages, tb.project_or(project), W * s, H * s)
 }
 
+/// Status colours for the `CLASH_*` layers of an exported Clash Map sheet.
+fn clash_pdf_color(layer: &str) -> (f32, f32, f32) {
+    match layer.to_ascii_uppercase().as_str() {
+        "CLASH_NEW" => (0.90, 0.27, 0.24),
+        "CLASH_ACTIVE" => (0.94, 0.59, 0.16),
+        "CLASH_REVIEWED" => (0.31, 0.59, 0.90),
+        "CLASH_APPROVED" => (0.27, 0.75, 0.35),
+        "CLASH_RESOLVED" => (0.59, 0.59, 0.59),
+        "CLASH_SELECTED" => (1.0, 0.84, 0.0),
+        _ => (0.08, 0.09, 0.11),
+    }
+}
+
 /// PDF sheet with the 2D cut of the section (vector lines + labels), with a title block.
 /// Uses the same segments and texts as `cut_dxf_annot`, so the position of the annotations
-/// is exactly the one in the DWG.
+/// is exactly the one in the DWG. `CLASH_*` layers (exported Clash Map) get the status colour.
 pub fn section_sheet(segs: &[(String, [f64; 4])], texts: &[crate::app::CadText], tb: &TitleBlock, project: &str, title: &str, date: &str) -> Vec<u8> {
     let mut c: Vec<u8> = Vec::new();
     // the sheet border and the line above the bottom band
@@ -263,17 +276,22 @@ pub fn section_sheet(segs: &[(String, [f64; 4])], texts: &[crate::app::CadText],
         // rounded caps and joins: the thick lines join cleanly
         c.extend_from_slice(b"1 J 1 j
 ");
-        let mut last = "";
+        let mut last = String::new();
         for i in order {
             let (layer, p) = &segs[i];
             let (ax, ay) = map(p[0], p[1]);
             let (bx, by) = map(p[2], p[3]);
-            let style = match rank(layer) {
-                0 if layer.eq_ignore_ascii_case("HATCH") => "[] 0 d 0.62 0.64 0.68 RG 0.25 w ",
-                0 => "[] 0 d 0.35 0.40 0.50 RG 0.3 w ",
-                1 => "[2.4 1.6] 0 d 0.40 0.42 0.46 RG 0.4 w ",
-                2 => "[] 0 d 0.08 0.09 0.11 RG 0.55 w ",
-                _ => "[] 0 d 0.0 0.0 0.0 RG 1.1 w ",
+            let style: String = if layer.to_ascii_uppercase().starts_with("CLASH_") {
+                let (r, g, b) = clash_pdf_color(layer);
+                format!("[] 0 d {r:.3} {g:.3} {b:.3} RG 1.0 w ")
+            } else {
+                match rank(layer) {
+                    0 if layer.eq_ignore_ascii_case("HATCH") => "[] 0 d 0.62 0.64 0.68 RG 0.25 w ",
+                    0 => "[] 0 d 0.35 0.40 0.50 RG 0.3 w ",
+                    1 => "[2.4 1.6] 0 d 0.40 0.42 0.46 RG 0.4 w ",
+                    2 => "[] 0 d 0.08 0.09 0.11 RG 0.55 w ",
+                    _ => "[] 0 d 0.0 0.0 0.0 RG 1.1 w ",
+                }.to_string()
             };
             if style != last {
                 c.extend_from_slice(style.as_bytes());

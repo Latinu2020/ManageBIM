@@ -22,11 +22,121 @@ pub(crate) fn apply_status(r: &mut ClashResult, st: ClashStatus) {
     r.status = st;
 }
 
+/// A clash still needs attention until it is approved or resolved (the same rule
+/// the BCF / Navisworks viewpoint export uses).
+pub fn unresolved(status: ClashStatus) -> bool {
+    status != ClashStatus::Resolved && status != ClashStatus::Approved
+}
+
+/// Next unresolved clash after `from`, wrapping around. `None` when every clash is
+/// approved / resolved. Pure so the Clash Map navigation can be tested without a UI.
+pub fn next_unresolved(results: &[ClashResult], from: Option<usize>) -> Option<usize> {
+    if results.is_empty() { return None; }
+    let start = from.map_or(0, |i| i + 1);
+    (0..results.len())
+        .map(|k| (start + k) % results.len())
+        .find(|&i| unresolved(results[i].status))
+}
+
+/// Human-readable origin of a clash: the test that produced it, the two elements and
+/// the models they came from, where they are and when the clash was found.
+#[derive(Clone, Debug, Default)]
+pub struct ClashProvenance {
+    pub test: String,
+    pub rule: String,
+    pub model_a: String,
+    pub elem_a: String,
+    pub guid_a: String,
+    pub level_a: String,
+    pub model_b: String,
+    pub elem_b: String,
+    pub guid_b: String,
+    pub level_b: String,
+    pub level: String,
+    pub grid: String,
+    pub point: [f32; 3],
+    pub found: String,
+}
+
+impl std::fmt::Display for ClashProvenance {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} · {} ↔ {}", self.test, self.elem_a, self.elem_b)?;
+        if !self.level.is_empty() { write!(f, " · {}", self.level)?; }
+        if !self.grid.is_empty() { write!(f, " · {}", self.grid)?; }
+        write!(f, " · ({:.2}, {:.2}, {:.2})", self.point[0], self.point[1], self.point[2])
+    }
+}
+
 /// One clash as shown in reports: (name, status, point, item A centre, item B centre, (min, max) box, item names, description).
 pub type ClashView = (String, String, [f64; 3], [f64; 3], [f64; 3], ([f64; 3], [f64; 3]), Vec<String>, String);
 
 impl App {
     // ------------------------------------------------------------------ clash
+    /// Level of a clash: the storey of element A, or the nearest model level by Z.
+    /// Used by the Clash Map level filter and the on-sheet legend.
+    pub fn clash_level_name(&self, r: &ClashResult) -> String {
+        if let Some((_, e)) = self.elem(r.a) {
+            if !e.storey.is_empty() { return e.storey.clone(); }
+        }
+        self.scene_grids()
+            .levels.iter()
+            .min_by(|a, b| (a.1 - r.point[2]).abs().total_cmp(&(b.1 - r.point[2]).abs()))
+            .map(|l| l.0.clone())
+            .unwrap_or_default()
+    }
+
+    /// Where a clash came from: test, rule, both models / elements / GUIDs / levels,
+    /// grid, position and the time it was found. Used by the Clash Map details, the
+    /// 3D annotation and the results list so a clash can always be traced back.
+    pub fn clash_provenance(&self, ti: usize, i: usize) -> Option<ClashProvenance> {
+        let t = self.clash.tests.get(ti)?;
+        let r = t.results.get(i)?;
+        let side = |id: ElemId, fallback: &str| -> (String, String, String, String) {
+            if let Some((m, e)) = self.elem(id) {
+                (m.name.clone(), e.name.clone(), e.guid.clone(), e.storey.clone())
+            } else {
+                // the model may have been unloaded: r.ga / r.gb keep "model|guid"
+                let mut it = fallback.splitn(2, '|');
+                let model = it.next().unwrap_or("").to_string();
+                let guid = it.next().unwrap_or("").to_string();
+                (model, guid.clone(), guid, String::new())
+            }
+        };
+        let (model_a, elem_a, guid_a, level_a) = side(r.a, &r.ga);
+        let (model_b, elem_b, guid_b, level_b) = if r.b_is_scan {
+            ("Point cloud".into(), "Point cloud (scan)".into(), "POINT-CLOUD".into(), String::new())
+        } else {
+            side(r.b, &r.gb)
+        };
+        let grids = self.scene_grids();
+        let mut p = ClashProvenance {
+            test: t.name.clone(),
+            rule: format!("{} · A: {} · B: {} · tol {} mm · {} rules",
+                t.ty.label(), t.a.label(), t.b.label(), t.tol_mm, t.rules.count(t.ignore_same_file)),
+            model_a, elem_a, guid_a, level_a,
+            model_b, elem_b, guid_b, level_b,
+            level: self.clash_level_name(r),
+            grid: crate::app::grid_location_in(&grids, Vec3::from(r.point)),
+            point: r.point,
+            found: r.found.clone(),
+        };
+        // an empty fallback is not useful in the UI
+        if p.elem_a.is_empty() { p.elem_a = r.ga.clone(); }
+        if p.elem_b.is_empty() { p.elem_b = r.gb.clone(); }
+        Some(p)
+    }
+
+    /// Selects the next clash that still needs attention and focuses the 3D view on it.
+    pub fn clash_map_next(&mut self, ti: usize) {
+        let next = self.clash.tests.get(ti)
+            .and_then(|t| next_unresolved(&t.results, self.cur_result));
+        if let Some(i) = next {
+            self.cur_result = Some(i);
+            self.update_hint_cache();
+            self.apply(crate::app::Action::FocusClash(ti, i));
+        }
+    }
+
     /// Sends the current clash to Revit / Navisworks through Outbox\issues.txt:
     /// the add-ins can then open the viewpoint with the camera and the selected elements.
     pub fn switchback(&mut self) {
@@ -695,5 +805,34 @@ impl App {
             Ok(()) => self.toast(format!("Clash matrix saved: {}", crate::file_name(&p))),
             Err(e) => self.error(format!("Cannot write {p}: {e}")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn r(status: ClashStatus) -> ClashResult {
+        ClashResult {
+            name: String::new(), a: ElemId { m: 0, e: 0 }, b: ElemId { m: 0, e: 0 },
+            ga: String::new(), gb: String::new(), point: [0.0; 3], dist: 0.0,
+            status, assigned: String::new(), comment: String::new(), found: String::new(),
+            group: String::new(), approved_by: String::new(), approved_at: String::new(),
+            resolved_by: String::new(), resolved_at: String::new(), b_is_scan: false, view: None,
+        }
+    }
+
+    #[test]
+    fn next_unresolved_skips_closed_clashes_and_wraps() {
+        let results = vec![
+            r(ClashStatus::New), r(ClashStatus::Resolved), r(ClashStatus::Active),
+            r(ClashStatus::Approved), r(ClashStatus::Reviewed),
+        ];
+        assert_eq!(next_unresolved(&results, None), Some(0));
+        assert_eq!(next_unresolved(&results, Some(0)), Some(2));
+        assert_eq!(next_unresolved(&results, Some(2)), Some(4));
+        assert_eq!(next_unresolved(&results, Some(4)), Some(0)); // wraps
+        let closed = vec![r(ClashStatus::Resolved), r(ClashStatus::Approved)];
+        assert_eq!(next_unresolved(&closed, None), None);
     }
 }

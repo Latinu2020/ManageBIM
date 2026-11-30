@@ -214,6 +214,10 @@ pub enum Purpose {
     ExportAsBuilt,
     ExportSectionCad,
     ExportSectionPdf,
+    /// the Clash Map sheet with markers, numbers and a legend (DWG / DXF)
+    ExportClashMapCad,
+    /// the Clash Map sheet on a PDF sheet with a title block
+    ExportClashMapPdf,
     /// the sheet with several views of the section box (elevations + top view)
     ExportMultiView,
     ExportCobie,
@@ -843,7 +847,7 @@ impl App {
             sets: Vec::new(),
             find_rules: vec![SearchRule::new(ITEM_CAT, "IFC Type", SearchOp::Equals, "", false)],
             find_count: None,
-            clash: ClashState { tests: vec![ClashTest::new("Test 1".into())], job: None, focus: None, others: Others::Dim, highlight_all: false, auto_zoom: true, subtab: 0, filter: None, filter_sel: 0, focus_mode: false, show_move_hint: false, move_hint_cache: None, queue: Vec::new(), map_window_size: (880.0, 600.0) },
+            clash: ClashState { tests: vec![ClashTest::new("Test 1".into())], job: None, focus: None, others: Others::Dim, highlight_all: false, auto_zoom: true, subtab: 0, filter: None, level_filter: None, filter_sel: 0, focus_mode: false, show_move_hint: false, move_hint_cache: None, queue: Vec::new(), map_window_size: (880.0, 600.0) },
             mats: MaterialsState { assign: Vec::new(), sel: 0, cache: None, preview: None, filter: String::new(), window: false, scroll: false, thumbs: HashMap::new(), thumb_job: None },
             mcp: McpState { server: None, open: false, status: String::new(), capture: None },
             cur_test: 0,
@@ -1315,6 +1319,8 @@ pub struct ClashState {
     pub auto_zoom: bool,
     pub subtab: u8,
     pub filter: Option<ClashStatus>,
+    /// Clash Map: only show clashes on this level (None = all levels)
+    pub level_filter: Option<String>,
     /// Filter by Selection: 0 = off, 1 = inclusive, 2 = exclusive (like in Navisworks)
     pub filter_sel: u8,
     /// Clash Detective in Focus mode: maximized window, with all the space for tests and results
@@ -1961,6 +1967,17 @@ pub fn cut_dxf_layers(segs: &[(String, [f64; 4])], extra: &[&str]) -> String {
         let lower = l.to_ascii_lowercase();
         let color = if behind {
             8
+        } else if lower.starts_with("clash_") {
+            // Clash Map markers / legend: AutoCAD colour index per status
+            match lower.as_str() {
+                "clash_new" => 1,      // red
+                "clash_active" => 30,  // orange
+                "clash_reviewed" => 5, // blue
+                "clash_approved" => 3, // green
+                "clash_resolved" => 8, // grey
+                "clash_selected" => 2, // yellow
+                _ => 7,
+            }
         } else {
             match lower.as_str() {
                 "dims" | "dims_text" => 5, // dimensions: blue

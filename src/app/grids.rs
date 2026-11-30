@@ -830,6 +830,108 @@ impl App {
         }
     }
 
+    /// Exports the Clash Map sheet: the same 2D TOP drawing as the on-screen map, coloured
+    /// clash markers with numbers, and a legend with the counts of each status.
+    /// PDF for coordination meetings, DWG / DXF at 1:1 in model space for CAD.
+    pub fn export_clash_map(&mut self, path: &str) {
+        let ti = self.cur_test.min(self.clash.tests.len().saturating_sub(1));
+        // the map draws the drawing with a temporary TOP override: do the same here so
+        // the exported sheet is the one the user saw, whatever the current export view is
+        let view = self.settings.cad_view;
+        self.settings.cad_view = crate::app::CadView::Top;
+        let drawing = self.section_drawing();
+        self.settings.cad_view = view;
+        let Some((mut segs, mut texts, _, _)) = drawing else {
+            return self.error("Turn on a section, or load a model, before exporting the Clash Map.");
+        };
+        let o = self.origin_f64();
+        let sec_on = self.section.enabled && self.section.mode == crate::app::SectionMode::Box;
+        let (bmin, bmax) = (self.section.bmin, self.section.bmax);
+        let flt = self.clash.filter;
+        let level_filter = self.clash.level_filter.clone();
+        let mut counts = [0usize; 5];
+        let mut markers: Vec<(usize, f64, f64, ClashStatus, bool)> = Vec::new();
+        if let Some(t) = self.clash.tests.get(ti) {
+            for (i, r) in t.results.iter().enumerate() {
+                if flt.is_some_and(|f| r.status != f) { continue; }
+                if level_filter.as_deref().is_some_and(|lv| self.clash_level_name(r) != lv) { continue; }
+                if sec_on && (r.point[0] < bmin[0] || r.point[0] > bmax[0]
+                    || r.point[1] < bmin[1] || r.point[1] > bmax[1]
+                    || r.point[2] < bmin[2] || r.point[2] > bmax[2]) { continue; }
+                let k = ClashStatus::ALL.iter().position(|s| *s == r.status).unwrap_or(0);
+                counts[k] += 1;
+                // clash points are local; the 2D drawing is in project coordinates
+                markers.push((i, r.point[0] as f64 + o.x, r.point[1] as f64 + o.y, r.status, self.cur_result == Some(i)));
+            }
+        }
+        // markers: a 12-sided circle in the status layer + the number when zoomed in,
+        // a second ring for the selected clash. Layers carry the status colour in both
+        // PDF and DWG (see pdf::section_sheet and cut_dxf_layers).
+        let rad = 0.22_f64;
+        for (i, x, y, st, selected) in &markers {
+            let layer = format!("CLASH_{}", st.label().to_ascii_uppercase());
+            for j in 0..12 {
+                let a = j as f64 * std::f64::consts::TAU / 12.0;
+                let b = (j + 1) as f64 * std::f64::consts::TAU / 12.0;
+                segs.push((layer.clone(), [x + rad * a.cos(), y + rad * a.sin(), x + rad * b.cos(), y + rad * b.sin()]));
+            }
+            texts.push(CadText::new("CLASH_LABEL", x + rad * 1.6, y + rad * 1.6, 2.4, 0.0, format!("{}", i + 1)));
+            if *selected {
+                let r2 = rad * 1.9;
+                for j in 0..12 {
+                    let a = j as f64 * std::f64::consts::TAU / 12.0;
+                    let b = (j + 1) as f64 * std::f64::consts::TAU / 12.0;
+                    segs.push(("CLASH_SELECTED".into(), [x + r2 * a.cos(), y + r2 * a.sin(), x + r2 * b.cos(), y + r2 * b.sin()]));
+                }
+            }
+        }
+        // legend: placed inside the lower-left of the drawing, with a colour swatch per status
+        let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+        for (_, s) in &segs {
+            x0 = x0.min(s[0]).min(s[2]); x1 = x1.max(s[0]).max(s[2]);
+            y0 = y0.min(s[1]).min(s[3]); y1 = y1.max(s[1]).max(s[3]);
+        }
+        if x0.is_finite() {
+            let lx = x0 + (x1 - x0) * 0.03;
+            let ly = y0 + (y1 - y0) * 0.07;
+            let step = (y1 - y0).max(1.0) * 0.022;
+            texts.push(CadText::new("CLASH_LEGEND", lx, ly + step * 1.6, 3.2, 0.0, format!("CLASHES  {}", markers.len())));
+            for (k, st) in ClashStatus::ALL.iter().enumerate() {
+                if counts[k] == 0 { continue; }
+                let yy = ly - step * k as f64;
+                let layer = format!("CLASH_{}", st.label().to_ascii_uppercase());
+                segs.push((layer.clone(), [lx, yy, lx + step * 0.7, yy]));
+                texts.push(CadText::new("CLASH_LEGEND", lx + step, yy, 2.6, 0.0, format!("{}  {}", st.label(), counts[k])));
+            }
+        }
+        let test = self.clash.tests.get(ti).map(|t| t.name.clone()).unwrap_or_else(|| "Clashes".into());
+        let title = format!("Clash Map - {test}");
+        let project = self.project_path.as_ref().map(|p| model_label(&crate::file_name(p))).unwrap_or_else(|| "ManageBIM".into());
+        if path.to_lowercase().ends_with(".pdf") {
+            let bytes = crate::pdf::section_sheet(&segs, &texts, &self.title_block, &project, &title, &now_string());
+            return match std::fs::write(path, bytes) {
+                Ok(()) => self.toast(format!("Clash Map exported as PDF ({} clashes): {}", markers.len(), crate::file_name(path))),
+                Err(e) => self.error(format!("Cannot write {path}: {e}")),
+            };
+        }
+        let dwg = path.to_lowercase().ends_with(".dwg");
+        let dxf_path = if dwg { std::path::Path::new(path).with_extension("dxf").to_string_lossy().to_string() } else { with_ext(path, "dxf") };
+        let content = cut_dxf_annot(&segs, &texts, 0.1);
+        if let Err(e) = std::fs::write(&dxf_path, content) {
+            return self.error(format!("Cannot write {dxf_path}: {e}"));
+        }
+        if !dwg {
+            return self.toast(format!("Clash Map exported at 1:1 in model space ({} clashes): {}", markers.len(), crate::file_name(&dxf_path)));
+        }
+        match crate::formats::dxf_to_dwg(&dxf_path) {
+            Ok(out) => {
+                let _ = std::fs::remove_file(&dxf_path);
+                self.toast(format!("Clash Map exported at 1:1 in model space ({} clashes): {}", markers.len(), crate::file_name(&out)))
+            }
+            Err(e) => self.toast(format!("Saved as DXF ({}) - {e}", crate::file_name(&dxf_path))),
+        }
+    }
+
     /// DXF export; if the extension is .dwg, the DXF is converted to DWG (built-in writer, ODA only as a fallback).
     pub fn export_grids(&mut self, path: &str) {
         let grids = self.grids_world();

@@ -120,11 +120,17 @@ impl App {
             Some(a) => a,
             None => return self.texture_layer(&m.texture),
         };
-        let normal = load(&m.normal_map);
-        let rough = load(&m.roughness_map);
-        let metal = load(&m.metallic_map);
-        let ao = load(&m.ao_map);
-        let (a, b) = crate::materials::pack_pbr(&albedo, normal.as_deref(), rough.as_deref(), metal.as_deref(), ao.as_deref(), m.normal_strength, m.rough_mult, m.metal_mult);
+        // Normal / roughness / metallic / AO carry no useful detail at the albedo
+        // resolution: at 8 K they are four 256 MB buffers for the same visible result.
+        let half = (crate::materials::tex_size() / 2).max(1);
+        let load_sec = |p: &str| {
+            if p.is_empty() { None } else { crate::materials::load_texture_at(&self.texture_path(p), half).ok() }
+        };
+        let normal = load_sec(&m.normal_map);
+        let rough = load_sec(&m.roughness_map);
+        let metal = load_sec(&m.metallic_map);
+        let ao = load_sec(&m.ao_map);
+        let (a, b) = crate::materials::pack_pbr_at(&albedo, normal.as_deref(), rough.as_deref(), metal.as_deref(), ao.as_deref(), half, m.normal_strength, m.rough_mult, m.metal_mult);
         let first = self.tex_layers.len() as u8;
         self.tex_layers.push((format!("{sig}#base"), a));
         self.tex_layers.push((format!("{sig}#surf"), b));

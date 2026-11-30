@@ -318,6 +318,15 @@ pub fn load_texture(path: &str) -> Result<Vec<u8>, String> {
     Ok(resample_impl(w, h, &rgba, tex_size(), true))
 }
 
+/// Loads a PNG / JPG resampled to `n x n` RGBA. Used for the secondary PBR maps, which
+/// are packed at half the albedo resolution (at 8 K that is 64 MB instead of 256 MB
+/// per map, with no visible difference in normal / roughness / metallic / AO detail).
+pub fn load_texture_at(path: &str, n: u32) -> Result<Vec<u8>, String> {
+    let n = n.max(1);
+    let (w, h, rgba) = decode_file(path)?;
+    Ok(resample_impl(w, h, &rgba, n, true))
+}
+
 /// PNG / JPG -> (width, height, RGBA)
 pub fn decode_file(path: &str) -> Result<(u32, u32, Vec<u8>), String> {
     let data = std::fs::read(path).map_err(|e| format!("Cannot read texture {path}: {e}"))?;
@@ -410,27 +419,43 @@ pub fn pack_pbr(
     albedo: &[u8], normal: Option<&[u8]>, rough: Option<&[u8]>, metal: Option<&[u8]>, ao: Option<&[u8]>,
     normal_strength: f32, rough_mult: f32, metal_mult: f32,
 ) -> (Vec<u8>, Vec<u8>) {
+    pack_pbr_at(albedo, normal, rough, metal, ao, tex_size(), normal_strength, rough_mult, metal_mult)
+}
+
+/// Like [`pack_pbr`], but the four secondary maps are `sec_n x sec_n` RGBA instead of
+/// full resolution. They are sampled with nearest-neighbour while packing, so no
+/// full-size upsample buffers are built: at 8 K each map is 64 MB instead of 256 MB,
+/// with no visible loss of detail in normal / roughness / metallic / AO.
+#[allow(clippy::too_many_arguments)]
+pub fn pack_pbr_at(
+    albedo: &[u8], normal: Option<&[u8]>, rough: Option<&[u8]>, metal: Option<&[u8]>, ao: Option<&[u8]>,
+    sec_n: u32, normal_strength: f32, rough_mult: f32, metal_mult: f32,
+) -> (Vec<u8>, Vec<u8>) {
     let n = tex_size() as usize;
     let len = n * n * 4;
+    let sn = sec_n.max(1) as usize;
     let mut a = vec![0u8; len];
     let mut b = vec![0u8; len];
-    let px = |src: Option<&[u8]>, i: usize, ch: usize, dflt: u8| src.map_or(dflt, |v| v.get(i + ch).copied().unwrap_or(dflt));
     for i in (0..len).step_by(4) {
-        let ao_v = ao.map_or(1.0, |v| v.get(i).copied().unwrap_or(255) as f32 / 255.0);
+        let p = i / 4;
+        // nearest-neighbour sample of the smaller secondary map
+        let si = ((p / n * sn / n) * sn + (p % n * sn / n)) * 4;
+        let px = |src: Option<&[u8]>, ch: usize, dflt: u8| src.map_or(dflt, |v| v.get(si + ch).copied().unwrap_or(dflt));
+        let ao_v = ao.map_or(1.0, |v| v.get(si).copied().unwrap_or(255) as f32 / 255.0);
         for c in 0..3 {
             a[i + c] = (albedo.get(i + c).copied().unwrap_or(200) as f32 * ao_v).round() as u8;
         }
         // roughness: 0 = mirror gloss, 1 = matte; the value from the map is already 0..255
-        a[i + 3] = (px(rough, i, 0, 128) as f32 * rough_mult.clamp(0.0, 2.0)).round().clamp(0.0, 255.0) as u8;
+        a[i + 3] = (px(rough, 0, 128) as f32 * rough_mult.clamp(0.0, 2.0)).round().clamp(0.0, 255.0) as u8;
         // OpenGL normal: (0.5, 0.5, 1) = flat; the DirectX map (normal-dx) has the Y channel inverted
-        let nx = (px(normal, i, 0, 128) as f32 / 255.0 * 2.0 - 1.0) * normal_strength.clamp(0.0, 2.0);
-        let ny = (px(normal, i, 1, 128) as f32 / 255.0 * 2.0 - 1.0) * normal_strength.clamp(0.0, 2.0);
-        let nz = (px(normal, i, 2, 255) as f32 / 255.0 * 2.0 - 1.0).max(0.05);
+        let nx = (px(normal, 0, 128) as f32 / 255.0 * 2.0 - 1.0) * normal_strength.clamp(0.0, 2.0);
+        let ny = (px(normal, 1, 128) as f32 / 255.0 * 2.0 - 1.0) * normal_strength.clamp(0.0, 2.0);
+        let nz = (px(normal, 2, 255) as f32 / 255.0 * 2.0 - 1.0).max(0.05);
         let inv = 1.0 / nx.hypot(ny).hypot(nz).max(1e-4);
         b[i] = ((nx * inv + 1.0) * 127.5).round().clamp(0.0, 255.0) as u8;
         b[i + 1] = ((ny * inv + 1.0) * 127.5).round().clamp(0.0, 255.0) as u8;
         b[i + 2] = ((nz * inv + 1.0) * 127.5).round().clamp(0.0, 255.0) as u8;
-        b[i + 3] = (px(metal, i, 0, 0) as f32 * metal_mult.clamp(0.0, 2.0)).round().clamp(0.0, 255.0) as u8;
+        b[i + 3] = (px(metal, 0, 0) as f32 * metal_mult.clamp(0.0, 2.0)).round().clamp(0.0, 255.0) as u8;
     }
     (a, b)
 }
