@@ -295,7 +295,7 @@ impl App {
     /// Drawing Preview keeps its own direction and position while the Clash Map is open.
     /// If the configured height misses the model (a very small offset, or a box that
     /// starts below the model), try a proper plan height before giving up.
-    pub fn clash_map_drawing(&self) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
+    pub fn clash_map_drawing(&mut self) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
         let (floor, ceil) = if self.section.enabled && self.section.mode == crate::app::SectionMode::Box {
             (self.section.bmin[2], self.section.bmax[2])
         } else {
@@ -336,7 +336,12 @@ impl App {
                 return Some((segs, texts, axis, value));
             }
         }
-        None
+        // last resort: a full plan ignoring the section box, so the sheet is never empty
+        let was_enabled = self.section.enabled;
+        self.section.enabled = false;
+        let res = self.section_drawing_view(crate::app::CadView::Top, true, None);
+        self.section.enabled = was_enabled;
+        res
     }
 
     fn section_drawing_view(&self, view: crate::app::CadView, plan: bool, z_override: Option<f32>) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
