@@ -321,14 +321,16 @@ impl App {
             if let Some((segs, texts, axis, value)) = self.section_drawing_view(crate::app::CadView::Top, true, Some(z)) {
                 if let Some(r) = box_rect {
                     // only what is inside the section-box cube (grids and dimensions included)
-                    let segs = clip_cad_segs_to_rect(segs, r);
-                    if segs.is_empty() {
-                        continue;
-                    }
+                    let clipped = clip_cad_segs_to_rect(segs.clone(), r);
                     let pad = 1e-3;
-                    let texts = texts.into_iter().filter(|t| {
+                    let clipped_texts: Vec<_> = texts.iter().filter(|t| {
                         t.x >= r[0] - pad && t.x <= r[2] + pad && t.y >= r[1] - pad && t.y <= r[3] + pad
-                    }).collect();
+                    }).cloned().collect();
+                    // fall back to the full (unclipped) plan when the cut misses the box,
+                    // so the sheet is never empty of geometry
+                    if !clipped.is_empty() {
+                        return Some((clipped, clipped_texts, axis, value));
+                    }
                     return Some((segs, texts, axis, value));
                 }
                 return Some((segs, texts, axis, value));
