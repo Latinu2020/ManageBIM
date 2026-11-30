@@ -35,13 +35,13 @@ jobs:
           Copy-Item target/release/ManageBIM.exe, target/release/bimc-convert.exe, LICENSE, THIRD_PARTY.md dist/ManageBIM/
           Compress-Archive -Path dist/ManageBIM -DestinationPath "dist/ManageBIM-$v-windows-x64-portable.zip"
       - name: Sign Windows binaries (optional, only if MANAGEBIM_PFX secret is set)
-        if: ${{ secrets.MANAGEBIM_PFX != '' }}
         continue-on-error: true
         shell: pwsh
         env:
           PFX_B64: ${{ secrets.MANAGEBIM_PFX }}
           PFX_PASS: ${{ secrets.MANAGEBIM_PFX_PASSWORD }}
         run: |
+          if (-not $env:PFX_B64) { Write-Host "No MANAGEBIM_PFX secret set - skipping signing."; exit 0 }
           $pfx = "$env:RUNNER_TEMP\managebim.pfx"
           [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_B64))
           $signtool = (Get-Command signtool.exe).Source
