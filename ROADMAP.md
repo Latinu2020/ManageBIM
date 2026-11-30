@@ -155,10 +155,10 @@ From the 0.30.10 review (priority high → low):
 
 2. [ ] **Clash Map — slider pentru înălțimea planului de top** (în loc de `section_cut_offset` în Settings), ca utilizatorul să ajusteze vizual și să vadă clash-urile din interiorul cubului.
 3. [ ] **Verificare cap-la-cap Navisworks COM headless** (`nwd2bimc`) pe `Architecture.nwc` — închide ultima cale nevalidată.
-4. [ ] **Clash „Apply move” hardening** (undo curat, audit log, dialog confirmare, scriere atomică `Outbox\moves.txt`, validare geometrică tri-tri, test de integrare, MCP tools `get_move_suggestion` / `apply_move`).
+4. [~] **Clash „Apply move” hardening** — **not applicable / deferred**: moves are purely informational (no `apply_move` exists); the existing outbox writers (issues.txt, levels.txt, coordination.txt, walkpath.txt) already use atomic write (.tmp + rename). Undo/audit/dialog/tri-tri/tests/MCP tools deferred until moves become applicable.
 5. [ ] **Fuzzing** (`cargo fuzz`) pentru HDR / BIMC / LAS — necesită nightly + `cargo-fuzz` (blocat pe mașina curentă).
-6. [ ] **Decizie buget texturi 8K**: ridici `layer budget` cu setting „GPU memory” sau documentezi 8K pentru un material hero și 4K/2K pentru seturi mari.
-7. [ ] **Code signing CI**: secret în GitHub Actions pentru a publica installer semnat automat la tag (SmartScreen).
+6. [x] **Decizie buget texturi 8K**: setting „GPU memory” (Auto/512MB/1GB/2GB/4GB) implementat în 0.30.9.
+7. [x] **Code signing CI**: pas opțional în `build.yml` (job `windows`), rulează doar dacă secretul `MANAGEBIM_PFX` este setat (`continue-on-error: true`).
 8. [ ] **Rulare `cargo test --release` local** periodic, înainte de fiecare tag.
 9. [ ] **`tools\backcheck.ps1`** înainte de fiecare release (consistență versiuni, scripturi, CHANGELOG, clippy 0).
 10. [ ] **`verify-release.ps1`** (headless `--check` + screenshot smoke `test-ui.ps1`).

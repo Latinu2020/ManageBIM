@@ -34,6 +34,19 @@ jobs:
           New-Item -ItemType Directory -Force dist/ManageBIM | Out-Null
           Copy-Item target/release/ManageBIM.exe, target/release/bimc-convert.exe, LICENSE, THIRD_PARTY.md dist/ManageBIM/
           Compress-Archive -Path dist/ManageBIM -DestinationPath "dist/ManageBIM-$v-windows-x64-portable.zip"
+      - name: Sign Windows binaries (optional, only if MANAGEBIM_PFX secret is set)
+        if: ${{ secrets.MANAGEBIM_PFX != '' }}
+        continue-on-error: true
+        shell: pwsh
+        env:
+          PFX_B64: ${{ secrets.MANAGEBIM_PFX }}
+          PFX_PASS: ${{ secrets.MANAGEBIM_PFX_PASSWORD }}
+        run: |
+          $pfx = "$env:RUNNER_TEMP\managebim.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_B64))
+          $signtool = (Get-Command signtool.exe).Source
+          & $signtool sign /f $pfx /p $env:PFX_PASS /fd sha256 /tr http://timestamp.digicert.com /td sha256 target/release/ManageBIM.exe target/release/bimc-convert.exe
+          Remove-Item $pfx -Force
       - uses: actions/upload-artifact@v4
         with:
           name: windows
