@@ -59,6 +59,7 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 | Platform | Package | Notes |
 |---|---|---|
 | **Windows 10 / 11** (x64) | [ManageBIM-Setup-0.30.15.exe](https://github.com/Latinu2020/ManageBIM/releases/latest) | Setup wizard with Revit, Navisworks and AutoCAD / Plant 3D add-ins, OpenCascade runtime, Intel Open Image Denoise, software OpenGL fallback and scanned PBR material library. Per-user install, no administrator rights. |
+| **Windows portable** (x64) | [ManageBIM-0.30.15-windows-x64-portable.zip](https://github.com/Latinu2020/ManageBIM/releases/latest) | The application only, no installation: unzip and run `ManageBIM.exe` (no add-ins). |
 | **Linux** (x86-64) | [ManageBIM-0.30.15-x86_64.AppImage](https://github.com/Latinu2020/ManageBIM/releases/latest) | Single file: `chmod +x` and run. |
 | **FreeBSD** (x86-64) | [ManageBIM-0.30.15-freebsd-x86_64.tar.gz](https://github.com/Latinu2020/ManageBIM/releases/latest) | Unpack and run `./ManageBIM`; requires `pkg install mesa-libs libxkbcommon`. |
 
