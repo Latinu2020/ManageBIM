@@ -240,6 +240,9 @@ pub struct PathTraceJob {
     pub cancel: AtomicBool,
     pub buf: Mutex<Vec<f32>>,   // RGB linear, width*height*3
     pub count: AtomicU32,
+    /// the samples summed in `buf` when it was last written by the GPU read-back (0 = same as
+    /// `count`, the CPU path): the GPU counter runs ahead of the buffer between read-backs
+    pub buf_count: AtomicU32,
     pub done: AtomicBool,
     pub started: Instant,
     pub scene: Arc<Scene>,
@@ -295,6 +298,7 @@ pub fn new_job(params: (u32, u32, u32, f32), scene: Arc<Scene>, cam_eye: Vec3, c
         cancel: AtomicBool::new(false),
         buf: Mutex::new(vec![0.0; (w * h * 3) as usize]),
         count: AtomicU32::new(0),
+        buf_count: AtomicU32::new(0),
         done: AtomicBool::new(false),
         started: Instant::now(),
         scene, cam_eye, cam_fwd, cam_up, cam_right, fov_deg, sun, light, env, night, hdri,
@@ -821,6 +825,29 @@ pub fn to_srgb(rgb: [f32; 3]) -> [u8; 3] {
     out
 }
 
+/// The on-screen preview of a render in progress: `buf` (linear RGB sums, w*h*3) times `scale`
+/// (1 / samples), ACES tone mapped like the PNG export, as RGBA. Images wider than `max_w` are
+/// shown at an integer step (nearest pixel) so a 4K / 8K render does not tone map and upload
+/// tens of millions of pixels per refresh; rows are processed in parallel.
+/// Returns (pixels, width, height) of the preview.
+pub fn preview_rgba(buf: &[f32], scale: f32, w: usize, h: usize, max_w: usize) -> (Vec<u8>, usize, usize) {
+    let step = w.div_ceil(max_w.max(1)).max(1);
+    let (pw, ph) = (w.div_ceil(step), h.div_ceil(step));
+    let mut out = vec![0u8; pw * ph * 4];
+    if buf.len() < w * h * 3 {
+        return (out, pw, ph);
+    }
+    out.par_chunks_mut(pw * 4).enumerate().for_each(|(py, row)| {
+        let y = py * step;
+        for (px, o) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let i = (y * w + px * step) * 3;
+            let c = to_srgb([buf[i] * scale, buf[i + 1] * scale, buf[i + 2] * scale]);
+            o.copy_from_slice(&[c[0], c[1], c[2], 255]);
+        }
+    });
+    (out, pw, ph)
+}
+
 pub fn save_png(path: &str, buf: &[f32], count: u32, w: u32, h: u32) -> Result<(), String> {
     let mut img = Vec::with_capacity((w * h * 3) as usize);
     let n = count.max(1) as f32;
@@ -839,6 +866,30 @@ pub fn save_png(path: &str, buf: &[f32], count: u32, w: u32, h: u32) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_downsamples_large_renders_and_matches_the_export_tone_map() {
+        // 4K UHD with 4 samples summed: the preview is <= 2048 wide and each pixel is the
+        // same tone mapping as the PNG export of the averaged sample
+        let (w, h) = (3840usize, 2160usize);
+        let mut buf = vec![0.0f32; w * h * 3];
+        buf[0..3].copy_from_slice(&[2.0, 1.0, 0.4]); // pixel (0, 0): mean (0.5, 0.25, 0.1)
+        let t = std::time::Instant::now();
+        let (px, pw, ph) = preview_rgba(&buf, 0.25, w, h, 2048);
+        let ms = t.elapsed().as_secs_f64() * 1000.0;
+        assert_eq!((pw, ph), (1920, 1080));
+        assert_eq!(px.len(), pw * ph * 4);
+        let c = to_srgb([0.5, 0.25, 0.1]);
+        assert_eq!(&px[0..4], &[c[0], c[1], c[2], 255]);
+        eprintln!("4K preview: {ms:.1} ms");
+        // small renders are shown 1:1
+        let (_, pw, ph) = preview_rgba(&vec![0.0; 256 * 144 * 3], 1.0, 256, 144, 2048);
+        assert_eq!((pw, ph), (256, 144));
+        // a short buffer (job just created) gives a black preview, never a panic
+        let (px, pw, ph) = preview_rgba(&[], 1.0, 4096, 2304, 2048);
+        assert_eq!((pw, ph), (2048, 1152));
+        assert!(px.iter().all(|&b| b == 0));
+    }
 
     /// 20x20 m floor at z=0 + a 2 m cube in the middle (Z = up, like the models)
     fn scene() -> Arc<Scene> {

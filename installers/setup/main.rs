@@ -17,6 +17,8 @@ use std::sync::{Arc, Mutex};
 
 static PAYLOAD: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/payload.bin"));
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// one highlight per line, from this version's CHANGELOG section (see build.rs)
+const WHATS_NEW: &str = include_str!(concat!(env!("OUT_DIR"), "/whats_new.txt"));
 
 #[cfg(windows)]
 mod win {
@@ -221,6 +223,8 @@ struct Wizard {
     started: bool,
     /// folderul aplicatiei de pornit dupa Finish (None = nu porni)
     pub launch_now: Arc<Mutex<Option<PathBuf>>>,
+    /// the ManageBIM icon (blue tile + white cube, the same drawing as the exe icon) for the sidebar
+    logo: Option<egui::TextureHandle>,
 }
 
 // Paleta aplicatiei (tema inchisa): consecventa cu ManageBIM.
@@ -304,6 +308,7 @@ impl Wizard {
             job: Arc::new(Mutex::new(Job::default())),
             started: false,
             launch_now: Arc::new(Mutex::new(None)),
+            logo: None,
         }
     }
 
@@ -341,15 +346,17 @@ impl Wizard {
     }
 
     /// Bara laterala: sigla, versiunea si pasii numerotati (cerc + linie de legatura).
-    fn steps(&self, ui: &mut egui::Ui) {
+    fn steps(&mut self, ui: &mut egui::Ui) {
         ui.add_space(24.0);
+        // the current ManageBIM icon, drawn by tools/icon_gen.rs (high resolution, shown at 34 px)
+        let logo = self.logo.get_or_insert_with(|| {
+            let n = 128usize;
+            let img = egui::ColorImage::from_rgba_unmultiplied([n, n], &icon_rgba(n as u32));
+            ui.ctx().load_texture("managebim-logo", img, egui::TextureOptions::LINEAR)
+        });
+        let logo = egui::load::SizedTexture::new(logo.id(), egui::vec2(34.0, 34.0));
         ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(egui::vec2(30.0, 30.0), egui::Sense::hover());
-            let p = ui.painter();
-            let sq = |x: f32, y: f32, s: f32, c: Color32| p.rect_filled(egui::Rect::from_min_size(r.min + egui::vec2(x, y), egui::vec2(s, s)), 3.0, c);
-            sq(12.0, 1.0, 16.0, Color32::from_rgb(70, 140, 230));
-            sq(2.0, 9.0, 16.0, Color32::from_rgb(235, 135, 45));
-            sq(13.0, 15.0, 14.0, Color32::from_rgb(70, 190, 100));
+            ui.add(egui::Image::new(logo));
             ui.label(RichText::new("ManageBIM").size(19.0).strong().color(NORD_TEXT));
         });
         ui.add_space(4.0);
@@ -449,15 +456,20 @@ impl Wizard {
                     ui.add_space(4.0);
                 }
                 ui.add_space(8.0);
-                card_frame(NORD_ACCENT.gamma_multiply(0.5)).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("✨").size(16.0));
-                        ui.label(RichText::new("What's new in 0.30.9").strong().size(13.0).color(NORD_ACCENT));
+                // this version's highlights, taken from CHANGELOG.md when the installer is built
+                let notes: Vec<&str> = WHATS_NEW.lines().filter(|l| !l.trim().is_empty()).collect();
+                if !notes.is_empty() {
+                    card_frame(NORD_ACCENT.gamma_multiply(0.5)).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("✨").size(16.0));
+                            ui.label(RichText::new(format!("What's new in {VERSION}")).strong().size(13.0).color(NORD_ACCENT));
+                        });
+                        for n in notes {
+                            ui.label(RichText::new(format!("•  {n}")).size(11.5).color(NORD_MUTED));
+                        }
                     });
-                    ui.label(RichText::new("• Navisworks: glass / curtain-wall panels stay visible (15% opacity instead of 0)").size(11.5).color(NORD_MUTED));
-                    ui.label(RichText::new("• Clash Map: a real TOP plan at the section height, without changing the 2D view").size(11.5).color(NORD_MUTED));
-                    ui.label(RichText::new("• New GPU texture budget: more than one 8K PBR material on a large GPU").size(11.5).color(NORD_MUTED));
-                });
+                }
             }
             Page::Components => {
                 title(ui, "Installation options", "Choose where ManageBIM goes and which add-ins to install.");
@@ -474,7 +486,7 @@ impl Wizard {
                         }
                         if let Some(p) = d.pick_folder() {
                             // un subfolder ManageBIM, ca sa nu se amestece cu alte fisiere
-                            let p = if p.file_name().map_or(false, |n| n.to_string_lossy().eq_ignore_ascii_case("ManageBIM")) { p } else { p.join("ManageBIM") };
+                            let p = if p.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("ManageBIM")) { p } else { p.join("ManageBIM") };
                             self.dir = p.display().to_string();
                         }
                     }

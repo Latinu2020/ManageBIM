@@ -511,6 +511,32 @@ impl GpuPt {
     ///
     /// # Safety
     /// Call with the OpenGL context current (inside the egui_glow paint callback).
+    pub unsafe fn read_back_color(&self, gl: &glow::Context) -> Option<Vec<f32>> {
+        // The progress preview needs only the colour sums: albedo + normal (2/3 of the bytes - about
+        // 300 MB at 4K) matter only for the denoiser at the end, which uses `read_back`.
+        let (fb, _, w, h) = self.fbo?;
+        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(fb));
+        gl.pixel_store_i32(glow::PACK_ALIGNMENT, 4);
+        let mut px = vec![0f32; (w * h * 4) as usize];
+        gl.read_buffer(glow::COLOR_ATTACHMENT0);
+        gl.read_pixels(0, 0, w, h, glow::RGBA, glow::FLOAT, glow::PixelPackData::Slice(as_bytes_mut(&mut px)));
+        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
+        let (w, h) = (w as usize, h as usize);
+        let mut col = vec![0f32; w * h * 3];
+        for y in 0..h {
+            let src = (h - 1 - y) * w;
+            for x in 0..w {
+                let (s, d) = ((src + x) * 4, (y * w + x) * 3);
+                col[d..d + 3].copy_from_slice(&px[s..s + 3]);
+            }
+        }
+        Some(col)
+    }
+
+    /// The sums in the accumulation targets: (colour RGB, albedo RGB + normal XYZ), like PathTraceJob.buf / aux.
+    ///
+    /// # Safety
+    /// Call with the OpenGL context current (inside the egui_glow paint callback).
     pub unsafe fn read_back(&self, gl: &glow::Context) -> Option<(Vec<f32>, Vec<f32>)> {
         let (fb, _, w, h) = self.fbo?;
         gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(fb));

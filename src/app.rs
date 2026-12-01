@@ -1501,11 +1501,14 @@ pub struct PathTraceState {
     pub notified: bool,
     /// seconds elapsed when it finished (the timer stops at "Ready")
     pub done_at: Option<f32>,
+    /// the samples in the picture shown, and when it was made (the preview is throttled)
+    pub preview_count: u32,
+    pub preview_at: Option<std::time::Instant>,
 }
 
 impl Default for PathTraceState {
     fn default() -> Self {
-        PathTraceState { job: None, open: false, tex: None, params: (256, 256, 32, 30.0), notified: false, done_at: None }
+        PathTraceState { job: None, open: false, tex: None, params: (256, 256, 32, 30.0), notified: false, done_at: None, preview_count: 0, preview_at: None }
     }
 }
 

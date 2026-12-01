@@ -199,7 +199,9 @@ impl App {
                     let k = (inner.width() / ts.x.max(1.0)).min(inner.height() / ts.y.max(1.0)).max(0.05);
                     let r = Rect::from_center_size(inner.center(), ts * k);
                     ui.painter().image(tex.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
-                    ui.painter().text(area.left_bottom() + EV::new(10.0, -8.0), Align2::LEFT_BOTTOM, format!("{}×{} · preview {:.0}%", ts.x as u32, ts.y as u32, k * 100.0), FontId::proportional(11.5), Color32::from_gray(170));
+                    // the render's own resolution (the preview of a 4K / 8K render is shown downsampled)
+                    let (rw, rh) = self.pt.job.as_ref().map(|j| (j.width, j.height)).unwrap_or((ts.x as u32, ts.y as u32));
+                    ui.painter().text(area.left_bottom() + EV::new(10.0, -8.0), Align2::LEFT_BOTTOM, format!("{rw}×{rh} · preview {:.0}%", r.width() / rw.max(1) as f32 * 100.0), FontId::proportional(11.5), Color32::from_gray(170));
                 } else {
                     ui.painter().text(area.center() - EV::new(0.0, 12.0), Align2::CENTER_CENTER, crate::theme::ph("🖼"), crate::theme::icon_font(40.0), Color32::from_gray(90));
                     ui.painter().text(area.center() + EV::new(0.0, 24.0), Align2::CENTER_CENTER, "Press Start - the image builds up here sample by sample", FontId::proportional(13.0), Color32::from_gray(150));

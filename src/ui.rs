@@ -183,6 +183,38 @@ impl eframe::App for App {
                     }
                 }
                 "dashboard" => self.dash_open = true,
+                // a final render with materials (tools / manual check): MANAGEBIM_TEST_RENDER=WxHxSAMPLES,
+                // the PNG goes to MANAGEBIM_TEST_RENDER_OUT and the timing to stderr (see pathtrace_step)
+                "render" if !self.loads.is_empty() || self.loaded_models().next().is_none() => {
+                    self.test_window = w;
+                }
+                "render" => {
+                    let spec = std::env::var("MANAGEBIM_TEST_RENDER").unwrap_or_else(|_| "3840x2160x64".into());
+                    let v: Vec<u32> = spec.split('x').filter_map(|s| s.trim().parse().ok()).collect();
+                    if let [w, h, spp] = v[..] {
+                        self.pt.params = (w, h, spp, 0.0);
+                    }
+                    self.render.with_materials = true;
+                    let bb = self.scene_aabb();
+                    if bb.is_valid() {
+                        self.cam.set_view(std::f32::consts::FRAC_PI_4, -0.5, &bb);
+                    }
+                    self.pt.open = true;
+                    self.start_pathtrace();
+                }
+                // the whole dashboard export with its clash images (tools\test-dashboard.ps1):
+                // waits for the models, runs the first clash test, exports to
+                // MANAGEBIM_TEST_DASH_OUT and (see dashboard_write) saves the captures and exits
+                "dashboard-export" if !self.loads.is_empty() || self.loaded_models().next().is_none() => {
+                    self.test_window = w; // models still loading: try again next frame
+                }
+                "dashboard-export" => {
+                    if self.clash.tests.first().is_some_and(|t| t.results.is_empty()) {
+                        self.run_clash_blocking(0);
+                    }
+                    let out = std::env::var("MANAGEBIM_TEST_DASH_OUT").unwrap_or_else(|_| std::env::temp_dir().join("bim-dashboard.pdf").to_string_lossy().to_string());
+                    self.dashboard_export(true, out);
+                }
                 "settings" => self.settings_open = true,
                 _ => {}
             }

@@ -19,6 +19,36 @@ fn walk(dir: &Path, base: &Path, out: &mut Vec<(String, PathBuf)>) {
     }
 }
 
+/// The highlights of `version` from the changelog: the **bold** lead of each bullet in its
+/// "## <version>" section (or the bullet's first sentence), at most `n`.
+fn whats_new(log: &str, version: &str, n: usize) -> Vec<String> {
+    let head = format!("## {version}");
+    let mut out = Vec::new();
+    let mut inside = false;
+    for line in log.lines() {
+        if line.starts_with("## ") {
+            if inside {
+                break;
+            }
+            inside = line == head || line.starts_with(&format!("{head} "));
+            continue;
+        }
+        let Some(item) = line.strip_prefix("- ").filter(|_| inside) else { continue };
+        let text = match item.strip_prefix("**").and_then(|r| r.split_once("**")) {
+            Some((bold, _)) => bold.trim_end_matches([':', ' ']).to_string(),
+            None => item.split(". ").next().unwrap_or(item).to_string(),
+        };
+        let text = text.replace('`', "");
+        if !text.is_empty() {
+            out.push(text);
+        }
+        if out.len() == n {
+            break;
+        }
+    }
+    out
+}
+
 fn main() {
     println!("cargo:rerun-if-env-changed=MB_PACKAGE_DIR");
     println!("cargo:rerun-if-changed=build.rs");
@@ -46,6 +76,13 @@ fn main() {
         blob.extend_from_slice(&comp);
     }
     std::fs::write(out.join("payload.bin"), blob).unwrap();
+    // "What's new" on the welcome page: the bold titles of this version's CHANGELOG section,
+    // so the installer can never show the notes of an older release
+    println!("cargo:rerun-if-changed=../../CHANGELOG.md");
+    let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
+    let log = std::fs::read_to_string("../../CHANGELOG.md").unwrap_or_default();
+    let notes = whats_new(&log, &version, 4);
+    std::fs::write(out.join("whats_new.txt"), notes.join("\n")).unwrap();
     // iconita + informatiile de versiune afisate de Windows (Properties > Details), din Cargo.toml
     let v = std::env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.0.0".into());
     let num = v.split('.').map(|x| x.parse::<u32>().unwrap_or(0)).chain(std::iter::repeat(0)).take(4).map(|x| x.to_string()).collect::<Vec<_>>().join(",");

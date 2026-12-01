@@ -708,7 +708,7 @@ impl App {
         let size = egui::vec2(980.0f32.min(screen.width() * 0.66), 640.0f32.min(screen.height() * 0.66));
         // the export dialog is opened after the window closes (like the 2D Drawing Preview)
         let mut export: Option<Purpose> = None;
-        egui::Window::new(crate::theme::icon_job("🗺", "Clash Map — top view", 13.0, ctx.style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job(egui_phosphor::regular::MAP_TRIFOLD, "Clash Map — top view", 13.0, ctx.style().visuals.text_color()))
             .id(egui::Id::new("clash_map_window"))
             .open(&mut open)
             .default_size(size)
@@ -759,18 +759,20 @@ impl App {
         // horizontal toolbar: view controls + level filter + next clash + focus
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            ui.label(RichText::new("🗺").strong());
-            if ui.small_button("🎯 Fit").on_hover_text("Reset zoom & pan (fit all clashes)").clicked() {
+            use egui_phosphor::regular as P;
+            let tc = ui.visuals().text_color();
+            let ib = |icon: &str, text: &str| egui::Button::new(crate::theme::icon_job(icon, text, 12.5, tc)).small();
+            if ui.add(ib(P::CORNERS_OUT, "Fit")).on_hover_text("Reset zoom & pan (fit all clashes) - or double-click the sheet").clicked() {
                 self.clash_map_view = (1.0, 0.0, 0.0);
             }
-            if ui.small_button("➕").on_hover_text("Zoom in").clicked() {
+            if ui.add(ib(P::MAGNIFYING_GLASS_PLUS, "")).on_hover_text("Zoom in (mouse wheel)").clicked() {
                 self.clash_map_view.0 = (self.clash_map_view.0 * 1.2).clamp(0.5, 8.0);
             }
-            if ui.small_button("➖").on_hover_text("Zoom out").clicked() {
+            if ui.add(ib(P::MAGNIFYING_GLASS_MINUS, "")).on_hover_text("Zoom out (mouse wheel)").clicked() {
                 self.clash_map_view.0 = (self.clash_map_view.0 / 1.2).clamp(0.5, 8.0);
             }
             ui.separator();
-            if ui.small_button("⏭ Next").on_hover_text("Select the next unresolved clash (N)").clicked() {
+            if ui.add(ib(P::SKIP_FORWARD, "Next")).on_hover_text("Select the next unresolved clash (N)").clicked() {
                 self.clash_map_next(ti);
             }
             egui::ComboBox::from_id_salt("clash_map_level")
@@ -782,7 +784,7 @@ impl App {
                     }
                 });
             if let Some(i) = sel {
-                if ui.small_button("🎯 Focus + Section").on_hover_text("Zoom the 3D view to this clash and put a section box around the two elements").clicked() {
+                if ui.add(ib(P::CROSSHAIR, "Focus + Section")).on_hover_text("Zoom the 3D view to this clash and put a section box around the two elements").clicked() {
                     self.focus_clash_with_section(ti, i);
                 }
             }
@@ -796,10 +798,10 @@ impl App {
                     // regenerate happens automatically on next frame via clash_map_drawing()
                 }
             }
-            if ui.small_button("📄 PDF").on_hover_text("Export this exact sheet as PDF, with coloured clash markers and a legend").clicked() {
+            if ui.add(ib(P::FILE_PDF, "PDF")).on_hover_text("Export this exact sheet as PDF, with coloured clash markers and a legend").clicked() {
                 *export = Some(Purpose::ExportClashMapPdf);
             }
-            if ui.small_button("📐 DWG").on_hover_text("Export this sheet as DWG / DXF at 1:1 in model space").clicked() {
+            if ui.add(ib(P::FILE_DASHED, "DWG")).on_hover_text("Export this sheet as DWG / DXF at 1:1 in model space").clicked() {
                 *export = Some(Purpose::ExportClashMapCad);
             }
         });
@@ -1074,6 +1076,56 @@ impl App {
                         }
                     }
                 }
+                // ---- sheet furniture: graphic scale bar (bottom-left) and project north (top-right)
+                if has_drawing && sc.is_finite() && sc > 0.0 {
+                    // the round length (m) whose bar is 60..~150 px at the current zoom
+                    let len = [0.1f32, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0]
+                        .into_iter().find(|l| l * sc >= 60.0).unwrap_or(500.0);
+                    let px = len * sc;
+                    let base = Pos2::new(frame.min.x + 12.0, frame.max.y - 30.0);
+                    let half = px * 0.5;
+                    let bar_h = 5.0;
+                    pnt.rect_filled(egui::Rect::from_min_size(base - EV::new(0.0, bar_h), EV::new(half, bar_h)), 0.0, ink);
+                    pnt.rect_stroke(egui::Rect::from_min_size(base - EV::new(0.0, bar_h), EV::new(px, bar_h)), 0.0, Stroke::new(1.0_f32, ink));
+                    let fmt = |m: f32| if m < 1.0 { format!("{:.0} mm", m * 1000.0) } else { format!("{m:.0} m") };
+                    pnt.text(base - EV::new(0.0, bar_h + 2.0), Align2::LEFT_BOTTOM, "0", FontId::proportional(9.5), ink);
+                    pnt.text(base + EV::new(px, -bar_h - 2.0), Align2::CENTER_BOTTOM, fmt(len), FontId::proportional(9.5), ink);
+                    // north arrow: the drawing is in project coordinates, +Y up = project north
+                    let nc = Pos2::new(frame.max.x - 26.0, frame.min.y + 30.0);
+                    let r = 13.0;
+                    pnt.circle_stroke(nc, r, Stroke::new(1.0_f32, ink));
+                    pnt.add(egui::Shape::convex_polygon(vec![nc + EV::new(0.0, -r + 1.0), nc + EV::new(5.0, 6.0), nc + EV::new(0.0, 2.5)], ink, Stroke::NONE));
+                    pnt.add(egui::Shape::convex_polygon(vec![nc + EV::new(0.0, -r + 1.0), nc + EV::new(0.0, 2.5), nc + EV::new(-5.0, 6.0)], paper, Stroke::new(1.0_f32, ink)));
+                    pnt.text(nc + EV::new(0.0, -r - 2.0), Align2::CENTER_BOTTOM, "N", FontId::proportional(10.5), ink);
+                }
+
+                // hovering a clash marker shows its card (no click needed to identify it)
+                if let (Some(hp), Some(t)) = (resp.hover_pos(), self.clash.tests.get(ti)) {
+                    let near = t.results.iter().enumerate()
+                        .filter(|(i, r)| visible(*i, r))
+                        .map(|(i, r)| (i, tsl(r.point[0], r.point[1]).distance(hp)))
+                        .filter(|(_, d)| *d < 10.0)
+                        .min_by(|a, b| a.1.total_cmp(&b.1));
+                    if let Some((i, _)) = near {
+                        let r = &t.results[i];
+                        let name = |id| self.elem(id).map(|(m, e)| format!("{} · {}", if e.name.is_empty() { &e.ifc_type } else { &e.name }, m.name)).unwrap_or_default();
+                        let (a, b) = (name(r.a), if r.b_is_scan { "Point cloud".to_string() } else { name(r.b) });
+                        let lvl = level_names.get(i).cloned().unwrap_or_default();
+                        let (status, col, dist, rname, sev) = (r.status.label(), c32(r.status.color()), r.dist * 1000.0, r.name.clone(), t.severity(r.dist).label());
+                        resp.clone().on_hover_ui_at_pointer(|ui| {
+                            ui.label(RichText::new(format!("#{}  {rname}", i + 1)).strong());
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(status).color(col).strong());
+                                ui.label(RichText::new(format!("· {sev} · {dist:.0} mm")).weak());
+                            });
+                            ui.label(format!("A: {a}"));
+                            ui.label(format!("B: {b}"));
+                            if !lvl.is_empty() { ui.label(RichText::new(format!("Level: {lvl}")).weak()); }
+                            ui.label(RichText::new("Click to select").small().weak());
+                        });
+                    }
+                }
+
                 // the zoom indicator is painted INSIDE the sheet (like the 2D preview window):
                 // a label below the sheet would add height and push the window to grow
                 pnt.text(rect.min + EV::new(14.0, rect.height() - 14.0), Align2::LEFT_BOTTOM,
@@ -1150,7 +1202,7 @@ impl App {
                     }
                     ui.add_space(6.0);
                     if let Some(i) = sel {
-                        if ui.button("🎯 Focus + Section box").on_hover_text("Zoom the 3D view to this clash and put a section box around the two elements").clicked() {
+                        if ui.button(crate::theme::icon_job(egui_phosphor::regular::CROSSHAIR, "Focus + Section box", 13.0, ui.visuals().text_color())).on_hover_text("Zoom the 3D view to this clash and put a section box around the two elements").clicked() {
                             self.focus_clash_with_section(ti, i);
                         }
                     }

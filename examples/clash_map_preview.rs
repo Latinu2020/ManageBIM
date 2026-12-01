@@ -56,6 +56,12 @@ fn main() {
     app.settings.section_cut_offset = 1.0;
     app.settings.cad_view = CadView::Front; // must NOT influence the Clash Map
     app.settings.cad_view_pos = 0.7;
+    // the on-screen map asks for this drawing every frame: report what one call costs
+    let t0 = std::time::Instant::now();
+    for _ in 0..10 {
+        let _ = app.clash_map_drawing();
+    }
+    println!("clash_map_drawing: {:.1} ms per call", t0.elapsed().as_secs_f64() * 100.0);
     if let Some((segs, texts, axis, value)) = app.clash_map_drawing() {
         println!("plan: {} segments, axis={axis}, cut={value}", segs.len());
         let mut outside = 0;

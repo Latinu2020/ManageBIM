@@ -933,11 +933,23 @@ impl Renderer {
             gj.step = if ms < 15.0 { (k * 2).min(64) } else if ms > 45.0 { (k / 2).max(1) } else { k };
             job.count.store(self.gpu_off.samples, std::sync::atomic::Ordering::Relaxed);
         }
-        if finished || gj.last_read.elapsed().as_secs_f32() > 0.5 {
-            gj.last_read = std::time::Instant::now();
+        // progress preview: the colour sums only, and less often above 4 MP (a 4K read-back is
+        // ~150 MB); at the end everything, with albedo + normal for the denoiser
+        let px = job.width as f32 * job.height as f32;
+        let every = if px > 4.0e6 { 1.0 } else { 0.5 };
+        if finished {
             if let Some((col, aux)) = self.gpu_off.read_back(gl) {
                 *job.buf.lock().unwrap_or_else(|e| e.into_inner()) = col;
                 *job.aux.lock().unwrap_or_else(|e| e.into_inner()) = aux;
+                job.buf_count.store(self.gpu_off.samples, std::sync::atomic::Ordering::Relaxed);
+                job.count.store(self.gpu_off.samples, std::sync::atomic::Ordering::Relaxed);
+            }
+            restore(gl);
+        } else if gj.last_read.elapsed().as_secs_f32() > every {
+            gj.last_read = std::time::Instant::now();
+            if let Some(col) = self.gpu_off.read_back_color(gl) {
+                *job.buf.lock().unwrap_or_else(|e| e.into_inner()) = col;
+                job.buf_count.store(self.gpu_off.samples, std::sync::atomic::Ordering::Relaxed);
                 job.count.store(self.gpu_off.samples, std::sync::atomic::Ordering::Relaxed);
             }
             restore(gl);

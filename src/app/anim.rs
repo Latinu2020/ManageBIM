@@ -407,6 +407,7 @@ impl App {
         let sun = self.render.sun_dir();
         let (w, h, samples, tlimit) = self.pt.params;
         self.pt.tex = None;
+        (self.pt.preview_count, self.pt.preview_at) = (0, None);
         self.pt.notified = false;
         self.pt.done_at = None;
         let denoise = self.settings.render_denoise && crate::oidn::available().is_ok();
@@ -448,6 +449,10 @@ impl App {
             self.pt.done_at = Some(job.started.elapsed().as_secs_f32());
         }
         let count = job.count.load(std::sync::atomic::Ordering::Relaxed);
+        // the samples actually summed in `buf` (the GPU counter runs ahead between read-backs)
+        let buf_count = match job.buf_count.load(std::sync::atomic::Ordering::Relaxed) { 0 => count, n => n };
+        // keep painting while the render runs: the GPU render advances inside the paint callback
+        // (gpu_job_step), so fewer frames would mean a slower render. Only the preview is throttled.
         if count == 0 {
             if !done { ctx.request_repaint(); }
             return;
@@ -458,27 +463,33 @@ impl App {
         }
         let w = job.width as usize;
         let h = job.height as usize;
-        let mut pixels = Vec::with_capacity(w * h * 4);
-        // ACES tonemap identical to the PNG export (what you see = what you save)
+        // While rendering, refresh the preview only when new samples are in the buffer, and at most
+        // every 250 ms above ~2 MP: tone mapping + uploading a 4K image every frame on the UI thread
+        // made the app stutter and competed with the renderer for the buffer.
+        if !done {
+            let big = w * h > 2_100_000;
+            let recent = self.pt.preview_at.is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(if big { 250 } else { 60 }));
+            if self.pt.tex.is_some() && (buf_count == self.pt.preview_count || recent) {
+                ctx.request_repaint();
+                return;
+            }
+        }
+        // ACES tonemap identical to the PNG export (what you see = what you save), shown at most
+        // 2048 px wide - the exported PNG keeps the full resolution
         // the image cleaned by OIDN, if there is one; otherwise the mean of the samples
         let den = if done { job.denoised.lock().ok().and_then(|d| d.clone()) } else { None };
-        if let Some(img) = den {
-            for p in img.as_chunks::<3>().0 {
-                let c = crate::pathtrace::to_srgb([p[0], p[1], p[2]]);
-                pixels.extend_from_slice(&[c[0], c[1], c[2], 255]);
-            }
+        let (pixels, pw, ph) = if let Some(img) = den {
+            crate::pathtrace::preview_rgba(&img, 1.0, w, h, 2048)
         } else {
             let Ok(buf) = job.buf.try_lock() else {
                 ctx.request_repaint();
                 return;
             };
-            let n = count as f32;
-            for p in buf.as_chunks::<3>().0 {
-                let c = crate::pathtrace::to_srgb([p[0] / n, p[1] / n, p[2] / n]);
-                pixels.extend_from_slice(&[c[0], c[1], c[2], 255]);
-            }
-        }
-        let img = eframe::egui::ColorImage::from_rgba_unmultiplied([w, h], &pixels);
+            crate::pathtrace::preview_rgba(&buf, 1.0 / buf_count.max(1) as f32, w, h, 2048)
+        };
+        self.pt.preview_count = buf_count;
+        self.pt.preview_at = Some(std::time::Instant::now());
+        let img = eframe::egui::ColorImage::from_rgba_unmultiplied([pw, ph], &pixels);
         if let Some(tex) = &mut self.pt.tex {
             tex.set(img, eframe::egui::TextureOptions::default());
         } else {
@@ -489,6 +500,12 @@ impl App {
                 self.pt.notified = true;
                 self.pt.done_at = Some(job.started.elapsed().as_secs_f32());
                 self.toast(format!("✅ {} · {} {} · {:.1}s — {}", crate::i18n::tr("Path trace FINISHED"), job.count.load(std::sync::atomic::Ordering::Relaxed), crate::i18n::tr("samples"), self.pt.done_at.unwrap_or(0.0), crate::i18n::tr("Export PNG is ready")));
+                // test hook (MANAGEBIM_TEST_RENDER): save the image, report the timing, exit
+                if let Ok(out) = std::env::var("MANAGEBIM_TEST_RENDER_OUT") {
+                    self.export_pathtrace(&out);
+                    eprintln!("render test: {}x{} · {} samples · {:.1} s · {} · {}", job.width, job.height, job.count.load(std::sync::atomic::Ordering::Relaxed), self.pt.done_at.unwrap_or(0.0), if self.settings.pt_gpu { "GPU" } else { "CPU" }, job.denoise_msg.lock().map(|m| m.clone()).unwrap_or_default());
+                    std::process::exit(0);
+                }
             }
         // Repaint only while the render is active. If we request it after
         // it finishes too, egui stays in a permanent loop and the app "runs" continuously.

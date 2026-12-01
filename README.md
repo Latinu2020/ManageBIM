@@ -8,12 +8,12 @@
 
 Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open city formats together; run clash detection and model checks; produce 2D drawings, reports and path-traced renders — and stay in sync with Revit and Navisworks.
 
-[![Download for Windows](https://img.shields.io/badge/Download-Windows%20installer%200.30.6-2563eb?style=for-the-badge&logo=windows)](https://github.com/Latinu2020/ManageBIM/releases/latest)
+[![Download for Windows](https://img.shields.io/badge/Download-Windows%20installer%200.30.14-2563eb?style=for-the-badge&logo=windows)](https://github.com/Latinu2020/ManageBIM/releases/latest)
 &nbsp;
 [![All releases](https://img.shields.io/badge/All%20releases-Linux%20%C2%B7%20FreeBSD%20%C2%B7%20Windows-334155?style=for-the-badge&logo=github)](https://github.com/Latinu2020/ManageBIM/releases)
 
 [![Build](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml/badge.svg)](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/version-0.30.6-blue)
+![Version](https://img.shields.io/badge/version-0.30.14-blue)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20FreeBSD-0078d4)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -29,7 +29,7 @@ Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open cit
 - [Overview](#overview)
 - [Design direction](#design-direction)
 - [Download and install](#download-and-install)
-- [What's new in 0.30.6](#whats-new-in-0301)
+- [What's new in 0.30.14](#whats-new-in-03014)
 - [Features](#features)
 - [Supported formats](#supported-formats)
 - [Gallery](#gallery)
@@ -150,9 +150,9 @@ Verify final combinations with a contrast tool — WCAG AA targets: at least **4
 
 | Platform | Package | Notes |
 |---|---|---|
-| **Windows 10 / 11** (x64) | [ManageBIM-Setup-0.30.6.exe](https://github.com/Latinu2020/ManageBIM/releases/latest) | Setup wizard with Revit, Navisworks and AutoCAD / Plant 3D add-ins, OpenCascade runtime, Intel Open Image Denoise, software OpenGL fallback and scanned PBR material library. Per-user install, no administrator rights. |
-| **Linux** (x86-64) | [ManageBIM-0.30.6-x86_64.AppImage](https://github.com/Latinu2020/ManageBIM/releases/latest) | Single file: `chmod +x` and run. |
-| **FreeBSD** (x86-64) | [ManageBIM-0.30.6-freebsd-x86_64.tar.gz](https://github.com/Latinu2020/ManageBIM/releases/latest) | Unpack and run `./ManageBIM`; requires `pkg install mesa-libs libxkbcommon`. |
+| **Windows 10 / 11** (x64) | [ManageBIM-Setup-0.30.14.exe](https://github.com/Latinu2020/ManageBIM/releases/latest) | Setup wizard with Revit, Navisworks and AutoCAD / Plant 3D add-ins, OpenCascade runtime, Intel Open Image Denoise, software OpenGL fallback and scanned PBR material library. Per-user install, no administrator rights. |
+| **Linux** (x86-64) | [ManageBIM-0.30.14-x86_64.AppImage](https://github.com/Latinu2020/ManageBIM/releases/latest) | Single file: `chmod +x` and run. |
+| **FreeBSD** (x86-64) | [ManageBIM-0.30.14-freebsd-x86_64.tar.gz](https://github.com/Latinu2020/ManageBIM/releases/latest) | Unpack and run `./ManageBIM`; requires `pkg install mesa-libs libxkbcommon`. |
 
 **Windows notes**
 
@@ -160,13 +160,46 @@ Verify final combinations with a contrast tool — WCAG AA targets: at least **4
 - Silent install: `ManageBIM-Setup-<version>.exe /S` — add `/NoAddins` to install the application only.
 - Installing over an older version replaces the application and the add-ins and keeps your settings.
 
+**Do I need Revit, Navisworks or Plant 3D?** No. ManageBIM is a standalone application: IFC, DWG / DXF, STEP / IGES, glTF, OBJ, FBX, point clouds (E57, LAS / LAZ) and `.bimc` open without any Autodesk program, and clash detection, the Clash Map, the Dashboard reports, 2D drawings, renders, 4D and model checks all work on their own. Only the closed Autodesk formats (**NWD / NWC / NWF / RVT**) need an installed Navisworks to be opened — or export IFC from Revit — and the add-ins naturally need their host program. The installer offers each add-in only when that program is found.
+
 **Linux / FreeBSD notes** — the Autodesk add-ins and the native STEP / IGES reader are Windows-only; everything else is identical.
 
 **First steps** — open **Help › Demo** for a sample project (architecture, structure, MEP and a 4D schedule), press **Ctrl+K** for the command palette, or read **Help › Manual**.
 
 ---
 
-## What's new in 0.30.6
+## What's new in 0.30.14
+
+<img src="docs/images/revit-ribbon-0.30.14.png" alt="ManageBIM tab in Revit 2025" width="720">
+
+**Add-ins — a cleaner, more professional ribbon**
+- **Revit**: four controls instead of eight — **Send to ManageBIM ▾** (send / send selection / export BIMC), **Coordinate ▾** (issues / coordination objects / reference model), **Live Link** and **ManageBIM** (all commands). The buttons now show the ManageBIM icon (after an install they had none).
+- **AutoCAD / Plant 3D**: one panel with two split buttons — **Send to ManageBIM ▾** (send / export BIMC / import levels) and **Reference ▾** (attach / reload / detach).
+- Verified on AutoCAD 2025 + Plant 3D and Navisworks Manage 2025 (`tools	est-addins.ps1`: 8 / 8) and live in Revit 2025.
+
+**Dashboard — more detail**
+- New indicators: **Project health** (0–100), **Clashes resolved %** and **Critical open**, coloured green / amber / red.
+- **Priority clashes** table (open, Critical first, deepest penetration first — click to zoom) and **Open by responsible / location / models** breakdowns, also in the PDF and Word reports.
+- The report images **always show the clash**: close-up, other elements dimmed, a section box so nothing stands in front, whatever the clash display settings.
+
+**Clash Map — a proper drawing sheet**
+- Graphic scale bar that follows the zoom, project-north arrow, a hover card on every clash (number, status, severity, depth, both elements, level) and vector icons in the toolbar.
+
+**Renders above 2K**
+- The progress preview no longer re-processes the full image every frame (4K: 311 ms → ~10 ms), and GPU renders read back less data while rendering. Measured with materials, 64 samples: 1080p 5 s · 1440p 7 s · 4K 18 s · 4096×2304 23 s.
+
+**Installer** — the current ManageBIM icon in the sidebar, and "What's new" taken from the CHANGELOG of the version being installed.
+
+**Release checks** — `toolsackcheck.ps1` now really fails on a problem (a scope bug made it always pass) and also checks the `Cargo.lock` versions.
+
+<details>
+<summary><b>Previous releases — 0.30.7 – 0.30.13</b></summary>
+
+Clash Map: real TOP plan at the section height, clipped to the section-box cube, height slider, legend with counts and a full-plan fallback so the sheet is never empty · Navisworks: glass / curtain-wall panels stay visible, Live Link selection sync · GPU texture budget (Auto / 512 MB – 4 GB) for several 8K PBR materials · installer with the real icon and no false "installation failed".
+</details>
+
+<details>
+<summary><b>Previous release — 0.30.6</b></summary>
 
 Maintenance release on top of 0.30.0:
 - **Clash Map window** — now resizes only when *you* drag it: no more moving or growing by itself. The window is small enough to fit any display, and the two-column layout adapts to narrow widths.
@@ -178,6 +211,7 @@ Maintenance release on top of 0.30.0:
 - **Path Trace timer fix** — a GPU job that ends with 0 samples no longer leaves the progress label counting up for ever; the window title no longer claims "CPU" (rendering can run on the GPU).
 - **MCP connection** — the AI connection window has a one-click **Start / Stop server** button in its header, next to the live status.
 - **Verification hardening** — `tools\backcheck.ps1` runs before the build/installer (version consistency, scripts, CHANGELOG, clippy 0 warnings); `verify-release.ps1` also runs the headless `--check` CLI and UI screenshot smoke tests.
+</details>
 
 <details>
 <summary><b>Previous release — 0.30.0</b></summary>
@@ -360,9 +394,9 @@ Full history: [CHANGELOG](CHANGELOG.md) · Planned work: [ROADMAP](ROADMAP.md)
 
 | Program | Versions | Commands |
 |---|---|---|
-| **Revit** | 2023 – 2026 | *Export BIMC*, *Send to ManageBIM* (live update), *ManageBIM Issues*, *ManageBIM Reference*, *Sync Selection* |
+| **Revit** | 2023 – 2026 | Ribbon tab **ManageBIM**: *Send to ManageBIM ▾* (send — live update, send selection, export BIMC), *Coordinate ▾* (issues, coordination objects, reference model), *Live Link*, *ManageBIM* (all commands) |
 | **Navisworks Manage / Simulate** | 2022 – 2026 | *Export BIMC*, *Send to ManageBIM*, *ManageBIM Issues*, *ManageBIM Levels*, *Walk path*, *Sync Selection* |
-| **AutoCAD / Plant 3D** | 2021 and later | `BIMCEXPORT`, `BIMCSEND`, `MBLEVELS`, `MBREFERENCE`, `MBREFRELOAD`, `MBREFUNLOAD` |
+| **AutoCAD / Plant 3D** | 2021 and later | Ribbon tab **ManageBIM**: *Send to ManageBIM ▾* (`BIMCSEND`, `BIMCEXPORT`, `MBLEVELS`), *Reference ▾* (`MBREFERENCE`, `MBREFRELOAD`, `MBREFUNLOAD`) |
 
 The add-ins are installed per user by the setup wizard. Every command runs inside an error guard: an unexpected error is logged to `%LOCALAPPDATA%\ManageBIM\addin.log` and shown in ManageBIM, and never closes the host program.
 
@@ -376,6 +410,7 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 - Ready-to-copy client configurations in the AI connection window; `ManageBIM.exe --mcp-stdio` bridges clients that use stdio.
 - A read-only mode blocks every tool that changes the model.
 - `get_render_status` reports Ray Trace samples, resolution, denoise state and GPU errors; `capture_view(live: true)` returns the accumulated 3D view instead of a new offscreen render.
+- New in 0.30.14: dashboard health score / priority clashes, Clash Map scale bar + north arrow, faster renders above 2K (`MANAGEBIM_TEST_WINDOW=render` / `dashboard-export` test hooks).
 - New in 0.30.6: 2D Clash Map with move suggestions, editable status / comments and Focus + Section box; one-click MCP start/stop; pre-build backcheck; headless `--check` + UI screenshot smoke in verify-release.
 - New in 0.29.6: welcome dialog, Settings search, recently closed panels, Alt+1..4 focus, High Contrast theme, workspace presets, colour-blind clash colours, contextual F1, annotation scale, ribbon tab groups (all from the UX roadmap).
 - New in 0.29.5: `get_performance`, `set_performance`, `run_check`, `get_log`, `load_price_catalog`, `get_cost`, `export_cost` — full test and 5D verification from the assistant.
@@ -398,7 +433,7 @@ Everything needed is on GitHub, so you can continue on any machine:
 ```bash
 git clone https://github.com/Latinu2020/ManageBIM.git
 cd ManageBIM
-git checkout v0.30.6        # or stay on main for the newest code
+git checkout v0.30.14       # or stay on main for the newest code
 cargo build --release
 ```
 

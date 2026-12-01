@@ -3,6 +3,23 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## 0.30.14 - 2026-12-01
+- **Revit add-in: cleaner ribbon** - four large controls instead of eight: **Send to ManageBIM ▾** (send / send selection / export BIMC), **Coordinate ▾** (issues / coordination objects / reference model), **Live Link** and **ManageBIM** (all commands). Button ids are unchanged.
+- **AutoCAD / Plant 3D add-in: one panel** - two split buttons instead of five large buttons in two panels: **Send to ManageBIM ▾** (send / export BIMC / import levels - `MBLEVELS` now has a ribbon entry) and **Reference ▾** (attach / reload / detach).
+- **Dashboard: more detail** - new indicators **Project health** (0-100: clash resolution 50 %, model checks 25 %, closed issues 25 %; parts without data are left out), **Clashes resolved %** and **Critical open**, coloured green / amber / red. New **Priority clashes** table (open, Critical first, then the deepest penetration; click a row to zoom to the clash) and **Open by responsible / location / models** breakdowns. The PDF and Word reports carry the same tables. Covered by `health_score_weights_clashes_checks_and_issues` and `priority_and_breakdowns_use_open_results_only`.
+- **Clash Map: drawing-sheet furniture** - graphic scale bar that follows the zoom, project-north arrow, a hover card on every clash marker (number, status, severity, depth, both elements, level), and vector icons instead of emoji in the toolbar.
+- **Dashboard report images always show the clash**: each capture now dims the other elements, zooms to a close-up of the clash zone (±0.75-2 m) without the fly animation, and puts a section box around it so no wall or slab stands in front - whatever the user's clash settings (Others = Normal, auto-zoom off, a saved viewpoint). The settings and the section are restored afterwards. Verified on the sample models: 25 of 25 images show both elements with the target on the clash point (`MANAGEBIM_TEST_WINDOW=dashboard-export`).
+- **Renders above 2K**: the progress preview no longer tone maps and re-uploads the full image every frame on the UI thread (4K: 311 ms per frame before, ~10 ms now, at most 4x per second, shown at ≤ 2048 px; the PNG keeps the full resolution). GPU renders read back only the colour sums for the preview (albedo + normal only at the end, for the denoiser), and the preview no longer darkens between read-backs (it divided older sums by a newer sample count). Measured with materials, 64 samples, GPU: 1080p 5.1 s, 1440p 7.3 s, 4K 18.3 s, 4096×2304 23.3 s (`MANAGEBIM_TEST_WINDOW=render`).
+- **Installer**: the sidebar shows the current ManageBIM icon instead of the old three squares, and "What's new" is generated from this version's CHANGELOG section at build time (it still showed 0.30.9).
+- **Revit add-in icons**: the ribbon buttons had no icon after an install (the installer puts the PNGs next to the DLL, the add-in looked in `Resources\`); fixed, and the icons are the current ManageBIM icon (`cargo run --example icon_png`).
+- **Release checks**: `tools\backcheck.ps1` could never fail (a PowerShell scope bug discarded every failure); fixed, and it now also checks that both `Cargo.lock` files carry the current version (they lagged one release behind since 0.30.10).
+
+## 0.30.13 - 2026-11-30
+- **Clash Map**: last-resort fallback to a full top plan (ignoring the section box), so the 2D lines always show with the clash spheres.
+
+## 0.30.12 - 2026-11-30
+- **Clash Map never empty**: falls back to a full top plan when the cut misses the section box.
+
 ## 0.30.11 - 2026-11-30
 - **Clash Map: slider pentru înălțimea planului de top** în toolbar-ul ferestrei (0.01..înălțimea cubului), regenerează desenul și păstrează clash-urile din interiorul cubului.
 

@@ -18,10 +18,12 @@ $fail = @()
 function Check([string]$name, [scriptblock]$test) {
     try {
         $r = & $test
-        if ($r -eq $false) { $fail += $name; Write-Host "FAIL  $name" -ForegroundColor Red }
+        # $script: scope - a plain `$fail +=` inside a function only changes a local copy,
+        # so failures were never counted and the backcheck always passed
+        if ($r -eq $false) { $script:fail += $name; Write-Host "FAIL  $name" -ForegroundColor Red }
         else { Write-Host "OK    $name" -ForegroundColor Green }
     } catch {
-        $fail += $name
+        $script:fail += $name
         Write-Host "FAIL  $name - $_" -ForegroundColor Red
     }
 }
@@ -37,6 +39,25 @@ $im = [regex]::Match($ip, '\$version\s*=\s*''([^'']+)''')
 $i = if ($im.Success) { $im.Groups[1].Value } else { 'MISSING' }
     Write-Host "      version=$v setup=$s installer=$i"
     ($v -eq $s) -and ($v -eq $i)
+}
+
+# 1b. Cargo.lock files must carry the same version (they lagged one release behind
+#     when the version was bumped and committed before cargo rewrote the lock files)
+Check 'Cargo.lock versions match Cargo.toml' {
+    $v = (Select-String -Path (Join-Path $root 'Cargo.toml') -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+    $ok = $true
+    foreach ($p in @(@('Cargo.lock','bimrust'), @('installers\setup\Cargo.lock', $null))) {
+        $lock = Get-Content (Join-Path $root $p[0]) -Raw
+        $pkg = $p[1]
+        if (-not $pkg) {
+            $pkg = (Select-String -Path (Join-Path $root 'installers\setup\Cargo.toml') -Pattern '^name = "(.+)"').Matches[0].Groups[1].Value
+        }
+        $m = [regex]::Match($lock, "name = ""$([regex]::Escape($pkg))""\r?\nversion = ""([^""]+)""")
+        $lv = if ($m.Success) { $m.Groups[1].Value } else { 'MISSING' }
+        Write-Host "      $($p[0]): $pkg=$lv"
+        if ($lv -ne $v) { $ok = $false }
+    }
+    $ok
 }
 
 # 2. required verification scripts exist and are wired into verify-release
@@ -84,7 +105,8 @@ Check 'clippy baseline (0 warnings)' {
     # NativeCommandError, which would look like a failure
     $out = cmd /c "cargo clippy --all-targets 2>&1"
     $code = $LASTEXITCODE
-    $warns = @($out | Where-Object { $_ -match '^warning:' -or $_ -match 'generated \d+ warnings?' -or $_ -match '^error' })
+    # build-script notices ("warning: bimrust@x.y.z: OpenCascade not found ...") are not lint warnings
+    $warns = @($out | Where-Object { ($_ -match '^warning:' -and $_ -notmatch '^warning: [\w-]+@[\d.]+:') -or $_ -match 'generated \d+ warnings?' -or $_ -match '^error' })
     if ($code -ne 0 -or $warns.Count -gt 0) { $out | ForEach-Object { Write-Host "      $_" }; return $false }
     $true
 }

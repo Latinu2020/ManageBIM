@@ -36,6 +36,46 @@ fn stacked_bar(ui: &mut egui::Ui, parts: &[(String, usize, [u8; 3])], w: f32) {
     }
 }
 
+fn rgb3(c: [u8; 3]) -> Color32 {
+    Color32::from_rgb(c[0], c[1], c[2])
+}
+
+/// green from 80 %, amber from 50 %, red below
+fn traffic(pct: f32) -> Color32 {
+    if pct >= 80.0 {
+        Color32::from_rgb(60, 175, 90)
+    } else if pct >= 50.0 {
+        Color32::from_rgb(240, 150, 40)
+    } else {
+        Color32::from_rgb(220, 60, 60)
+    }
+}
+
+/// a ranked list as label + proportional bar + count (the first `n`, then "+k more")
+fn bar_list(ui: &mut egui::Ui, list: &[(String, usize)], n: usize) {
+    if list.is_empty() {
+        ui.label(RichText::new(crate::i18n::tr("No open clashes.")).weak());
+        return;
+    }
+    let max = list.first().map(|x| x.1).unwrap_or(1).max(1);
+    let label_w = (ui.available_width() * 0.45).clamp(80.0, 200.0);
+    let bar_w = (ui.available_width() - label_w - 50.0).max(30.0);
+    for (name, k) in list.iter().take(n) {
+        ui.horizontal(|ui| {
+            ui.add_sized([label_w, 16.0], egui::Label::new(name.as_str()).truncate()).on_hover_text(name);
+            let (r, _) = ui.allocate_exact_size(egui::vec2(bar_w, 10.0), egui::Sense::hover());
+            ui.painter().rect_filled(r, 3.0, ui.visuals().extreme_bg_color);
+            let w = r.width() * *k as f32 / max as f32;
+            ui.painter().rect_filled(egui::Rect::from_min_size(r.min, egui::vec2(w.max(2.0), r.height())), 3.0, accent());
+            ui.label(RichText::new(k.to_string()).strong());
+        });
+    }
+    if list.len() > n {
+        let rest: usize = list[n..].iter().map(|x| x.1).sum();
+        ui.label(RichText::new(format!("+{} more ({rest})", list.len() - n)).small().weak());
+    }
+}
+
 impl App {
     /// The project summary, from the current state.
     pub(crate) fn dashboard_summary(&self) -> Summary {
@@ -178,6 +218,7 @@ impl App {
         let mut export: Option<Purpose> = None;
         let mut refresh = false;
         let mut goto: Option<Panel> = None;
+        let mut focus: Option<(usize, usize)> = None;
         let screen = ctx.screen_rect();
         egui::Window::new(crate::theme::icon_job(P::CHART_BAR, crate::i18n::tr("Dashboard"), 15.0, ctx.style().visuals.strong_text_color()))
             .open(&mut open)
@@ -214,7 +255,14 @@ impl App {
                             egui::Frame::none().fill(ui.visuals().faint_bg_color).stroke(ui.visuals().widgets.noninteractive.bg_stroke).rounding(8.0).inner_margin(egui::Margin::same(12.0)).show(ui, |ui| {
                                 ui.set_width((w - 26.0).max(60.0));
                                 ui.label(RichText::new(crate::i18n::tr(label)).small().weak());
-                                ui.label(RichText::new(value).size(26.0).strong().color(accent()));
+                                // status colours where the number has a meaning (good / watch / act)
+                                let col = match *label {
+                                    "Project health" => s.health_score().map(|h| traffic(h as f32)).unwrap_or_else(accent),
+                                    "Clashes resolved" => s.resolution_pct().map(traffic).unwrap_or_else(accent),
+                                    "Critical open" if s.clashes_critical() > 0 => rgb3(SEVERITY_RGB[0]),
+                                    _ => accent(),
+                                };
+                                ui.label(RichText::new(value).size(26.0).strong().color(col));
                                 ui.label(RichText::new(detail).small().weak());
                             });
                             if (i + 1) % cols == 0 {
@@ -275,12 +323,46 @@ impl App {
                             ui.label(RichText::new(crate::i18n::tr("How to fix (suggestions):")).small().strong().color(accent()));
                             for tip in tips {
                                 ui.horizontal_wrapped(|ui| {
-                                    ui.label(RichText::new("💡").color(Color32::from_rgb(255, 214, 0)));
+                                    ui.label(RichText::new(P::LIGHTBULB).color(Color32::from_rgb(230, 180, 0)));
                                     ui.label(RichText::new(tip).small());
                                 });
                             }
                         }
                     });
+                    // ---- the open clashes to act on first (click a row = zoom to it)
+                    let prio = s.priority_clashes(12);
+                    if !prio.is_empty() {
+                        card(ui, "Priority clashes", &mut |ui| {
+                            ui.label(RichText::new(crate::i18n::tr("Open clashes, Critical first, then the deepest penetration. Click a row to zoom to it.")).small().weak());
+                            ui.add_space(4.0);
+                            egui::Grid::new("dash_prio").num_columns(7).striped(true).spacing([12.0, 4.0]).show(ui, |ui| {
+                                for h in ["Clash", "Severity", "Depth", "Item A", "Item B", "Location", "Assigned"] {
+                                    ui.label(RichText::new(crate::i18n::tr(h)).strong());
+                                }
+                                ui.end_row();
+                                for &(ti, ri) in &prio {
+                                    let Some(r) = s.clash.get(ti).and_then(|c| c.results.get(ri)) else { continue };
+                                    if ui.link(&r.name).on_hover_text(format!("{} › {}", s.clash[ti].name, r.name)).clicked() {
+                                        focus = Some((ti, ri));
+                                    }
+                                    let k = SEVERITY.iter().position(|x| *x == r.severity).unwrap_or(2);
+                                    ui.label(RichText::new(&r.severity).strong().color(rgb3(SEVERITY_RGB[k])));
+                                    ui.label(format!("{:.0} mm", r.distance_mm));
+                                    ui.add(egui::Label::new(r.item_a.as_str()).truncate()).on_hover_text(&r.item_a);
+                                    ui.add(egui::Label::new(r.item_b.as_str()).truncate()).on_hover_text(&r.item_b);
+                                    ui.label(RichText::new(&r.location).weak());
+                                    ui.label(if r.assigned.is_empty() { RichText::new("Unassigned").weak().italics() } else { RichText::new(&r.assigned) });
+                                    ui.end_row();
+                                }
+                            });
+                        });
+                        // ---- where the open clashes are, who owns them, which models meet
+                        ui.columns(3, |c| {
+                            for (i, (title, list)) in [("Open by responsible", s.open_by_assignee()), ("Open by location", s.open_by_location()), ("Open by models", s.open_by_model_pair())].into_iter().enumerate() {
+                                card(&mut c[i], title, &mut |ui| bar_list(ui, &list, 8));
+                            }
+                        });
+                    }
                     // ---- issues
                     card(ui, "Viewpoints & issues", &mut |ui| {
                         let pal = [[230, 70, 60], [240, 150, 40], [70, 130, 230], [60, 175, 90], [150, 150, 150], [140, 90, 200]];
@@ -356,6 +438,15 @@ impl App {
         if let Some(p) = goto {
             self.open_panel(p);
         }
+        if let Some((ti, ri)) = focus {
+            // the summary may be older than the tests: only jump to a result that still exists
+            if self.clash.tests.get(ti).is_some_and(|t| ri < t.results.len()) {
+                self.cur_test = ti;
+                self.cur_result = Some(ri);
+                self.open_panel(Panel::Clash);
+                self.apply(Action::FocusClash(ti, ri));
+            }
+        }
         if let Some(p) = export {
             self.dash = Some(self.dashboard_summary());
             self.request_path(p);
@@ -398,8 +489,41 @@ impl App {
             saved_hidden: self.hidden.clone(),
             saved_selected: self.selected.clone(),
             saved_vp: self.active_vp,
+            saved_clash_view: (self.clash.others, self.clash.auto_zoom, self.settings.clash_ui.animate),
         });
         self.toast("Dashboard: capturing the clash and viewpoint images…");
+    }
+
+    /// Puts ONE clash in front of the camera for its report image, whatever the user's clash
+    /// settings are: the other elements dimmed, zoomed in without the fly animation, and a
+    /// section box around the clash point so no wall, slab or ceiling can stand in front of it.
+    /// (The settings and the section are restored by `dashboard_step` at the end.)
+    pub(crate) fn capture_clash_view(&mut self, ti: usize, ri: usize) {
+        let Some(r) = self.clash.tests.get(ti).and_then(|t| t.results.get(ri)).cloned() else { return };
+        self.clash.others = crate::app::Others::Dim;
+        self.clash.auto_zoom = true;
+        self.settings.clash_ui.animate = false;
+        // a viewpoint saved on the result would win over the zoom and may look elsewhere
+        if let Some(res) = self.clash.tests.get_mut(ti).and_then(|t| t.results.get_mut(ri)) {
+            let saved_view = res.view.take();
+            self.apply(Action::FocusClashes(ti, vec![ri]));
+            if let Some(res) = self.clash.tests.get_mut(ti).and_then(|t| t.results.get_mut(ri)) {
+                res.view = saved_view;
+            }
+        }
+        // a close-up of the clash zone: long beams / ducts would otherwise push the camera
+        // back to the whole building and the clash would be a few pixels in the report.
+        // Camera on the point ±half, section box a little larger so the elements keep context.
+        let p = Vec3::from(r.point);
+        let bb = self.ids_aabb(&[r.a, r.b]);
+        let half = if bb.is_valid() { (bb.size().min_element().max(bb.size().length() * 0.15)).clamp(0.75, 2.0) } else { 1.2 };
+        self.cam_anim = None;
+        self.cam.fit(&crate::model::Aabb { min: p - Vec3::splat(half), max: p + Vec3::splat(half) });
+        self.section.enabled = true;
+        self.section.mode = crate::app::SectionMode::Box;
+        self.section.bmin = (p - Vec3::splat(half * 1.6)).to_array();
+        self.section.bmax = (p + Vec3::splat(half * 1.6)).to_array();
+        self.colors_dirty = true;
     }
 
     /// One step per frame: shows the next clash / viewpoint, waits 3 frames (the colours), asks for the capture.
@@ -420,6 +544,7 @@ impl App {
             self.active_vp = j.saved_vp;
             self.settings.layout.bottom_open = j.saved_bottom;
             self.cur_test = j.saved_test;
+            (self.clash.others, self.clash.auto_zoom, self.settings.clash_ui.animate) = j.saved_clash_view;
             self.clash.focus = None;
             self.colors_dirty = true;
             self.dashboard_write(j.pdf, &j.path, j.images, j.view_images);
@@ -430,7 +555,7 @@ impl App {
             if j.idx < j.queue.len() {
                 let (ti, ri) = j.queue[j.idx];
                 self.cur_test = ti;
-                self.apply(Action::FocusClashes(ti, vec![ri]));
+                self.capture_clash_view(ti, ri);
             } else {
                 let vi = j.views[j.idx - j.queue.len()];
                 // the viewpoints without clash mode (bottom area lowered), with their camera / section / hidden items
@@ -511,6 +636,15 @@ impl App {
         }
         let mut s = self.dashboard_summary();
         let (n, nv) = (images.len(), view_images.len());
+        // test hook (tools\test-dashboard.ps1): the raw clash captures next to the report, then exit
+        let test_dump = std::env::var("MANAGEBIM_TEST_DASH_OUT").is_ok() && self.test_window.is_empty();
+        if test_dump {
+            let dir = std::path::Path::new(path).with_extension("images");
+            let _ = std::fs::create_dir_all(&dir);
+            for ((ti, ri), (jpg, _, _)) in &images {
+                let _ = std::fs::write(dir.join(format!("clash_t{ti}_r{ri}.jpg")), jpg);
+            }
+        }
         for ((ti, ri), img) in images {
             if let Some(r) = s.clash.get_mut(ti).and_then(|c| c.results.get_mut(ri)) {
                 r.image = Some(img);
@@ -523,7 +657,12 @@ impl App {
         }
         self.dash = Some(s.clone());
         let bytes = if pdf { crate::dashboard::pdf(&s) } else { crate::dashboard::docx(&s) };
-        match std::fs::write(&out, bytes) {
+        let written = std::fs::write(&out, bytes);
+        if test_dump {
+            eprintln!("dashboard test: {} ({n} clash images) - {:?}", out, written);
+            std::process::exit(if written.is_ok() { 0 } else { 1 });
+        }
+        match written {
             Ok(()) => {
                 self.toast(format!("Dashboard exported: {} ({n} clash sheets, {nv} viewpoints with markups)", crate::file_name(&out)));
                 crate::formats::open_with_system(std::path::Path::new(&out));

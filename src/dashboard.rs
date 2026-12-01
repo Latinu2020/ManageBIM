@@ -99,6 +99,73 @@ impl Summary {
     pub fn issues_open(&self) -> usize {
         self.issue_status.iter().filter(|(s, _)| !matches!(s.to_ascii_lowercase().as_str(), "closed" | "resolved" | "done")).map(|(_, n)| n).sum()
     }
+    /// open clashes that are Critical (the first severity) over all tests
+    pub fn clashes_critical(&self) -> usize {
+        self.clash.iter().map(|c| c.by_severity[0]).sum()
+    }
+    /// share of clashes closed (Approved + Resolved), 0..=100; None without results
+    pub fn resolution_pct(&self) -> Option<f32> {
+        let total = self.clashes_total();
+        (total > 0).then(|| 100.0 * total.saturating_sub(self.clashes_open()) as f32 / total as f32)
+    }
+    /// share of issues that are closed, 0..=100; None without issues
+    pub fn issues_closed_pct(&self) -> Option<f32> {
+        let total: usize = self.issue_status.iter().map(|(_, n)| n).sum();
+        (total > 0).then(|| 100.0 * total.saturating_sub(self.issues_open()) as f32 / total as f32)
+    }
+    /// share of checks that passed, 0..=100; None if Model Checker has not run
+    pub fn check_pass_pct(&self) -> Option<f32> {
+        self.check.and_then(|(_, c, f)| (c > 0).then(|| 100.0 * c.saturating_sub(f) as f32 / c as f32))
+    }
+    /// Project health 0..=100: clash resolution (weight 50, minus a penalty of 2 points per
+    /// open critical clash, at most 25), model checks (25) and closed issues (25). Parts
+    /// without data are left out and the weights re-normalised; None with no data at all.
+    pub fn health_score(&self) -> Option<u32> {
+        let clash = self.resolution_pct().map(|p| (p - (self.clashes_critical() as f32 * 2.0).min(25.0)).max(0.0));
+        let parts = [(clash, 50.0), (self.check_pass_pct(), 25.0), (self.issues_closed_pct(), 25.0)];
+        let (sum, w) = parts.iter().filter_map(|(v, w)| v.map(|v| (v * w, *w))).fold((0.0, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
+        (w > 0.0).then(|| (sum / w).round().clamp(0.0, 100.0) as u32)
+    }
+    /// every OPEN result over all tests: (test index, result index)
+    fn open_results(&self) -> impl Iterator<Item = (usize, usize, &ResultRow)> {
+        self.clash.iter().enumerate().flat_map(|(ti, c)| {
+            c.results.iter().enumerate().filter(|(_, r)| is_open(&r.status)).map(move |(ri, r)| (ti, ri, r))
+        })
+    }
+    /// the open clashes most in need of attention: Critical first, then the deepest
+    /// penetration (most negative distance). (test index, result index)
+    pub fn priority_clashes(&self, n: usize) -> Vec<(usize, usize)> {
+        let rank = |s: &str| SEVERITY.iter().position(|x| x.eq_ignore_ascii_case(s)).unwrap_or(SEVERITY.len());
+        let mut v: Vec<(usize, usize, usize, f32)> = self.open_results().map(|(ti, ri, r)| (ti, ri, rank(&r.severity), r.distance_mm)).collect();
+        v.sort_by(|a, b| a.2.cmp(&b.2).then(a.3.total_cmp(&b.3)));
+        v.into_iter().take(n).map(|(ti, ri, _, _)| (ti, ri)).collect()
+    }
+    /// open clashes grouped by a key, largest first (ties by name)
+    fn open_by(&self, key: impl Fn(&ResultRow) -> String) -> Vec<(String, usize)> {
+        let mut m: std::collections::BTreeMap<String, usize> = Default::default();
+        for (_, _, r) in self.open_results() {
+            *m.entry(key(r)).or_default() += 1;
+        }
+        let mut v: Vec<(String, usize)> = m.into_iter().collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        v
+    }
+    /// open clashes by location (grid / level)
+    pub fn open_by_location(&self) -> Vec<(String, usize)> {
+        self.open_by(|r| if r.location.trim().is_empty() { "(no location)".into() } else { r.location.trim().to_string() })
+    }
+    /// open clashes by the person responsible
+    pub fn open_by_assignee(&self) -> Vec<(String, usize)> {
+        self.open_by(|r| if r.assigned.trim().is_empty() { "Unassigned".into() } else { r.assigned.trim().to_string() })
+    }
+    /// open clashes by the pair of models involved ("A ↔ B", alphabetical so A↔B == B↔A)
+    pub fn open_by_model_pair(&self) -> Vec<(String, usize)> {
+        self.open_by(|r| {
+            let (a, b) = (model_of(&r.item_a), model_of(&r.item_b));
+            let (a, b) = if a <= b { (a, b) } else { (b, a) };
+            if a == b { format!("{a} (internal)") } else { format!("{a} ↔ {b}") }
+        })
+    }
     /// the main indicators: (label, value, detail)
     pub fn kpis(&self) -> Vec<(&'static str, String, String)> {
         let check = match self.check {
@@ -106,6 +173,9 @@ impl Summary {
             None => ("-".into(), "Model Checker not run".into()),
         };
         vec![
+            ("Project health", self.health_score().map(|h| format!("{h}/100")).unwrap_or_else(|| "-".into()), "clashes 50% · checks 25% · issues 25%".into()),
+            ("Clashes resolved", self.resolution_pct().map(|p| format!("{p:.0}%")).unwrap_or_else(|| "-".into()), format!("{} approved or resolved", self.clashes_total().saturating_sub(self.clashes_open()))),
+            ("Critical open", self.clashes_critical().to_string(), "open clashes above the critical depth".into()),
             ("Models", self.models.len().to_string(), format!("{} elements", thousands(self.elements()))),
             ("Open clashes", self.clashes_open().to_string(), format!("of {} in {} tests", self.clashes_total(), self.clash.len())),
             ("Open issues", self.issues_open().to_string(), format!("{} viewpoints", self.viewpoints)),
@@ -113,6 +183,52 @@ impl Summary {
             ("Levels", self.levels.len().to_string(), format!("{} sets, {} coordination objects", self.sets, self.coord_objects)),
             ("4D tasks", self.tasks.to_string(), format!("{} material rules", self.materials)),
         ]
+    }
+}
+
+const PRIORITY_HEAD: [&str; 7] = ["#", "Severity", "Depth mm", "Item A", "Item B", "Location", "Assigned"];
+const BREAKDOWN_HEAD: [&str; 6] = ["Responsible", "Open", "Location", "Open", "Models", "Open"];
+
+impl Summary {
+    /// the priority table rows for the PDF / Word report
+    pub fn priority_rows(&self, n: usize) -> Vec<Vec<String>> {
+        self.priority_clashes(n)
+            .into_iter()
+            .filter_map(|(ti, ri)| self.clash.get(ti)?.results.get(ri))
+            .map(|r| {
+                vec![
+                    r.name.clone(),
+                    r.severity.clone(),
+                    format!("{:.0}", r.distance_mm),
+                    r.item_a.clone(),
+                    r.item_b.clone(),
+                    r.location.clone(),
+                    if r.assigned.is_empty() { "-".into() } else { r.assigned.clone() },
+                ]
+            })
+            .collect()
+    }
+    /// the three breakdowns side by side, one row per rank (up to n rows)
+    pub fn breakdown_rows(&self, n: usize) -> Vec<Vec<String>> {
+        let cols = [self.open_by_assignee(), self.open_by_location(), self.open_by_model_pair()];
+        let rows = cols.iter().map(|c| c.len()).max().unwrap_or(0).min(n);
+        (0..rows)
+            .map(|i| cols.iter().flat_map(|c| c.get(i).map(|(k, v)| [k.clone(), v.to_string()]).unwrap_or_default()).collect())
+            .collect()
+    }
+}
+
+/// New / Active / Reviewed count as open (the same rule as `clashes_open`)
+pub fn is_open(status: &str) -> bool {
+    STATUS[..3].iter().any(|s| s.eq_ignore_ascii_case(status))
+}
+
+/// the model name from an item label "Name [Model]" (see `dashboard_summary`)
+pub fn model_of(item: &str) -> String {
+    match (item.rfind('['), item.ends_with(']')) {
+        (Some(i), true) => item[i + 1..item.len() - 1].trim().to_string(),
+        _ if item.is_empty() => "?".into(),
+        _ => item.trim().to_string(),
     }
 }
 
@@ -310,7 +426,7 @@ pub fn pdf(s: &Summary) -> Vec<u8> {
     p.y -= 34.0;
     txt(&mut p.c, M, p.y, 11.0, false, [90, 95, 105], &format!("{}  -  {}  -  {}", s.project, s.date, if s.author.is_empty() { "ManageBIM" } else { &s.author }));
     p.y -= 26.0;
-    // indicators (2 rows x 3)
+    // indicators, three per row
     let kpis = s.kpis();
     let cw = (PW - 2.0 * M - 20.0) / 3.0;
     let ch = 62.0;
@@ -324,7 +440,7 @@ pub fn pdf(s: &Summary) -> Vec<u8> {
         txt(&mut p.c, x + 12.0, y + 20.0, 20.0, true, [20, 25, 35], value);
         txt(&mut p.c, x + 12.0, y + 8.0, 7.5, false, [120, 125, 135], detail);
     }
-    p.y -= 2.0 * (ch + 10.0) + 14.0;
+    p.y -= kpis.len().div_ceil(3) as f32 * (ch + 10.0) + 14.0;
 
     // clashes
     p.heading("Clash Detective");
@@ -348,6 +464,16 @@ pub fn pdf(s: &Summary) -> Vec<u8> {
             })
             .collect();
         p.table(&["Test", "Type", "Total", "New", "Active", "Reviewed", "Approved", "Resolved", "Crit/Maj/Min"], &[108.0, 82.0, 34.0, 32.0, 38.0, 48.0, 50.0, 48.0, 64.0], &rows);
+        let prio = s.priority_rows(15);
+        if !prio.is_empty() {
+            p.heading("Priority clashes (open, most severe first)");
+            p.table(&PRIORITY_HEAD, &[40.0, 50.0, 40.0, 115.0, 115.0, 80.0, 75.0], &prio);
+        }
+        let brk = s.breakdown_rows(10);
+        if !brk.is_empty() {
+            p.heading("Open clashes by responsible, location and models");
+            p.table(&BREAKDOWN_HEAD, &[140.0, 30.0, 110.0, 30.0, 175.0, 30.0], &brk);
+        }
     }
 
     // issues
@@ -566,6 +692,16 @@ pub fn docx(s: &Summary) -> Vec<u8> {
             })
             .collect();
         b.push_str(&w_table(&["Test", "Type", "Total", "New", "Active", "Reviewed", "Approved", "Resolved", "Critical / Major / Minor", "Last run"], &rows));
+        let prio = s.priority_rows(15);
+        if !prio.is_empty() {
+            b.push_str(&w_par("Priority clashes (open, most severe first)", "Heading2"));
+            b.push_str(&w_table(&PRIORITY_HEAD, &prio));
+        }
+        let brk = s.breakdown_rows(10);
+        if !brk.is_empty() {
+            b.push_str(&w_par("Open clashes by responsible, location and models", "Heading2"));
+            b.push_str(&w_table(&BREAKDOWN_HEAD, &brk));
+        }
     }
 
     b.push_str(&w_par("Viewpoints & issues", "Heading1"));
@@ -735,6 +871,40 @@ mod tests {
     }
 
     #[test]
+    fn health_score_weights_clashes_checks_and_issues() {
+        let s = sample();
+        // clashes: 3 of 10 closed = 30 %, minus 2 per open critical (3) = 24
+        // checks: 93 of 100 passed; issues: 2 of 5 closed = 40 %
+        assert_eq!(s.resolution_pct().map(|p| p.round() as u32), Some(30));
+        assert_eq!(s.health_score(), Some(45)); // (24*50 + 93*25 + 40*25) / 100
+        // without any data there is no score, and missing parts do not count as zero
+        assert_eq!(Summary::default().health_score(), None);
+        let only_checks = Summary { check: Some((1, 10, 0)), ..Default::default() };
+        assert_eq!(only_checks.health_score(), Some(100));
+        assert_eq!(s.kpis().len(), 9);
+    }
+
+    #[test]
+    fn priority_and_breakdowns_use_open_results_only() {
+        let mut results = sample_results();
+        results[0].status = "Resolved".into(); // Clash1 is closed: never in the tables
+        results[4].assigned = String::new();
+        let s = Summary { clash: vec![ClashRow { results, ..Default::default() }], ..Default::default() };
+        let p = s.priority_clashes(3);
+        let names: Vec<&str> = p.iter().map(|&(t, r)| s.clash[t].results[r].name.as_str()).collect();
+        // Critical = i % 3 == 0 -> Clash3, 6, ..., 30; deepest first
+        assert_eq!(names, ["Clash30", "Clash27", "Clash24"]);
+        assert!(s.priority_clashes(100).iter().all(|&(_, r)| r != 0));
+        let who = s.open_by_assignee();
+        assert_eq!(who, vec![("MEP - HVAC".to_string(), 28), ("Unassigned".to_string(), 1)]);
+        assert_eq!(s.open_by_model_pair()[0].0, "Block_A_Architecture_Structure.ifc ↔ Block_A_MEP.ifc");
+        // every breakdown row has the 6 cells, even when one column is shorter
+        assert!(s.breakdown_rows(10).iter().all(|r| r.len() == 6));
+        assert_eq!(model_of("Beam [Arch.ifc]"), "Arch.ifc");
+        assert_eq!(model_of(""), "?");
+    }
+
+    #[test]
     fn pdf_and_docx_are_written() {
         let s = sample();
         let p = pdf(&s);
@@ -858,6 +1028,9 @@ pub struct CaptureJob {
     pub saved_hidden: std::collections::HashSet<crate::model::ElemId>,
     pub saved_selected: std::collections::BTreeSet<crate::model::ElemId>,
     pub saved_vp: Option<usize>,
+    /// the clash display settings forced during the captures (others dimmed, zoom on, no fly
+    /// animation) and restored afterwards: (others, auto_zoom, animate)
+    pub saved_clash_view: (crate::app::Others, bool, bool),
 }
 
 /// Which clashes get an image sheet: the open ones (New / Active / Reviewed); when the test has groups,
