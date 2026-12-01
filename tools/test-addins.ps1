@@ -109,9 +109,12 @@ foreach ($n in $navis) {
     "MBWALK1`nNAME`tTest walk`nSPEED`t1.4`nEYE`t1.7`nP`t0 0 0`nP`t5 0 0`nP`t5 5 0`n" | Set-Content (Join-Path $dir 'walk.txt') -Encoding ascii -NoNewline
     ("VIEW`tEntrance`tOpen`t1b4e28ba-2fa1-11d2-883f-0016d3cca427`tHigh`tMEP`nCAM`t-8 -8 4`t0.7 0.7 -0.2`t0 0 1`t50`t0`nTXT`tCheck the door`nEND`n" +
      "VIEW`tPlan`tActive`t1b4e28ba-2fa1-11d2-883f-0016d3cca428`tNormal`t`nCAM`t5 5 30`t0 0 -1`t0 1 0`t0`t20`nBOX`t0 0 0`t10 10 3`nRED`t230 40 40`t3`t-0.1 -0.1 0.1 0.1`nEND`n") | Set-Content (Join-Path $dir 'issues.txt') -Encoding ascii -NoNewline
+    # Live Link: the selection ManageBIM writes when the first wall is selected (its IFC GlobalId)
+    $wallId = [regex]::Match((Get-Content $ifc -Raw), "IFCWALL\('([^']+)'").Groups[1].Value
+    "MBSEL1`n$wallId`n" | Set-Content (Join-Path $dir 'managebim.sel') -Encoding ascii -NoNewline
     $auto = Join-Path $dir 'auto.ps1'
     @'
-param($NwDir, $Ifc, $Levels, $Walk, $Issues)
+param($NwDir, $Ifc, $Levels, $Walk, $Issues, $Sel, $SyncOut)
 $ErrorActionPreference = 'Stop'
 Add-Type -Path (Join-Path $NwDir 'Autodesk.Navisworks.Automation.dll')
 $app = New-Object Autodesk.Navisworks.Api.Automation.NavisworksApplication
@@ -121,16 +124,20 @@ try {
     "LEVELS=" + $app.ExecuteAddInPlugin('ManageBIMLevels.MBIM', 'quiet', "file=$Levels")
     "WALK=" + $app.ExecuteAddInPlugin('ManageBIMWalk.MBIM', 'quiet', "file=$Walk")
     "ISSUES=" + $app.ExecuteAddInPlugin('ManageBIMIssues.MBIM', 'quiet', "file=$Issues")
+    "SYNC=" + $app.ExecuteAddInPlugin('ManageBIMSyncCheck.MBIM', 'quiet', "file=$Sel", "out=$SyncOut")
 } finally { $app.Dispose() }
 '@ | Set-Content $auto -Encoding ascii
     $log = Join-Path $dir 'auto.log'
-    $p = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$auto`"", '-NwDir', "`"$($n.FullName)`"", '-Ifc', "`"$ifc`"", '-Levels', "`"$(Join-Path $dir 'levels.txt')`"", '-Walk', "`"$(Join-Path $dir 'walk.txt')`"", '-Issues', "`"$(Join-Path $dir 'issues.txt')`"" -RedirectStandardOutput $log -RedirectStandardError (Join-Path $dir 'auto.err') -PassThru -WindowStyle Hidden
+    $p = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$auto`"", '-NwDir', "`"$($n.FullName)`"", '-Ifc', "`"$ifc`"", '-Levels', "`"$(Join-Path $dir 'levels.txt')`"", '-Walk', "`"$(Join-Path $dir 'walk.txt')`"", '-Issues', "`"$(Join-Path $dir 'issues.txt')`"", '-Sel', "`"$(Join-Path $dir 'managebim.sel')`"", '-SyncOut', "`"$(Join-Path $dir 'sync.txt')`"" -RedirectStandardOutput $log -RedirectStandardError (Join-Path $dir 'auto.err') -PassThru -WindowStyle Hidden
     $null = $p.Handle
     if (-not $p.WaitForExit($TimeoutSec * 1000)) { $p.Kill(); Add-Result "$name Levels / Walk" $false "timed out after $TimeoutSec s"; continue }
     $txt = Get-Content $log -Raw -ErrorAction SilentlyContinue
     Add-Result "$name Levels" ($txt -match 'LEVELS=0') $(if ($txt -match 'LEVELS=(\d+)') { "plugin returned $($matches[1]) (0 = sets and plan viewpoints made)" } else { "see $log" })
     # Walk: 0 = viewpoint animation, 4 = folder of viewpoints (both are a success)
     Add-Result "$name Walk path" ($txt -match 'WALK=(0|4)') $(if ($txt -match 'WALK=(\d+)') { "plugin returned $($matches[1])" } else { "see $log" })
+    $sync = Get-Content (Join-Path $dir 'sync.txt') -Raw -ErrorAction SilentlyContinue
+    $found = if ($sync -match 'FOUND (\d+)') { $matches[1] } else { '?' }
+    Add-Result "$name Live Link" ($txt -match 'SYNC=0') "ManageBIM selection found $found, selected and zoomed (see $dir\sync.txt)"
     Add-Result "$name Issues" ($txt -match 'ISSUES=0') $(if ($txt -match 'ISSUES=(\d+)') { "plugin returned $($matches[1]) (0 = both viewpoints added, with section box and markup)" } else { "see $log" })
 }
 

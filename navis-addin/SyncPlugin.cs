@@ -61,7 +61,8 @@ namespace ManageBIM.Navis
                 _lastKey = "";
                 // timer on the UI thread: the Navisworks API can be used directly
                 _timer = new Timer { Interval = 500 };
-                _timer.Tick += (s, e) => { try { Poll(); } catch { /* never disturbs the work in Navisworks */ } };
+                // never disturbs the work in Navisworks, but a failure is logged (it used to vanish)
+                _timer.Tick += (s, e) => { try { Poll(); } catch (Exception ex) { ManageBimLink.Log("Navisworks", "Live Link: " + ex.Message); } };
                 _timer.Start();
             }
             else
@@ -85,18 +86,8 @@ namespace ManageBIM.Navis
                 if (t > _seen)
                 {
                     _seen = t;
-                    var ids = ReadIds(Incoming);
-                    var found = new ModelItemCollection();
-                    var index = Index(doc, false);
-                    foreach (string s in ids) if (index.TryGetValue(s, out ModelItem it) && !found.Contains(it)) found.Add(it);
-                    if (found.Count == 0 && ids.Count > 0 && (DateTime.UtcNow - _indexBuilt).TotalSeconds > 20)
-                    {
-                        index = Index(doc, true);
-                        foreach (string s in ids) if (index.TryGetValue(s, out ModelItem it) && !found.Contains(it)) found.Add(it);
-                    }
-                    doc.CurrentSelection.CopyFrom(found);
+                    var found = Apply(doc, ReadIds(Incoming), ZoomOnSync);
                     _lastKey = Key(found);
-                    if (ZoomOnSync && found.Count > 0) ZoomTo(doc, found);
                     return;
                 }
             }
@@ -111,7 +102,9 @@ namespace ManageBIM.Navis
             foreach (ModelItem it in sel)
             {
                 if (++n > 20000) break;
+                // a geometry node (IFC / NWC) has no identifiers: they are on its element node above it
                 var parts = Ids(it);
+                for (ModelItem a = it.Parent; parts.Count == 0 && a != null; a = a.Parent) parts = Ids(a);
                 if (parts.Count > 0) sb.Append(string.Join("|", parts)).Append('\n');
             }
             Directory.CreateDirectory(Dir);
@@ -120,6 +113,32 @@ namespace ManageBIM.Navis
             if (File.Exists(Outgoing)) File.Delete(Outgoing);
             File.Move(tmp, Outgoing);
         }
+
+        /// <summary>A selection received from ManageBIM / Revit: finds the items by their identifiers,
+        /// selects them and (zoom) frames them. Used by the Live Link timer and by the
+        /// ManageBIMSyncCheck test plugin, so the test runs exactly this code.</summary>
+        public static ModelItemCollection Apply(Document doc, List<string> ids, bool zoom)
+        {
+            var found = new ModelItemCollection();
+            var index = Index(doc, false);
+            foreach (string s in ids) if (index.TryGetValue(s, out ModelItem it) && !found.Contains(it)) found.Add(it);
+            // nothing found with an index older than a few seconds: the model may have changed - rebuild once
+            if (found.Count == 0 && ids.Count > 0 && (DateTime.UtcNow - _indexBuilt).TotalSeconds > 5)
+            {
+                index = Index(doc, true);
+                foreach (string s in ids) if (index.TryGetValue(s, out ModelItem it) && !found.Contains(it)) found.Add(it);
+            }
+            if (ids.Count > 0 && found.Count == 0)
+                ManageBimLink.Log("Navisworks", "Live Link: none of the " + ids.Count + " identifiers received is in this model (" + string.Join(", ", ids.Take(3)) + ")");
+            doc.CurrentSelection.CopyFrom(found);
+            if (zoom && found.Count > 0) ZoomTo(doc, found);
+            return found;
+        }
+
+        /// <summary>The identifiers Navisworks gives an item (for the test report).</summary>
+        public static List<string> IdsOf(ModelItem it) => Ids(it);
+
+        public static List<string> ReadIdsFile(string path) => ReadIds(path);
 
         /// <summary>Frames the items in the current view, with a 30 % margin (a clash pair or one
         /// element is not glued to the window edges); a failure leaves the view as it was.</summary>
@@ -189,14 +208,15 @@ namespace ManageBIM.Navis
             return list;
         }
 
-        /// <summary>identifier -> object (only the objects with geometry and their direct parents), rebuilt when needed.</summary>
+        /// <summary>identifier -> object, rebuilt when needed. Every node that has an identifier: in IFC / NWC
+        /// files the GUID is on the element node and the geometry below it has none (indexing only the
+        /// geometry nodes found nothing, so a selection from ManageBIM was never applied).</summary>
         static Dictionary<string, ModelItem> Index(Document doc, bool rebuild)
         {
             if (!rebuild && _index != null && ReferenceEquals(_indexDoc, doc) && _indexModels == doc.Models.Count) return _index;
             var idx = new Dictionary<string, ModelItem>();
             foreach (ModelItem it in doc.Models.RootItemDescendantsAndSelf)
             {
-                if (!it.HasGeometry && it.InstanceGuid == Guid.Empty) continue;
                 foreach (string s in Ids(it))
                     if (!idx.ContainsKey(s)) idx[s] = it;
             }

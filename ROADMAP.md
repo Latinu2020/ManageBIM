@@ -22,6 +22,8 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 6. [ ] **C1 instancing / occlusion culling** for very large models (large refactor; measure first with `get_performance`).
 7. [ ] **Fuzzing** (`tools\fuzz.ps1`): needs nightly + `cargo-fuzz` on the build machine.
 8. [ ] **i18n**: consolidate the RO / EN keys.
+9. [ ] **Plant 3D / AutoCAD ribbon like Navisworks and Revit**: one icon per command (`cargo run --example command_icons`), same tile style.
+10. [x] **Navisworks Live Link select + zoom** fixed after 0.30.15 (the index skipped the IFC element nodes that carry the GUID); covered by `test-addins.ps1` (Live Link PASS). Ships in the next release.
 
 ## Current build — 0.30.9 (stability + Navisworks Live MCP bridge + Clash Map verification)
 
