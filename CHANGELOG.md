@@ -3,6 +3,16 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## 0.30.18 - 2026-12-01
+- **Clash Map: top-down cut plan** - the plan is cut at the top of the Clash Map cube and always shows everything seen from that plane looking down (visible edges, 1 m below the storey floor so the floor slab is drawn), whatever the 2D View window is set to. The cut starts like a floor plan (1.2 m above the level) and always above the selected clash.
+- **Cut = the cube's top plane**: the plan is the Top view cut at the green top face of the Clash Map cube (like the 2D View, with the clashes); pull the cube's top arrow down in 3D and the plan and the clashes below it follow (redrawn about 3 times a second while dragging, once more when it stops). The toolbar shows the cut height; the slider was removed. The cut can go up to the top of the model, not only to the storey top.
+- **Green Top plane**: while the Clash Map is open the 3D view shows the cube's top face in green (its own highlight).
+- **The 2D View window is not touched**: the Clash Map has its own projection cache (the two windows no longer overwrite each other's every frame), no longer writes the 2D View cut height (`section_cut_offset`), never changes its face (`cad_view`, `cad_view_pos`) or its edge settings, and only hides its green plane while the map is open. Test `clash_map_top_down_plan_leaves_the_2d_view_untouched`.
+- **Start page**: "Got it" on the first-run dialog now closes it; welcome cards are centred; from a model, a "Back to <model>" button (also Esc) returns to it, and opening another file from the start page opens it in a new window. The brand card no longer overlaps the back button.
+- **Diagnostics**: `crash.log` now records the OS and architecture; Help has "Open crash log" and "Diagnostics (save and open)" (version, system, open models) - local only, nothing is sent.
+- **C1 measured (not changed)**: new `examples/draw_bench.rs` times the viewport culling (`draw_lists`) on synthetic models: 200 000 elements / 2.4 M triangles = 2.5 ms; 1 000 000 elements / 12 M triangles = 13 ms (LOD drew 0.57 M of them). So the CPU side is not the bottleneck at this size; instancing / occlusion culling are not implemented and the GPU draw time was not measured.
+- **Robustness**: the corrupted-file test was run with 300 random corruptions (no panics).
+
 ## 0.30.17 - 2026-12-01
 - **Navisworks Live Link for Revit NWC models**: Revit models in Navisworks carry no GUID at all, so a model exported from Navisworks had elements without an identifier and the Live Link files were empty - nothing was selected either way. ManageBIM and the Navisworks add-in now also match on the Revit element id of the source file (`eid:<file>#<element id>`, `sync::element_key`). Verified on the Navisworks sample `Architecture.nwc` with the selection ManageBIM sends from an exported `.bimc` (4 found, selected and zoomed) and added to `tools	est-addins.ps1`.
 - **Clash Map window**: the Project clearances header was one long line that did not wrap, so the details panel - and the whole window - grew wider and could not be made narrower; the header is short now and the details panel can no longer be widened by its content.

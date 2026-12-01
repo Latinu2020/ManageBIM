@@ -8,7 +8,7 @@ open**; there is no need to re-read thousands of lines of old notes.
 
 | Item | Why | Status |
 |---|---|---|
-| **C1 — Instancing + occlusion culling in the viewport** | Repeated elements (columns, bolts) are still drawn one by one; the renderer already does frustum culling + adaptive LOD, and `get_performance` now reports drawn / total triangles and cull reasons so a change can be measured. | open |
+| **C1 — Instancing + occlusion culling in the viewport** | Repeated elements (columns, bolts) are still drawn one by one; the renderer already does frustum culling + adaptive LOD, and `get_performance` now reports drawn / total triangles and cull reasons so a change can be measured. Measured 0.30.18 (`examples/draw_bench.rs`): culling takes 2.5 ms for 2.4 M triangles and 13 ms for 12 M, so the CPU side is fine; GPU time and real-model data still to measure. | open |
 | **C2 — Progressive IFC import (progress + cancel)** | Shipped: loading runs in the background with a progress bar (stage + %), a Cancel button and no stuck "in progress" state (verified in `project.rs` / `viewport.rs`; corrected 0.30.8). | done |
 | **Property write-back to the host applications** | Voids and levels already go back to Revit/Navisworks; writing arbitrary user properties back (by GUID) does not. | idea |
 | **BCF live sync (server, not just file)** | BCF export/import exists; synchronising issues and comments with a BCF server does not. | not planned for 0.29.6 |

@@ -511,6 +511,9 @@ pub struct App {
     pub cad_hidden_edges: bool,
     /// the cache of the visible / hidden lines (key = the view + the models), the computation is expensive
     pub hlr_cache: std::sync::Mutex<Option<(String, CadSegs)>>,
+    /// the same for the Clash Map plan: its own slot, so the Clash Map and the 2D View windows never
+    /// overwrite each other's projection (each would recompute it, ~0.3 s, on every frame)
+    pub hlr_cache_map: std::sync::Mutex<Option<(String, CadSegs)>>,
     /// picking a face of the section box with the mouse, for the 2D drawing
     pub face_pick: bool,
     /// the view history (Undo / Redo): the states, the current position, the signature of the last state
@@ -581,6 +584,9 @@ pub struct App {
     pub show_start: bool,
     /// what to do after the "save?" question (open / new project from the start page)
     pub start_pending: Option<StartAction>,
+    /// the next file chosen in the Open dialog opens in a NEW window (set by the start page while a
+    /// project is open; cleared by every other file dialog, so a cancelled dialog cannot leak into the next)
+    pub open_in_new_window: bool,
     /// start page: sorting (0 last opened, 1 name, 2 modification date, 3 type), search, list / grid
     pub start_sort: u8,
     pub start_search: String,
@@ -629,6 +635,11 @@ pub struct App {
     pub font_family_cur: String,
     /// the cut plane is dragged with the mouse in 3D (the part from the cube)
     pub cut_drag: bool,
+    /// the cut is moving (the slider or the cube's top arrow): the plan keeps its last drawing until it stops
+    pub clash_map_dragging: bool,
+    pub clash_map_last: Option<(CadSegs, Vec<CadText>, usize, f32)>,
+    /// when `clash_map_last` was drawn (while the cut moves it is redrawn at most ~3 times a second)
+    pub clash_map_last_at: Option<std::time::Instant>,
     /// the script console window (the Rhai engine is enabled in 0.28)
     pub script_open: bool,
     pub script_help_open: bool,
@@ -924,6 +935,7 @@ impl App {
             cad_visible_edges: true,
             cad_hidden_edges: false,
             hlr_cache: std::sync::Mutex::new(None),
+            hlr_cache_map: std::sync::Mutex::new(None),
             face_pick: false,
             hist: Vec::new(),
             view_templates: Vec::new(),
@@ -964,6 +976,7 @@ impl App {
             confirm_start: false,
             show_start: false,
             start_pending: None,
+            open_in_new_window: false,
             start_sort: 0,
             start_search: String::new(),
             start_list: false,
@@ -1000,6 +1013,9 @@ impl App {
             pt: PathTraceState::default(),
             font_family_cur: "Inter".into(),
             cut_drag: false,
+            clash_map_dragging: false,
+            clash_map_last: None,
+            clash_map_last_at: None,
             script_open: false,
             scenario: crate::script_builder::Scenario { name: "My script".into(), steps: Vec::new() },
             scenario_index: None,

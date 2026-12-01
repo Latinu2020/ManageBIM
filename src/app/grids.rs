@@ -311,28 +311,59 @@ impl App {
         let levels = self.scene_grids().levels;
         let (floor, ceil, _) = level_band(&levels, p.z, bb.min.z, bb.max.z);
         let floor = floor - 0.01;
-        // the top plane 15 cm above the clash point, inside the storey
-        let top = (p.z + 0.15).clamp(floor + 0.3, ceil);
+        // the cut plane like a floor plan (1.2 m above the level), but always above the clash so the
+        // clash is on the plan; never above the storey (the slab above would cover everything)
+        let top = (p.z + 0.15).max(floor + 1.2).min(ceil - 0.02).max(floor + 0.3);
         self.clash_map_band = Some((floor, ceil));
+        self.clash_map_last = None;
+        // the cut plane IS the top face of the cube (green); the cube's top arrow and the slider move it
         self.section.enabled = true;
         self.section.mode = crate::app::SectionMode::Box;
         self.section.bmin = [bb.min.x - 0.5, bb.min.y - 0.5, floor];
         self.section.bmax = [bb.max.x + 0.5, bb.max.y + 0.5, top];
-        self.settings.section_cut_offset = top - floor;
+        // the 2D View settings (Settings > 2D view, section_cut_offset) are NOT touched: the Clash Map
+        // keeps its cut in its own section box
         self.colors_dirty = true;
     }
 
-    /// The slider: moves the top plane of the Clash Map section box (= the plan cut height).
+    /// The slider: moves the TOP of the cube (= the cut plane, green) - height above the cube bottom.
     pub fn clash_map_set_top(&mut self, height_above_floor: f32) {
-        let Some((floor, ceil)) = self.clash_map_band else { return };
-        let h = height_above_floor.clamp(0.05, (ceil - floor).max(0.05));
-        self.settings.section_cut_offset = h;
-        self.section.bmax[2] = floor + h;
+        if self.clash_map_band.is_none() {
+            return;
+        }
+        let h = height_above_floor.clamp(0.05, self.clash_map_max_height());
+        self.section.bmax[2] = self.section.bmin[2] + h;
         self.colors_dirty = true;
+    }
+
+    /// How high the cube top can go above its bottom: up to the top of the model, not only to the next
+    /// level - split-level models (mezzanines, "TOS" levels) have storeys of 1.5 m, and the cut must
+    /// still reach any height (the slider stopped at the storey top).
+    pub fn clash_map_max_height(&self) -> f32 {
+        let bb = self.scene_aabb();
+        let top = if bb.is_valid() { bb.max.z.max(self.section.bmax[2]) } else { self.section.bmax[2] };
+        (top + 0.05 - self.section.bmin[2]).max(0.05)
+    }
+
+    /// The cut plane (local z): the top face of the cube, just under it.
+    pub fn clash_map_cut_z(&self) -> Option<f32> {
+        self.clash_map_band?;
+        let (lo, hi) = (self.section.bmin[2], self.section.bmax[2]);
+        Some((hi - 0.005).max(lo + 0.05))
+    }
+
+    /// The height of the cube top above its bottom (the slider value), read from the cube itself, so
+    /// dragging the cube's top arrow in 3D and the slider always agree.
+    pub fn clash_map_top_height(&self) -> Option<f32> {
+        self.clash_map_band?;
+        Some((self.section.bmax[2] - self.section.bmin[2]).max(0.0))
     }
 
     /// Closing the Clash Map gives the user's section back.
     pub fn clash_map_teardown(&mut self) {
+        self.clash_map_last = None;
+        self.clash_map_last_at = None;
+        self.clash_map_dragging = false;
         if self.clash_map_band.take().is_some() {
             if let Some(s) = self.clash_map_saved_section.take() {
                 self.section = s;
@@ -346,13 +377,32 @@ impl App {
     /// Map owns the section (clashes above the top plane are still on this storey), otherwise
     /// the user's section box.
     pub fn clash_map_zrange(&self) -> Option<(f32, f32)> {
-        if let Some(b) = self.clash_map_band {
-            return Some(b);
+        if self.clash_map_band.is_some() {
+            // top-down: the clashes between the cube bottom and its top face (what the plan shows)
+            return Some((self.section.bmin[2], self.section.bmax[2]));
         }
         (self.section.enabled && self.section.mode == crate::app::SectionMode::Box).then_some((self.section.bmin[2], self.section.bmax[2]))
     }
 
     pub fn clash_map_drawing(&mut self) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
+        // while the cut moves (slider or the cube's top arrow) the plan is redrawn at most ~3 times a
+        // second - a new projection takes ~0.3 s on a large model - and once more when the drag ends
+        if self.clash_map_dragging {
+            if let (Some(last), Some(at)) = (&self.clash_map_last, self.clash_map_last_at) {
+                if at.elapsed().as_millis() < 350 {
+                    return Some(last.clone());
+                }
+            }
+        }
+        let r = self.clash_map_drawing_now();
+        if self.clash_map_band.is_some() {
+            self.clash_map_last = r.clone();
+            self.clash_map_last_at = Some(std::time::Instant::now());
+        }
+        r
+    }
+
+    fn clash_map_drawing_now(&mut self) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
         let (floor, ceil) = if self.section.enabled && self.section.mode == crate::app::SectionMode::Box {
             (self.section.bmin[2], self.section.bmax[2])
         } else {
@@ -367,15 +417,17 @@ impl App {
         } else {
             None
         };
+        // the cut plane is the top of the Clash Map box (its slider); the other heights are fallbacks
+        // when nothing is cut there
         let mut candidates = vec![
-            floor + self.settings.section_cut_offset.max(0.01),
+            self.clash_map_cut_z().unwrap_or(floor + (span * 0.12).clamp(0.4, 1.2)),
             floor + (span * 0.12).clamp(0.4, 1.2),
             floor + span * 0.4,
             ceil - 0.01,
         ];
         candidates.dedup_by(|a, b| (*a - *b).abs() < 0.02);
         for z in candidates {
-            if let Some((segs, texts, axis, value)) = self.section_drawing_view(crate::app::CadView::Top, true, Some(z)) {
+            if let Some((segs, texts, axis, value)) = self.section_drawing_view_with(crate::app::CadView::Top, true, Some(z), PLAN_EDGES) {
                 if let Some(r) = box_rect {
                     // only what is inside the section-box cube (grids and dimensions included)
                     let clipped = clip_cad_segs_to_rect(segs.clone(), r);
@@ -396,12 +448,17 @@ impl App {
         // last resort: a full plan ignoring the section box, so the sheet is never empty
         let was_enabled = self.section.enabled;
         self.section.enabled = false;
-        let res = self.section_drawing_view(crate::app::CadView::Top, true, None);
+        let res = self.section_drawing_view_with(crate::app::CadView::Top, true, None, PLAN_EDGES);
         self.section.enabled = was_enabled;
         res
     }
 
+    /// The 2D View drawing: its own edge settings (Settings > 2D view), unchanged.
     fn section_drawing_view(&self, view: crate::app::CadView, plan: bool, z_override: Option<f32>) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
+        self.section_drawing_view_with(view, plan, z_override, Edges { visible: self.cad_visible_edges, hidden: self.cad_hidden_edges, depth_below: 0.0 })
+    }
+
+    fn section_drawing_view_with(&self, view: crate::app::CadView, plan: bool, z_override: Option<f32>, edges: Edges) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
         if !plan && view == crate::app::CadView::Current && !self.section.enabled {
             return None;
         }
@@ -541,8 +598,16 @@ impl App {
         }
         // The projection beyond the cut plane, like a drawing view in Inventor: the real edges of the
         // shape (without the mesh diagonals), visible ones with a solid line, hidden ones with a dashed line.
-        if self.cad_visible_edges || self.cad_hidden_edges {
-            segs.extend(self.section_projection(view, axis, value, clip, &models, &to2d));
+        if edges.visible || edges.hidden {
+            // the plan looks down past the box floor (depth_below), so the slab the storey stands on
+            // is drawn even when the level line sits above its top face
+            let pclip = clip.map(|(a, mut b)| {
+                let mut a = a;
+                a[2] -= edges.depth_below;
+                b[2] = b[2].max(a[2]);
+                (a, b)
+            });
+            segs.extend(self.section_projection(view, axis, value, pclip, &models, &to2d, edges));
         }
         if segs.is_empty() {
             return None;
@@ -621,6 +686,7 @@ impl App {
 
     /// Visible / hidden lines beyond the cut plane (VISIBLE / HIDDEN layers), with a cache:
     /// the computation (depth buffer + edges) is redone only when the view or the models change.
+    #[allow(clippy::too_many_arguments)]
     fn section_projection(
         &self,
         view: crate::app::CadView,
@@ -629,6 +695,7 @@ impl App {
         clip: Option<([f32; 3], [f32; 3])>,
         models: &[(usize, Arc<Model>)],
         to2d: &dyn Fn(Vec3) -> [f64; 2],
+        edges: Edges,
     ) -> CadSegs {
         use crate::app::CadView;
         // viewing direction: what is "beyond" the plane (the chosen box face looks toward its interior)
@@ -651,12 +718,14 @@ impl App {
         };
         let key = format!(
             "{axis}|{value:.4}|{sign}|{bmin:?}|{bmax:?}|{}|{}|{}|{}",
-            self.cad_visible_edges,
-            self.cad_hidden_edges,
+            edges.visible,
+            edges.hidden,
             self.hidden.len(),
             models.iter().map(|(i, m)| format!("{i}:{:p}", Arc::as_ptr(m))).collect::<Vec<_>>().join(",")
         );
-        if let Some((k, v)) = self.hlr_cache.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        // the Clash Map plan (the only drawing that looks below the box floor) has its own cache slot
+        let cache = if edges.depth_below > 0.0 { &self.hlr_cache_map } else { &self.hlr_cache };
+        if let Some((k, v)) = cache.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
             if *k == key {
                 return v.clone();
             }
@@ -693,7 +762,7 @@ impl App {
                 }
             }
         }
-        let r = crate::hlr::compute(&hv, &elements, self.cad_hidden_edges, 250_000);
+        let r = crate::hlr::compute(&hv, &elements, edges.hidden, 250_000);
         let mut out = Vec::with_capacity(r.visible.len() + r.hidden.len());
         let mut push = |layer: &str, a: Vec3, b: Vec3| {
             let (p, q) = (to2d(a), to2d(b));
@@ -701,7 +770,7 @@ impl App {
                 out.push((layer.to_string(), [p[0], p[1], q[0], q[1]]));
             }
         };
-        if self.cad_visible_edges {
+        if edges.visible {
             for (a, b) in &r.visible {
                 push("VISIBLE", *a, *b);
             }
@@ -709,7 +778,7 @@ impl App {
         for (a, b) in &r.hidden {
             push("HIDDEN", *a, *b);
         }
-        *self.hlr_cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, out.clone()));
+        *cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, out.clone()));
         out
     }
 
@@ -1333,6 +1402,19 @@ pub fn levels_text(levels: &[(String, f64)]) -> String {
     }
     s
 }
+
+/// Which projected edges a drawing shows beyond its cut plane.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Edges {
+    visible: bool,
+    hidden: bool,
+    /// how far below the box floor the projection looks (m)
+    depth_below: f32,
+}
+
+/// The Clash Map plan: always the visible edges below the cut (a real floor plan), whatever the
+/// 2D View window is set to, and 1 m below the storey floor so the floor slab is on the plan.
+const PLAN_EDGES: Edges = Edges { visible: true, hidden: false, depth_below: 1.0 };
 
 /// The storey band that contains height `z` (local): (floor, ceiling, level name).
 /// Levels closer than 1.5 m above the floor (e.g. "L2 TOS" under "L2") do not end the band;

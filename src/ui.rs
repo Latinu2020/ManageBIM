@@ -1624,6 +1624,10 @@ impl App {
     /// Welcome dialog on first run - shows key shortcuts.
     fn show_welcome_dialog(&mut self, ctx: &egui::Context) {
         let mut open = self.settings.first_run;
+        // "Got it" / "Open Settings" close the dialog: they must win over the window's own `open` flag
+        // (it was a copy taken before the click and put `first_run` back to true, so Got it did nothing)
+        let mut dismissed = false;
+        let mut open_settings = false;
         egui::Window::new(crate::i18n::tr("Welcome to ManageBIM"))
             .open(&mut open)
             .collapsible(false)
@@ -1673,19 +1677,24 @@ impl App {
                     
                     ui.horizontal(|ui| {
                         if ui.button(crate::i18n::tr("Got it")).clicked() {
-                            self.settings.first_run = false;
-                            self.settings.save();
+                            dismissed = true;
                         }
                         if ui.button(crate::i18n::tr("Open Settings")).clicked() {
-                            self.settings.first_run = false;
-                            self.settings.save();
-                            self.settings_open = true;
+                            dismissed = true;
+                            open_settings = true;
                         }
                     });
                     ui.add_space(10.0);
                 });
             });
-        self.settings.first_run = open;
+        // the X of the window, "Got it" and "Open Settings" all end the first-run dialog, once and for good
+        if dismissed || !open {
+            self.settings.first_run = false;
+            self.settings.save();
+        }
+        if open_settings {
+            self.settings_open = true;
+        }
     }
 
     /// The question shown when the window is closed (X, Alt+F4 or File › Exit).
@@ -2519,6 +2528,8 @@ fn commands() -> Vec<Cmd> {
         // ---- help
         c!("User manual", "Help", "❓", "manual ajutor help documentatie", |a| a.manual_open = true),
         c!("Open demo project", "Help", "🏗", "demo exemplu proiect", |a| a.open_demo()),
+        c!("Open crash log", "Help", "🐞", "crash log eroare diagnostic raport", |a| a.open_crash_log()),
+        c!("Diagnostics (save and open)", "Help", "🩺", "diagnostic raport sistem versiune suport", |a| a.save_diagnostics()),
     ]
 }
 

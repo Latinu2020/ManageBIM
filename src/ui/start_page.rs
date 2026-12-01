@@ -26,9 +26,11 @@ impl App {
         ui.painter().rect_filled(side, 0.0, vis.window_fill);
         ui.painter().line_segment([side.right_top(), side.right_bottom()], Stroke::new(1.0_f32, border));
         // ---- brand: isometric logo + title + tagline (subtle card, not bare text)
+        // with the "Back to model" button on top, the brand card sits below it (no overlap)
+        let back_on = self.show_start && (self.bimd_path.is_some() || self.project_path.is_some() || self.loaded_models().next().is_some() || self.blank_project);
         {
             let p = ui.painter();
-            let hero = Rect::from_min_size(side.min + EV::new(18.0, 16.0), EV::new(side_w - 36.0, 82.0));
+            let hero = Rect::from_min_size(side.min + EV::new(18.0, if back_on { 60.0 } else { 16.0 }), EV::new(side_w - 36.0, 82.0));
             p.rect_filled(hero, crate::theme::RADIUS_LG, card_bg);
             p.rect_stroke(hero, crate::theme::RADIUS_LG, egui::Stroke::new(1.0_f32, crate::theme::border()));
             let tile = Rect::from_center_size(Pos2::new(hero.min.x + 37.0, hero.center().y), EV::new(42.0, 42.0));
@@ -52,13 +54,16 @@ impl App {
             // like Navisworks: back arrow to the open project
             if self.show_start {
                 if let Some(n) = &open_name {
-                    if ui.add(egui::Button::new(RichText::new(format!("⬅  {n}")).size(13.0)).frame(false)).on_hover_text("Back to the open project").clicked() {
+                    // the way back to the model: a clear button (also Esc), the project stays open meanwhile
+                    let short: String = if n.chars().count() > 22 { format!("{}…", n.chars().take(21).collect::<String>()) } else { n.clone() };
+                    let back = egui::Button::new(crate::theme::title_job(&format!("⬅ Back to {short}"), 13.5, Color32::WHITE)).fill(accent()).rounding(8.0).min_size(EV::new(side_w - 36.0, 32.0));
+                    if ui.add(back).on_hover_text(format!("Back to the open project: {n}  (Esc)")).clicked() {
                         self.show_start = false;
                     }
-                    ui.add_space(8.0);
+                    ui.add_space(6.0);
                 }
             }
-            ui.add_space(98.0);
+            ui.add_space(if back_on && open_name.is_some() { 102.0 } else { 98.0 });
             ui.label(RichText::new(format!("v{} · BIM coordination workspace", env!("CARGO_PKG_VERSION"))).small().color(weak));
             ui.add_space(12.0);
             let bw = side_w - 36.0;
@@ -176,14 +181,22 @@ impl App {
                     ui.add_space(8.0);
                     ui.label(RichText::new("Open a federated BIM model, or explore the full workflow with the demo project.").size(14.0).color(weak));
                     ui.add_space(28.0);
+                    // the row is centred as a whole; each card is drawn by hand so the icon, the title and the
+                    // subtitle are centred IN the card (a centred layout job inside a button drifted out of it)
+                    let (cw, ch, gap) = (190.0_f32, 96.0_f32, 12.0_f32);
+                    let row_w = cw * 3.0 + gap * 2.0;
                     ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing = EV::new(12.0, 12.0);
+                        ui.add_space(((ui.available_width() - row_w) / 2.0).max(0.0));
+                        ui.spacing_mut().item_spacing = EV::new(gap, gap);
                         let card = |ui: &mut egui::Ui, glyph: &str, title: &str, sub: &str| {
-                            let mut job = egui::text::LayoutJob { halign: egui::Align::Center, ..Default::default() };
-                            job.append(crate::theme::ph(glyph), 0.0, egui::TextFormat { font_id: crate::theme::icon_font(22.0), color: accent(), ..Default::default() });
-                            job.append(&format!("\n{title}\n"), 0.0, egui::TextFormat { font_id: FontId::proportional(14.0), color: strong, ..Default::default() });
-                            job.append(sub, 0.0, egui::TextFormat { font_id: FontId::proportional(12.0), color: weak, ..Default::default() });
-                            ui.add(egui::Button::new(job).min_size(EV::new(190.0, 96.0)).fill(card_bg).stroke(Stroke::new(1.0_f32, border)).rounding(10.0)).clicked()
+                            let (r, resp) = ui.allocate_exact_size(EV::new(cw, ch), Sense::click());
+                            let bg = if resp.hovered() { card_hover } else { card_bg };
+                            let p = ui.painter();
+                            p.rect(r, 10.0, bg, Stroke::new(1.0_f32, if resp.hovered() { accent() } else { border }));
+                            p.text(Pos2::new(r.center().x, r.top() + 26.0), Align2::CENTER_CENTER, crate::theme::ph(glyph), crate::theme::icon_font(22.0), accent());
+                            p.text(Pos2::new(r.center().x, r.top() + 56.0), Align2::CENTER_CENTER, title, FontId::proportional(14.0), strong);
+                            p.text(Pos2::new(r.center().x, r.top() + 76.0), Align2::CENTER_CENTER, sub, FontId::proportional(12.0), weak);
+                            resp.clicked()
                         };
                         if card(ui, "📂", "Open a model", "IFC · DWG · STEP · E57…") {
                             act = Some(StartAction::OpenModelDialog);

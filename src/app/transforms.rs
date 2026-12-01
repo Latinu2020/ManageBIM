@@ -130,6 +130,8 @@ impl App {
             Err(e) => s.error(format!("Cannot write the file: {e}")),
         };
         match purpose {
+            // (the flag stays set while every chosen file is handled: each one gets its own window)
+            Purpose::OpenModel { .. } | Purpose::OpenProject if self.open_in_new_window => self.open_in_new_window(&path),
             Purpose::OpenModel { append } => self.open_path(&path, append),
             Purpose::OpenProject => self.open_path(&path, false),
             Purpose::PublishBimd => match self.publish_bimd(&path) {
@@ -651,6 +653,8 @@ impl App {
 
     /// Opens the file dialog (Windows) or a text field (other systems).
     pub fn request_path(&mut self, purpose: Purpose) {
+        // every dialog starts as "this window"; the start page sets the flag AFTER requesting the path
+        self.open_in_new_window = false;
         #[cfg(any(windows, unix))]
         if crate::formats::native_dialogs() {
             let d = rfd::FileDialog::new();
@@ -790,6 +794,7 @@ Purpose::ExportPathTrace => d.set_title("Export path trace").add_filter("PNG ima
                     };
                     self.handle_path(pur, p);
                 }
+                self.open_in_new_window = false;
             }
             return;
         }

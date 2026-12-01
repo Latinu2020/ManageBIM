@@ -361,6 +361,7 @@ impl App {
         // "restore" the old section over this one
         self.clash_map_band = None;
         self.clash_map_saved_section = None;
+        self.clash_map_last = None;
         self.viewpoints.clear();
         self.lights.clear();
         self.light_sel = None;
@@ -840,6 +841,7 @@ impl App {
         // "restore" the old section over this one
         self.clash_map_band = None;
         self.clash_map_saved_section = None;
+        self.clash_map_last = None;
         self.measures = pf.measures;
         self.profile = pf.profile.unwrap_or_default();
         self.profile_map = None;
@@ -1120,10 +1122,41 @@ impl App {
     /// From the start page: with a project open, it first asks whether to save.
     pub fn start_action(&mut self, a: StartAction) {
         if self.has_open_project() {
+            // a model chosen on the start page while one is open opens in ANOTHER window: this one keeps
+            // its model (no question, nothing is closed)
+            if matches!(a, StartAction::Open(_) | StartAction::OpenModelDialog | StartAction::OpenProjectDialog) {
+                self.run_start_action_new_window(a);
+                return;
+            }
             self.start_pending = Some(a);
             self.confirm_start = true;
         } else {
             self.run_start_action(a);
+        }
+    }
+
+    /// Opens a model / project in a new ManageBIM window (a second process): this window returns to its model.
+    fn run_start_action_new_window(&mut self, a: StartAction) {
+        self.show_start = false;
+        match a {
+            StartAction::Open(p) => self.open_in_new_window(&p),
+            StartAction::OpenModelDialog => {
+                self.request_path(Purpose::OpenModel { append: false });
+                self.open_in_new_window = true;
+            }
+            StartAction::OpenProjectDialog => {
+                self.request_path(Purpose::OpenProject);
+                self.open_in_new_window = true;
+            }
+            _ => {}
+        }
+    }
+
+    /// Starts another ManageBIM window with `path` (the same program, its own process and memory).
+    pub fn open_in_new_window(&mut self, path: &str) {
+        match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg(path).spawn()) {
+            Ok(_) => self.toast(format!("Opening {} in a new window", crate::file_name(path))),
+            Err(e) => self.error(format!("Cannot open a new window: {e}")),
         }
     }
 
@@ -1264,5 +1297,38 @@ mod addin_log_tests {
         assert_eq!(e.len(), 2);
         assert_eq!(e[0], "Revit add-in: Export failed - The view is not 3D (details in addin.log)");
         assert!(e[1].starts_with("Navisworks add-in: Levels (window) failed - Object reference"));
+    }
+}
+
+impl App {
+    /// Help: opens the crash log (written by the panic hook) - nothing is sent anywhere.
+    pub fn open_crash_log(&mut self) {
+        let p = crate::formats::config_root().map(|a| a.join("ManageBIM").join("crash.log"));
+        match p {
+            Some(p) if p.exists() => crate::formats::open_with_system(&p),
+            _ => self.toast("No crash log: ManageBIM has not crashed on this computer"),
+        }
+    }
+
+    /// Help: a plain-text report (version, system, open models) saved next to the settings and opened,
+    /// to attach to a bug report. Local only, no network.
+    pub fn save_diagnostics(&mut self) {
+        let mut t = format!("ManageBIM {}
+OS: {} {}
+", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
+        t += &format!("Models open: {}
+", self.loaded_models().count());
+        for (_, m) in self.loaded_models() {
+            t += &format!("  - {} ({} elements)
+", m.name, m.elements.len());
+        }
+        let Some(p) = crate::formats::config_root().map(|a| a.join("ManageBIM").join("diagnostics.txt")) else { return };
+        if let Some(d) = p.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
+        match std::fs::write(&p, t) {
+            Ok(()) => crate::formats::open_with_system(&p),
+            Err(e) => self.toast(format!("Could not save the diagnostics: {e}")),
+        }
     }
 }

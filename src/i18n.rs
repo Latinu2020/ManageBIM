@@ -70,7 +70,6 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("File ", "Fișier "),
     // ---- groups and buttons
     ("About", "Despre"),
-    ("Animation", "Animație"),
     ("Append", "Adaugă"),
     ("Auto-hide", "Ascundere auto"),
     ("Camera", "Cameră"),
@@ -149,7 +148,6 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("Properties", "Proprietăți"),
     ("Publish", "Publicare"),
     ("Quantities", "Cantități"),
-    ("Redline", "Adnotare"),
     ("Redo", "Refă"),
     ("Reference", "Referință"),
     ("Relocate", "Relocare"),
@@ -191,22 +189,15 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("Viewpoints & Issues", "Vederi și probleme"),
     ("Visibility", "Vizibilitate"),
     ("Visual Style", "Stil vizual"),
-    ("Visuals", "Aspect"),
     ("Walk", "Mers"),
     ("Walk Path", "Traseu de mers"),
     ("Web viewer", "Vizualizator web"),
     ("AI connection", "Conexiune AI"),
-    ("AI connection (MCP)", "Conexiune AI (MCP)"),
-    ("Enable MCP server", "Pornește serverul MCP"),
     ("Allow changes", "Permite modificări"),
     ("Port", "Port"),
     ("Token", "Token"),
-    ("New token", "Token nou"),
     ("Copy", "Copiază"),
     ("Restart", "Repornește"),
-    ("Run in a terminal (once):", "Rulează o dată într-un terminal:"),
-    ("Off = read-only: properties, selection queries and model info only", "Oprit = doar citire: proprietăți, interogări și informații despre model"),
-    ("Clients using the old token must be updated", "Clienții care folosesc tokenul vechi trebuie actualizați"),
     ("Window", "Fereastră"),
     ("Windows", "Ferestre"),
     ("Zoom All", "Zoom tot"),
@@ -241,8 +232,6 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("Start page", "Pagina de start"),
     ("Exit", "Ieșire"),
     ("Ready", "Gata"),
-    ("Selected", "Selectate"),
-    ("Hidden", "Ascunse"),
     ("Elements", "Elemente"),
     // ---- frequent tooltips
     ("Open a model (replaces the scene)  Ctrl+O", "Deschide un model (înlocuiește scena)  Ctrl+O"),
@@ -250,7 +239,6 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("Go to the Home view (Home key)", "Mergi la vederea Acasă (tasta Home)"),
     ("Light theme", "Temă luminoasă"),
     ("Dark theme", "Temă întunecată"),
-    ("Edit the title block, the sheet format (A3 - A0) and the scale", "Editează cartușul, formatul planșei (A3 - A0) și scara"),
     ("Lay a 2D drawing (DWG / DXF) over the model at a level: compare the plan with the model", "Așază un desen 2D (DWG / DXF) peste model la un nivel: compari planul cu modelul"),
     ("(not available now)", "(indisponibil acum)"),
     ("📂 Open Model…  (Ctrl+O)", "📂 Deschide model…  (Ctrl+O)"),
@@ -277,7 +265,6 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("left", "rămase"),
     ("Ready - press Export PNG to save the image.", "Gata — apasă Export PNG pentru a salva imaginea."),
     ("Cut View", "Vedere tăietură"),
-    ("Highlight plane", "Evidențiază planul"),
     // ---- sections / other new functions
     ("Current section", "Secțiunea curentă"),
     ("Front", "Față"),
@@ -316,5 +303,175 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("empty", "gol"),
     // ---- colour-blind palette
     ("Colour-blind safe clash colours", "Culori clash sigure pentru daltonism"),
-    ("Cum poți rezolva (sugestii):", "Cum poți rezolva (sugestii):"),
+    // ---- 0.30.18: Dashboard, Clash Map, MCP, Find Items, Settings, notifications (were in English in RO mode)
+    ("Activity", "Activitate"),
+    ("Blocked: Allow changes is off", "Blocat: „Permite modificări” este oprit"),
+    ("Change the configurable ones in Settings › Keyboard.", "Pe cele configurabile le schimbi în Setări › Tastatură."),
+    ("Copy all", "Copiază tot"),
+    ("Dashboard", "Dashboard"),
+    ("Denoising…", "Curățare zgomot…"),
+    ("Describe it: ducts level 2 · walls, EI60 · valves cs150", "Descrie: tubulatură nivel 2 · pereți, EI60 · vane cs150"),
+    ("Enable server", "Pornește serverul"),
+    ("Endpoint", "Adresă (endpoint)"),
+    ("Error", "Eroare"),
+    ("Export the dashboard as a PDF report (A4)", "Exportă dashboard-ul ca raport PDF (A4)"),
+    ("Export the dashboard as a Word report (.docx)", "Exportă dashboard-ul ca raport Word (.docx)"),
+    ("Filter…", "Filtru…"),
+    ("Focus Left / Right / Bottom / Properties panel", "Focus pe panoul Stânga / Dreapta / Jos / Proprietăți"),
+    ("Got it", "Am înțeles"),
+    ("Home view / Fit all in view", "Vedere inițială / Încadrează tot"),
+    ("How to fix (suggestions):", "Cum poți rezolva (sugestii):"),
+    ("Ignore in", "Ignoră în"),
+    ("Keyboard shortcuts", "Scurtături de tastatură"),
+    ("Let AI assistants read and drive the open model.", "Permite asistenților AI să citească și să controleze modelul deschis."),
+    ("Model Context Protocol server", "Server Model Context Protocol"),
+    ("Name", "Nume"),
+    ("New token - clients using the old token must be updated", "Token nou - clienții care folosesc tokenul vechi trebuie actualizați"),
+    ("No clash tests yet.", "Încă nu există teste de clash."),
+    ("No conditions yet.", "Încă nu există condiții."),
+    ("No levels.", "Fără niveluri."),
+    ("No messages yet.", "Încă nu există mesaje."),
+    ("No open clashes.", "Niciun clash deschis."),
+    ("Not for a clash test", "Nu pentru un test de clash"),
+    ("Not found in the model:", "Nu a fost găsit în model:"),
+    ("Not run in this session - Analyze › Checker.", "Nerulat în această sesiune - Analiză › Verificare."),
+    ("Notifications", "Notificări"),
+    ("Of the current clash test", "Din testul de clash curent"),
+    ("Off", "Oprit"),
+    ("Only this computer (127.0.0.1) can connect", "Se poate conecta doar acest calculator (127.0.0.1)"),
+    ("Open Clash Detective", "Deschide Clash Detective"),
+    ("Open Viewpoints", "Deschide punctele de vedere"),
+    ("Open clashes, Critical first, then the deepest penetration. Click a row to zoom to it.", "Clash-uri deschise: întâi cele critice, apoi cele mai adânci. Clic pe un rând pentru zoom."),
+    ("PDF", "PDF"),
+    ("Path Trace", "Path Trace"),
+    ("Pick a property on the left, then tick its values. Values of one property = OR; different properties = AND.", "Alege o proprietate în stânga, apoi bifează valorile ei. Valorile aceleiași proprietăți = SAU; proprietăți diferite = ȘI."),
+    ("Property", "Proprietate"),
+    ("Running", "Rulează"),
+    ("Save & exclude", "Salvează și exclude"),
+    ("Save & exclude from clash test ⏷", "Salvează și exclude din testul de clash ⏷"),
+    ("Save as Selection A", "Salvează ca Selecția A"),
+    ("Save as Selection B", "Salvează ca Selecția B"),
+    ("Save search set", "Salvează setul de căutare"),
+    ("Save this material as a MaterialX file (.mtlx) with its texture maps copied next to it - for another computer, a colleague or Blender / Maya / Houdini / Omniverse", "Salvează materialul ca fișier MaterialX (.mtlx), cu texturile copiate lângă el - pentru alt calculator, un coleg sau Blender / Maya / Houdini / Omniverse"),
+    ("Saved with the project; updates itself when the models change", "Salvat cu proiectul; se actualizează singur când se schimbă modelele"),
+    ("Server is off", "Serverul este oprit"),
+    ("Show / hide", "Arată / ascunde"),
+    ("Smart set", "Set inteligent"),
+    ("Stop loading this file", "Oprește încărcarea acestui fișier"),
+    ("The selected items share", "Elementele selectate au în comun"),
+    ("Turn on the server above before connecting.", "Pornește serverul de mai sus înainte de conectare."),
+    ("Welcome to ManageBIM", "Bun venit în ManageBIM"),
+    ("Word", "Word"),
+    ("You can change these in Settings › Keyboard shortcuts.", "Le poți schimba în Setări › Scurtături de tastatură."),
+    ("items", "elemente"),
+    ("last client", "ultimul client"),
+    ("no client connected yet", "încă nu s-a conectat niciun client"),
+    ("open", "deschise"),
+    ("requests", "cereri"),
+    ("tick what the items share below (type, system, level…), then", "bifează mai jos ce au elementele în comun (tip, sistem, nivel…), apoi"),
+    ("viewpoints", "puncte de vedere"),
+    ("⚙ Settings…", "⚙ Setări…"),
+    ("💾 Save as file…", "💾 Salvează ca fișier…"),
+    ("Project health", "Starea proiectului"),
+    ("Clashes resolved", "Clash-uri rezolvate"),
+    ("Critical open", "Critice deschise"),
+    ("Open clashes", "Clash-uri deschise"),
+    ("Open issues", "Probleme deschise"),
+    ("Check errors", "Erori de verificare"),
+    ("4D tasks", "Activități 4D"),
+    ("Clash Detective", "Clash Detective"),
+    ("Viewpoints & issues", "Puncte de vedere și probleme"),
+    ("Model Checker", "Verificare model"),
+    ("Categories", "Categorii"),
+    ("Priority clashes", "Clash-uri prioritare"),
+    ("Open by responsible", "Deschise pe responsabil"),
+    ("Open by location", "Deschise pe locație"),
+    ("Open by models", "Deschise pe modele"),
+    ("Test", "Test"),
+    ("Type", "Tip"),
+    ("Results", "Rezultate"),
+    ("By status", "Pe stare"),
+    ("Severity", "Severitate"),
+    ("Depth", "Adâncime"),
+    ("Item A", "Elementul A"),
+    ("Item B", "Elementul B"),
+    ("Location", "Locație"),
+    ("Assigned", "Atribuit"),
+    ("Status", "Stare"),
+    ("Priority", "Prioritate"),
+    ("Assigned to", "Atribuit lui"),
+    ("Model", "Model"),
+    ("Format", "Format"),
+    ("Triangles", "Triunghiuri"),
+    ("Points", "Puncte"),
+    ("New", "Nou"),
+    ("Active", "Activ"),
+    ("Reviewed", "Revizuit"),
+    ("Approved", "Aprobat"),
+    ("Resolved", "Rezolvat"),
 ];
+
+#[cfg(test)]
+mod coverage_tests {
+    /// Every literal text the interface passes to `tr` / `tr_lines` must have a Romanian entry,
+    /// otherwise it silently stays in English in RO mode. (Texts passed through variables - the
+    /// Dashboard titles and columns - are in the table too; add new ones there.)
+    #[test]
+    fn every_interface_text_has_a_romanian_translation() {
+        let keys: std::collections::HashSet<&str> = super::PAIRS.iter().map(|p| p.0).collect();
+        let re_call = ["tr(\"", "tr_lines(\""];
+        let mut missing = Vec::new();
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut stack = vec![src];
+        while let Some(d) = stack.pop() {
+            for e in std::fs::read_dir(&d).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    stack.push(p);
+                    continue;
+                }
+                if p.extension().is_none_or(|x| x != "rs") || p.ends_with("i18n.rs") {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&p).unwrap();
+                for call in re_call {
+                    let mut rest = text.as_str();
+                    while let Some(i) = rest.find(call) {
+                        // a call of tr itself, not e.g. "attr(" or "str("
+                        let before = rest[..i].chars().last();
+                        rest = &rest[i + call.len()..];
+                        if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                            continue;
+                        }
+                        let Some(end) = rest.find('"') else { break };
+                        let lit = &rest[..end];
+                        if !lit.contains('\\') && !keys.contains(lit) {
+                            missing.push(format!(
+                                "{}: {lit}",
+                                p.file_name().unwrap().to_string_lossy()
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        missing.sort();
+        missing.dedup();
+        assert!(
+            missing.is_empty(),
+            "texts without a Romanian translation in src/i18n.rs:\n{}",
+            missing.join("\n")
+        );
+    }
+
+    #[test]
+    fn no_duplicate_keys() {
+        let mut seen = std::collections::HashSet::new();
+        let dups: Vec<&str> = super::PAIRS
+            .iter()
+            .map(|p| p.0)
+            .filter(|k| !seen.insert(*k))
+            .collect();
+        assert!(dups.is_empty(), "duplicate keys: {dups:?}");
+    }
+}

@@ -1309,9 +1309,33 @@ impl App {
         // In Current mode (default) no plane is shown.
         // the plane of the chosen view (light green): always visible with the section box - the
         // „Highlight plane" checkbox is no longer needed; without a box the option from Settings remains
+        // While the Clash Map owns the section box it shows its own Top plane (below); the 2D View
+        // plane is only not DRAWN then - its setting (Settings > 2D view) is never changed.
         let cut_show = (self.settings.show_cad_plane || (self.section.enabled && self.section.mode == SectionMode::Box))
             && self.report_job.is_none()
+            && self.clash_map_band.is_none()
             && self.settings.cad_view != crate::app::CadView::Current;
+        if self.clash_map_band.is_some() && self.section.enabled && self.section.mode == SectionMode::Box && self.report_job.is_none() {
+            // the Clash Map cut plane IS the top face of the cube: light green (moved with the cube's top arrow / the slider)
+            let (a, b) = (Vec3::from(self.section.bmin), Vec3::from(self.section.bmax));
+            let z = b.z;
+            let quad = [Vec3::new(a.x, a.y, z), Vec3::new(b.x, a.y, z), Vec3::new(b.x, b.y, z), Vec3::new(a.x, b.y, z)];
+            let n = 8;
+            let fill = Color32::from_rgba_unmultiplied(120, 230, 120, 40);
+            for i in 0..n {
+                for j in 0..n {
+                    let at = |u: f32, v: f32| quad[0].lerp(quad[1], u).lerp(quad[3].lerp(quad[2], u), v);
+                    let (u0, u1, v0, v1) = (i as f32 / n as f32, (i + 1) as f32 / n as f32, j as f32 / n as f32, (j + 1) as f32 / n as f32);
+                    let pts: Option<Vec<Pos2>> = [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)].iter().map(|q| to_screen(&vp, rect, *q)).collect();
+                    if let Some(pts) = pts {
+                        painter.add(egui::Shape::convex_polygon(pts, fill, Stroke::NONE));
+                    }
+                }
+            }
+            for k in 0..4 {
+                line(quad[k], quad[(k + 1) % 4], Color32::from_rgb(90, 210, 100), 2.0);
+            }
+        }
         if cut_show {
             let view = self.settings.cad_view;
             let (axis, raw): (usize, f32) = if view == crate::app::CadView::Current {

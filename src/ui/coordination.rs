@@ -826,15 +826,17 @@ impl App {
                 }
             }
             ui.separator();
-            // the top plane of the section box = the plan cut: the 3D view and the sheet follow it
-            if let Some((floor, ceil)) = self.clash_map_band {
-                let span = (ceil - floor).max(0.05);
-                let mut h = self.settings.section_cut_offset.clamp(0.05, span);
-                ui.label("Top plane").on_hover_text("Height of the section box top above the storey level - the plan is cut here");
-                if ui.add(egui::Slider::new(&mut h, 0.05..=span).suffix(" m").fixed_decimals(2)).changed() {
-                    self.clash_map_set_top(h);
-                }
+            // No slider: the plan is the TOP view cut at the green top face of the cube, like the 2D View but
+            // with the clashes. Pull the cube's top arrow down in 3D and the plan and the clashes follow;
+            // here only the height of the cut is shown.
+            if let Some(h) = self.clash_map_top_height() {
+                ui.label(crate::theme::icon_job(egui_phosphor::regular::ARROW_LINE_DOWN, &format!("Cut {h:.2} m"), 12.5, ui.visuals().text_color()))
+                    .on_hover_text("The plan is cut at the green top face of the cube (height above the storey floor) and shows everything seen from it looking down.
+Move it with the top blue arrow of the cube in 3D.");
             }
+            // while the cube's top arrow moves, the plan is redrawn at most ~3 times a second (a new
+            // projection takes ~0.3 s on a large model) and once more when it stops
+            self.clash_map_dragging = self.box_drag.is_some();
             if ui.add(ib(P::FILE_PDF, "PDF")).on_hover_text("Export this exact sheet as PDF, with coloured clash markers and a legend").clicked() {
                 *export = Some(Purpose::ExportClashMapPdf);
             }

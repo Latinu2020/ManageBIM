@@ -87,6 +87,88 @@ fn clash_map_uses_a_top_plan_without_changing_the_2d_view() {
 }
 
 #[test]
+fn clash_map_top_down_plan_leaves_the_2d_view_untouched() {
+    let mut app = app();
+    app.clash.tests[0].a = Selector { kind: SelKind::Model, value: "Block_A_Architecture_Structure.ifc".into() };
+    app.clash.tests[0].b = Selector { kind: SelKind::Model, value: "Block_A_MEP.ifc".into() };
+    app.run_clash_blocking(0);
+    assert!(!app.clash.tests[0].results.is_empty());
+    // the 2D View window: a FRONT face at a custom position, its own cut height, projection OFF
+    app.settings.cad_view = CadView::Front;
+    app.settings.cad_view_pos = 0.37;
+    app.settings.section_cut_offset = 0.77;
+    app.cad_visible_edges = false;
+    app.cad_hidden_edges = false;
+    let user_section = app.section.clone();
+
+    // opening the Clash Map: a storey cube whose TOP face is the cut plane, above the clash
+    app.clash_map_setup(0, 0);
+    let (floor, ceil) = app.clash_map_band.expect("the Clash Map owns a storey band");
+    assert_eq!(app.section.bmin[2], floor, "the cube starts at the storey floor");
+    let top = app.section.bmax[2];
+    let clash_z = app.clash.tests[0].results[0].point[2];
+    assert!(top > clash_z && top <= ceil, "cut {top} above the clash {clash_z}, inside the storey ..{ceil}");
+    assert!((app.clash_map_top_height().unwrap() - (top - floor)).abs() < 1e-5);
+
+    // the plan: cut at the box top AND the projection below it, although the 2D View has it off
+    let (segs, _, axis, value) = app.clash_map_drawing().expect("a plan");
+    assert_eq!(axis, 2);
+    assert!((value - (top - 0.005)).abs() < 1e-3, "plan cut just under the cube top {top}, got {value}");
+    assert!(segs.iter().any(|(l, _)| l == "VISIBLE"), "the plan shows what is below the cut");
+
+    // the slider moves the cube's top face down: the cube follows, the clashes shown are those below it
+    app.clash_map_set_top(0.3);
+    assert!((app.section.bmax[2] - (floor + 0.3)).abs() < 1e-5);
+    assert_eq!(app.section.bmin[2], floor, "the cube bottom stays");
+    assert_eq!(app.clash_map_zrange(), Some((floor, floor + 0.3)));
+    // dragging the cube's top arrow in 3D (the section box itself) moves the slider and the plan
+    app.section.bmax[2] = floor + 2.0;
+    assert!((app.clash_map_top_height().unwrap() - 2.0).abs() < 1e-5, "the slider follows the cube");
+    let (_, _, _, value) = app.clash_map_drawing().expect("a plan");
+    assert!((value - (floor + 2.0 - 0.005)).abs() < 1e-3, "the plan follows the cube top, got {value}");
+    // the slider reaches the top of the model (not only the storey top)
+    app.clash_map_set_top(1000.0);
+    let model_top = app.scene_aabb().max.z;
+    assert!(app.section.bmax[2] >= model_top.min(ceil.max(model_top)) - 0.01 && app.section.bmax[2] <= model_top + 0.06, "slider top {} vs model top {model_top}", app.section.bmax[2]);
+
+    // nothing of the 2D View changed, at any step
+    assert_eq!(app.settings.cad_view, CadView::Front);
+    assert!((app.settings.cad_view_pos - 0.37).abs() < 1e-6);
+    assert!((app.settings.section_cut_offset - 0.77).abs() < 1e-6, "the 2D View cut height is not touched");
+    assert!(!app.cad_visible_edges && !app.cad_hidden_edges, "the 2D View edge settings are not touched");
+
+    // closing the Clash Map gives the user's section back
+    app.clash_map_teardown();
+    assert!(app.clash_map_band.is_none());
+    assert_eq!(app.section.bmax, user_section.bmax);
+    assert_eq!(app.section.enabled, user_section.enabled);
+}
+
+#[test]
+fn clash_map_projection_never_evicts_the_2d_view_cache() {
+    let mut app = app();
+    app.section.enabled = true;
+    app.section.mode = SectionMode::Box;
+    app.section.bmin = [-8.0, -8.0, 0.0];
+    app.section.bmax = [40.0, 40.0, 10.0];
+    app.settings.cad_view = CadView::Top;
+    app.settings.cad_view_pos = 0.5;
+    app.cad_visible_edges = true;
+    // the 2D View window draws its projection (its own cache slot)
+    let drawing = app.section_drawing().expect("the 2D View has a drawing");
+    let key_2d = app.hlr_cache.lock().unwrap().as_ref().map(|c| c.0.clone()).expect("2D View cache filled");
+    // the Clash Map draws its plan: another slot, the 2D View's entry is left alone
+    app.clash_map_band = Some((0.0, 10.0));
+    let _ = app.clash_map_drawing().expect("a plan");
+    assert!(app.hlr_cache_map.lock().unwrap().is_some(), "the Clash Map has its own cache");
+    let key_after = app.hlr_cache.lock().unwrap().as_ref().map(|c| c.0.clone());
+    assert_eq!(key_after, Some(key_2d), "the Clash Map did not touch the 2D View cache");
+    // and the 2D View drawing itself is unchanged
+    let again = app.section_drawing().expect("the 2D View still has its drawing");
+    assert_eq!(drawing.0.len(), again.0.len());
+}
+
+#[test]
 fn clash_map_drawing_stays_inside_the_section_box() {
     let mut app = app();
     app.section.enabled = true;
