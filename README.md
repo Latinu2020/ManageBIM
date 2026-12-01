@@ -13,12 +13,12 @@ Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open cit
 [![All releases](https://img.shields.io/badge/Linux%20%C2%B7%20FreeBSD-all%20releases-334155?style=for-the-badge&logo=github)](https://github.com/Latinu2020/ManageBIM/releases)
 
 [![Build](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml/badge.svg)](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/version-0.30.16-2563eb)
+![Version](https://img.shields.io/badge/version-0.30.17-2563eb)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20FreeBSD-0078d4)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 ![License](https://img.shields.io/badge/license-MIT-16a34a)
 
-**[Overview](#overview)** · **[Download](#download-and-install)** · **[What's new](#whats-new-in-03016)** · **[Features](#features)** · **[Formats](#supported-formats)** · **[Gallery](#gallery)** · **[Add-ins](#add-ins-for-autodesk-products)** · **[AI / MCP](#ai-connection-mcp)** · **[Build](#building-from-source)**
+**[Overview](#overview)** · **[Download](#download-and-install)** · **[What's new](#whats-new-in-03017)** · **[Features](#features)** · **[Formats](#supported-formats)** · **[Gallery](#gallery)** · **[Add-ins](#add-ins-for-autodesk-products)** · **[AI / MCP](#ai-connection-mcp)** · **[Build](#building-from-source)**
 
 <img src="docs/images/main-window.png" alt="ManageBIM main window" width="920">
 
@@ -58,10 +58,10 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 | Platform | Package | Notes |
 |---|---|---|
-| **Windows 10 / 11** (x64) | [ManageBIM-Setup-0.30.16.exe](https://github.com/Latinu2020/ManageBIM/releases/latest) | Setup wizard with Revit, Navisworks and AutoCAD / Plant 3D add-ins, OpenCascade runtime, Intel Open Image Denoise, software OpenGL fallback and scanned PBR material library. Per-user install, no administrator rights. |
-| **Windows portable** (x64) | [ManageBIM-0.30.16-windows-x64-portable.zip](https://github.com/Latinu2020/ManageBIM/releases/latest) | The application only, no installation: unzip and run `ManageBIM.exe` (no add-ins). |
-| **Linux** (x86-64) | [ManageBIM-0.30.16-x86_64.AppImage](https://github.com/Latinu2020/ManageBIM/releases/latest) | Single file: `chmod +x` and run. |
-| **FreeBSD** (x86-64) | [ManageBIM-0.30.16-freebsd-x86_64.tar.gz](https://github.com/Latinu2020/ManageBIM/releases/latest) | Unpack and run `./ManageBIM`; requires `pkg install mesa-libs libxkbcommon`. |
+| **Windows 10 / 11** (x64) | [ManageBIM-Setup-0.30.17.exe](https://github.com/Latinu2020/ManageBIM/releases/latest) | Setup wizard with Revit, Navisworks and AutoCAD / Plant 3D add-ins, OpenCascade runtime, Intel Open Image Denoise, software OpenGL fallback and scanned PBR material library. Per-user install, no administrator rights. |
+| **Windows portable** (x64) | [ManageBIM-0.30.17-windows-x64-portable.zip](https://github.com/Latinu2020/ManageBIM/releases/latest) | The application only, no installation: unzip and run `ManageBIM.exe` (no add-ins). |
+| **Linux** (x86-64) | [ManageBIM-0.30.17-x86_64.AppImage](https://github.com/Latinu2020/ManageBIM/releases/latest) | Single file: `chmod +x` and run. |
+| **FreeBSD** (x86-64) | [ManageBIM-0.30.17-freebsd-x86_64.tar.gz](https://github.com/Latinu2020/ManageBIM/releases/latest) | Unpack and run `./ManageBIM`; requires `pkg install mesa-libs libxkbcommon`. |
 
 **Windows notes**
 
@@ -77,7 +77,12 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 ---
 
-## What's new in 0.30.16
+## What's new in 0.30.17
+
+- **Navisworks Live Link works with Revit models (NWC)** — Revit models in Navisworks carry no GUID, so a selection made in ManageBIM was not found. ManageBIM and the Navisworks add-in now also match on the Revit element id of the source file: select an element in ManageBIM and Navisworks selects it and zooms to it. Checked automatically on every release, on the Navisworks sample `Architecture.nwc`.
+- **Clash Map window** — it no longer grows wider than the screen; it can be resized freely again.
+
+### Previous release — 0.30.16
 
 **Live Link that follows you in every program**
 - **Navisworks** — a selection made in ManageBIM or Revit is now found, selected and **framed in the view** for IFC and NWC models (the identifiers are on the element node, not on its geometry). Checked automatically on every release.
@@ -379,7 +384,7 @@ Everything needed is on GitHub, so you can continue on any machine:
 ```bash
 git clone https://github.com/Latinu2020/ManageBIM.git
 cd ManageBIM
-git checkout v0.30.16       # or stay on main for the newest code
+git checkout v0.30.17       # or stay on main for the newest code
 cargo build --release
 ```
 

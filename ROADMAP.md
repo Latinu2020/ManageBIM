@@ -14,8 +14,12 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 - [x] Release checks: `backcheck.ps1` really fails now; `test-dashboard.ps1` and `test-render.ps1` in `verify-release.ps1`; installer "What's new" from the CHANGELOG.
 
 ### Open — recommended next
+0. [ ] **Next version — Clash Map: top-down cut plan.** The plan is cut at the Top plane and must show everything seen from that plane **looking down** to the storey floor, like a real floor plan: what the plane cuts (walls, columns, beams, ducts - thick cut lines + hatch) **and** everything below it in projection (slab edges, beams, openings, services - thin visible lines, hidden ones dashed). Today a low Top plane (e.g. 0.30 m) cuts only the columns and the slab / beams below do not appear (screenshot from the user, 2026-12-01). Moving the slider must keep the plan and the 3D section box in step; the PDF / DWG export uses the same drawing.
+   - **The Top plane slider follows the top-down cut**: it starts at the top of the storey and moves the cut plane **down** towards the floor (top of the slider = top of the storey, bottom = the floor), showing the height of the plane above the level; while it moves, the plan (cut + everything below in projection), the clashes shown and the 3D section box top update together, live.
+   - **Opening the Clash Map shows the Top face in green** on the section box, so the 3D view shows the plane the plan is cut from.
+   - **Do NOT touch the 2D View window** (2D Drawing Preview): the green face it uses is `Settings > 2D view` (`cad_view`) and must stay exactly as the user picked it - the Clash Map draws its own Top highlight and never reads or changes that setting (user requirement, 2026-12-01).
 1. [ ] **Manual pass in AutoCAD / Plant 3D** on the new split-button ribbon (the headless `accoreconsole` test has no ribbon).
-2. [ ] **Revit Live Link zoom**: check that a selection coming from ManageBIM / Navisworks also frames the view in Revit (Navisworks and ManageBIM do).
+2. [x] **Revit Live Link zoom** (done in 0.30.16, verified in Revit 2025 through MCP): check that a selection coming from ManageBIM / Navisworks also frames the view in Revit (Navisworks and ManageBIM do).
 3. [x] **Clash advice — project clearances**: let the project override the default clearances (50 mm services, 25 mm sleeve gap, 300 mm tray access) in Settings › Clash.
 4. [ ] **Opt-in crash reporting**: a readable `crash.log` in `%APPDATA%\ManageBIM`.
 5. [ ] **Code signing**: CI is ready; needs the `MANAGEBIM_PFX` certificate secret.
