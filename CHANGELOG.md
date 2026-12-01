@@ -3,6 +3,10 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## 0.30.17 - 2026-12-01
+- **Navisworks Live Link for Revit NWC models**: Revit models in Navisworks carry no GUID at all, so a model exported from Navisworks had elements without an identifier and the Live Link files were empty - nothing was selected either way. ManageBIM and the Navisworks add-in now also match on the Revit element id of the source file (`eid:<file>#<element id>`, `sync::element_key`). Verified on the Navisworks sample `Architecture.nwc` with the selection ManageBIM sends from an exported `.bimc` (4 found, selected and zoomed) and added to `tools	est-addins.ps1`.
+- **Clash Map window**: the Project clearances header was one long line that did not wrap, so the details panel - and the whole window - grew wider and could not be made narrower; the header is short now and the details panel can no longer be widened by its content.
+
 ## 0.30.16 - 2026-12-01
 - **Code review before the release**: the test hooks that save a file and exit (`render`, `dashboard-export`) now run only in their own test (`MANAGEBIM_TEST_WINDOW`), so an output variable left in the environment can never close a normal session; opening or creating a project while the Clash Map is open no longer restores the previous project's section on close; the Navisworks Live Link index skips geometry-only leaves (no identifiers, most of a large model's nodes) so the first selection does not freeze Navisworks, and both Live Links rebuild their index at most every 20 s.
 - **Navisworks Live Link: select + zoom work for IFC / NWC models** - the index only held geometry nodes, but the GUID is on the element node above them, so a selection from ManageBIM was never found. Covered by the new `ManageBIMSyncCheck` plugin in `tools	est-addins.ps1` (Live Link PASS on Navisworks 2025).

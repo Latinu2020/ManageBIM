@@ -138,6 +138,29 @@ try {
     $sync = Get-Content (Join-Path $dir 'sync.txt') -Raw -ErrorAction SilentlyContinue
     $found = if ($sync -match 'FOUND (\d+)') { $matches[1] } else { '?' }
     Add-Result "$name Live Link" ($txt -match 'SYNC=0') "ManageBIM selection found $found, selected and zoomed (see $dir\sync.txt)"
+    # Live Link on a Revit NWC (no GUIDs: the Revit element id + source file key), on the sample that
+    # ships with Navisworks - the roof "Generic - 12\"" as ManageBIM sends it from an exported .bimc
+    $nwc = Join-Path $n.FullName 'Samples\Getting Started\Architecture.nwc'
+    if (Test-Path $nwc) {
+        "MBSEL1`neid:architecture.nwc#482973`n" | Set-Content (Join-Path $dir 'nwc.sel') -Encoding ascii -NoNewline
+        $nwcAuto = Join-Path $dir 'nwc.ps1'
+        @'
+param($NwDir, $Nwc, $Sel, $Out)
+$ErrorActionPreference = 'Stop'
+Add-Type -Path (Join-Path $NwDir 'Autodesk.Navisworks.Automation.dll')
+$app = New-Object Autodesk.Navisworks.Api.Automation.NavisworksApplication
+try { $app.DisableProgress(); $app.OpenFile($Nwc); "SYNC=" + $app.ExecuteAddInPlugin('ManageBIMSyncCheck.MBIM', 'quiet', "file=$Sel", "out=$Out") } finally { $app.Dispose() }
+'@ | Set-Content $nwcAuto -Encoding ascii
+        $nlog = Join-Path $dir 'nwc.log'
+        $p = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$nwcAuto`"", '-NwDir', "`"$($n.FullName)`"", '-Nwc', "`"$nwc`"", '-Sel', "`"$(Join-Path $dir 'nwc.sel')`"", '-Out', "`"$(Join-Path $dir 'nwc-sync.txt')`"" -RedirectStandardOutput $nlog -PassThru -WindowStyle Hidden
+        $null = $p.Handle
+        if ($p.WaitForExit($TimeoutSec * 1000)) {
+            $nt = Get-Content $nlog -Raw -ErrorAction SilentlyContinue
+            $ns = Get-Content (Join-Path $dir 'nwc-sync.txt') -Raw -ErrorAction SilentlyContinue
+            $nf = if ($ns -match 'FOUND (\d+)') { $matches[1] } else { '?' }
+            Add-Result "$name Live Link (Revit NWC)" ($nt -match 'SYNC=0') "element id key found $nf, selected and zoomed"
+        } else { $p.Kill(); Add-Result "$name Live Link (Revit NWC)" $false "timed out after $TimeoutSec s" }
+    }
     Add-Result "$name Issues" ($txt -match 'ISSUES=0') $(if ($txt -match 'ISSUES=(\d+)') { "plugin returned $($matches[1]) (0 = both viewpoints added, with section box and markup)" } else { "see $log" })
 }
 

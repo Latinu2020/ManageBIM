@@ -849,15 +849,35 @@ mod tests {
 
     #[test]
     fn project_clearances_change_the_numbers() {
-        let duct = f("IfcDuctSegment", "SA", bx([0.0, 0.0, 2.6], [6.0, 0.6, 3.0]), &[]);
-        let beam = f("IfcBeam", "B1", bx([2.8, -1.0, 2.9], [3.1, 2.0, 3.4]), &[("ConcreteClass", "C30/37")]);
+        let duct = f(
+            "IfcDuctSegment",
+            "SA",
+            bx([0.0, 0.0, 2.6], [6.0, 0.6, 3.0]),
+            &[],
+        );
+        let beam = f(
+            "IfcBeam",
+            "B1",
+            bx([2.8, -1.0, 2.9], [3.1, 2.0, 3.4]),
+            &[("ConcreteClass", "C30/37")],
+        );
         // 100 mm overlap + a 100 mm project clearance = 200 mm (50 mm by default -> 150 mm)
-        let spec = Clearances { service: 0.10, ..DEFAULT };
-        assert!(advise_with(&duct, &beam, &spec).summary.contains("drop 200 mm"));
+        let spec = Clearances {
+            service: 0.10,
+            ..DEFAULT
+        };
+        assert!(advise_with(&duct, &beam, &spec)
+            .summary
+            .contains("drop 200 mm"));
         assert!(advise(&duct, &beam).summary.contains("drop 150 mm"));
         // a damaged value falls back to the default
-        let bad = Clearances { service: f32::NAN, ..DEFAULT };
-        assert!(advise_with(&duct, &beam, &bad).summary.contains("drop 150 mm"));
+        let bad = Clearances {
+            service: f32::NAN,
+            ..DEFAULT
+        };
+        assert!(advise_with(&duct, &beam, &bad)
+            .summary
+            .contains("drop 150 mm"));
     }
 
     #[test]

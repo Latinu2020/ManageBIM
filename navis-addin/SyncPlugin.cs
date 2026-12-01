@@ -166,11 +166,15 @@ namespace ManageBIM.Navis
         {
             var parts = new List<string>();
             if (it.InstanceGuid != Guid.Empty) parts.Add(it.InstanceGuid.ToString().ToLowerInvariant());
+            string elementId = null, sourceFile = null;
             try
             {
                 foreach (PropertyCategory cat in it.PropertyCategories)
                     foreach (DataProperty p in cat.Properties)
                     {
+                        // Revit NWC: no GUID, only the Revit element id of the source file
+                        if (cat.DisplayName == "Element ID" && p.DisplayName == "Value") { try { elementId = p.Value?.ToDisplayString(); } catch { } }
+                        if (cat.DisplayName == "Item" && p.DisplayName == "Source File") { try { sourceFile = p.Value?.ToDisplayString(); } catch { } }
                         if (!IdProps.Contains(p.DisplayName)) continue;
                         string v;
                         try { v = p.Value == null ? "" : p.Value.ToDisplayString(); } catch { continue; }
@@ -181,6 +185,14 @@ namespace ManageBIM.Navis
                     }
             }
             catch { }
+            if (!string.IsNullOrWhiteSpace(elementId))
+            {
+                // the same key as sync::element_key in ManageBIM: "eid:<file name, lower case>#<element id>"
+                string file = (sourceFile ?? "").Trim();
+                file = file.Substring(Math.Max(file.LastIndexOfAny(new[] { '\\', '/' }) + 1, 0)).ToLowerInvariant();
+                string k = "eid:" + file + "#" + elementId.Trim();
+                if (!parts.Contains(k)) parts.Add(k);
+            }
             return parts;
         }
 

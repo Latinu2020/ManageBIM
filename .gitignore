@@ -34,3 +34,6 @@
 
 # Navisworks writes a cache next to an IFC it opens (test-addins, manual checks)
 tests/fixtures/*.nwc
+
+# personal Claude Code instructions
+CLAUDE.local.md

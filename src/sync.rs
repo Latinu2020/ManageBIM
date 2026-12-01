@@ -86,7 +86,23 @@ pub fn ids_of(e: &Element) -> Vec<String> {
             push(&p.value);
         }
     }
+    // Revit models in Navisworks (NWC): no GUID at all, only the Revit element id of its source
+    // file ("Element ID / Value" + "Item / Source File") - the key both add-ins also build
+    let prop = |g: &str, n: &str| e.props.iter().find(|p| p.group == g && p.name == n).map(|p| p.value.trim().to_string()).filter(|v| !v.is_empty());
+    if let Some(id) = prop("Element ID", "Value") {
+        let k = element_key(&prop("Item", "Source File").unwrap_or_default(), &id);
+        if !v.contains(&k) {
+            v.push(k);
+        }
+    }
     v
+}
+
+/// The Live Link key of a Revit element seen through Navisworks: "eid:<source file>#<element id>"
+/// (file name in lower case; the same format in navis-addin\SyncPlugin.cs).
+pub fn element_key(source_file: &str, element_id: &str) -> String {
+    let file = source_file.trim().rsplit(['\\', '/']).next().unwrap_or("").to_lowercase();
+    format!("eid:{file}#{}", element_id.trim())
 }
 
 /// Writes the selection (atomically: .tmp + rename), one line per element.
@@ -139,6 +155,22 @@ pub struct SyncState {
 impl Default for SyncState {
     fn default() -> Self {
         SyncState { enabled_at: std::time::SystemTime::now(), last_poll: std::time::Instant::now(), sent: u64::MAX, seen: [None; 2], peer_seen: [None; 2], index: Default::default(), index_key: 0, last_msg: String::new() }
+    }
+}
+
+#[cfg(test)]
+mod element_key_tests {
+    use super::*;
+    use crate::model::Prop;
+
+    #[test]
+    fn revit_nwc_elements_without_guid_get_a_file_and_element_id_key() {
+        // an element of a Revit NWC exported from Navisworks: no GUID, only Element ID + Source File
+        let mut e = crate::model::Element { name: "Generic - 12\"".into(), ifc_type: "Roofs".into(), guid: String::new(), storey: String::new(), props: Vec::new(), tri_start: 0, tri_count: 0, aabb: crate::model::Aabb::EMPTY, default_hidden: false, bvh: Default::default() };
+        e.props.push(Prop { group: "Element ID".into(), name: "Value".into(), value: "324960".into() });
+        e.props.push(Prop { group: "Item".into(), name: "Source File".into(), value: "C:\\Models\\Architecture.nwc".into() });
+        assert_eq!(ids_of(&e), vec!["eid:architecture.nwc#324960".to_string()]);
+        assert_eq!(element_key("Architecture.NWC", " 7 "), "eid:architecture.nwc#7");
     }
 }
 

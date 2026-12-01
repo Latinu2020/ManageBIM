@@ -1181,7 +1181,9 @@ impl App {
                 let dh = ui.available_height().max(120.0);
                 ui.allocate_ui_with_layout(EV::new(detail_w, dh), egui::Layout::top_down(egui::Align::Min), |ui| {
                 ui.set_width(detail_w);
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                // max_width: no text inside can widen the panel (and with it the window, which then could not shrink)
+                egui::ScrollArea::vertical().auto_shrink([false, false]).max_width(detail_w).show(ui, |ui| {
+                ui.set_max_width(detail_w - 4.0);
                 egui::Frame::none().fill(Color32::from_rgb(22, 26, 34)).rounding(crate::theme::RADIUS_MD).inner_margin(egui::Margin::same(8.0)).show(ui, |ui| {
                     ui.label(RichText::new("Selected clash").size(16.0).strong());
                     ui.separator();
@@ -1260,12 +1262,14 @@ impl App {
                                     // the clearances the advice uses: the project specification, saved with the project
                                     let c = self.clash_clearances;
                                     let changed = c != crate::clash_advice::DEFAULT;
-                                    egui::CollapsingHeader::new(RichText::new(format!(
-                                        "Project clearances{}: {:.0} services · {:.0} sleeve gap · {:.0} opening gap · {:.0} above trays (mm)",
-                                        if changed { "" } else { " (defaults)" },
-                                        c.service * 1000.0, c.sleeve_gap * 1000.0, c.opening_gap * 1000.0, c.tray_access * 1000.0)).size(11.0).weak())
+                                    // a short header: a long one does not wrap and widened the whole window
+                                    // (which then could not be made narrower than its content)
+                                    egui::CollapsingHeader::new(RichText::new(if changed { "Project clearances" } else { "Project clearances (defaults)" }).size(11.5).weak())
                                         .id_salt("clash_clearances")
                                         .show(ui, |ui| {
+                                            ui.add(egui::Label::new(RichText::new(format!(
+                                                "{:.0} services · {:.0} sleeve gap · {:.0} opening gap · {:.0} above trays (mm)",
+                                                c.service * 1000.0, c.sleeve_gap * 1000.0, c.opening_gap * 1000.0, c.tray_access * 1000.0)).size(10.5).weak()).wrap());
                                             let mut v = self.clash_clearances;
                                             let edit = |ui: &mut egui::Ui, label: &str, tip: &str, m: &mut f32| {
                                                 let mut mm = *m * 1000.0;
