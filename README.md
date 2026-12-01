@@ -1,44 +1,30 @@
 <div align="center">
 
-<img src="docs/images/managebim-icon.png" width="96" alt="ManageBIM icon">
+<img src="docs/images/managebim-icon.png" width="104" alt="ManageBIM icon">
 
 # ManageBIM
 
-**Federated BIM review, coordination and presentation for Windows, Linux and FreeBSD.**
+### Federated BIM review, coordination and presentation
 
 Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open city formats together; run clash detection and model checks; produce 2D drawings, reports and path-traced renders — and stay in sync with Revit and Navisworks.
 
-[![Download for Windows](https://img.shields.io/badge/Download-Windows%20installer%200.30.14-2563eb?style=for-the-badge&logo=windows)](https://github.com/Latinu2020/ManageBIM/releases/latest)
+[![Download for Windows](https://img.shields.io/badge/Download-Windows%20installer-2563eb?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Latinu2020/ManageBIM/releases/latest)
 &nbsp;
-[![All releases](https://img.shields.io/badge/All%20releases-Linux%20%C2%B7%20FreeBSD%20%C2%B7%20Windows-334155?style=for-the-badge&logo=github)](https://github.com/Latinu2020/ManageBIM/releases)
+[![All releases](https://img.shields.io/badge/Linux%20%C2%B7%20FreeBSD-all%20releases-334155?style=for-the-badge&logo=github)](https://github.com/Latinu2020/ManageBIM/releases)
 
 [![Build](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml/badge.svg)](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/version-0.30.14-blue)
+![Version](https://img.shields.io/badge/version-0.30.15-2563eb)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20FreeBSD-0078d4)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
-![License](https://img.shields.io/badge/license-MIT-green)
+![License](https://img.shields.io/badge/license-MIT-16a34a)
+
+**[Overview](#overview)** · **[Download](#download-and-install)** · **[What's new](#whats-new-in-03015)** · **[Features](#features)** · **[Formats](#supported-formats)** · **[Gallery](#gallery)** · **[Add-ins](#add-ins-for-autodesk-products)** · **[AI / MCP](#ai-connection-mcp)** · **[Build](#building-from-source)**
 
 <img src="docs/images/main-window.png" alt="ManageBIM main window" width="920">
 
+<sub>Two federated IFC models (architecture + MEP) with levels, the selection tree and the ViewCube.</sub>
+
 </div>
-
----
-
-## Contents
-
-- [Overview](#overview)
-- [Design direction](#design-direction)
-- [Download and install](#download-and-install)
-- [What's new in 0.30.14](#whats-new-in-03014)
-- [Features](#features)
-- [Supported formats](#supported-formats)
-- [Gallery](#gallery)
-- [Add-ins for Autodesk products](#add-ins-for-autodesk-products)
-- [AI connection (MCP)](#ai-connection-mcp)
-- [System requirements](#system-requirements)
-- [Building from source](#building-from-source)
-- [Project status and support](#project-status-and-support)
-- [License](#license)
 
 ---
 
@@ -68,91 +54,13 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 ---
 
-## Design direction
-
-> **Visual direction:** professional, clear and calm. A BIM workspace where the model stays in the foreground and commands are found naturally.
-
-This section summarises the interface guidelines behind the current design. They refine hierarchy, spacing, contrast and component consistency — they do **not** remove or change any capability.
-
-<img src="docs/images/main-window.png" alt="ManageBIM workspace" width="920">
-
-### Principles
-
-- **The model leads:** the 3D viewport remains the focal point.
-- **Clarity before decoration:** less visual noise, better grouping, discreet separators.
-- **Consistency:** the same rules for controls, icons and states across the whole application.
-- **Accessibility:** selection and focus are obvious, never communicated by colour alone.
-- **No regressions:** no existing function or capability is removed or altered.
-
-### Layout that stays familiar
-
-| Area | Role |
-|---|---|
-| Top bar | File and main commands |
-| Left panel | Model tree, search and navigation |
-| Centre | 3D viewport and view controls |
-| Right panel | Properties of the selected element |
-| Bottom panel | Find items, conditions and results |
-
-Panels stay resizable and dockable. The arrangement is recognisable; only presentation is refined.
-
-### Visual rules
-
-| Role | Reference colour | Use |
-|---|---|---|
-| Main background | `#2E3440` | General background |
-| Panels | `#3B4252` | Tree, Properties, Find and toolbar |
-| Raised surface | `#434C5E` | Hover and secondary areas |
-| Separators | `#4C566A` | Discrete lines between panels |
-| Primary text | `#ECEFF4` | Titles, values and content |
-| Secondary text | `#D8DEE9` | Labels and auxiliary information |
-| Accent | `#88C0D0` | Actions, selections and active indicators |
-| Focus | `#8FBCBB` | Visible outline for keyboard navigation |
-
-Verify final combinations with a contrast tool — WCAG AA targets: at least **4.5:1** for normal text and **3:1** for relevant UI graphics. Typography uses the native system UI font at three levels: panel titles 15–16 px semibold, text and values 13–14 px regular, labels and metadata 12–13 px medium. Spacing follows an 8 px scale: 8 px between related controls, 16 px standard panel padding, 24 px between large sections. Tree rows keep uniform height and indentation.
-
-### Zone styling
-
-- **Top bar** — group commands by purpose, keep separators discreet, highlight the active tab with a persistent accent, keep labels on frequent commands and add concise tooltips to icon-only controls.
-- **Left panel (Tree / Search)** — an easy-to-find search field, one alignment and row height for every tree level, selection marked by a distinct background *and* a redundant indicator, full name shown on hover when truncated.
-- **3D viewport** — the model stays the main point of interest; navigation tools and axes are discreet but visible; selected elements get a clear outline and/or tint; the selection mode and Find actions give visible feedback.
-- **Right panel (Properties)** — selection stays in sync with the tree and viewport; existing fields are grouped by spacing and consistent headings; labels differ from values by weight and contrast.
-- **Bottom panel (Find / Conditions / Results)** — conditions and results are clearly separated; the condition count, scope and result count stay visible; **Find All** is the primary action, Clear and Save search are secondary; zero results show a concise, useful message.
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/clash-detective.png" alt="Clash Detective"><br><sub><b>Coordination</b> — clear status, properties and results in one place.</sub></td>
-<td width="50%"><img src="docs/images/drawing-2d.png" alt="2D drawing"><br><sub><b>Drawings</b> — visible and hidden lines with technical line weights.</sub></td>
-</tr>
-</table>
-
-### Interactive states
-
-- **Hover:** a discreet surface change.
-- **Selected / active:** a persistent, visible style, consistent in tree, toolbar and results.
-- **Focus:** a clear outline for keyboard navigation.
-- **Disabled:** a distinct but still legible appearance.
-- **Loading / empty:** a concise, useful status message — no panel looks stuck or broken.
-
-### Acceptance criteria
-
-- Existing functions and capabilities are preserved; the main panels and the 3D area remain easy to identify.
-- The same selection state is reflected in the tree, viewport and Properties.
-- Typography, colours and spacing are consistent; normal text reaches at least 4.5:1 and relevant UI elements at least 3:1.
-- Hover, selected, focus and disabled states are distinguishable without relying on colour alone.
-- No function is hidden or removed as part of a visual-only change.
-
-<sub>The palette values above are a design reference; the shipped themes are Studio, Dark, Light, Tokyo Night, Nord and High Contrast (WCAG AA). See the [Gallery](#gallery) for more screenshots.</sub>
-
----
-
 ## Download and install
 
 | Platform | Package | Notes |
 |---|---|---|
-| **Windows 10 / 11** (x64) | [ManageBIM-Setup-0.30.14.exe](https://github.com/Latinu2020/ManageBIM/releases/latest) | Setup wizard with Revit, Navisworks and AutoCAD / Plant 3D add-ins, OpenCascade runtime, Intel Open Image Denoise, software OpenGL fallback and scanned PBR material library. Per-user install, no administrator rights. |
-| **Linux** (x86-64) | [ManageBIM-0.30.14-x86_64.AppImage](https://github.com/Latinu2020/ManageBIM/releases/latest) | Single file: `chmod +x` and run. |
-| **FreeBSD** (x86-64) | [ManageBIM-0.30.14-freebsd-x86_64.tar.gz](https://github.com/Latinu2020/ManageBIM/releases/latest) | Unpack and run `./ManageBIM`; requires `pkg install mesa-libs libxkbcommon`. |
+| **Windows 10 / 11** (x64) | [ManageBIM-Setup-0.30.15.exe](https://github.com/Latinu2020/ManageBIM/releases/latest) | Setup wizard with Revit, Navisworks and AutoCAD / Plant 3D add-ins, OpenCascade runtime, Intel Open Image Denoise, software OpenGL fallback and scanned PBR material library. Per-user install, no administrator rights. |
+| **Linux** (x86-64) | [ManageBIM-0.30.15-x86_64.AppImage](https://github.com/Latinu2020/ManageBIM/releases/latest) | Single file: `chmod +x` and run. |
+| **FreeBSD** (x86-64) | [ManageBIM-0.30.15-freebsd-x86_64.tar.gz](https://github.com/Latinu2020/ManageBIM/releases/latest) | Unpack and run `./ManageBIM`; requires `pkg install mesa-libs libxkbcommon`. |
 
 **Windows notes**
 
@@ -168,14 +76,36 @@ Verify final combinations with a contrast tool — WCAG AA targets: at least **4
 
 ---
 
-## What's new in 0.30.14
+## What's new in 0.30.15
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/clash-map.png" alt="Clash Map"><br><sub><b>Clash Map</b> — opens with a section box over the storey of the clash; the <b>Top plane</b> slider moves the plan cut. Every clash has its X / Y / Z coordinates and a technical recommendation with sizes.</sub></td>
+<td width="50%"><img src="docs/images/dashboard.png" alt="Dashboard"><br><sub><b>Dashboard</b> — project health, resolved %, critical open, the most frequent fixes and the priority clashes (click to zoom), also in the PDF / Word report.</sub></td>
+</tr>
+</table>
+
+**Clash resolution, the technical way**
+- **Reroute** — duct under a beam with the exact drop and the straight run two 45° bends need, or a flattened duct of the same area (≤ 4:1); drainage that can only fall; 300 mm free above cable trays; water never above electrical; columns are never cut.
+- **Penetrations** — standard sleeve / opening sizes through walls and slabs, sleeve length = wall / slab thickness, fire stopping matched to the fire rating (damper, collar, pillows), structural approval and the punching-shear distance for load-bearing walls and concrete slabs.
+- **Location** — X / Y / Z in project coordinates (copy button), grid and level, in the Clash Map and on every report sheet.
+
+**Navisworks — its own ManageBIM tab**
+- Send · Coordinate (Issues, Coordination, Levels, Walk path) · Live Link · ManageBIM, each with its own icon; the commands left *Tool add-ins*.
+- **Live Link zooms to the selection** that comes from ManageBIM or Revit (*Zoom to selection* turns it off).
+
+**Also** — Night light slider (0.1–5×) for the 3D view, Ray Trace and renders · release tests for the Dashboard images and a 4K render with materials · a readable Dashboard layout at every window width.
+
+<details>
+<summary><b>Previous release — 0.30.14</b></summary>
+
 
 <img src="docs/images/revit-ribbon-0.30.14.png" alt="ManageBIM tab in Revit 2025" width="720">
 
 **Add-ins — a cleaner, more professional ribbon**
 - **Revit**: four controls instead of eight — **Send to ManageBIM ▾** (send / send selection / export BIMC), **Coordinate ▾** (issues / coordination objects / reference model), **Live Link** and **ManageBIM** (all commands). The buttons now show the ManageBIM icon (after an install they had none).
 - **AutoCAD / Plant 3D**: one panel with two split buttons — **Send to ManageBIM ▾** (send / export BIMC / import levels) and **Reference ▾** (attach / reload / detach).
-- Verified on AutoCAD 2025 + Plant 3D and Navisworks Manage 2025 (`tools	est-addins.ps1`: 8 / 8) and live in Revit 2025.
+- Verified on AutoCAD 2025 + Plant 3D and Navisworks Manage 2025 (`tools\test-addins.ps1`: 8 / 8) and live in Revit 2025.
 
 **Dashboard — more detail**
 - New indicators: **Project health** (0–100), **Clashes resolved %** and **Critical open**, coloured green / amber / red.
@@ -190,7 +120,9 @@ Verify final combinations with a contrast tool — WCAG AA targets: at least **4
 
 **Installer** — the current ManageBIM icon in the sidebar, and "What's new" taken from the CHANGELOG of the version being installed.
 
-**Release checks** — `toolsackcheck.ps1` now really fails on a problem (a scope bug made it always pass) and also checks the `Cargo.lock` versions.
+**Release checks** — `tools\backcheck.ps1` now really fails on a problem (a scope bug made it always pass) and also checks the `Cargo.lock` versions.
+
+</details>
 
 <details>
 <summary><b>Previous releases — 0.30.7 – 0.30.13</b></summary>
@@ -256,7 +188,7 @@ UI/UX polish from the roadmap — the application is functionally complete, thes
 **0.29.0** — GPU path tracing and interactive Ray Trace view, all length units including ft-in, OSNAP up to 40 px, Level & Storey Manager, Dashboard report with clash/viewpoint sheets, IFC Mapping window, crash-safe add-ins, damaged file handling, no Visual C++ Redistributable required on Windows.
 </details>
 
-Full history: [CHANGELOG](CHANGELOG.md) · Planned work: [ROADMAP](ROADMAP.md)
+Full history: [CHANGELOG](CHANGELOG.md) · Planned work: [ROADMAP](ROADMAP.md) · Interface guidelines: [DESIGN](docs/DESIGN.md)
 
 ---
 
@@ -395,7 +327,7 @@ Full history: [CHANGELOG](CHANGELOG.md) · Planned work: [ROADMAP](ROADMAP.md)
 | Program | Versions | Commands |
 |---|---|---|
 | **Revit** | 2023 – 2026 | Ribbon tab **ManageBIM**: *Send to ManageBIM ▾* (send — live update, send selection, export BIMC), *Coordinate ▾* (issues, coordination objects, reference model), *Live Link*, *ManageBIM* (all commands) |
-| **Navisworks Manage / Simulate** | 2022 – 2026 | *Export BIMC*, *Send to ManageBIM*, *ManageBIM Issues*, *ManageBIM Levels*, *Walk path*, *Sync Selection* |
+| **Navisworks Manage / Simulate** | 2022 – 2026 | Ribbon tab **ManageBIM**: *Send to ManageBIM*, *Export BIMC* · *Issues*, *Coordination*, *Levels*, *Walk path* · *Live Link* (selection sync, *Zoom to selection*) · *ManageBIM* (all commands) |
 | **AutoCAD / Plant 3D** | 2021 and later | Ribbon tab **ManageBIM**: *Send to ManageBIM ▾* (`BIMCSEND`, `BIMCEXPORT`, `MBLEVELS`), *Reference ▾* (`MBREFERENCE`, `MBREFRELOAD`, `MBREFUNLOAD`) |
 
 The add-ins are installed per user by the setup wizard. Every command runs inside an error guard: an unexpected error is logged to `%LOCALAPPDATA%\ManageBIM\addin.log` and shown in ManageBIM, and never closes the host program.
@@ -410,6 +342,7 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 - Ready-to-copy client configurations in the AI connection window; `ManageBIM.exe --mcp-stdio` bridges clients that use stdio.
 - A read-only mode blocks every tool that changes the model.
 - `get_render_status` reports Ray Trace samples, resolution, denoise state and GPU errors; `capture_view(live: true)` returns the accumulated 3D view instead of a new offscreen render.
+- New in 0.30.15: technical clash advice and X / Y / Z coordinates, Clash Map storey section box, Navisworks ribbon tab with Live Link zoom, night light.
 - New in 0.30.14: dashboard health score / priority clashes, Clash Map scale bar + north arrow, faster renders above 2K (`MANAGEBIM_TEST_WINDOW=render` / `dashboard-export` test hooks).
 - New in 0.30.6: 2D Clash Map with move suggestions, editable status / comments and Focus + Section box; one-click MCP start/stop; pre-build backcheck; headless `--check` + UI screenshot smoke in verify-release.
 - New in 0.29.6: welcome dialog, Settings search, recently closed panels, Alt+1..4 focus, High Contrast theme, workspace presets, colour-blind clash colours, contextual F1, annotation scale, ribbon tab groups (all from the UX roadmap).
@@ -433,7 +366,7 @@ Everything needed is on GitHub, so you can continue on any machine:
 ```bash
 git clone https://github.com/Latinu2020/ManageBIM.git
 cd ManageBIM
-git checkout v0.30.14       # or stay on main for the newest code
+git checkout v0.30.15       # or stay on main for the newest code
 cargo build --release
 ```
 

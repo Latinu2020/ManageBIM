@@ -11,6 +11,8 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 - **Clash coordinates**: X / Y / Z in project coordinates (with copy button), grid and level in the Clash Map details; "Coordinates" on every clash sheet of the PDF / Word report.
 - **Night light**: a Night light slider (0.1-5×) next to Night - moonlight and sky light at night, the same in the 3D view, Ray Trace and final renders (CPU and GPU); saved with the project.
 - **Release tests**: `tools\test-dashboard.ps1` (every report image must show the clash) and `tools\test-render.ps1` (4K render with materials) run in `verify-release.ps1`.
+- **Dashboard layout**: the indicator cards drew their label, value and detail on top of each other (a grid cell lays out horizontally) and were sized from the first cell only; they are now stacked, sized from the full row (3-9 per row) and readable at any width. The suggestions list shows the three most frequent different fixes with their clash count, and the priority table shows the full element names.
+- **README**: new header and navigation, current screenshots (main window, Clash Map, Dashboard), the design guidelines moved to `docs/DESIGN.md`.
 - **Fixes**: the Navisworks build compiled an explicit file list - a new source file was silently left out; it now includes the ribbon.
 
 ## 0.30.14 - 2026-12-01

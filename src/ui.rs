@@ -182,7 +182,15 @@ impl eframe::App for App {
                         self.cur_result = Some(0);
                     }
                 }
-                "dashboard" => self.dash_open = true,
+                "dashboard" if !self.loads.is_empty() => self.test_window = w,
+                "dashboard" => {
+                    // with the clash results, so the screenshot shows a real project
+                    if self.clash.tests.first().is_some_and(|t| t.results.is_empty()) && self.loaded_models().next().is_some() {
+                        self.run_clash_blocking(0);
+                    }
+                    self.dash = None;
+                    self.dash_open = true;
+                }
                 // a final render with materials (tools / manual check): MANAGEBIM_TEST_RENDER=WxHxSAMPLES,
                 // the PNG goes to MANAGEBIM_TEST_RENDER_OUT and the timing to stderr (see pathtrace_step)
                 "render" if !self.loads.is_empty() || self.loaded_models().next().is_none() => {

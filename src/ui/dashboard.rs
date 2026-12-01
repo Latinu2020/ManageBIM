@@ -252,12 +252,19 @@ impl App {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     // ---- indicators
                     let kpis = s.kpis();
-                    let cols = if ui.available_width() > 900.0 { 6 } else { 3 };
+                    // as many cards per row as fit at ~190 px (3 .. 9): 9 indicators = 1, 2 or 3 rows
+                    // the card width is taken from the full row BEFORE the grid: inside it
+                    // available_width() is only the first cell, which made the cards narrow
+                    let row_w = ui.available_width();
+                    let cols = ((row_w / 190.0) as usize).clamp(3, 9);
+                    let w = (row_w - 10.0 * (cols as f32 - 1.0)) / cols as f32;
                     egui::Grid::new("dash_kpi").num_columns(cols).spacing([10.0, 10.0]).show(ui, |ui| {
-                        let w = (ui.available_width() - 10.0 * (cols as f32 - 1.0)) / cols as f32;
                         for (i, (label, value, detail)) in kpis.iter().enumerate() {
                             egui::Frame::none().fill(ui.visuals().faint_bg_color).stroke(ui.visuals().widgets.noninteractive.bg_stroke).rounding(8.0).inner_margin(egui::Margin::same(12.0)).show(ui, |ui| {
                                 ui.set_width((w - 26.0).max(60.0));
+                                // a grid cell lays its content out horizontally: label, value and
+                                // detail must be stacked, or they are drawn on top of each other
+                                ui.vertical(|ui| {
                                 ui.label(RichText::new(crate::i18n::tr(label)).small().weak());
                                 // status colours where the number has a meaning (good / watch / act)
                                 let col = match *label {
@@ -266,8 +273,9 @@ impl App {
                                     "Critical open" if s.clashes_critical() > 0 => rgb3(SEVERITY_RGB[0]),
                                     _ => accent(),
                                 };
-                                ui.label(RichText::new(value).size(26.0).strong().color(col));
-                                ui.label(RichText::new(detail).small().weak());
+                                ui.add(egui::Label::new(RichText::new(value).size(26.0).strong().color(col)).wrap_mode(egui::TextWrapMode::Extend));
+                                ui.add(egui::Label::new(RichText::new(detail).small().weak()).truncate()).on_hover_text(detail);
+                                });
                             });
                             if (i + 1) % cols == 0 {
                                 ui.end_row();
@@ -320,14 +328,23 @@ impl App {
                             }
                         });
                         // top 3 actionable suggestions from the clash map
-                        let mut tips: Vec<&str> = s.clash.iter().flat_map(|c| c.results.iter()).filter(|r| !r.advice.is_empty()).map(|r| r.advice.as_str()).collect();
+                        // the three most frequent different recommendations, not the same one three times
+                        let mut tips: Vec<(&str, usize)> = Vec::new();
+                        for r in s.clash.iter().flat_map(|c| c.results.iter()).filter(|r| !r.advice.is_empty()) {
+                            match tips.iter_mut().find(|t| t.0 == r.advice.as_str()) {
+                                Some(t) => t.1 += 1,
+                                None => tips.push((r.advice.as_str(), 1)),
+                            }
+                        }
+                        tips.sort_by_key(|t| std::cmp::Reverse(t.1));
                         tips.truncate(3);
+                        let tips: Vec<String> = tips.into_iter().map(|(t, n)| if n > 1 { format!("{t}  ({n} clashes)") } else { t.to_string() }).collect();
                         if !tips.is_empty() {
                             ui.add_space(6.0);
                             ui.label(RichText::new(crate::i18n::tr("How to fix (suggestions):")).small().strong().color(accent()));
                             for tip in tips {
                                 ui.horizontal_wrapped(|ui| {
-                                    ui.label(RichText::new(P::LIGHTBULB).color(Color32::from_rgb(230, 180, 0)));
+                                    ui.label(RichText::new(P::LIGHTBULB).font(crate::theme::icon_font(13.0)).color(Color32::from_rgb(230, 180, 0)));
                                     ui.label(RichText::new(tip).small());
                                 });
                             }
@@ -352,8 +369,8 @@ impl App {
                                     let k = SEVERITY.iter().position(|x| *x == r.severity).unwrap_or(2);
                                     ui.label(RichText::new(&r.severity).strong().color(rgb3(SEVERITY_RGB[k])));
                                     ui.label(format!("{:.0} mm", r.distance_mm));
-                                    ui.add(egui::Label::new(r.item_a.as_str()).truncate()).on_hover_text(&r.item_a);
-                                    ui.add(egui::Label::new(r.item_b.as_str()).truncate()).on_hover_text(&r.item_b);
+                                    ui.add_sized([230.0, 18.0], egui::Label::new(r.item_a.as_str()).truncate()).on_hover_text(&r.item_a);
+                                    ui.add_sized([230.0, 18.0], egui::Label::new(r.item_b.as_str()).truncate()).on_hover_text(&r.item_b);
                                     ui.label(RichText::new(&r.location).weak());
                                     ui.label(if r.assigned.is_empty() { RichText::new("Unassigned").weak().italics() } else { RichText::new(&r.assigned) });
                                     ui.end_row();
