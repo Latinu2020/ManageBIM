@@ -552,6 +552,8 @@ pub struct App {
     /// makes its own section box (floor .. top plane) and restores the user's on close
     pub clash_map_band: Option<(f32, f32)>,
     pub clash_map_saved_section: Option<Section>,
+    /// the clearances of the clash advice, saved with the project
+    pub clash_clearances: crate::clash_advice::Clearances,
     /// the last grid import from DWG / DXF: the file, the layers with lines, the layer used
     pub grid_import: Option<GridImport>,
     /// the grid generator (the origin and direction can be picked with a click in the model)
@@ -947,6 +949,7 @@ impl App {
             clash_map_view: (1.0, 0.0, 0.0),
             clash_map_band: None,
             clash_map_saved_section: None,
+            clash_clearances: crate::clash_advice::DEFAULT,
             grid_import: None,
             grid_gen: GridGen::default(),
             grid_pick: 0,
@@ -1268,6 +1271,13 @@ fn chunks(s: &str) -> Vec<Chunk> {
 
 fn natural_chunks_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     chunks(a).cmp(&chunks(b)).then_with(|| a.cmp(b))
+}
+
+/// Tests only: true when ManageBIM was started for the test `name` (MANAGEBIM_TEST_WINDOW=name,
+/// see ui.rs). The hooks that save a file and EXIT check this, so an output variable left set in
+/// the environment can never close a normal session.
+pub fn test_hook(name: &str) -> bool {
+    std::env::var("MANAGEBIM_TEST_WINDOW").is_ok_and(|w| w == name)
 }
 
 /// The grids and levels of a model, in local (scene) coordinates.

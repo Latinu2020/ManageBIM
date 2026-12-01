@@ -502,7 +502,7 @@ impl App {
                 self.pt.done_at = Some(job.started.elapsed().as_secs_f32());
                 self.toast(format!("✅ {} · {} {} · {:.1}s — {}", crate::i18n::tr("Path trace FINISHED"), job.count.load(std::sync::atomic::Ordering::Relaxed), crate::i18n::tr("samples"), self.pt.done_at.unwrap_or(0.0), crate::i18n::tr("Export PNG is ready")));
                 // test hook (MANAGEBIM_TEST_RENDER): save the image, report the timing, exit
-                if let Ok(out) = std::env::var("MANAGEBIM_TEST_RENDER_OUT") {
+                if let Some(out) = crate::app::test_hook("render").then(|| std::env::var("MANAGEBIM_TEST_RENDER_OUT").ok()).flatten() {
                     self.export_pathtrace(&out);
                     eprintln!("render test: {}x{} · {} samples · {:.1} s · {} · {}", job.width, job.height, job.count.load(std::sync::atomic::Ordering::Relaxed), self.pt.done_at.unwrap_or(0.0), if self.settings.pt_gpu { "GPU" } else { "CPU" }, job.denoise_msg.lock().map(|m| m.clone()).unwrap_or_default());
                     std::process::exit(0);

@@ -357,6 +357,10 @@ impl App {
         self.measures.clear();
         self.cur_measure.clear();
         self.section = Section::default();
+        // the Clash Map's own section belongs to the old project: closing the map later must not
+        // "restore" the old section over this one
+        self.clash_map_band = None;
+        self.clash_map_saved_section = None;
         self.viewpoints.clear();
         self.lights.clear();
         self.light_sel = None;
@@ -630,6 +634,7 @@ impl App {
             },
             animations: self.animations.clone(),
             render: self.render.clone(),
+            clash_clearances: self.clash_clearances,
             user_levels: self.level.user.clone(),
             level_zero: self.level.zero,
             use_user_levels: self.level.custom,
@@ -788,6 +793,7 @@ impl App {
         self.path_run = None;
         self.animations = pf.animations;
         self.render = pf.render;
+        self.clash_clearances = pf.clash_clearances.sane();
         // the limits from the interface (the project may come damaged or from another version)
         self.render.width = self.render.width.clamp(64, 7680);
         self.render.height = self.render.height.clamp(64, 4320);
@@ -830,6 +836,10 @@ impl App {
         self.hidden = pf.hidden.into_iter().collect();
         self.overrides = pf.overrides.into_iter().collect();
         self.section = pf.section;
+        // the Clash Map's own section belongs to the old project: closing the map later must not
+        // "restore" the old section over this one
+        self.clash_map_band = None;
+        self.clash_map_saved_section = None;
         self.measures = pf.measures;
         self.profile = pf.profile.unwrap_or_default();
         self.profile_map = None;

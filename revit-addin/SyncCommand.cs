@@ -27,16 +27,18 @@ namespace ManageBIM.Revit
 
         private Result Run(ExternalCommandData data, ref string message, ElementSet elements)
         {
+            // no dialog on every click: the ribbon button shows the state ("Live Link ● ON")
             bool on = SelectionSync.Toggle();
-            TaskDialog.Show("ManageBIM",
-                on ? "Selection sync is ON.\n\nSelect elements in Revit and they are selected in ManageBIM (and Navisworks); select in ManageBIM and they are selected here.\n\nIn ManageBIM: Select › Live Link › Sync Selection.\nClick this button again to stop."
-                   : "Selection sync is OFF.");
+            App.ShowLiveLinkState(on);
             return Result.Succeeded;
         }
     }
 
-    internal static class SelectionSync
+    public static class SelectionSync
     {
+        /// <summary>Zoom the active view to what ManageBIM / Navisworks selected.</summary>
+        public static bool ZoomOnSync = true;
+        public static bool IsOn => _on;
         static bool _on;
         static ExternalEvent _event;
         static System.Threading.Timer _timer;
@@ -74,7 +76,8 @@ namespace ManageBIM.Revit
             public void Execute(UIApplication app)
             {
                 if (!_on) return;
-                try { Poll(app); } catch { /* a sync error must never disturb the work in Revit */ }
+                // a sync error must never disturb the work in Revit, but it is logged (it used to vanish)
+                try { Poll(app); } catch (Exception ex) { ManageBimLink.Log("Revit", "Live Link: " + ex.Message); }
             }
             public string GetName() => "ManageBIM selection sync";
         }
@@ -92,23 +95,7 @@ namespace ManageBIM.Revit
                 if (t > _seen)
                 {
                     _seen = t;
-                    var ids = ReadIds(Incoming);
-                    var found = new List<ElementId>();
-                    if (ids.Count > 0)
-                    {
-                        var index = Index(doc, false);
-                        foreach (string s in ids) if (index.TryGetValue(s, out ElementId id) && !found.Contains(id)) found.Add(id);
-                        if (found.Count == 0 && (DateTime.UtcNow - _indexBuilt).TotalSeconds > 20)
-                        {
-                            index = Index(doc, true);
-                            foreach (string s in ids) if (index.TryGetValue(s, out ElementId id) && !found.Contains(id)) found.Add(id);
-                        }
-                    }
-                    uidoc.Selection.SetElementIds(found);
-                    if (found.Count > 0)
-                    {
-                        try { uidoc.ShowElements(found); } catch { }
-                    }
+                    var found = Apply(uidoc, ReadIds(Incoming), ZoomOnSync);
                     _lastKey = Key(found);
                     return;
                 }
@@ -136,6 +123,65 @@ namespace ManageBIM.Revit
             if (File.Exists(Outgoing)) File.Delete(Outgoing);
             File.Move(tmp, Outgoing);
         }
+
+        /// <summary>A selection received from ManageBIM / Navisworks: finds the elements by UniqueId /
+        /// IFC GUID / export GUID, selects them and (zoom) frames them in the ACTIVE view only -
+        /// ShowElements could open Revit's "searching through closed views" dialog on every selection.
+        /// Public so the Live Link can be tested inside Revit (pyRevit / MCP).</summary>
+        public static List<ElementId> Apply(UIDocument uidoc, List<string> ids, bool zoom)
+        {
+            Document doc = uidoc.Document;
+            var found = new List<ElementId>();
+            if (ids.Count > 0)
+            {
+                var index = Index(doc, false);
+                foreach (string s in ids) if (index.TryGetValue(s, out ElementId id) && !found.Contains(id)) found.Add(id);
+                if (found.Count == 0 && (DateTime.UtcNow - _indexBuilt).TotalSeconds > 20)
+                {
+                    index = Index(doc, true);
+                    foreach (string s in ids) if (index.TryGetValue(s, out ElementId id) && !found.Contains(id)) found.Add(id);
+                }
+                if (found.Count == 0)
+                    ManageBimLink.Log("Revit", "Live Link: none of the " + ids.Count + " identifiers received is in " + doc.Title + " (" + string.Join(", ", ids.Take(3)) + ")");
+            }
+            uidoc.Selection.SetElementIds(found);
+            if (zoom && found.Count > 0) ZoomTo(uidoc, found);
+            return found;
+        }
+
+        /// <summary>Frames the elements in the active view (30 % margin). Elements that the active view
+        /// does not show are skipped; if it shows none, the view is left as it is.</summary>
+        static bool ZoomTo(UIDocument uidoc, List<ElementId> ids)
+        {
+            try
+            {
+                View view = uidoc.ActiveView;
+                UIView ui = uidoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId == view.Id);
+                if (ui == null) return false;
+                XYZ min = null, max = null;
+                foreach (ElementId id in ids)
+                {
+                    BoundingBoxXYZ bb = uidoc.Document.GetElement(id)?.get_BoundingBox(view);
+                    if (bb == null) continue;
+                    XYZ a = bb.Transform.OfPoint(bb.Min), b = bb.Transform.OfPoint(bb.Max);
+                    XYZ lo = new XYZ(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Min(a.Z, b.Z));
+                    XYZ hi = new XYZ(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y), Math.Max(a.Z, b.Z));
+                    min = min == null ? lo : new XYZ(Math.Min(min.X, lo.X), Math.Min(min.Y, lo.Y), Math.Min(min.Z, lo.Z));
+                    max = max == null ? hi : new XYZ(Math.Max(max.X, hi.X), Math.Max(max.Y, hi.Y), Math.Max(max.Z, hi.Z));
+                }
+                if (min == null) return false;
+                XYZ pad = (max - min) * 0.3 + new XYZ(1, 1, 1); // 30 % + 1 ft, so one small element is not glued to the edges
+                ui.ZoomAndCenterRectangle(min - pad, max + pad);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                ManageBimLink.Log("Revit", "Live Link zoom: " + ex.Message);
+                return false;
+            }
+        }
+
+        public static List<string> ReadIdsFile(string path) => ReadIds(path);
 
         static string Key(IEnumerable<ElementId> ids) => string.Join(",", ids.Select(i => i.ToString()).OrderBy(s => s, StringComparer.Ordinal));
 

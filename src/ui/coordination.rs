@@ -1257,7 +1257,38 @@ impl App {
                                             ui.label(RichText::new(format!("•  {chk}")).size(11.5).weak());
                                         }
                                     }
-                                    ui.label(RichText::new("Default clearances (50 mm services, 25 mm sleeve gap, 300 mm above trays) - check the project specification.").size(10.5).weak().italics());
+                                    // the clearances the advice uses: the project specification, saved with the project
+                                    let c = self.clash_clearances;
+                                    let changed = c != crate::clash_advice::DEFAULT;
+                                    egui::CollapsingHeader::new(RichText::new(format!(
+                                        "Project clearances{}: {:.0} services · {:.0} sleeve gap · {:.0} opening gap · {:.0} above trays (mm)",
+                                        if changed { "" } else { " (defaults)" },
+                                        c.service * 1000.0, c.sleeve_gap * 1000.0, c.opening_gap * 1000.0, c.tray_access * 1000.0)).size(11.0).weak())
+                                        .id_salt("clash_clearances")
+                                        .show(ui, |ui| {
+                                            let mut v = self.clash_clearances;
+                                            let edit = |ui: &mut egui::Ui, label: &str, tip: &str, m: &mut f32| {
+                                                let mut mm = *m * 1000.0;
+                                                ui.horizontal(|ui| {
+                                                    ui.add(egui::DragValue::new(&mut mm).range(0.0..=1000.0).speed(5.0).suffix(" mm"));
+                                                    ui.label(RichText::new(label).size(12.0)).on_hover_text(tip);
+                                                });
+                                                *m = mm / 1000.0;
+                                            };
+                                            edit(ui, "between services / under a soffit", "Clear gap kept between services and below beams and slabs", &mut v.service);
+                                            edit(ui, "sleeve gap (each side)", "Annular gap around a pipe in its sleeve", &mut v.sleeve_gap);
+                                            edit(ui, "opening gap (each side)", "Gap around a duct or tray in a wall / slab opening", &mut v.opening_gap);
+                                            edit(ui, "free above cable trays", "Access space above a cable tray for pulling cables", &mut v.tray_access);
+                                            ui.horizontal(|ui| {
+                                                if ui.small_button("Defaults").clicked() {
+                                                    v = crate::clash_advice::DEFAULT;
+                                                }
+                                                ui.label(RichText::new("Saved with the project").size(10.5).weak());
+                                            });
+                                            if v != self.clash_clearances {
+                                                self.clash_clearances = v.sane();
+                                            }
+                                        });
                                 }
                                 None => {
                                     let (d, dd) = cached.as_ref().and_then(|(_,_,_,h)| h.as_ref()).map(|h| (h.distance, h.dir_label.to_string())).unwrap_or((0.3, "->".into()));

@@ -17,7 +17,7 @@ fn main() {
     for e in model
         .elements
         .iter()
-        .filter(|e| args[2..].iter().any(|w| e.name == *w))
+        .filter(|e| args[2..].contains(&e.name))
     {
         let ids = sync::ids_of(e);
         if !ids.is_empty() {

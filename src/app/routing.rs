@@ -24,7 +24,7 @@ impl App {
         if r.b_is_scan {
             return None;
         }
-        Some(crate::clash_advice::advise(&self.clash_facts(r.a)?, &self.clash_facts(r.b)?))
+        Some(crate::clash_advice::advise_with(&self.clash_facts(r.a)?, &self.clash_facts(r.b)?, &self.clash_clearances))
     }
 
     /// Nearby bounding boxes of every loaded element except `skip`, within `radius`

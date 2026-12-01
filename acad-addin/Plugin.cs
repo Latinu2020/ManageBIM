@@ -48,20 +48,20 @@ namespace ManageBIM.Acad
             // 0.30.14: one panel, two split buttons instead of five large buttons in two panels.
             // The top half always runs the first command; the arrow lists the rest.
             var src = new RibbonPanelSource { Title = "ManageBIM" };
-            src.Items.Add(Split("Send to\nManageBIM",
-                Item("Send to ManageBIM", "_.BIMCSEND ", "Send the whole 3D model straight into ManageBIM (opens it if needed). Send again to update the model live in ManageBIM."),
-                Item("Export BIMC…", "_.BIMCEXPORT ", "Export the 3D model to a ManageBIM model cache (.bimc) with layers, colours, blocks and attributes"),
-                Item("Import levels", "_.MBLEVELS ", "Bring the levels sent from ManageBIM (View › Grids & Levels › Send Levels) into the drawing: level lines, named UCS and the level on each object")));
+            src.Items.Add(Split("send", "Send to\nManageBIM",
+                Item("send", "Send to ManageBIM", "_.BIMCSEND ", "Send the whole 3D model straight into ManageBIM (opens it if needed). Send again to update the model live in ManageBIM."),
+                Item("export", "Export BIMC…", "_.BIMCEXPORT ", "Export the 3D model to a ManageBIM model cache (.bimc) with layers, colours, blocks and attributes"),
+                Item("levels", "Import levels", "_.MBLEVELS ", "Bring the levels sent from ManageBIM (View › Grids & Levels › Send Levels) into the drawing: level lines, named UCS and the level on each object")));
             // references from ManageBIM (.mbref): attach / reload / detach, as with XREF
-            src.Items.Add(Split("Reference",
-                Item("Attach reference", "_.MBREFERENCE ", "Attach a model from ManageBIM (Output › Reference, .mbref) as 3D meshes on a locked layer"),
-                Item("Reload reference", "_.MBREFRELOAD ", "Reload a ManageBIM reference after updating the .mbref file in ManageBIM"),
-                Item("Detach reference", "_.MBREFUNLOAD ", "Remove a ManageBIM reference (its meshes and layer)")));
+            src.Items.Add(Split("ref_attach", "Reference",
+                Item("ref_attach", "Attach reference", "_.MBREFERENCE ", "Attach a model from ManageBIM (Output › Reference, .mbref) as 3D meshes on a locked layer"),
+                Item("ref_reload", "Reload reference", "_.MBREFRELOAD ", "Reload a ManageBIM reference after updating the .mbref file in ManageBIM"),
+                Item("ref_detach", "Detach reference", "_.MBREFUNLOAD ", "Remove a ManageBIM reference (its meshes and layer)")));
             tab.Panels.Add(new RibbonPanel { Source = src });
             ribbon.Tabs.Add(tab);
         }
 
-        private static RibbonButton Item(string text, string cmd, string tip) => new RibbonButton
+        private static RibbonButton Item(string icon, string text, string cmd, string tip) => new RibbonButton
         {
             Text = text,
             ShowText = true,
@@ -70,11 +70,11 @@ namespace ManageBIM.Acad
             CommandParameter = cmd,
             CommandHandler = new SendCommand(),
             ToolTip = tip,
-            LargeImage = Icons.Large(),
-            Image = Icons.Small(),
+            LargeImage = Icons.Command(icon, 32),
+            Image = Icons.Command(icon, 16),
         };
 
-        private static RibbonSplitButton Split(string text, params RibbonButton[] items)
+        private static RibbonSplitButton Split(string icon, string text, params RibbonButton[] items)
         {
             var sb = new RibbonSplitButton
             {
@@ -87,8 +87,8 @@ namespace ManageBIM.Acad
                 // keep the first command on the top half instead of the last one used
                 IsSynchronizedWithCurrentItem = false,
                 ListStyle = RibbonSplitButtonListStyle.List,
-                LargeImage = Icons.Large(),
-                Image = Icons.Small(),
+                LargeImage = Icons.Command(icon, 32),
+                Image = Icons.Command(icon, 16),
             };
             foreach (var i in items) sb.Items.Add(i);
             sb.Current = items[0];
@@ -115,6 +115,31 @@ namespace ManageBIM.Acad
     internal static class Icons
     {
         public static System.Windows.Media.ImageSource Large() => Draw(32);
+
+        /// <summary>The command icon embedded in the DLL (acad-addin\Icons\mb_&lt;name&gt;_&lt;size&gt;.png,
+        /// made by `cargo run --example command_icons`); the drawn ManageBIM cube if it is missing.</summary>
+        public static System.Windows.Media.ImageSource Command(string name, int size)
+        {
+            try
+            {
+                var asm = System.Reflection.Assembly.GetExecutingAssembly();
+                using (var s = asm.GetManifestResourceStream("ManageBIM.Acad.Icons.mb_" + name + "_" + size + ".png"))
+                {
+                    if (s != null)
+                    {
+                        var img = new System.Windows.Media.Imaging.BitmapImage();
+                        img.BeginInit();
+                        img.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                        img.StreamSource = s;
+                        img.EndInit();
+                        img.Freeze();
+                        return img;
+                    }
+                }
+            }
+            catch { }
+            return Draw(size);
+        }
         public static System.Windows.Media.ImageSource Small() => Draw(16);
 
         private static System.Windows.Media.ImageSource Draw(int n)

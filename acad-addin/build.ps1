@@ -33,6 +33,8 @@ if (-not $csc) {
 }
 if (-not $csc) { throw 'C# compiler not found (Visual Studio / Build Tools 2019+ or per-user .NET SDK).' }
 $srcs = Get-ChildItem $here -Filter *.cs | ForEach-Object { "`"$($_.FullName)`"" }
+# the ribbon icons, embedded in the DLL (Icons.Command in Plugin.cs)
+$srcs += Get-ChildItem (Join-Path $here 'Icons') -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object { "/resource:`"$($_.FullName)`",ManageBIM.Acad.Icons.$($_.Name)" }
 $common = @('/nologo', '/langversion:latest', '/optimize+', '/platform:x64', '/target:library', '/nowarn:1701,1702,8019,0618')
 
 # ---------------------------------------------------------------- R25: .NET 8 + AutoCAD 2025+

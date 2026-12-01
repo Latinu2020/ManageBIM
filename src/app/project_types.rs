@@ -239,6 +239,9 @@ pub struct ProjectFile {
     pub view_templates: Vec<ViewTemplate>,
     #[serde(default)]
     pub render: RenderSettings,
+    /// the clearances the clash advice uses (the project specification)
+    #[serde(default)]
+    pub clash_clearances: crate::clash_advice::Clearances,
     /// user-defined levels (elevation relative to ±0.00) and the real elevation of ±0.00
     #[serde(default)]
     pub user_levels: Vec<UserLevel>,

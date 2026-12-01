@@ -63,7 +63,10 @@ impl Kind {
     }
 }
 
-/// Default clearances (metres). Project specifications override these.
+/// Clearances (metres) used by the advice. Saved with the project (Clash Map › Project
+/// clearances), so each project follows its own specification; [`DEFAULT`] otherwise.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Clearances {
     /// between services, and below a beam / slab soffit
     pub service: f32,
@@ -296,8 +299,33 @@ fn size_label(f: &Facts) -> String {
 }
 
 /// The recommendation for the clash between `a` and `b` (either order).
+impl Default for Clearances {
+    fn default() -> Self {
+        DEFAULT
+    }
+}
+
+impl Clearances {
+    /// every value finite and within 0 .. 2 m (a damaged project file cannot break the advice)
+    pub fn sane(self) -> Clearances {
+        let f = |v: f32, d: f32| if v.is_finite() { v.clamp(0.0, 2.0) } else { d };
+        Clearances {
+            service: f(self.service, DEFAULT.service),
+            sleeve_gap: f(self.sleeve_gap, DEFAULT.sleeve_gap),
+            opening_gap: f(self.opening_gap, DEFAULT.opening_gap),
+            tray_access: f(self.tray_access, DEFAULT.tray_access),
+        }
+    }
+}
+
+/// The recommendation with the default clearances.
 pub fn advise(a: &Facts, b: &Facts) -> Advice {
-    let c = &DEFAULT;
+    advise_with(a, b, &DEFAULT)
+}
+
+/// The recommendation for the clash between `a` and `b` (either order), with the project's clearances.
+pub fn advise_with(a: &Facts, b: &Facts, clear: &Clearances) -> Advice {
+    let c = &clear.sane();
     match (a.kind.is_mep(), b.kind.is_mep()) {
         (true, true) => mep_vs_mep(a, b, c),
         (true, false) => mep_vs_building(a, b, c),
@@ -817,6 +845,19 @@ mod tests {
         );
         let wall = f("IfcWall", "W", bx([0.0, 0.0, 0.0], [5.0, 0.2, 3.1]), &[]);
         assert!(advise(&wall, &slab).summary.contains("trim the wall"));
+    }
+
+    #[test]
+    fn project_clearances_change_the_numbers() {
+        let duct = f("IfcDuctSegment", "SA", bx([0.0, 0.0, 2.6], [6.0, 0.6, 3.0]), &[]);
+        let beam = f("IfcBeam", "B1", bx([2.8, -1.0, 2.9], [3.1, 2.0, 3.4]), &[("ConcreteClass", "C30/37")]);
+        // 100 mm overlap + a 100 mm project clearance = 200 mm (50 mm by default -> 150 mm)
+        let spec = Clearances { service: 0.10, ..DEFAULT };
+        assert!(advise_with(&duct, &beam, &spec).summary.contains("drop 200 mm"));
+        assert!(advise(&duct, &beam).summary.contains("drop 150 mm"));
+        // a damaged value falls back to the default
+        let bad = Clearances { service: f32::NAN, ..DEFAULT };
+        assert!(advise_with(&duct, &beam, &bad).summary.contains("drop 150 mm"));
     }
 
     #[test]

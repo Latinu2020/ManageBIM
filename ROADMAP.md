@@ -16,13 +16,13 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 ### Open — recommended next
 1. [ ] **Manual pass in AutoCAD / Plant 3D** on the new split-button ribbon (the headless `accoreconsole` test has no ribbon).
 2. [ ] **Revit Live Link zoom**: check that a selection coming from ManageBIM / Navisworks also frames the view in Revit (Navisworks and ManageBIM do).
-3. [ ] **Clash advice — project clearances**: let the project override the default clearances (50 mm services, 25 mm sleeve gap, 300 mm tray access) in Settings › Clash.
+3. [x] **Clash advice — project clearances**: let the project override the default clearances (50 mm services, 25 mm sleeve gap, 300 mm tray access) in Settings › Clash.
 4. [ ] **Opt-in crash reporting**: a readable `crash.log` in `%APPDATA%\ManageBIM`.
 5. [ ] **Code signing**: CI is ready; needs the `MANAGEBIM_PFX` certificate secret.
 6. [ ] **C1 instancing / occlusion culling** for very large models (large refactor; measure first with `get_performance`).
 7. [ ] **Fuzzing** (`tools\fuzz.ps1`): needs nightly + `cargo-fuzz` on the build machine.
 8. [ ] **i18n**: consolidate the RO / EN keys.
-9. [ ] **Plant 3D / AutoCAD ribbon like Navisworks and Revit**: one icon per command (`cargo run --example command_icons`), same tile style.
+9. [x] **Plant 3D / AutoCAD ribbon like Navisworks and Revit**: one icon per command (`cargo run --example command_icons`), same tile style.
 10. [x] **Navisworks Live Link select + zoom** fixed after 0.30.15 (the index skipped the IFC element nodes that carry the GUID); covered by `test-addins.ps1` (Live Link PASS). Ships in the next release.
 
 ## Current build — 0.30.9 (stability + Navisworks Live MCP bridge + Clash Map verification)

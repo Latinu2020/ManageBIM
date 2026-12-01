@@ -3,6 +3,13 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## 0.30.16 - 2026-12-01
+- **Code review before the release**: the test hooks that save a file and exit (`render`, `dashboard-export`) now run only in their own test (`MANAGEBIM_TEST_WINDOW`), so an output variable left in the environment can never close a normal session; opening or creating a project while the Clash Map is open no longer restores the previous project's section on close; the Navisworks Live Link index skips geometry-only leaves (no identifiers, most of a large model's nodes) so the first selection does not freeze Navisworks, and both Live Links rebuild their index at most every 20 s.
+- **Navisworks Live Link: select + zoom work for IFC / NWC models** - the index only held geometry nodes, but the GUID is on the element node above them, so a selection from ManageBIM was never found. Covered by the new `ManageBIMSyncCheck` plugin in `tools	est-addins.ps1` (Live Link PASS on Navisworks 2025).
+- **Revit Live Link**: a selection from ManageBIM / Navisworks is framed in the active view only (`UIView.ZoomAndCenterRectangle`) - `ShowElements` could open Revit's "searching through closed views" dialog; the Live Link button shows its state ("Live Link ● ON") instead of a dialog per click; errors are logged to `addin.log` instead of being swallowed; `SelectionSync.Apply` is public so it can be tested inside Revit.
+- **AutoCAD / Plant 3D ribbon icons**: one icon per command (send, export, levels, attach / reload / detach reference), the same style as Navisworks, embedded in the DLL (no extra files to install).
+- **Project clearances for the clash advice**: Clash Map › Project clearances (between services, sleeve gap, opening gap, free above trays), saved with the project; damaged values fall back to the defaults. Test `project_clearances_change_the_numbers`.
+
 ## 0.30.15 - 2026-12-01
 - **Navisworks: its own ManageBIM ribbon tab** - Send | Coordinate (Issues, Coordination, Levels, Walk path) | Live Link (on/off + Zoom to selection) | ManageBIM, each with its own icon (white Phosphor glyph on the ManageBIM tile, `cargo run --example command_icons`). The buttons left Tool add-ins. The ribbon files (`en-US\ManageBIM.xaml` + icons) are installed next to the DLL for every Navisworks year. Verified in Navisworks Manage 2025.
 - **Navisworks Live Link zooms to the selection**: a selection coming from ManageBIM / Revit is now framed in the view (30 % margin), not only selected; "Zoom to selection" turns it off.

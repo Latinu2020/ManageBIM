@@ -129,7 +129,7 @@ impl App {
                     let tb = self.elem(r.b).map(|(_, e)| e.ifc_type.clone()).unwrap_or_default();
                     // the technical recommendation (sized reroute / penetration); the generic
                     // sentence only for point-cloud clashes or missing elements
-                    let tech = (!r.b_is_scan).then(|| Some(crate::clash_advice::advise(&self.clash_facts(r.a)?, &self.clash_facts(r.b)?))).flatten();
+                    let tech = (!r.b_is_scan).then(|| Some(crate::clash_advice::advise_with(&self.clash_facts(r.a)?, &self.clash_facts(r.b)?, &self.clash_clearances))).flatten();
                     let advice = match tech {
                         Some(a) => format!("{} {}", a.summary, a.actions.first().cloned().unwrap_or_default()),
                         None => crate::routing::resolution_advice(&ta, &tb, "→", 0.3).replace("0.30 m", &format!("{:.2} m", (r.dist.abs() + 0.3).max(0.3))),
@@ -658,7 +658,7 @@ impl App {
         let mut s = self.dashboard_summary();
         let (n, nv) = (images.len(), view_images.len());
         // test hook (tools\test-dashboard.ps1): the raw clash captures next to the report, then exit
-        let test_dump = std::env::var("MANAGEBIM_TEST_DASH_OUT").is_ok() && self.test_window.is_empty();
+        let test_dump = crate::app::test_hook("dashboard-export") && std::env::var("MANAGEBIM_TEST_DASH_OUT").is_ok();
         if test_dump {
             let dir = std::path::Path::new(path).with_extension("images");
             let _ = std::fs::create_dir_all(&dir);

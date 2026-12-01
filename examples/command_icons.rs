@@ -7,8 +7,8 @@
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
 use egui_phosphor::regular as P;
 
-/// (file name, glyph): the commands of the Navisworks ribbon tab
-const ICONS: [(&str, &str); 9] = [
+/// (file name, glyph): the commands of the Navisworks ribbon tab and the AutoCAD / Plant 3D panel
+const ICONS: [(&str, &str); 12] = [
     ("send", P::PAPER_PLANE_TILT),
     ("export", P::EXPORT),
     ("issues", P::WARNING_CIRCLE),
@@ -18,6 +18,10 @@ const ICONS: [(&str, &str); 9] = [
     ("livelink", P::LINK),
     ("zoom", P::MAGNIFYING_GLASS_PLUS),
     ("hub", P::SQUARES_FOUR),
+    // AutoCAD / Plant 3D: the ManageBIM reference (attach / reload / detach)
+    ("ref_attach", P::FILE_PLUS),
+    ("ref_reload", P::ARROWS_CLOCKWISE),
+    ("ref_detach", P::MINUS_SQUARE),
 ];
 
 /// rounded-square tile with a top-to-bottom blue gradient, then the glyph in white

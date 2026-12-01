@@ -123,7 +123,7 @@ namespace ManageBIM.Navis
             var index = Index(doc, false);
             foreach (string s in ids) if (index.TryGetValue(s, out ModelItem it) && !found.Contains(it)) found.Add(it);
             // nothing found with an index older than a few seconds: the model may have changed - rebuild once
-            if (found.Count == 0 && ids.Count > 0 && (DateTime.UtcNow - _indexBuilt).TotalSeconds > 5)
+            if (found.Count == 0 && ids.Count > 0 && (DateTime.UtcNow - _indexBuilt).TotalSeconds > 20)
             {
                 index = Index(doc, true);
                 foreach (string s in ids) if (index.TryGetValue(s, out ModelItem it) && !found.Contains(it)) found.Add(it);
@@ -217,6 +217,9 @@ namespace ManageBIM.Navis
             var idx = new Dictionary<string, ModelItem>();
             foreach (ModelItem it in doc.Models.RootItemDescendantsAndSelf)
             {
+                // geometry-only leaves (no children, no instance GUID) carry no identifiers and are most
+                // of the nodes of a large model: reading their properties would freeze Navisworks
+                if (it.HasGeometry && it.InstanceGuid == Guid.Empty && !it.Children.Any()) continue;
                 foreach (string s in Ids(it))
                     if (!idx.ContainsKey(s)) idx[s] = it;
             }

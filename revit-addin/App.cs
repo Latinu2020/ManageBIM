@@ -50,8 +50,8 @@ namespace ManageBIM.Revit
             coord.AddPushButton(B("ManageBIMCoordination", "Coordination objects", typeof(CoordinationCommand), "Show the clearance zones, voids and placeholders sent from ManageBIM (display only)", "In ManageBIM: Coordination › Objects › Send to Revit. A preview window lists them with a top view; they are shown as transparent Generic Models and nothing in the model is cut or changed."));
             coord.AddPushButton(B("ManageBIMReference", "Reference model", typeof(ReferenceCommand), "Bring a model from ManageBIM in as reference geometry (Generic Models, pinned group)", "In ManageBIM: Output › Reference saves a .mbref file; this command creates one DirectShape per item, with its colour, in shared coordinates."));
 
-            // ---- Live Link toggle
-            panel.AddItem(B("ManageBIMSync", "Live\nLink", typeof(SyncCommand), "Live Link: the selection follows ManageBIM and Navisworks, both ways (click again to stop)", "Elements are matched by UniqueId / IFC GUID, so the ManageBIM model must come from this Revit model. In ManageBIM turn it on in Select › Live Link › Sync Selection."));
+            // ---- Live Link toggle (the button text shows the state)
+            _liveLink = (PushButton)panel.AddItem(B("ManageBIMSync", "Live\nLink", typeof(SyncCommand), "Live Link: the selection follows ManageBIM and Navisworks, both ways (click again to stop)", "Elements are matched by UniqueId / IFC GUID, so the ManageBIM model must come from this Revit model. In ManageBIM turn it on in Select › Live Link › Sync Selection."));
 
             panel.AddSeparator();
             // ---- all commands, with descriptions
@@ -64,6 +64,18 @@ namespace ManageBIM.Revit
         }
 
         public Result OnShutdown(UIControlledApplication app) => Result.Succeeded;
+
+        private static PushButton _liveLink;
+
+        /// <summary>The Live Link button says whether the link is running (instead of a dialog per click).</summary>
+        public static void ShowLiveLinkState(bool on)
+        {
+            if (_liveLink == null) return;
+            _liveLink.ItemText = on ? "Live Link\n● ON" : "Live\nLink";
+            _liveLink.ToolTip = on
+                ? "Live Link is ON: the selection follows ManageBIM and Navisworks, both ways, and the view zooms to it. Click to stop."
+                : "Live Link: the selection follows ManageBIM and Navisworks, both ways (click again to stop)";
+        }
 
         private static BitmapImage LoadImage(string path)
         {
