@@ -295,6 +295,63 @@ impl App {
     /// Drawing Preview keeps its own direction and position while the Clash Map is open.
     /// If the configured height misses the model (a very small offset, or a box that
     /// starts below the model), try a proper plan height before giving up.
+    /// Opening the Clash Map (or selecting a clash on another storey): a section box over the
+    /// storey of clash `i` - the whole floor plan, from the level up to the top plane just above
+    /// the clash. The top plane is the plan cut, so the 3D view and the 2D sheet agree; the
+    /// slider moves it. The user's own section is saved once and restored on close.
+    pub fn clash_map_setup(&mut self, ti: usize, i: usize) {
+        let Some(p) = self.clash.tests.get(ti).and_then(|t| t.results.get(i)).map(|r| Vec3::from(r.point)) else { return };
+        let bb = self.scene_aabb();
+        if !bb.is_valid() || !p.is_finite() {
+            return;
+        }
+        if self.clash_map_saved_section.is_none() {
+            self.clash_map_saved_section = Some(self.section.clone());
+        }
+        let levels = self.scene_grids().levels;
+        let (floor, ceil, _) = level_band(&levels, p.z, bb.min.z, bb.max.z);
+        let floor = floor - 0.01;
+        // the top plane 15 cm above the clash point, inside the storey
+        let top = (p.z + 0.15).clamp(floor + 0.3, ceil);
+        self.clash_map_band = Some((floor, ceil));
+        self.section.enabled = true;
+        self.section.mode = crate::app::SectionMode::Box;
+        self.section.bmin = [bb.min.x - 0.5, bb.min.y - 0.5, floor];
+        self.section.bmax = [bb.max.x + 0.5, bb.max.y + 0.5, top];
+        self.settings.section_cut_offset = top - floor;
+        self.colors_dirty = true;
+    }
+
+    /// The slider: moves the top plane of the Clash Map section box (= the plan cut height).
+    pub fn clash_map_set_top(&mut self, height_above_floor: f32) {
+        let Some((floor, ceil)) = self.clash_map_band else { return };
+        let h = height_above_floor.clamp(0.05, (ceil - floor).max(0.05));
+        self.settings.section_cut_offset = h;
+        self.section.bmax[2] = floor + h;
+        self.colors_dirty = true;
+    }
+
+    /// Closing the Clash Map gives the user's section back.
+    pub fn clash_map_teardown(&mut self) {
+        if self.clash_map_band.take().is_some() {
+            if let Some(s) = self.clash_map_saved_section.take() {
+                self.section = s;
+            }
+            self.colors_dirty = true;
+        }
+        self.clash_map_saved_section = None;
+    }
+
+    /// The z range in which clashes are shown on the map: the whole storey while the Clash
+    /// Map owns the section (clashes above the top plane are still on this storey), otherwise
+    /// the user's section box.
+    pub fn clash_map_zrange(&self) -> Option<(f32, f32)> {
+        if let Some(b) = self.clash_map_band {
+            return Some(b);
+        }
+        (self.section.enabled && self.section.mode == crate::app::SectionMode::Box).then_some((self.section.bmin[2], self.section.bmax[2]))
+    }
+
     pub fn clash_map_drawing(&mut self) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
         let (floor, ceil) = if self.section.enabled && self.section.mode == crate::app::SectionMode::Box {
             (self.section.bmin[2], self.section.bmax[2])
@@ -919,6 +976,7 @@ impl App {
         let (bmin, bmax) = (self.section.bmin, self.section.bmax);
         let flt = self.clash.filter;
         let level_filter = self.clash.level_filter.clone();
+        let zr = self.clash_map_zrange().unwrap_or((f32::NEG_INFINITY, f32::INFINITY));
         let mut counts = [0usize; 5];
         let mut markers: Vec<(usize, f64, f64, ClashStatus, bool)> = Vec::new();
         if let Some(t) = self.clash.tests.get(ti) {
@@ -926,8 +984,8 @@ impl App {
                 if flt.is_some_and(|f| r.status != f) { continue; }
                 if level_filter.as_deref().is_some_and(|lv| self.clash_level_name(r) != lv) { continue; }
                 if sec_on && (r.point[0] < bmin[0] || r.point[0] > bmax[0]
-                    || r.point[1] < bmin[1] || r.point[1] > bmax[1]
-                    || r.point[2] < bmin[2] || r.point[2] > bmax[2]) { continue; }
+                    || r.point[1] < bmin[1] || r.point[1] > bmax[1]) { continue; }
+                if r.point[2] < zr.0 || r.point[2] > zr.1 { continue; }
                 let k = ClashStatus::ALL.iter().position(|s| *s == r.status).unwrap_or(0);
                 counts[k] += 1;
                 // clash points are local; the 2D drawing is in project coordinates
@@ -1274,6 +1332,50 @@ pub fn levels_text(levels: &[(String, f64)]) -> String {
         s.push_str(&format!("L\t{}\t{z:.4}\n", n.replace(['\t', '\n', '\r'], " ")));
     }
     s
+}
+
+/// The storey band that contains height `z` (local): (floor, ceiling, level name).
+/// Levels closer than 1.5 m above the floor (e.g. "L2 TOS" under "L2") do not end the band;
+/// without levels the whole scene height is used.
+pub fn level_band(levels: &[(String, f32)], z: f32, scene_min: f32, scene_max: f32) -> (f32, f32, String) {
+    let floor = levels.iter().filter(|(_, lz)| *lz <= z + 0.01).max_by(|a, b| a.1.total_cmp(&b.1));
+    let (fz, name) = match floor {
+        Some((n, lz)) => (*lz, n.clone()),
+        None => (scene_min.min(z - 0.5), String::new()),
+    };
+    // above a real level the next storey starts at least 1.5 m higher; below every level
+    // (basement / foundations) the band ends at the first level above the clash
+    let next = if floor.is_some() { fz + 1.5 } else { z };
+    let ceil = levels.iter().map(|l| l.1).filter(|lz| *lz > next).fold(f32::INFINITY, f32::min);
+    let ceil = if ceil.is_finite() { ceil } else { scene_max.max(z + 0.5) };
+    (fz, ceil.max(fz + 0.5), name)
+}
+
+#[cfg(test)]
+mod level_band_tests {
+    use super::level_band;
+    fn lv(v: &[(&str, f32)]) -> Vec<(String, f32)> {
+        v.iter().map(|(n, z)| (n.to_string(), *z)).collect()
+    }
+    #[test]
+    fn band_is_the_storey_of_the_clash() {
+        let l = lv(&[("Ground", 0.0), ("Level 1", 3.3), ("Level 2", 6.6)]);
+        assert_eq!(level_band(&l, 4.2, -1.0, 10.0), (3.3, 6.6, "Level 1".into()));
+        // top storey: up to the top of the model
+        assert_eq!(level_band(&l, 7.0, -1.0, 10.0), (6.6, 10.0, "Level 2".into()));
+        // below every level: from the model bottom up to the first level
+        assert_eq!(level_band(&l, -0.5, -1.0, 10.0), (-1.0, 0.0, String::new()));
+        // no levels at all: the whole model
+        assert_eq!(level_band(&[], 2.0, 0.0, 9.0), (0.0, 9.0, String::new()));
+    }
+    #[test]
+    fn structural_top_of_slab_levels_do_not_cut_the_storey() {
+        // Snowdon-like: "L2 TOS" 15 cm under "L2"; a clash just above L2 TOS belongs to L2 TOS..L3
+        let l = lv(&[("L2 TOS", 2.31), ("L2", 2.46), ("L3 TOS", 5.59), ("L3", 5.74)]);
+        let (f, c, n) = level_band(&l, 2.4, 0.0, 20.0);
+        assert_eq!((f, n.as_str()), (2.31, "L2 TOS"));
+        assert_eq!(c, 5.59);
+    }
 }
 
 #[cfg(test)]

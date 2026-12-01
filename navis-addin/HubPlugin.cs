@@ -11,7 +11,7 @@ namespace ManageBIM.Navis
     /// "Send to ManageBIM" and this one remain; the other commands are run from the window.
     /// </summary>
     [Plugin("ManageBIMHub", "MBIM", DisplayName = "ManageBIM", ToolTip = "All ManageBIM commands in one window")]
-    [AddInPlugin(AddInLocation.AddIn)]
+    [AddInPlugin(AddInLocation.None)]
     public class HubPlugin : AddInPlugin
     {
         private static readonly (string Group, string Title, string Desc, Func<AddInPlugin> Make)[] Items =

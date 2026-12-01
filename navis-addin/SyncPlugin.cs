@@ -45,6 +45,9 @@ namespace ManageBIM.Navis
 
         public static bool IsOn { get { return _on; } }
 
+        /// <summary>Zoom the view to what ManageBIM / Revit selected (ribbon: Live Link > Zoom to selection).</summary>
+        public static bool ZoomOnSync = true;
+
         static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ManageBIM", "Sync");
         static string Incoming => Path.Combine(Dir, "managebim.sel");
         static string Outgoing => Path.Combine(Dir, "navis.sel");
@@ -93,6 +96,7 @@ namespace ManageBIM.Navis
                     }
                     doc.CurrentSelection.CopyFrom(found);
                     _lastKey = Key(found);
+                    if (ZoomOnSync && found.Count > 0) ZoomTo(doc, found);
                     return;
                 }
             }
@@ -115,6 +119,27 @@ namespace ManageBIM.Navis
             File.WriteAllText(tmp, sb.ToString());
             if (File.Exists(Outgoing)) File.Delete(Outgoing);
             File.Move(tmp, Outgoing);
+        }
+
+        /// <summary>Frames the items in the current view, with a 30 % margin (a clash pair or one
+        /// element is not glued to the window edges); a failure leaves the view as it was.</summary>
+        static void ZoomTo(Document doc, ModelItemCollection items)
+        {
+            try
+            {
+                BoundingBox3D bb = items.BoundingBox(true);
+                if (bb == null || bb.IsEmpty) return;
+                Vector3D half = new Vector3D(bb.Size.X * 0.65 + 0.3, bb.Size.Y * 0.65 + 0.3, bb.Size.Z * 0.65 + 0.3);
+                Point3D c = bb.Center;
+                var padded = new BoundingBox3D(new Point3D(c.X - half.X, c.Y - half.Y, c.Z - half.Z), new Point3D(c.X + half.X, c.Y + half.Y, c.Z + half.Z));
+                Viewpoint vp = doc.CurrentViewpoint.CreateCopy();
+                vp.ZoomBox(padded);
+                doc.CurrentViewpoint.CopyFrom(vp);
+            }
+            catch (Exception ex)
+            {
+                ManageBimLink.Log("Navisworks", "Live Link zoom failed: " + ex.Message);
+            }
         }
 
         /// <summary>The Navisworks GUID + IfcGUID / GlobalId / UniqueId from the properties.</summary>

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RibbonControl
+    x:Uid="ID_MB_Ribbon"
+    xmlns="clr-namespace:Autodesk.Windows;assembly=AdWindows"
+    xmlns:local="clr-namespace:Autodesk.Navisworks.Gui.Roamer.AIRLook;assembly=navisworks.gui.roamer"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <RibbonTab Id="ID_MB_Tab" KeyTip="MB">
+    <RibbonPanel x:Uid="ID_MB_PanelSend">
+      <RibbonPanelSource x:Uid="ID_MB_PanelSendSource" Title="Send" KeyTip="S">
+        <local:NWRibbonButton x:Uid="ID_MB_Send" Id="ID_MB_Send" Size="Large" ShowText="True" Orientation="Vertical" KeyTip="S" />
+        <local:NWRibbonButton x:Uid="ID_MB_Export" Id="ID_MB_Export" Size="Large" ShowText="True" Orientation="Vertical" KeyTip="E" />
+      </RibbonPanelSource>
+    </RibbonPanel>
+    <RibbonPanel x:Uid="ID_MB_PanelCoord">
+      <RibbonPanelSource x:Uid="ID_MB_PanelCoordSource" Title="Coordinate" KeyTip="C">
+        <local:NWRibbonButton x:Uid="ID_MB_Issues" Id="ID_MB_Issues" Size="Large" ShowText="True" Orientation="Vertical" KeyTip="I" />
+        <local:NWRibbonButton x:Uid="ID_MB_Coordination" Id="ID_MB_Coordination" Size="Large" ShowText="True" Orientation="Vertical" KeyTip="O" />
+        <local:NWRibbonButton x:Uid="ID_MB_Levels" Id="ID_MB_Levels" Size="Large" ShowText="True" Orientation="Vertical" KeyTip="L" />
+        <local:NWRibbonButton x:Uid="ID_MB_Walk" Id="ID_MB_Walk" Size="Large" ShowText="True" Orientation="Vertical" KeyTip="W" />
+      </RibbonPanelSource>
+    </RibbonPanel>
+    <RibbonPanel x:Uid="ID_MB_PanelLive">
+      <RibbonPanelSource x:Uid="ID_MB_PanelLiveSource" Title="Live Link" KeyTip="K">
+        <local:NWRibbonButton x:Uid="ID_MB_LiveLink" Id="ID_MB_LiveLink" Size="Large" ShowText="True" Orientation="Vertical" KeyTip="K" />
+        <local:NWRibbonButton x:Uid="ID_MB_LiveZoom" Id="ID_MB_LiveZoom" Size="Large" ShowText="True" Orientation="Vertical" KeyTip="Z" />
+      </RibbonPanelSource>
+    </RibbonPanel>
+    <RibbonPanel x:Uid="ID_MB_PanelHub">
+      <RibbonPanelSource x:Uid="ID_MB_PanelHubSource" Title="ManageBIM" KeyTip="M">
+        <local:NWRibbonButton x:Uid="ID_MB_Hub" Id="ID_MB_Hub" Size="Large" ShowText="True" Orientation="Vertical" KeyTip="M" />
+      </RibbonPanelSource>
+    </RibbonPanel>
+  </RibbonTab>
+</RibbonControl>

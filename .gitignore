@@ -31,3 +31,6 @@
 # Mesa software OpenGL (downloaded by tools/get-mesa.ps1)
 /third_party/mesa/
 /third_party/mesa3d-*.7z
+
+# Navisworks writes a cache next to an IFC it opens (test-addins, manual checks)
+tests/fixtures/*.nwc

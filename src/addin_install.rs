@@ -304,7 +304,12 @@ fn navisworks(job: &Job, out: &mut Vec<String>) {
         let old = job.appdata.join(format!("Autodesk Navisworks {edition} {year}"));
         let base = if year >= 2024 || new.is_dir() { new } else { old };
         let dir = base.join("Plugins").join("ManageBIM.NwExporter");
-        if write(&dir.join("ManageBIM.NwExporter.dll"), dll) {
+        let mut ok = write(&dir.join("ManageBIM.NwExporter.dll"), dll);
+        // the ManageBIM ribbon tab: en-US/ManageBIM.xaml + the icons, the same for every year
+        for (name, data) in job.files.iter().filter(|(n, _)| n.starts_with("common/")) {
+            ok &= write(&dir.join(&name["common/".len()..]), data);
+        }
+        if ok {
             out.push(format!("Navisworks {edition} {year}: installed"));
         } else {
             out.push(format!("Navisworks {edition} {year}: could not write to {}", dir.display()));
@@ -387,8 +392,19 @@ mod tests {
         let pf = root.join("pf");
         std::fs::create_dir_all(pf.join("Autodesk/Navisworks Manage 2023")).unwrap();
         std::fs::create_dir_all(pf.join("Autodesk/Navisworks Simulate 2025")).unwrap();
-        let files: &[(&str, &[u8])] = &[("2023/ManageBIM.NwExporter.dll", b"n23"), ("2025/ManageBIM.NwExporter.dll", b"n25")];
+        let files: &[(&str, &[u8])] = &[
+            ("2023/ManageBIM.NwExporter.dll", b"n23"),
+            ("2025/ManageBIM.NwExporter.dll", b"n25"),
+            ("common/en-US/ManageBIM.xaml", b"<RibbonControl/>"),
+            ("common/mb_send_32.png", b"png"),
+        ];
         let msgs = run(&Job { kind: Kind::Navisworks, files, appdata: &root, program_files: &pf, uninstall: false });
+        // the ribbon layout and the icons go next to every DLL
+        for v in ["Autodesk Navisworks Manage 2023", "Autodesk/Navisworks Simulate 2025"] {
+            let d = root.join(v).join("Plugins/ManageBIM.NwExporter");
+            assert_eq!(std::fs::read(d.join("en-US/ManageBIM.xaml")).unwrap(), b"<RibbonControl/>");
+            assert!(d.join("mb_send_32.png").is_file());
+        }
         assert_eq!(msgs, vec!["Navisworks Manage 2023: installed", "Navisworks Simulate 2025: installed"]);
         // 2023 -> the old folder, without "Autodesk\"
         assert_eq!(

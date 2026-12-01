@@ -69,6 +69,12 @@ Run 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\t
 Step 'UI screenshot smoke test (welcome + Settings search)'
 Run 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\test-ui.ps1', '-Out', (Join-Path $env:TEMP 'bim-verify-ui'))
 
+Step 'Dashboard report: every clash image shows the clash'
+Run 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\test-dashboard.ps1', '-Out', (Join-Path $env:TEMP 'bim-verify-dashboard'))
+
+Step 'Final render above 2K with materials (4K UHD)'
+Run 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\test-render.ps1', '-Out', (Join-Path $env:TEMP 'bim-verify-render'))
+
 Step "SHA256 manifest for $Out"
 $files = Get-ChildItem $Out -Filter "ManageBIM-Setup-$version.exe" -ErrorAction SilentlyContinue
 if ($files) {

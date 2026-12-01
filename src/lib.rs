@@ -5,6 +5,7 @@ pub mod asbuilt;
 pub mod bimc;
 pub mod check;
 pub mod clash;
+pub mod clash_advice;
 pub mod clash_smart;
 pub mod compare;
 pub mod e57;

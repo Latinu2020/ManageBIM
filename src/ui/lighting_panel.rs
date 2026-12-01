@@ -70,6 +70,16 @@ impl App {
             if ui.checkbox(&mut self.render.night, "🌙 Night").on_hover_text("Dark sky and low ambient light - the lamps in the model light the scene").clicked() {
                 // nothing else: the state is read when the render starts
             }
+            // how bright the night is: moonlight + sky light (the lamps are set per light)
+            if self.render.night {
+                ui.label("Night light");
+                if ui.add(egui::Slider::new(&mut self.render.night_light, 0.1..=5.0).logarithmic(true).suffix("×").fixed_decimals(1))
+                    .on_hover_text("Moonlight and sky light at night: 1× = dark night (the lamps dominate), 3-5× = dusk / moonlit. Applies to the 3D view, Ray Trace and renders.")
+                    .changed()
+                {
+                    crate::pathtrace::set_night_light(self.render.night_light);
+                }
+            }
             let placing = self.tool == Tool::PlaceLight;
             if ui.selectable_label(placing, "🎯 Place in 3D").on_hover_text("Click a surface in the 3D view to place a point light; press Esc to go back to Select").clicked() {
                 self.tool = if placing { Tool::Select } else { Tool::PlaceLight };

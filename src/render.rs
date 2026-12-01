@@ -310,6 +310,7 @@ uniform vec4 u_lamp_data[8]; // rgb = linear color, w = radius (0 = unlimited)
 uniform vec4 u_lamp_dir[8];  // xyz = direction (toward the target), w = -2 point / 2 distant / cos(half cone angle) spot
 uniform int u_nlamps;
 uniform int u_night;
+uniform float u_night_k;
 
 // 1 = in light, 0 = in shadow (3x3 PCF: soft edges)
 float shadow_at(vec3 p, vec3 n) {
@@ -458,7 +459,7 @@ void main() {
     float fill = max(dot(n, fdir), 0.0);
     // at night: the sky, the sun and the fill light almost off - the lamps in the model give the light
     float dayf = u_night == 1 ? 0.0 : 1.0;
-    float ambf = u_night == 1 ? 0.07 : 1.0;
+    float ambf = u_night == 1 ? 0.07 * u_night_k : 1.0;
     vec3 k = (amb * (0.21 + 0.14 * sky) * u_light.y + vec3(0.31 * head + 0.07 * fill * u_light.y)) * ambf + vec3(1.02, 0.99, 0.94) * (0.30 * sun * u_light.z) * dayf;
     // cast shadow: faces turned toward the sun but covered become visibly darker (as outdoors, where the sun dominates)
     k *= mix(1.0, mix(0.62, 1.0, shv), smoothstep(0.0, 0.25, dot(n, u_sun)) * step(0.5, u_sp.z) * dayf);
@@ -816,6 +817,7 @@ impl Renderer {
         gl.uniform_4_f32_slice(gl.get_uniform_location(prog, "u_lamp_dir").as_ref(), &ld);
         gl.uniform_1_i32(gl.get_uniform_location(prog, "u_nlamps").as_ref(), p.nlamps);
         gl.uniform_1_i32(gl.get_uniform_location(prog, "u_night").as_ref(), p.night as i32);
+        gl.uniform_1_f32(gl.get_uniform_location(prog, "u_night_k").as_ref(), crate::pathtrace::night_light());
         gl.uniform_1_i32(gl.get_uniform_location(prog, "u_caps").as_ref(), p.caps as i32);
         gl.uniform_1_i32(gl.get_uniform_location(prog, "u_style").as_ref(), p.style.code());
         let u_pass = gl.get_uniform_location(prog, "u_pass");

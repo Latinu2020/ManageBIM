@@ -478,7 +478,8 @@ fn env(job: &PathTraceJob, d: Vec3) -> [f32; 3] {
         let up = (d.z * 0.5 + 0.5).clamp(0.0, 1.0);
         let s = job.sun.normalize_or_zero();
         let moon = 0.35 * d.dot(s).max(0.0).powf(180.0);
-        return [0.012 + 0.045 * up + moon, 0.018 + 0.055 * up + moon, 0.045 + 0.10 * up + moon * 1.1];
+        let k = night_light();
+        return [(0.012 + 0.045 * up + moon) * k, (0.018 + 0.055 * up + moon) * k, (0.045 + 0.10 * up + moon * 1.1) * k];
     }
     env_cols(job.env, job.sun, d, job.hdri.as_deref())
 }
@@ -568,6 +569,20 @@ static LIGHT_BOUNCES: AtomicU32 = AtomicU32::new(DEFAULT_BOUNCES);
 pub const DEFAULT_BOUNCES: u32 = 2;
 /// The most light bounces offered (each one adds less light and costs one more ray per sample).
 pub const MAX_BOUNCES: u32 = 4;
+
+/// Night light multiplier (f32 bits), shared by the 3D view, Ray Trace and the final renders.
+static NIGHT_LIGHT: AtomicU32 = AtomicU32::new(0x3f80_0000); // 1.0
+
+/// Sets how bright the night is: the moonlight / sky light multiplier, clamped to 0.1 ..= 5.
+pub fn set_night_light(k: f32) {
+    let k = if k.is_finite() { k.clamp(0.1, 5.0) } else { 1.0 };
+    NIGHT_LIGHT.store(k.to_bits(), Ordering::Relaxed);
+}
+
+/// The night light multiplier in use (1 = the default night).
+pub fn night_light() -> f32 {
+    f32::from_bits(NIGHT_LIGHT.load(Ordering::Relaxed))
+}
 
 /// Sets the number of light bounces (clamped to 1 ..= MAX_BOUNCES).
 pub fn set_light_bounces(n: u32) {

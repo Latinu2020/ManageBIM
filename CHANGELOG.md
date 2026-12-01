@@ -3,6 +3,16 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## 0.30.15 - 2026-12-01
+- **Navisworks: its own ManageBIM ribbon tab** - Send | Coordinate (Issues, Coordination, Levels, Walk path) | Live Link (on/off + Zoom to selection) | ManageBIM, each with its own icon (white Phosphor glyph on the ManageBIM tile, `cargo run --example command_icons`). The buttons left Tool add-ins. The ribbon files (`en-US\ManageBIM.xaml` + icons) are installed next to the DLL for every Navisworks year. Verified in Navisworks Manage 2025.
+- **Navisworks Live Link zooms to the selection**: a selection coming from ManageBIM / Revit is now framed in the view (30 % margin), not only selected; "Zoom to selection" turns it off.
+- **Clash Map: automatic section box** - opening the map makes a section box over the storey of the selected clash (whole floor plan, from the level up to a top plane 15 cm above the clash); the **Top plane** slider moves the box top = the plan cut, so the 3D view and the sheet agree. Selecting a clash on another storey (click, N, level filter) moves the box; closing the map restores your own section. Levels closer than 1.5 m (e.g. "L2 TOS" under "L2") do not split a storey.
+- **Technical clash recommendations** (`clash_advice`): reroute / penetration advice sized from the two elements and their properties - duct under a beam (drop + 45° offset run, or a flattened duct of the same area ≤ 4:1), drainage that can only fall, cable tray access space, water never above electrical, columns never cut; wall / slab penetrations with standard sleeve or opening sizes, sleeve length = wall / slab thickness, fire stopping by rating (damper / collar / pillows), structural approval and punching-shear distance for load-bearing walls and concrete slabs; wall vs slab and structural joints recognised as model coordination. Shown in the Clash Map and in the Dashboard report. Six unit tests.
+- **Clash coordinates**: X / Y / Z in project coordinates (with copy button), grid and level in the Clash Map details; "Coordinates" on every clash sheet of the PDF / Word report.
+- **Night light**: a Night light slider (0.1-5×) next to Night - moonlight and sky light at night, the same in the 3D view, Ray Trace and final renders (CPU and GPU); saved with the project.
+- **Release tests**: `tools\test-dashboard.ps1` (every report image must show the clash) and `tools\test-render.ps1` (4K render with materials) run in `verify-release.ps1`.
+- **Fixes**: the Navisworks build compiled an explicit file list - a new source file was silently left out; it now includes the ribbon.
+
 ## 0.30.14 - 2026-12-01
 - **Revit add-in: cleaner ribbon** - four large controls instead of eight: **Send to ManageBIM ▾** (send / send selection / export BIMC), **Coordinate ▾** (issues / coordination objects / reference model), **Live Link** and **ManageBIM** (all commands). Button ids are unchanged.
 - **AutoCAD / Plant 3D add-in: one panel** - two split buttons instead of five large buttons in two panels: **Send to ManageBIM ▾** (send / export BIMC / import levels - `MBLEVELS` now has a ribbon entry) and **Reference ▾** (attach / reload / detach).

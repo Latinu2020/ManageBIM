@@ -127,10 +127,13 @@ impl App {
                     let loc = self.grid_location(Vec3::from(r.point));
                     let ta = self.elem(r.a).map(|(_, e)| e.ifc_type.clone()).unwrap_or_default();
                     let tb = self.elem(r.b).map(|(_, e)| e.ifc_type.clone()).unwrap_or_default();
-                    let (side, _) = crate::routing::preferred_side(&ta, &tb);
-                    let what = if side == 0 { &ta } else { &tb };
-                    let advice = crate::routing::resolution_advice(&ta, &tb, "→", 0.3).replace("0.30 m", &format!("{:.2} m", (r.dist.abs() + 0.3).max(0.3)));
-                    let _ = what;
+                    // the technical recommendation (sized reroute / penetration); the generic
+                    // sentence only for point-cloud clashes or missing elements
+                    let tech = (!r.b_is_scan).then(|| Some(crate::clash_advice::advise(&self.clash_facts(r.a)?, &self.clash_facts(r.b)?))).flatten();
+                    let advice = match tech {
+                        Some(a) => format!("{} {}", a.summary, a.actions.first().cloned().unwrap_or_default()),
+                        None => crate::routing::resolution_advice(&ta, &tb, "→", 0.3).replace("0.30 m", &format!("{:.2} m", (r.dist.abs() + 0.3).max(0.3))),
+                    };
                     crate::dashboard::ResultRow {
                         name: r.name.clone(),
                         group: r.group.clone(),
@@ -140,6 +143,7 @@ impl App {
                         item_a: item(r.a),
                         item_b: if r.b_is_scan { "Point cloud".into() } else { item(r.b) },
                         location: if loc.is_empty() { level(r.a) } else { loc },
+                        coords: self.clash_coords(Vec3::from(r.point)),
                         assigned: r.assigned.clone(),
                         comment: r.comment.clone(),
                         found: r.found.clone(),

@@ -87,7 +87,7 @@ function Get-ApiRef([int]$year) {
 
 $fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $common = @('/nologo', '/langversion:latest', '/optimize+', '/platform:x64', '/nowarn:1701,1702', "/r:$fw\mscorlib.dll", "/r:$fw\System.dll", "/r:$fw\System.Core.dll")
-$srcs = @('Safe.cs', 'BimcWriter.cs', 'BimcStream.cs', 'NwCom.cs', 'NwExporter.cs', 'ExportPlugin.cs', 'ManageBimLink.cs', 'ManageBimIssues.cs', 'IssuesPlugin.cs', 'SyncPlugin.cs', 'CoordinationPlugin.cs', 'HubPlugin.cs', 'WalkPlugin.cs', 'LevelsPlugin.cs') | ForEach-Object { Join-Path $here $_ }
+$srcs = @('Safe.cs', 'BimcWriter.cs', 'BimcStream.cs', 'NwCom.cs', 'NwExporter.cs', 'ExportPlugin.cs', 'ManageBimLink.cs', 'ManageBimIssues.cs', 'IssuesPlugin.cs', 'SyncPlugin.cs', 'CoordinationPlugin.cs', 'HubPlugin.cs', 'WalkPlugin.cs', 'LevelsPlugin.cs', 'RibbonPlugin.cs') | ForEach-Object { Join-Path $here $_ }
 
 # --- add-in: one for each year
 $built = @{}
@@ -104,8 +104,15 @@ foreach ($y in $Years) {
     $pay = Join-Path (Split-Path -Parent $here) "installers\payload\navisworks\$y"
     New-Item -ItemType Directory -Force $pay | Out-Null
     Copy-Item $dll $pay -Force
+    # the ribbon tab: layout (en-US\ManageBIM.xaml) + icons next to the DLL
+    Copy-Item (Join-Path $here 'Ribbon\*') $out -Recurse -Force
     Write-Host "Built: Navisworks $y -> $dll"
 }
+# the ribbon files once for the installer (written next to every year's DLL)
+$ribbonPayload = Join-Path (Split-Path -Parent $here) 'installers\payload\navisworks\common'
+if (Test-Path $ribbonPayload) { Remove-Item $ribbonPayload -Recurse -Force }
+New-Item -ItemType Directory -Force $ribbonPayload | Out-Null
+Copy-Item (Join-Path $here 'Ribbon\*') $ribbonPayload -Recurse -Force
 
 # --- nwd2bimc.exe (a single one: Automation is loaded at run time from the chosen version)
 $autoRef = $installed | ForEach-Object { Join-Path $_.Dir 'Autodesk.Navisworks.Automation.dll' } | Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -144,7 +151,11 @@ if (-not $NoInstall) {
         $base = if ((Test-Path $new) -or $i.Year -ge 2024) { $new } else { $old }
         $plug = Join-Path $base 'Plugins\ManageBIM.NwExporter'
         New-Item -ItemType Directory -Force $plug | Out-Null
-        try { Copy-Item $built[$i.Year] $plug -Force -ErrorAction Stop; Write-Host "Installed: $plug" }
+        try {
+            Copy-Item $built[$i.Year] $plug -Force -ErrorAction Stop
+            Copy-Item (Join-Path $here 'Ribbon\*') $plug -Recurse -Force -ErrorAction Stop
+            Write-Host "Installed: $plug"
+        }
         catch { Write-Warning "Could not install into Navisworks $($i.Year) (is it running?): $_" }
     }
 }

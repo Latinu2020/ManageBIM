@@ -740,6 +740,8 @@ impl App {
     }
 
     pub fn frame_params(&self, aspect: f32) -> FrameParams {
+        // the night light level follows the setting (also after a project is opened)
+        crate::pathtrace::set_night_light(self.render.night_light);
         let bb = self.scene_aabb();
         let proj = self.cam.proj(aspect, &bb);
         let vp = proj * self.cam.view();

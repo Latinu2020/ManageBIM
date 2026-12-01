@@ -548,6 +548,10 @@ pub struct App {
     pub show_clash_map: bool,
     /// zoom/pan of the 2D clash map: (zoom, pan x, pan y)
     pub clash_map_view: (f32, f32, f32),
+    /// Clash Map level band (floor, ceiling) in local z while the window is open: the window
+    /// makes its own section box (floor .. top plane) and restores the user's on close
+    pub clash_map_band: Option<(f32, f32)>,
+    pub clash_map_saved_section: Option<Section>,
     /// the last grid import from DWG / DXF: the file, the layers with lines, the layer used
     pub grid_import: Option<GridImport>,
     /// the grid generator (the origin and direction can be picked with a click in the model)
@@ -941,6 +945,8 @@ impl App {
             show_clash_matrix: false,
             show_clash_map: false,
             clash_map_view: (1.0, 0.0, 0.0),
+            clash_map_band: None,
+            clash_map_saved_section: None,
             grid_import: None,
             grid_gen: GridGen::default(),
             grid_pick: 0,

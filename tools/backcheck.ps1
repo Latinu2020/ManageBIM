@@ -62,7 +62,7 @@ Check 'Cargo.lock versions match Cargo.toml' {
 
 # 2. required verification scripts exist and are wired into verify-release
 Check 'verification scripts present' {
-    $need = @('tools\verify-release.ps1','tools\test-mcp.ps1','tools\test-raytrace.ps1','tools\test-ui.ps1','tools\backcheck.ps1')
+    $need = @('tools\verify-release.ps1','tools\test-mcp.ps1','tools\test-raytrace.ps1','tools\test-ui.ps1','tools\test-dashboard.ps1','tools\test-render.ps1','tools\backcheck.ps1')
     $missing = $need | Where-Object { -not (Test-Path (Join-Path $root $_)) }
     if ($missing) { Write-Host "      missing: $($missing -join ', ')" }
     -not $missing
@@ -70,7 +70,7 @@ Check 'verification scripts present' {
 
 Check 'verify-release wires all smoke tests' {
     $v = Get-Content (Join-Path $root 'tools\verify-release.ps1') -Raw
-    $all = @('backcheck.ps1','test-raytrace.ps1','test-mcp.ps1','test-ui.ps1','--check')
+    $all = @('backcheck.ps1','test-raytrace.ps1','test-mcp.ps1','test-ui.ps1','test-dashboard.ps1','test-render.ps1','--check')
     $missing = $all | Where-Object { $v -notlike "*$_*" }
     if ($missing) { Write-Host "      not wired: $($missing -join ', ')" }
     -not $missing

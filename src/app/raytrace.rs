@@ -111,11 +111,12 @@ impl App {
         let sun = self.render.sun_dir();
         let bounces = self.settings.light_bounces.clamp(1, crate::pathtrace::MAX_BOUNCES);
         crate::pathtrace::set_light_bounces(bounces);
+        crate::pathtrace::set_night_light(self.render.night_light);
         let mut h = std::collections::hash_map::DefaultHasher::new();
         for v in [cam.eye(), cam.fwd(), cam.up(), sun] {
             v.to_array().map(f32::to_bits).hash(&mut h);
         }
-        (cam.fov_deg.to_bits(), light.to_bits(), env.0, env.1.to_bits(), env.2.to_bits(), self.render.night, hdri.as_ref().map(|x| Arc::as_ptr(x) as usize), bounces, max_samples, self.settings.render_denoise).hash(&mut h);
+        (cam.fov_deg.to_bits(), light.to_bits(), env.0, env.1.to_bits(), env.2.to_bits(), self.render.night, self.render.night_light.to_bits(), hdri.as_ref().map(|x| Arc::as_ptr(x) as usize), bounces, max_samples, self.settings.render_denoise).hash(&mut h);
         PtFrame {
             scene,
             eye: cam.eye(),

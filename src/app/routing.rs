@@ -5,6 +5,28 @@
 use super::*;
 
 impl App {
+    /// The facts the technical advice needs about one element (type, name, box, properties).
+    pub fn clash_facts(&self, id: ElemId) -> Option<crate::clash_advice::Facts> {
+        let (_, e) = self.elem(id)?;
+        Some(crate::clash_advice::Facts::new(&e.ifc_type, &e.name, e.aabb, e.props.iter().map(|p| (p.name.as_str(), p.value.as_str()))))
+    }
+
+    /// A clash point in project coordinates (the model origin added back), for the details
+    /// panel and the reports: "X 12.345  Y 6.789  Z 3.200 m".
+    pub fn clash_coords(&self, p: Vec3) -> String {
+        let o = self.origin_f64();
+        format!("X {:.3}  Y {:.3}  Z {:.3} m", p.x as f64 + o.x, p.y as f64 + o.y, p.z as f64 + o.z)
+    }
+
+    /// The technical recommendation for a clash: reroute / offset / penetration with sizes.
+    pub fn clash_advice(&self, ti: usize, i: usize) -> Option<crate::clash_advice::Advice> {
+        let r = self.clash.tests.get(ti)?.results.get(i)?;
+        if r.b_is_scan {
+            return None;
+        }
+        Some(crate::clash_advice::advise(&self.clash_facts(r.a)?, &self.clash_facts(r.b)?))
+    }
+
     /// Nearby bounding boxes of every loaded element except `skip`, within `radius`
     /// of a clash point.
     fn nearby_obstacles(&self, point: Vec3, radius: f32, skip: ElemId) -> Vec<Aabb> {

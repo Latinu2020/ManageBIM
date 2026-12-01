@@ -376,6 +376,7 @@ impl GpuPt {
         gl.uniform_1_f32(u("u_light").as_ref(), f.light);
         gl.uniform_3_f32(u("u_env").as_ref(), f.env.0 as f32, f.env.1, f.env.2);
         gl.uniform_1_i32(u("u_night").as_ref(), f.night as i32);
+        gl.uniform_1_f32(u("u_night_k").as_ref(), crate::pathtrace::night_light());
         let mut pl = [0f32; 24];
         for (i, p) in f.scene.planes.iter().take(6).enumerate() {
             pl[i * 4..i * 4 + 4].copy_from_slice(&p.to_array());
@@ -750,6 +751,7 @@ uniform vec3 u_sun;
 uniform float u_light;
 uniform vec3 u_env;
 uniform int u_night;
+uniform float u_night_k;
 uniform vec4 u_planes[6];
 uniform int u_nplanes;
 uniform vec4 u_lamp[32];
@@ -978,7 +980,7 @@ vec3 env(vec3 d) {
     if (u_night == 1) {
         float up = clamp(d.z * 0.5 + 0.5, 0.0, 1.0);
         float moon = 0.35 * pow(max(dot(d, u_sun), 0.0), 180.0);
-        return vec3(0.012 + 0.045 * up + moon, 0.018 + 0.055 * up + moon, 0.045 + 0.10 * up + moon * 1.1);
+        return vec3(0.012 + 0.045 * up + moon, 0.018 + 0.055 * up + moon, 0.045 + 0.10 * up + moon * 1.1) * u_night_k;
     }
     return env_cols(d);
 }

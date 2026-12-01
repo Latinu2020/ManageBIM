@@ -697,9 +697,23 @@ impl App {
 
     /// Separate window for the 2D Clash Map with clear suggestions.
     pub(super) fn clash_map_window(&mut self, ctx: &egui::Context) {
-        if !self.show_clash_map { return; }
+        if !self.show_clash_map {
+            // closed from anywhere (X, ribbon toggle): give the user's section back
+            if self.clash_map_band.is_some() {
+                self.clash_map_teardown();
+            }
+            return;
+        }
         let mut open = true;
         let ti = self.cur_test.min(self.clash.tests.len().saturating_sub(1));
+        // just opened: a section box over the storey of the selected (or first open) clash
+        if self.clash_map_band.is_none() {
+            let pick = self.cur_result.or_else(|| self.clash.tests.get(ti).and_then(|t| t.results.iter().position(|r| r.status != ClashStatus::Resolved)));
+            if let Some(i) = pick {
+                self.cur_result = Some(i);
+                self.clash_map_setup(ti, i);
+            }
+        }
         // The same shell as the "2D Drawing Preview" window (icon title, size from the screen,
         // resizable both ways). The content takes the space the window has - nothing is sized
         // from a saved size, so the window can be dragged smaller or larger without fighting
@@ -718,6 +732,9 @@ impl App {
             .collapsible(false)
             .show(ctx, |ui| self.clash_map_ui(ui, ti, &mut export));
         self.show_clash_map = open;
+        if !open {
+            self.clash_map_teardown();
+        }
         if let Some(p) = export {
             self.request_path(p);
         }
@@ -740,6 +757,14 @@ impl App {
             return;
         }
         let sel = self.cur_result.or_else(|| self.sel_results.iter().next().copied());
+        // the selected clash is on another storey (clicked in the list, N, level filter):
+        // move the section box there
+        if let (Some(i), Some((f, c))) = (sel, self.clash_map_band) {
+            let z = self.clash.tests.get(ti).and_then(|t| t.results.get(i)).map(|r| r.point[2]);
+            if z.is_some_and(|z| z < f - 0.01 || z > c + 0.01) {
+                self.clash_map_setup(ti, i);
+            }
+        }
         let cached = self.clash.move_hint_cache.clone();
 
         // N = jump to the next clash that still needs attention (not typing in a field)
@@ -775,6 +800,7 @@ impl App {
             if ui.add(ib(P::SKIP_FORWARD, "Next")).on_hover_text("Select the next unresolved clash (N)").clicked() {
                 self.clash_map_next(ti);
             }
+            let before = self.clash.level_filter.clone();
             egui::ComboBox::from_id_salt("clash_map_level")
                 .selected_text(self.clash.level_filter.as_deref().unwrap_or("All levels"))
                 .show_ui(ui, |ui| {
@@ -783,19 +809,30 @@ impl App {
                         ui.selectable_value(&mut self.clash.level_filter, Some(lv.clone()), lv);
                     }
                 });
+            // a level picked: jump to its first open clash (the section box follows)
+            if self.clash.level_filter != before {
+                if let Some(lv) = self.clash.level_filter.clone() {
+                    let first = self.clash.tests.get(ti).and_then(|t| t.results.iter().position(|r| r.status != ClashStatus::Resolved && self.clash_level_name(r) == lv));
+                    if let Some(i) = first {
+                        self.cur_result = Some(i);
+                        self.update_hint_cache();
+                        self.clash_map_setup(ti, i);
+                    }
+                }
+            }
             if let Some(i) = sel {
                 if ui.add(ib(P::CROSSHAIR, "Focus + Section")).on_hover_text("Zoom the 3D view to this clash and put a section box around the two elements").clicked() {
                     self.focus_clash_with_section(ti, i);
                 }
             }
             ui.separator();
-            // adjust the top plan height (cut through the section box) and re-draw the sheet
-            if self.section.enabled && self.section.mode == crate::app::SectionMode::Box {
-                let (floor, ceil) = (self.section.bmin[2], self.section.bmax[2]);
-                let h = (ceil - floor).max(0.1);
-                ui.label("Top plan");
-                if ui.add(egui::Slider::new(&mut self.settings.section_cut_offset, 0.01..=h).suffix(" m").fixed_decimals(2)).changed() {
-                    // regenerate happens automatically on next frame via clash_map_drawing()
+            // the top plane of the section box = the plan cut: the 3D view and the sheet follow it
+            if let Some((floor, ceil)) = self.clash_map_band {
+                let span = (ceil - floor).max(0.05);
+                let mut h = self.settings.section_cut_offset.clamp(0.05, span);
+                ui.label("Top plane").on_hover_text("Height of the section box top above the storey level - the plan is cut here");
+                if ui.add(egui::Slider::new(&mut h, 0.05..=span).suffix(" m").fixed_decimals(2)).changed() {
+                    self.clash_map_set_top(h);
                 }
             }
             if ui.add(ib(P::FILE_PDF, "PDF")).on_hover_text("Export this exact sheet as PDF, with coloured clash markers and a legend").clicked() {
@@ -845,6 +882,8 @@ impl App {
                 // filters and, with a section box, only clashes inside the cube
                 let sec_on = self.section.enabled && self.section.mode == crate::app::SectionMode::Box;
                 let (bmin, bmax) = (self.section.bmin, self.section.bmax);
+                // z: the whole storey while the Clash Map owns the section (clashes above the top plane are still on it)
+                let zr = self.clash_map_zrange().unwrap_or((f32::NEG_INFINITY, f32::INFINITY));
                 let flt = self.clash.filter;
                 let level_filter = self.clash.level_filter.clone();
                 // resolve the level names BEFORE the closure: capturing &self here would keep
@@ -856,8 +895,8 @@ impl App {
                     if flt.is_some_and(|f| r.status != f) { return false; }
                     if level_filter.as_deref().is_some_and(|lv| level_names.get(i).map(|s| s.as_str()) != Some(lv)) { return false; }
                     if sec_on && (r.point[0] < bmin[0] || r.point[0] > bmax[0]
-                        || r.point[1] < bmin[1] || r.point[1] > bmax[1]
-                        || r.point[2] < bmin[2] || r.point[2] > bmax[2]) { return false; }
+                        || r.point[1] < bmin[1] || r.point[1] > bmax[1]) { return false; }
+                    if r.point[2] < zr.0 || r.point[2] > zr.1 { return false; }
                     true
                 };
 
@@ -1162,6 +1201,27 @@ impl App {
                             ui.add_space(4.0);
                             ui.label(RichText::new(format!("A: {} ({})", a.1, a.0)).size(14.0));
                             ui.label(RichText::new(format!("B: {} ({})", b.1, b.0)).size(14.0));
+                            // where it is: project coordinates (copyable), grid and level
+                            if let Some(pt) = self.clash.tests.get(ti).and_then(|t| t.results.get(i)).map(|r| Vec3::from(r.point)) {
+                                let xyz = self.clash_coords(pt);
+                                let grid = self.grid_location(pt);
+                                let lvl = self.clash.tests.get(ti).and_then(|t| t.results.get(i)).map(|r| self.clash_level_name(r)).unwrap_or_default();
+                                ui.add_space(3.0);
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(RichText::new("Location").size(12.5).strong());
+                                    if ui.add(egui::Button::new(RichText::new(egui_phosphor::regular::COPY).font(crate::theme::icon_font(12.0))).small()).on_hover_text("Copy the coordinates").clicked() {
+                                        ui.ctx().copy_text(xyz.clone());
+                                        self.toast("Clash coordinates copied");
+                                    }
+                                });
+                                ui.label(RichText::new(&xyz).size(12.5).monospace());
+                                // the grid location may already name the level: no "Level 1 · Level 1"
+                                let lvl = if grid.contains(&lvl) { String::new() } else { lvl };
+                                let wher = [grid, lvl].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+                                if !wher.is_empty() {
+                                    ui.label(RichText::new(wher).size(12.0).weak());
+                                }
+                            }
                             // Where it came from: test, rule, both models / GUIDs / levels,
                             // grid and coordinates. Always available, even after a model is closed.
                             if let Some(p) = &prov {
@@ -1176,9 +1236,34 @@ impl App {
                                 });
                             }
                             ui.add_space(4.0);
-                            let (d, dd) = cached.as_ref().and_then(|(_,_,_,h)| h.as_ref()).map(|h| (h.distance, h.dir_label.to_string())).unwrap_or((0.3, "->".into()));
+                            // technical recommendation: reroute / offset / penetration, sized from the
+                            // two elements (geometry + FireRating / LoadBearing / System properties)
                             ui.label(RichText::new("How to fix").size(14.0).strong().color(Color32::from_rgb(255, 214, 0)));
-                            ui.label(RichText::new(crate::routing::resolution_advice(&a.0, &b.0, &dd, d)).size(14.0));
+                            match self.clash_advice(ti, i) {
+                                Some(adv) => {
+                                    ui.label(RichText::new(&adv.summary).size(13.5).strong());
+                                    ui.add_space(2.0);
+                                    for (k, act) in adv.actions.iter().enumerate() {
+                                        ui.horizontal_wrapped(|ui| {
+                                            ui.spacing_mut().item_spacing.x = 4.0;
+                                            ui.label(RichText::new(format!("{}.", k + 1)).size(12.5).strong().color(Color32::from_rgb(255, 214, 0)));
+                                            ui.label(RichText::new(act).size(12.5));
+                                        });
+                                    }
+                                    if !adv.checks.is_empty() {
+                                        ui.add_space(3.0);
+                                        ui.label(RichText::new("Check").size(12.0).strong().weak());
+                                        for chk in &adv.checks {
+                                            ui.label(RichText::new(format!("•  {chk}")).size(11.5).weak());
+                                        }
+                                    }
+                                    ui.label(RichText::new("Default clearances (50 mm services, 25 mm sleeve gap, 300 mm above trays) - check the project specification.").size(10.5).weak().italics());
+                                }
+                                None => {
+                                    let (d, dd) = cached.as_ref().and_then(|(_,_,_,h)| h.as_ref()).map(|h| (h.distance, h.dir_label.to_string())).unwrap_or((0.3, "->".into()));
+                                    ui.label(RichText::new(crate::routing::resolution_advice(&a.0, &b.0, &dd, d)).size(14.0));
+                                }
+                            }
                             ui.add_space(6.0);
                             ui.label(RichText::new("Status").size(14.0).strong());
                             let mut st = status;

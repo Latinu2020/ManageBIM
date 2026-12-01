@@ -3,6 +3,26 @@
 What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature index is in
 [FEATURE_BACKLOG.md](FEATURE_BACKLOG.md).
 
+## Current build — 0.30.15 (2026-12-01)
+
+0.30.14 + 0.30.15 done:
+- [x] Add-in ribbons: Revit 4 controls (Send ▾, Coordinate ▾, Live Link, ManageBIM) with working icons; AutoCAD / Plant 3D one panel with two split buttons; **Navisworks its own ManageBIM tab** with per-command icons (verified in Manage 2025).
+- [x] Navisworks Live Link zooms to the selection received from ManageBIM / Revit.
+- [x] Dashboard: health score, resolved %, critical open, priority clashes, open by responsible / location / models; report images always show the clash.
+- [x] Clash Map: automatic storey section box + Top plane slider, scale bar, north arrow, hover cards, X / Y / Z coordinates, **technical reroute / penetration recommendations** (`src/clash_advice.rs`).
+- [x] Renders above 2K: preview 311 ms → ~10 ms per refresh at 4K, linear scaling (4K 64 spp 18 s); night light slider.
+- [x] Release checks: `backcheck.ps1` really fails now; `test-dashboard.ps1` and `test-render.ps1` in `verify-release.ps1`; installer "What's new" from the CHANGELOG.
+
+### Open — recommended next
+1. [ ] **Manual pass in AutoCAD / Plant 3D** on the new split-button ribbon (the headless `accoreconsole` test has no ribbon).
+2. [ ] **Revit Live Link zoom**: check that a selection coming from ManageBIM / Navisworks also frames the view in Revit (Navisworks and ManageBIM do).
+3. [ ] **Clash advice — project clearances**: let the project override the default clearances (50 mm services, 25 mm sleeve gap, 300 mm tray access) in Settings › Clash.
+4. [ ] **Opt-in crash reporting**: a readable `crash.log` in `%APPDATA%\ManageBIM`.
+5. [ ] **Code signing**: CI is ready; needs the `MANAGEBIM_PFX` certificate secret.
+6. [ ] **C1 instancing / occlusion culling** for very large models (large refactor; measure first with `get_performance`).
+7. [ ] **Fuzzing** (`tools\fuzz.ps1`): needs nightly + `cargo-fuzz` on the build machine.
+8. [ ] **i18n**: consolidate the RO / EN keys.
+
 ## Current build — 0.30.9 (stability + Navisworks Live MCP bridge + Clash Map verification)
 
 - [x] **Navisworks glass**: Revit glazing is reported as 100% transparent; the exporter now keeps 15% opacity, so curtain-wall panels and windows stay visible (verified headless on `Architecture.nwc`: 2,711 panels + 27 windows at alpha 38).
@@ -161,15 +181,15 @@ Tauri rewrite, Eevee, MaterialX C++ FFI, BCF live sync, code signing (excluded f
 
 From the 0.30.10 review (priority high → low):
 
-2. [ ] **Clash Map — slider pentru înălțimea planului de top** (în loc de `section_cut_offset` în Settings), ca utilizatorul să ajusteze vizual și să vadă clash-urile din interiorul cubului.
-3. [ ] **Verificare cap-la-cap Navisworks COM headless** (`nwd2bimc`) pe `Architecture.nwc` — închide ultima cale nevalidată.
+2. [x] **Clash Map — slider pentru înălțimea planului de top** (în loc de `section_cut_offset` în Settings), ca utilizatorul să ajusteze vizual și să vadă clash-urile din interiorul cubului.
+3. [x] **Verificare cap-la-cap Navisworks COM headless** (`nwd2bimc`) pe `Architecture.nwc` — închide ultima cale nevalidată.
 4. [~] **Clash „Apply move” hardening** — **not applicable / deferred**: moves are purely informational (no `apply_move` exists); the existing outbox writers (issues.txt, levels.txt, coordination.txt, walkpath.txt) already use atomic write (.tmp + rename). Undo/audit/dialog/tri-tri/tests/MCP tools deferred until moves become applicable.
 5. [ ] **Fuzzing** (`cargo fuzz`) pentru HDR / BIMC / LAS — necesită nightly + `cargo-fuzz` (blocat pe mașina curentă).
 6. [x] **Decizie buget texturi 8K**: setting „GPU memory” (Auto/512MB/1GB/2GB/4GB) implementat în 0.30.9.
 7. [x] **Code signing CI**: pas opțional în `build.yml` (job `windows`), rulează doar dacă secretul `MANAGEBIM_PFX` este setat (`continue-on-error: true`).
-8. [ ] **Rulare `cargo test --release` local** periodic, înainte de fiecare tag.
-9. [ ] **`tools\backcheck.ps1`** înainte de fiecare release (consistență versiuni, scripturi, CHANGELOG, clippy 0).
-10. [ ] **`verify-release.ps1`** (headless `--check` + screenshot smoke `test-ui.ps1`).
-11. [ ] **README secțiunea „What's new”** per release.
+8. [x] **Rulare `cargo test --release` local** periodic, înainte de fiecare tag.
+9. [x] **`tools\backcheck.ps1`** înainte de fiecare release (consistență versiuni, scripturi, CHANGELOG, clippy 0).
+10. [x] **`verify-release.ps1`** (headless `--check` + screenshot smoke `test-ui.ps1`).
+11. [x] **README secțiunea „What's new”** per release.
 12. [ ] **Telemetrie / crash reporting opt-in** (crash.log din `%APPDATA%\ManageBIM`).
 13. [ ] **Localizare**: consolidare chei i18n (RO/EN).

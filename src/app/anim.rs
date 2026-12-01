@@ -423,6 +423,7 @@ impl App {
                 }
             }
         };
+        crate::pathtrace::set_night_light(self.render.night_light);
         // on the graphics card when possible (many times faster), otherwise on all processor cores
         let gpu = self.start_gpu_render(scene.clone(), denoise);
         if !gpu {

@@ -12,7 +12,7 @@ namespace ManageBIM.Navis
     /// A second send updates the model already open in ManageBIM live.
     /// </summary>
     [Plugin("SendBimc", "MBIM", DisplayName = "Send to ManageBIM", ToolTip = "Send the open model straight into ManageBIM (opens it if needed); send again to update it live")]
-    [AddInPlugin(AddInLocation.AddIn)]
+    [AddInPlugin(AddInLocation.None)]
     public class SendPlugin : AddInPlugin
     {
         public override int Execute(params string[] parameters) => Safe.Plugin(GetType().Name.Replace("Plugin", ""), parameters, () => Run(parameters));
