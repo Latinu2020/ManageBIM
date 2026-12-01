@@ -3,9 +3,9 @@
 What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature index is in
 [FEATURE_BACKLOG.md](FEATURE_BACKLOG.md).
 
-## Current build — 0.30.15 (2026-12-01)
+## Current build — 0.30.18 (2026-12-01)
 
-0.30.14 + 0.30.15 done:
+0.30.14 – 0.30.18 done:
 - [x] Add-in ribbons: Revit 4 controls (Send ▾, Coordinate ▾, Live Link, ManageBIM) with working icons; AutoCAD / Plant 3D one panel with two split buttons; **Navisworks its own ManageBIM tab** with per-command icons (verified in Manage 2025).
 - [x] Navisworks Live Link zooms to the selection received from ManageBIM / Revit.
 - [x] Dashboard: health score, resolved %, critical open, priority clashes, open by responsible / location / models; report images always show the clash.
@@ -21,9 +21,9 @@ What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature ind
 1. [x] **Manual pass in AutoCAD / Plant 3D** (done 0.30.18 in Plant 3D 2025: both menus, every icon) on the new split-button ribbon (the headless `accoreconsole` test has no ribbon).
 2. [x] **Revit Live Link zoom** (done in 0.30.16, verified in Revit 2025 through MCP): check that a selection coming from ManageBIM / Navisworks also frames the view in Revit (Navisworks and ManageBIM do).
 3. [x] **Clash advice — project clearances**: let the project override the default clearances (50 mm services, 25 mm sleeve gap, 300 mm tray access) in Settings › Clash.
-4. [ ] **Opt-in crash reporting**: a readable `crash.log` in `%APPDATA%\ManageBIM`.
+4. [x] **Crash diagnostics** (0.30.18): `crash.log` with version / OS, Help › Open crash log and Diagnostics; local only.
 5. [ ] **Code signing**: CI is ready; needs the `MANAGEBIM_PFX` certificate secret.
-6. [ ] **C1 instancing / occlusion culling** for very large models (large refactor; measure first with `get_performance`).
+6. [ ] **C1 instancing / occlusion culling** for very large models (large refactor; CPU culling measured in 0.30.18: 13 ms for 12 M triangles; GPU time still to measure).
 7. [ ] **Fuzzing** (`tools\fuzz.ps1`): needs nightly + `cargo-fuzz` on the build machine.
 8. [x] **i18n**: consolidate the RO / EN keys (0.30.18: 105 added, 14 unused removed, coverage test).
 9. [x] **Plant 3D / AutoCAD ribbon like Navisworks and Revit**: one icon per command (`cargo run --example command_icons`), same tile style.
