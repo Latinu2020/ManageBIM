@@ -36,6 +36,7 @@ pub mod dashboard;
 pub mod cloud2d;
 pub mod health;
 pub mod review;
+pub mod workflow;
 pub mod smart_sets;
 pub mod mcp;
 pub mod pdf;

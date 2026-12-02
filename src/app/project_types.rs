@@ -263,6 +263,9 @@ pub struct ProjectFile {
     /// the snapshots of the model health (one per version of the models)
     #[serde(default)]
     pub health_history: Vec<crate::health::HealthSnapshot>,
+    /// the workflow (node graph) of the project
+    #[serde(default)]
+    pub workflow: crate::workflow::Graph,
     /// user-defined levels (elevation relative to ±0.00) and the real elevation of ±0.00
     #[serde(default)]
     pub user_levels: Vec<UserLevel>,

@@ -24,6 +24,7 @@ Also planned, smaller:
 - **Very large models** - properties kept on disk and loaded on demand (most of the memory of a huge model), progressive loading, level of detail by zone, a better simplification of the biggest elements and a limit setting.
 - **Point clouds** - streaming decimation for scans of 100 million points and more; the thickness of the 2D slab as a setting.
 - **Releases** - code signing of the installer (needs a certificate) and a faster release pipeline.
+- **OpenCascade everywhere** - the official installer carries the OpenCascade runtime (STEP, IGES, BREP, FCStd and the 3D solids of DWG files, such as those from Civil 3D or Plant 3D); local test builds do not yet. To do: build OpenCascade once on the development PC (`toolsuild-occt.ps1`) so every test installer is complete, check that a DWG with 3D solids opens on a computer without Autodesk products, and run the OpenCascade reader in a separate process so a damaged STEP or DWG solid cannot close the application.
 
 ## Not planned
 

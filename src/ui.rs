@@ -40,6 +40,7 @@ mod smart_sets;
 mod dashboard;
 mod health;
 mod review;
+mod workflow;
 pub(crate) use health::health_color;
 mod levels;
 mod ribbon;
@@ -256,6 +257,39 @@ impl eframe::App for App {
                     let out = std::env::var("MANAGEBIM_TEST_DASH_OUT").unwrap_or_else(|_| std::env::temp_dir().join("bim-dashboard.pdf").to_string_lossy().to_string());
                     self.apply_test_dash_filter();
                     self.dashboard_export(true, out);
+                }
+                // the workflow window with the example graph; MANAGEBIM_TEST_WORKFLOW=preview|run runs it first
+                "workflow" if !self.loads.is_empty() || self.loaded_models().next().is_none() => self.test_window = w,
+                "workflow" => {
+                    self.workflow = crate::workflow::Graph::example();
+                    match std::env::var("MANAGEBIM_TEST_WORKFLOW").as_deref() {
+                        Ok("preview") => self.workflow_run(false),
+                        Ok("run") => self.workflow_run(true),
+                        _ => {}
+                    }
+                    // looks: MANAGEBIM_TEST_WF_ZOOM=0.7, MANAGEBIM_TEST_WF_PICKER=types|rule, MANAGEBIM_TEST_WF_PICK=1
+                    if let Some(z) = std::env::var("MANAGEBIM_TEST_WF_ZOOM").ok().and_then(|v| v.parse::<f32>().ok()) {
+                        self.wf_fit = false;
+                        self.wf_view = ([60.0, 40.0], z);
+                    }
+                    if std::env::var_os("MANAGEBIM_TEST_WF_PICK").is_some() {
+                        // the first elements of the model, selected and taken into a Selection node that feeds a Report
+                        let ids: Vec<ElemId> = self.loaded_models().flat_map(|(mi, m)| (0..m.elements.len().min(6)).map(move |e| ElemId { m: mi as u32, e: e as u32 })).collect();
+                        self.apply(Action::Select(ids, false));
+                        let p = self.workflow.add(crate::workflow::Kind::Pick, [20.0, 260.0]);
+                        let r = self.workflow.add(crate::workflow::Kind::Report, [310.0, 260.0]);
+                        self.workflow.connect(p, r);
+                        self.workflow_take_selection(p);
+                        if matches!(std::env::var("MANAGEBIM_TEST_WORKFLOW").as_deref(), Ok("preview") | Ok("run")) {
+                            self.workflow_run(false);
+                        }
+                    }
+                    match std::env::var("MANAGEBIM_TEST_WF_PICKER").as_deref() {
+                        Ok("types") => self.wf_picker = self.workflow.nodes.iter().find(|n| n.kind == crate::workflow::Kind::Find).map(|n| (n.id, 0)),
+                        Ok("rule") => self.wf_picker = self.workflow.nodes.iter().find(|n| n.kind == crate::workflow::Kind::Filter).map(|n| (n.id, 0)),
+                        _ => {}
+                    }
+                    self.wf_open = true;
                 }
                 "settings" => self.settings_open = true,
                 _ => {}
@@ -1280,6 +1314,7 @@ impl App {
         self.dashboard_window(ctx);
         self.health_window(ctx);
         self.review_window(ctx);
+        self.workflow_window(ctx);
         self.command_palette(ctx);
         self.asbuilt_window(ctx);
         if let Some(pr) = &mut self.prompt {
@@ -1309,6 +1344,8 @@ impl App {
                 Purpose::ExportClashTestsCsv => "Export Clash Tests (CSV)",
                 Purpose::ExportWeb => "Web viewer (HTML)",
                 Purpose::ImportSiteNotes => "Import site notes (web viewer)",
+                Purpose::SaveWorkflow => "Save the workflow",
+                Purpose::OpenWorkflow => "Open a workflow",
                 Purpose::ExportAsBuilt => "As-built report (Excel)",
                 Purpose::ExportSectionCad => "Section cut (DWG / DXF)",
                 Purpose::ExportSectionPdf => "Section cut on sheet (PDF)",
@@ -2613,6 +2650,7 @@ fn commands() -> Vec<Cmd> {
         c!("PDF sheets from viewpoints…", "Export", "📄", "planse pdf", |a| a.request_path(Purpose::ExportVpPdf)),
         c!("Viewpoints report (HTML)…", "Export", "📄", "raport", |a| a.request_path(Purpose::ExportVpHtml)),
         c!("Viewpoints report (Excel)…", "Export", "📊", "raport excel", |a| a.request_path(Purpose::ExportVpXlsx)),
+        c!("Workflow", "Analyze", "🕸", "flux noduri workflow grasshopper scripturi", |a| a.wf_open = true),
         c!("Assistant review", "Analyze", "🧭", "review asistent propuneri aprobare", |a| a.review_open = true),
         c!("Import site notes…", "Export", "📥", "note teren web viewer import", |a| a.request_path(Purpose::ImportSiteNotes)),
         c!("Model health (Excel)…", "Export", "🩺", "sanatate model raport excel", |a| a.request_path(Purpose::ExportHealthXlsx)),

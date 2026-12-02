@@ -320,7 +320,9 @@ pub fn finish_job(job: Arc<PathTraceJob>) {
 }
 
 fn finish(job: &PathTraceJob) {
-    if job.denoise && job.count.load(Ordering::Relaxed) > 0 {
+    // Cancel means stop: the image so far is kept as it is. The denoiser cannot be interrupted and takes tens of
+    // seconds on a 4K image, so it used to run after a Cancel and the button seemed to do nothing.
+    if job.denoise && job.count.load(Ordering::Relaxed) > 0 && !job.cancel.load(Ordering::Relaxed) {
         job.denoise_state.store(DN_RUNNING, Ordering::Relaxed);
         match denoise_job(job) {
             Ok(img) => {
@@ -422,31 +424,53 @@ fn run(job: Arc<PathTraceJob>) {
     let half_h = (fov * 0.5).tan();
     let half_w = half_h * aspect;
     let mut s = 0u32;
-    while s < job.samples_target && !job.cancel.load(Ordering::Relaxed) {
-        if job.time_limit_secs > 0.0 && job.started.elapsed().as_secs_f32() >= job.time_limit_secs {
-            break;
-        }
+    let width = job.width as usize;
+    let height = job.height as usize;
+    // a sample is rendered in bands of rows; Cancel and the time limit are looked at between the bands, so a stop
+    // takes a fraction of a second even when one sample takes a minute (8K, many bounces)
+    const BAND: usize = 8;
+    let stop = |job: &PathTraceJob| job.cancel.load(Ordering::Relaxed) || (job.time_limit_secs > 0.0 && job.started.elapsed().as_secs_f32() >= job.time_limit_secs);
+    while s < job.samples_target && !stop(&job) {
         let mut buf = job.buf.lock().unwrap_or_else(|e| e.into_inner());
         let mut aux = job.aux.lock().unwrap_or_else(|e| e.into_inner());
-        let width = job.width as usize;
-        // One sample = all pixels, split across all cores (rayon).
-        buf.par_chunks_mut(3).zip(aux.par_chunks_mut(6)).enumerate().for_each(|(i, (p, x))| {
-            let px = (i % width) as u32;
-            let py = (i / width) as u32;
-            let mut rng = Rng::new(px, py, s);
-            // anti-aliasing: a different point in the pixel on each sample
-            let u = (px as f32 + rng.next()) / w;
-            let v = (py as f32 + rng.next()) / h;
-            let ndc_x = u * 2.0 - 1.0;
-            let ndc_y = 1.0 - v * 2.0;
-            let dir = (job.cam_fwd + job.cam_right * (ndc_x * half_w) + job.cam_up * (ndc_y * half_h)).normalize();
-            let (col, alb, nrm) = trace(&job, job.cam_eye, dir, &mut rng);
-            for k in 0..3 {
-                p[k] += col[k];
-                x[k] += alb[k];
-                x[3 + k] += nrm[k];
+        let mut rows = 0usize;
+        while rows < height {
+            if stop(&job) {
+                break;
             }
-        });
+            let r1 = (rows + BAND).min(height);
+            let (a, b) = (rows * width, r1 * width);
+            // One band of the sample = its pixels, split across all cores (rayon).
+            buf[a * 3..b * 3].par_chunks_mut(3).zip(aux[a * 6..b * 6].par_chunks_mut(6)).enumerate().for_each(|(i, (p, x))| {
+                let idx = a + i;
+                let px = (idx % width) as u32;
+                let py = (idx / width) as u32;
+                let mut rng = Rng::new(px, py, s);
+                // anti-aliasing: a different point in the pixel on each sample
+                let u = (px as f32 + rng.next()) / w;
+                let v = (py as f32 + rng.next()) / h;
+                let ndc_x = u * 2.0 - 1.0;
+                let ndc_y = 1.0 - v * 2.0;
+                let dir = (job.cam_fwd + job.cam_right * (ndc_x * half_w) + job.cam_up * (ndc_y * half_h)).normalize();
+                let (col, alb, nrm) = trace(&job, job.cam_eye, dir, &mut rng);
+                for k in 0..3 {
+                    p[k] += col[k];
+                    x[k] += alb[k];
+                    x[3 + k] += nrm[k];
+                }
+            });
+            rows = r1;
+        }
+        if rows < height {
+            // stopped inside a sample: its finished rows have one sample more than the count says. They are scaled
+            // by n / (n + 1), so the image (sums / n) is their mean over n + 1 samples; with no complete sample
+            // yet, the partial rows are dropped (there is no image to show).
+            let n = job.count.load(Ordering::Relaxed) as f32;
+            let k = if n > 0.0 { n / (n + 1.0) } else { 0.0 };
+            buf[..rows * width * 3].iter_mut().for_each(|x| *x *= k);
+            aux[..rows * width * 6].iter_mut().for_each(|x| *x *= k);
+            break;
+        }
         drop(aux);
         drop(buf);
         job.count.fetch_add(1, Ordering::Relaxed);
@@ -1041,6 +1065,46 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         job
+    }
+
+    /// Cancel on a big render: it stops within a moment (not after the sample in progress), keeps the image so far
+    /// without a bias, and a cancelled render does not start the denoiser.
+    #[test]
+    fn cancel_stops_inside_a_sample_and_keeps_an_unbiased_image() {
+        let eye = Vec3::new(0.0, -12.0, 9.0);
+        let fwd = (Vec3::new(0.0, 0.0, 0.5) - eye).normalize();
+        let right = fwd.cross(Vec3::Z).normalize();
+        let up = right.cross(fwd);
+        // 1200 x 1200 with 100000 samples: only a cancel ends it
+        let job = start_arc((1200, 1200, 100_000, 0.0), scene(), eye, fwd, up, right, 50.0, Vec3::new(0.6, 0.0, 0.8), 1.0, (0, 1.0, 0.0), false, None, true);
+        // let it complete a few samples
+        let t = Instant::now();
+        while job.count.load(Ordering::Relaxed) < 3 {
+            assert!(t.elapsed().as_secs() < 60, "too slow to start");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        // cancel in the middle of a sample
+        std::thread::sleep(std::time::Duration::from_millis(7));
+        let c = Instant::now();
+        job.cancel.store(true, Ordering::Relaxed);
+        while !job.done.load(Ordering::Relaxed) {
+            assert!(c.elapsed().as_secs_f32() < 3.0, "the cancel took more than 3 s");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        // no denoiser after a cancel (it cannot be interrupted)
+        assert_eq!(job.denoise_state.load(Ordering::Relaxed), DN_OFF, "a cancelled render must not denoise");
+        // the image is the mean of the samples: the floor far from the cube is about the same on every row, whether
+        // its row belongs to the last, interrupted sample or not (a bias of one sample would show as a step)
+        let n = job.count.load(Ordering::Relaxed);
+        assert!(n >= 3);
+        let w = job.width as usize;
+        let buf = job.buf.lock().unwrap();
+        let row_mean = |y: usize| (0..w).map(|x| buf[(y * w + x) * 3 + 1]).sum::<f32>() / (w as f32 * n as f32);
+        let top: Vec<f32> = (0..60).map(|k| row_mean(k * 20)).collect();
+        for pair in top.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            assert!((a - b).abs() <= 0.25 * a.max(b).max(0.05), "a step between rows ({a} vs {b}): the interrupted sample is not scaled");
+        }
     }
 
     #[test]

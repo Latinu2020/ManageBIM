@@ -34,6 +34,7 @@ mod userprops;
 mod coord;
 mod mcp_tools;
 mod review_actions;
+mod workflow_actions;
 mod measure_types;
 mod search_types;
 mod clash_types;
@@ -214,6 +215,8 @@ pub enum Purpose {
     ExportClashTestsCsv,
     ExportWeb,
     ImportSiteNotes,
+    SaveWorkflow,
+    OpenWorkflow,
     ExportAsBuilt,
     ExportSectionCad,
     ExportSectionPdf,
@@ -714,6 +717,24 @@ pub struct App {
     pub review_open: bool,
     pub review_note: String,
     pub review_level: String,
+    /// Workflows (prototype): the graph (saved in the project), the window, the result of the last run per node and the
+    /// interaction of the canvas (the node being dragged, the wire being drawn)
+    pub workflow: crate::workflow::Graph,
+    pub wf_open: bool,
+    pub wf_results: HashMap<u32, crate::workflow::NodeResult>,
+    pub wf_link: Option<u32>,
+    /// the lists of the model for the pickers (built once, when a picker is first opened)
+    pub wf_scan: Option<crate::workflow::Scan>,
+    /// the picker that is open: (node, parameter), and the text that filters its list
+    pub wf_picker: Option<(u32, usize)>,
+    pub wf_filter: String,
+    /// the pan (pixels) and the zoom of the canvas, and its size on screen
+    pub wf_view: ([f32; 2], f32),
+    pub wf_canvas: [f32; 2],
+    /// a request from the nodes: take the selection of the model into a Selection node / show its elements
+    pub wf_take: Option<u32>,
+    pub wf_show: Option<u32>,
+    pub wf_fit: bool,
     pub health_sel: usize,
     pub health_label: String,
     pub health_history: Vec<crate::health::HealthSnapshot>,
@@ -1085,6 +1106,18 @@ impl App {
             review_open: false,
             review_note: String::new(),
             review_level: String::new(),
+            workflow: Default::default(),
+            wf_open: false,
+            wf_results: HashMap::new(),
+            wf_link: None,
+            wf_scan: None,
+            wf_picker: None,
+            wf_filter: String::new(),
+            wf_view: ([0.0, 0.0], 1.0),
+            wf_canvas: [900.0, 500.0],
+            wf_take: None,
+            wf_show: None,
+            wf_fit: true,
             health_sel: 0,
             health_label: String::new(),
             health_history: Vec::new(),

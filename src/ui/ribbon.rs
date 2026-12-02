@@ -294,6 +294,9 @@ impl App {
             if rbtn(ui, "🧭", "Review", "Assistant review: the steps proposed by the rules of the application or by an AI assistant wait here for your approval - nothing changes until you approve", self.review_open || self.review.pending() > 0, has_models).clicked() {
                 self.review_open = !self.review_open;
             }
+            if rbtn(ui, "🕸", "Workflow", "Workflow (prototype): nodes - Find, Filter, Set property, Select, Hide, Create issue, Report - connected with wires; Preview, then Run", self.wf_open, has_models).clicked() {
+                self.wf_open = !self.wf_open;
+            }
             if rbtn(ui, "🩺", "Health", "Model health: a score from 0 to 100 and a grade for every model, what to fix first, and the trend between versions", self.health_open, has_models).clicked() {
                 self.health_open = !self.health_open;
             }
@@ -1435,6 +1438,19 @@ impl App {
             if rbtn(ui, "❓", "API Help", "Show the scripting API reference and examples", self.script_help_open, true).clicked() {
                 self.script_help_open = !self.script_help_open;
                 self.script_open = true;
+            }
+        });
+        rgroup(ui, "Workflow", |ui| {
+            if rbtn(ui, "🕸", "Workflow", "Workflow: nodes connected with wires - Find, Filter, Set property, Select, Create issue, Report - with lists from the model. Save it in the library and run it again", self.wf_open, true).clicked() {
+                self.wf_open = !self.wf_open;
+            }
+            if rbtn(ui, "▶", "Run", "Run the workflow in the window now (it changes the model; Preview in the window does not)", false, !self.workflow.nodes.is_empty()).clicked() {
+                self.workflow_run(true);
+            }
+            if rbtn(ui, "📂", "Library", "Open the folder of the saved workflows (next to the scripts)", false, true).clicked() {
+                let d = self.workflow_library_dir();
+                let _ = std::fs::create_dir_all(&d);
+                crate::formats::open_with_system(&d);
             }
         });
         rgroup(ui, "Run", |ui| {

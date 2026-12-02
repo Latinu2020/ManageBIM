@@ -650,7 +650,7 @@ impl App {
                 if let Some(a) = args.get("assigned").and_then(|v| v.as_str()) {
                     v.issue.assigned = a.to_string();
                 }
-                v.issue.author = format!("{} (AI assistant)", crate::markup::user_name());
+                v.issue.author = format!("{} ({})", crate::markup::user_name(), args.get("source").and_then(|v| v.as_str()).unwrap_or("AI assistant"));
                 Ok(json!({ "issue": v.name, "guid": v.issue.guid, "elements": ids.len() }))
             }
             "open_model" => {

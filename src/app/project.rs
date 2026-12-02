@@ -425,6 +425,8 @@ impl App {
         *self.origin.lock().unwrap_or_else(|e| e.into_inner()) = None;
         self.health_history.clear();
         self.health_cache = None;
+        self.workflow = Default::default();
+        self.wf_results.clear();
         self.selected.clear();
         self.primary = None;
         self.hidden.clear();
@@ -719,6 +721,7 @@ impl App {
             render: self.render.clone(),
             clash_clearances: self.clash_clearances,
             health_history: self.health_history.clone(),
+            workflow: self.workflow.clone(),
             user_levels: self.level.user.clone(),
             level_zero: self.level.zero,
             use_user_levels: self.level.custom,
@@ -879,6 +882,8 @@ impl App {
         self.render = pf.render;
         self.clash_clearances = pf.clash_clearances.sane();
         self.health_history = pf.health_history;
+        self.workflow = pf.workflow;
+        self.wf_results.clear();
         // the limits from the interface (the project may come damaged or from another version)
         self.render.width = self.render.width.clamp(64, 7680);
         self.render.height = self.render.height.clamp(64, 4320);

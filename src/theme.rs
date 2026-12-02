@@ -1125,6 +1125,7 @@ pub fn ph(s: &str) -> &str {
         "📋" => P::CLIPBOARD_TEXT,
         "📊" => P::CHART_BAR,
         "🩺" => P::HEARTBEAT,
+        "🕸" => P::GRAPH,
         "🖼" => P::IMAGE,
         "📷" => P::CAMERA,
         "📦" => P::PACKAGE,

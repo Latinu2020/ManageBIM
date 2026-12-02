@@ -440,6 +440,25 @@ impl App {
 
     pub fn pathtrace_step(&mut self, ctx: &eframe::egui::Context) {
         let Some(job) = self.pt.job.clone() else { return; };
+        // test hook (tools / manual): MANAGEBIM_TEST_PT_CANCEL=<seconds> presses Cancel after that time, prints how long
+        // the render took to stop, and exits
+        if let Some(after) = std::env::var("MANAGEBIM_TEST_PT_CANCEL").ok().and_then(|v| v.parse::<f32>().ok()) {
+            let el = job.started.elapsed().as_secs_f32();
+            let cancelled = job.cancel.load(std::sync::atomic::Ordering::Relaxed);
+            let done = job.done.load(std::sync::atomic::Ordering::Relaxed);
+            thread_local!(static AT: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) });
+            if !cancelled && !done && el >= after {
+                AT.with(|a| a.set(el));
+                eprintln!("PT_CANCEL pressed at {el:.1} s, samples {}", job.count.load(std::sync::atomic::Ordering::Relaxed));
+                self.cancel_pathtrace();
+            }
+            if cancelled && done {
+                let at = AT.with(|a| a.get());
+                eprintln!("PT_CANCEL stopped {:.2} s after the press, samples {}, denoise state {}", el.min(self.pt.done_at.unwrap_or(el)) - at, job.count.load(std::sync::atomic::Ordering::Relaxed), job.denoise_state.load(std::sync::atomic::Ordering::Relaxed));
+                std::process::exit(0);
+            }
+        }
+
         // The worker holds the mutex while it renders a whole sample. With try_lock
         // we do not block the UI thread (at 512/1024 px the app would otherwise seem frozen).
         let done = job.done.load(std::sync::atomic::Ordering::Relaxed);

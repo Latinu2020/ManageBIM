@@ -171,6 +171,8 @@ impl App {
             Purpose::ExportUserProps => self.export_user_props(&path),
             Purpose::ExportClashTestsCsv => self.export_clash_tests_csv(&path),
             Purpose::ExportWeb => self.export_web(&path),
+            Purpose::SaveWorkflow => self.workflow_save_to(&path),
+            Purpose::OpenWorkflow => self.workflow_open(&path),
             Purpose::ImportSiteNotes => {
                 let text = std::fs::read_to_string(&path).unwrap_or_default();
                 match crate::web::parse_notes(&text) {
@@ -705,6 +707,15 @@ impl App {
                 Purpose::ExportUserProps => d.set_title("Export properties (Excel template)").add_filter("Excel workbook", &["xlsx"]).set_file_name("properties.xlsx").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ImportClashTests => d.set_title("Import Clash Tests").add_filter("Clash tests (Navisworks XML, CSV, Excel)", &["xml", "csv", "xlsx"]).pick_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportClashTestsCsv => d.set_title("Export Clash Tests (CSV)").add_filter("CSV", &["csv"]).set_file_name("clash_tests.csv").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
+                Purpose::SaveWorkflow => {
+                    let lib = self.workflow_library_dir();
+                    let _ = std::fs::create_dir_all(&lib);
+                    d.set_title("Save the workflow").set_directory(&lib).add_filter("ManageBIM workflow", &["mbflow"]).set_file_name(format!("{}.mbflow", self.workflow_file_name())).save_file().map(|p| vec![p.to_string_lossy().to_string()])
+                }
+                Purpose::OpenWorkflow => {
+                    let lib = self.workflow_library_dir();
+                    d.set_title("Open a workflow").set_directory(&lib).add_filter("ManageBIM workflow", &["mbflow"]).pick_file().map(|p| vec![p.to_string_lossy().to_string()])
+                }
                 Purpose::ImportSiteNotes => d.set_title("Import site notes (from the web viewer)").add_filter("Notes", &["json"]).pick_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportWeb => d.set_title("Web viewer (HTML)").add_filter("Web page", &["html"]).set_file_name("model.html").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportAsBuilt => d.set_title("As-built report (Excel)").add_filter("Excel workbook", &["xlsx"]).set_file_name("as_built.xlsx").save_file().map(|p| vec![p.to_string_lossy().to_string()]),

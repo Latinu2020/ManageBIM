@@ -126,7 +126,12 @@ impl App {
                             self.start_pathtrace();
                         }
                     } else {
-                        if ui.button("⏸ Cancel").clicked() {
+                        // stopping can take a moment (the sample in progress, the GPU read-back): say so and do not offer
+                        // the button again
+                        let stopping = self.pt.job.as_ref().is_some_and(|j| j.cancel.load(std::sync::atomic::Ordering::Relaxed));
+                        if stopping {
+                            ui.add_enabled(false, egui::Button::new(crate::i18n::tr("⏸ Stopping…")));
+                        } else if ui.button("⏸ Cancel").clicked() {
                             self.cancel_pathtrace();
                         }
                     }
