@@ -1387,6 +1387,10 @@ fn run_nwd2bimc(exe: &str, path: &str, year: Option<u32>, progress: &dyn Fn(f32,
         return Err(detail);
     }
     progress(0.86, "Reading converted model");
+    // The converted model is the full-detail cache next to the source (the next open reads it instead of converting
+    // again - 35 minutes for a 1.3 GB NWD). A huge model is simplified in memory while it is read, never on disk.
+    let cache = crate::bimc::cache_path(path);
+    let _ = std::fs::copy(&out, &cache);
     let r = crate::bimc::read(&out.to_string_lossy());
     let _ = std::fs::remove_dir_all(&dir);
     r.map(|mut m| {

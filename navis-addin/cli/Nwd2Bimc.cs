@@ -127,7 +127,9 @@ namespace ManageBIM.Navis.Cli
                                     }
                                 }) { IsBackground = true };
                                 watcher.Start();
-                                try { app.ExecuteAddInPlugin("ExportBimc.MBIM", output); }
+                                // MANAGEBIM_NW_SELECT=<depth>:<count>: export only a selection (tests of Send selection)
+                                string sel = Environment.GetEnvironmentVariable("MANAGEBIM_NW_SELECT");
+                                try { if (string.IsNullOrEmpty(sel)) app.ExecuteAddInPlugin("ExportBimc.MBIM", output); else app.ExecuteAddInPlugin("ExportBimc.MBIM", output, "select:" + sel); }
                                 finally { stop.Set(); watcher.Join(1000); }
                             }
                             string log = File.Exists(output + ".log") ? File.ReadAllText(output + ".log") : "";

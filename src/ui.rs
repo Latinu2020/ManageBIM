@@ -172,6 +172,21 @@ impl eframe::App for App {
         if !self.test_window.is_empty() {
             let w = std::mem::take(&mut self.test_window);
             match w.as_str() {
+                "file-menu" => self.test_file_menu = true,
+                // a point cloud in the 2D View: the section box around it, the Top view in the middle of the box
+                "cloud-2d" if !self.loads.is_empty() || self.loaded_models().next().is_none() => self.test_window = w,
+                "cloud-2d" => {
+                    let bb = self.scene_aabb();
+                    if bb.is_valid() {
+                        self.section.enabled = true;
+                        self.section.mode = crate::app::SectionMode::Box;
+                        self.section.bmin = (bb.min - glam::Vec3::splat(1.0)).to_array();
+                        self.section.bmax = (bb.max + glam::Vec3::splat(1.0)).to_array();
+                        self.settings.cad_view = crate::app::CadView::Top;
+                        self.settings.cad_view_pos = std::env::var("MANAGEBIM_TEST_POS").ok().and_then(|v| v.parse().ok()).unwrap_or(0.45);
+                    }
+                    self.sec.preview_open = true;
+                }
                 "clash-map" => {
                     self.show_clash_map = true;
                     if self.clash.tests.first().is_some_and(|t| t.results.is_empty()) {
@@ -710,43 +725,93 @@ impl App {
         }
     }
 
+    /// One row of the File menu: a vector icon, the label and the shortcut at the right. `text` is the (translated)
+    /// label as it was in the old menu: "📂 Open Model…  (Ctrl+O)" -> icon + "Open Model…" + "Ctrl+O". A long
+    /// parenthetical ("(project + models in one file)") is not a shortcut: it moves to the tooltip.
+    fn menu_row(ui: &mut egui::Ui, text: &str) -> egui::Response {
+        let t = text.trim();
+        let (icon, rest) = match t.split_once(' ') {
+            Some((i, r)) if !i.chars().next().map(|c| c.is_alphanumeric()).unwrap_or(true) => (crate::theme::ph(i), r.trim()),
+            _ => ("", t),
+        };
+        let (label, shortcut) = match rest.rsplit_once("  (") {
+            Some((l, sc)) if sc.ends_with(')') && sc.len() <= 9 => (l.trim(), sc.trim_end_matches(')')),
+            Some((l, _)) => (l.trim(), ""),
+            None => (rest, ""),
+        };
+        let w = ui.available_width().max(224.0);
+        let (rect, resp) = ui.allocate_exact_size(EV::new(w, 25.0), egui::Sense::click());
+        if ui.is_rect_visible(rect) {
+            let p = ui.painter();
+            if resp.hovered() {
+                p.rect_filled(rect.shrink2(EV::new(2.0, 1.0)), crate::theme::RADIUS_MD, accent().gamma_multiply(0.20));
+            }
+            let col = ui.visuals().text_color();
+            if !icon.is_empty() {
+                p.text(Pos2::new(rect.min.x + 16.0, rect.center().y), Align2::CENTER_CENTER, icon, crate::theme::icon_font(14.0), if resp.hovered() { accent() } else { ui.visuals().weak_text_color() });
+            }
+            p.text(Pos2::new(rect.min.x + 33.0, rect.center().y), Align2::LEFT_CENTER, label, FontId::proportional(12.5), col);
+            if !shortcut.is_empty() {
+                p.text(Pos2::new(rect.max.x - 10.0, rect.center().y), Align2::RIGHT_CENTER, shortcut, FontId::proportional(10.5), ui.visuals().weak_text_color());
+            }
+        }
+        resp
+    }
+
+    /// A small section title in the File menu.
+    fn menu_title(ui: &mut egui::Ui, title: &str) {
+        ui.add_space(5.0);
+        ui.horizontal(|ui| {
+            ui.add_space(10.0);
+            ui.label(RichText::new(title.to_uppercase()).size(10.0).strong().color(ui.visuals().weak_text_color()));
+        });
+        ui.add_space(1.0);
+    }
+
     fn file_menu(&mut self, ui: &mut egui::Ui) {
-        ui.set_min_width(250.0);
-        if ui.button(crate::i18n::tr("📂 Open Model…  (Ctrl+O)")).clicked() {
+        use crate::i18n::tr;
+        ui.set_max_width(232.0);
+        ui.set_min_width(224.0);
+        ui.spacing_mut().item_spacing.y = 0.0;
+
+        Self::menu_title(ui, tr("Models"));
+        if Self::menu_row(ui, tr("📂 Open Model…  (Ctrl+O)")).clicked() {
             ui.close_menu();
             self.request_path(Purpose::OpenModel { append: false });
         }
-        if ui.button(crate::i18n::tr("➕ Append Model…")).clicked() {
+        if Self::menu_row(ui, tr("➕ Append Model…")).clicked() {
             ui.close_menu();
             self.request_path(Purpose::OpenModel { append: true });
         }
-        if ui.button(crate::i18n::tr("⟳ Refresh Changed Models  (F5)")).on_hover_text("Reload the models whose files were modified on disk").clicked() {
+        if Self::menu_row(ui, tr("⟳ Refresh Changed Models  (F5)")).on_hover_text("Reload the models whose files were modified on disk").clicked() {
             ui.close_menu();
             self.refresh_models(false);
         }
-        if ui.button(crate::i18n::tr("⟳ Reload All Models  (Ctrl+F5)")).clicked() {
+        if Self::menu_row(ui, tr("⟳ Reload All Models  (Ctrl+F5)")).clicked() {
             ui.close_menu();
             self.refresh_models(true);
         }
-        if ui.button(crate::i18n::tr("⚙ Settings…")).on_hover_text("Appearance, fonts / DPI, DWG export, navigation, files").clicked() {
-            ui.close_menu();
-            self.settings_open = true;
-        }
+
+        ui.add_space(3.0);
         ui.separator();
-        if ui.button(crate::i18n::tr("📁 Open Project (.bimr)…")).clicked() {
+        Self::menu_title(ui, tr("Project"));
+        if Self::menu_row(ui, tr("📁 Open Project (.bimr)…")).clicked() {
             ui.close_menu();
             self.request_path(Purpose::OpenProject);
         }
-        if ui.button(crate::i18n::tr("💾 Save Project  (Ctrl+S)")).clicked() {
+        if Self::menu_row(ui, tr("💾 Save Project  (Ctrl+S)")).clicked() {
             ui.close_menu();
             self.save_now();
         }
-        if ui.button(crate::i18n::tr("Save Project As…")).clicked() {
+        if Self::menu_row(ui, &format!("📥 {}", tr("Save Project As…"))).clicked() {
             ui.close_menu();
             self.request_path(Purpose::SaveProject);
         }
-        ui.separator();
-        ui.menu_button(crate::i18n::tr("Recent"), |ui| {
+        if Self::menu_row(ui, &format!("📄 {}", tr("New Project (close all)"))).clicked() {
+            ui.close_menu();
+            self.new_project();
+        }
+        ui.menu_button(RichText::new(format!("        {}", tr("Recent"))).size(12.5), |ui| {
             let recent = self.settings.recent.clone();
             if recent.is_empty() {
                 ui.label(RichText::new("(empty)").weak());
@@ -759,37 +824,44 @@ impl App {
                 }
             }
             ui.separator();
-            if ui.button(crate::i18n::tr("Clear list")).clicked() {
+            if ui.button(tr("Clear list")).clicked() {
                 self.settings.recent.clear();
                 self.settings.save();
                 ui.close_menu();
             }
         });
+
+        ui.add_space(3.0);
         ui.separator();
-        if ui.button(crate::i18n::tr("📦 Export Model Cache (.bimc)")).on_hover_text("Native compact format with all geometry and properties (like NWC), written next to the sources.").clicked() {
-            ui.close_menu();
-            self.export_all_caches();
-        }
-        ui.separator();
-        if ui.button(crate::i18n::tr("New Project (close all)")).clicked() {
-            ui.close_menu();
-            self.new_project();
-        }
-        if ui.button(crate::i18n::tr("📦 Publish .bimd…  (project + models in one file)")).on_hover_text("Like Navisworks NWD: one file with the project and all models - opens on any PC without the source files").clicked() {
+        Self::menu_title(ui, tr("Share"));
+        if Self::menu_row(ui, tr("📦 Publish .bimd…  (project + models in one file)")).on_hover_text("Like Navisworks NWD: one file with the project and all models - opens on any PC without the source files").clicked() {
             ui.close_menu();
             self.request_path(Purpose::PublishBimd);
         }
-        if ui.button(crate::i18n::tr("🌐 Română / English")).on_hover_text(crate::i18n::tr("Interface language: English / Română")).clicked() {
-            self.toggle_language();
+        if Self::menu_row(ui, tr("📦 Export Model Cache (.bimc)")).on_hover_text("Native compact format with all geometry and properties (like NWC), written next to the sources.").clicked() {
             ui.close_menu();
+            self.export_all_caches();
         }
-        if ui.button(crate::i18n::tr("🏠 Start Page")).on_hover_text("Recent files, Open, New - the project stays open until you open something else").clicked() {
+
+        ui.add_space(3.0);
+        ui.separator();
+        Self::menu_title(ui, tr("Application"));
+        if Self::menu_row(ui, tr("🏠 Start Page")).on_hover_text("Recent files, Open, New - the project stays open until you open something else").clicked() {
             ui.close_menu();
             self.show_start = true;
         }
-        if ui.button(crate::i18n::tr("Exit")).clicked() {
+        if Self::menu_row(ui, tr("⚙ Settings…")).on_hover_text("Appearance, fonts / DPI, DWG export, navigation, files").clicked() {
+            ui.close_menu();
+            self.settings_open = true;
+        }
+        if Self::menu_row(ui, tr("🌐 Română / English")).on_hover_text(tr("Interface language: English / Română")).clicked() {
+            self.toggle_language();
+            ui.close_menu();
+        }
+        if Self::menu_row(ui, &format!("🚪 {}", tr("Exit"))).clicked() {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
+        ui.add_space(3.0);
     }
 
     /// Top bar, above the ribbon: search, Model focus, theme, Settings and
@@ -868,6 +940,8 @@ impl App {
                     if ui.add(sb).on_hover_text("Command palette: type a command or an element name").clicked() {
                         self.palette_open = true;
                     }
+                    // right-to-left: this lands just left of the search box
+                    self.groups_menu_button(ui);
                     // right-to-left: the spacer pushes the title block to the left edge of the bar
                     let spare = (ui.available_width() - if self.project_path.is_some() { 320.0 } else { 180.0 }).max(0.0);
                     ui.add_space(spare);

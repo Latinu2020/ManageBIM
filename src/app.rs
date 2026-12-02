@@ -587,6 +587,8 @@ pub struct App {
     /// the next file chosen in the Open dialog opens in a NEW window (set by the start page while a
     /// project is open; cleared by every other file dialog, so a cancelled dialog cannot leak into the next)
     pub open_in_new_window: bool,
+    /// test hook: open the File menu on the next frame (screenshot checks)
+    pub test_file_menu: bool,
     /// start page: sorting (0 last opened, 1 name, 2 modification date, 3 type), search, list / grid
     pub start_sort: u8,
     pub start_search: String,
@@ -977,6 +979,7 @@ impl App {
             show_start: false,
             start_pending: None,
             open_in_new_window: false,
+            test_file_menu: false,
             start_sort: 0,
             start_search: String::new(),
             start_list: false,

@@ -13,12 +13,12 @@ Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open cit
 [![All releases](https://img.shields.io/badge/Linux%20%C2%B7%20FreeBSD-all%20releases-334155?style=for-the-badge&logo=github)](https://github.com/Latinu2020/ManageBIM/releases)
 
 [![Build](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml/badge.svg)](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/version-0.30.19-2563eb)
+![Version](https://img.shields.io/badge/version-0.30.20-2563eb)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20FreeBSD-0078d4)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 ![License](https://img.shields.io/badge/license-MIT-16a34a)
 
-**[Overview](#overview)** · **[Download](#download-and-install)** · **[What's new](#whats-new-in-03017)** · **[Features](#features)** · **[Formats](#supported-formats)** · **[Gallery](#gallery)** · **[Add-ins](#add-ins-for-autodesk-products)** · **[AI / MCP](#ai-connection-mcp)** · **[Build](#building-from-source)**
+**[Overview](#overview)** · **[Download](#download-and-install)** · **[What's new](#whats-new)** · **[Features](#features)** · **[Formats](#supported-formats)** · **[Gallery](#gallery)** · **[Add-ins](#add-ins-for-autodesk-products)** · **[AI / MCP](#ai-connection-mcp)** · **[Build](#building-from-source)**
 
 <img src="docs/images/main-window.png" alt="ManageBIM main window" width="920">
 
@@ -56,17 +56,17 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 ## Download and install
 
-| Platform | Package | Notes |
+| Platform | Download | Notes |
 |---|---|---|
-| **Windows 10 / 11** (x64) | [ManageBIM-Setup-0.30.19.exe](https://github.com/Latinu2020/ManageBIM/releases/latest) | Setup wizard with Revit, Navisworks and AutoCAD / Plant 3D add-ins, OpenCascade runtime, Intel Open Image Denoise, software OpenGL fallback and scanned PBR material library. Per-user install, no administrator rights. |
-| **Windows portable** (x64) | [ManageBIM-0.30.19-windows-x64-portable.zip](https://github.com/Latinu2020/ManageBIM/releases/latest) | The application only, no installation: unzip and run `ManageBIM.exe` (no add-ins). |
-| **Linux** (x86-64) | [ManageBIM-0.30.19-x86_64.AppImage](https://github.com/Latinu2020/ManageBIM/releases/latest) | Single file: `chmod +x` and run. |
-| **FreeBSD** (x86-64) | [ManageBIM-0.30.19-freebsd-x86_64.tar.gz](https://github.com/Latinu2020/ManageBIM/releases/latest) | Unpack and run `./ManageBIM`; requires `pkg install mesa-libs libxkbcommon`. |
+| **Windows 10 / 11** (x64) | [Windows installer](https://github.com/Latinu2020/ManageBIM/releases/latest) | Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, the OpenCascade runtime, Intel Open Image Denoise, a software OpenGL fallback and the scanned PBR material library. Per-user install, no administrator rights. |
+| **Windows portable** (x64) | [Portable package](https://github.com/Latinu2020/ManageBIM/releases/latest) | The application only, no installation: unzip and run (no add-ins). |
+| **Linux** (x86-64) | [AppImage](https://github.com/Latinu2020/ManageBIM/releases/latest) | A single file: make it executable and run. |
+| **FreeBSD** (x86-64) | [FreeBSD package](https://github.com/Latinu2020/ManageBIM/releases/latest) | Unpack and run; requires the `mesa-libs` and `libxkbcommon` packages. |
 
 **Windows notes**
 
 - The installer is not yet code-signed. If SmartScreen appears, choose *More info › Run anyway*.
-- Silent install: `ManageBIM-Setup-<version>.exe /S` — add `/NoAddins` to install the application only.
+- For a silent installation run the installer with `/S`; add `/NoAddins` to install the application only.
 - Installing over an older version replaces the application and the add-ins and keeps your settings.
 
 **Do I need Revit, Navisworks or Plant 3D?** No. ManageBIM is a standalone application: IFC, DWG / DXF, STEP / IGES, glTF, OBJ, FBX, point clouds (E57, LAS / LAZ) and `.bimc` open without any Autodesk program, and clash detection, the Clash Map, the Dashboard reports, 2D drawings, renders, 4D and model checks all work on their own. Only the closed Autodesk formats (**NWD / NWC / NWF / RVT**) need an installed Navisworks to be opened — or export IFC from Revit — and the add-ins naturally need their host program. The installer offers each add-in only when that program is found.
@@ -77,167 +77,66 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 ---
 
-## What's new in 0.30.19
+## What's new
 
-**Clash Map: markups and issues**
-- **Markups are flags on the map, fixed like the clashes** — a viewpoint with markup shows as a flag where its saved camera looks; it never moves when you orbit or pull the section cube, and it follows the same cut rule as the clash dots.
-- **Click a flag to see it in 3D** — the view goes to the saved camera and shows the markup with its text, the viewpoint name, status and comment, and its elements, exactly as saved. Nothing in the viewpoint or the Clash Map section is changed.
-- **⚑ Issue** — creates an issue from the selected clash (camera, the two elements, position); it appears in Viewpoints and as a flag on the map, counted in the legend.
+### 0.30.20
 
-**Dashboard** — a *Since last run* card: clashes new / still open / resolved against the previous run of each test.
+**Very large models**
+- **Models that do not fit in memory now open.** A federated model with hundreds of millions of triangles is simplified while it is read, so it never has to fit in memory at once: every element is kept, with its name, GUID, level and properties, and the small ones stay untouched. A 1.3 GB Navisworks model (730 000 elements, 659 million triangles) opens in about a minute and a half; the number of triangles kept follows the free memory of the computer.
+- **Navisworks: Send selection.** Select a level, a discipline or an area in Navisworks and send only that into ManageBIM, with geometry, colours and every property. A second send updates it live.
+- **Large Navisworks files no longer freeze the import.** The conversion is several times faster (a model of 1.4 million triangles: 54 s → 7 s), shows a real progress bar and keeps the converted model, so the next opening does not convert again.
+
+**Point clouds**
+- **Scans are streamed** while they open: about half the memory, and large scans that were refused before now open (33 million points in 14 seconds).
+- **2D View and Multi-view from a point cloud** — the cut through a scan is drawn as contour points on their own layer, without hidden lines; the drawings of models without a scan are unchanged.
+
+**Interface**
+- **Groups** moved next to the search box; a **Start** button takes you to the start page and **Back** returns to the model.
+- A cleaner, narrower **File** menu with sections, icons and shortcuts.
+
+### 0.30.19
+
+**Coordination**
+- **Markups and issues on the Clash Map.** A viewpoint with markup shows as a flag at the place it looks at and stays where it is when you orbit or move the section. Click it to see the markup, with its text and elements, in 3D. **⚑ Issue** creates an issue from the selected clash.
+- **Dashboard: since the last run** — what is new, still open and resolved against the previous run of each test.
 
 **Files**
-- **Large point clouds open** — a 218 MB scan with 33 million points was refused as a "damaged header"; it opens in 14 s now.
-- **Open dialog** starts with *ManageBIM models (BIMC, BIMD)* and *ManageBIM project (BIMR)*; the Recent list no longer lists a file twice.
+- **Large point clouds open** — a 218 MB scan with 33 million points was refused as a "damaged header"; it opens now.
+- The **Open** dialog starts with the ManageBIM formats; the recent files list no longer repeats a file.
 - **Navisworks files** say on the first open that Navisworks is converting and that the next open comes from the cache.
 
-**Robustness** — fuzzing found a real defect in the `.bimc` reader (corrupted coordinates overflowed); damaged files now give a clear error.
+**Reliability** — automated fuzzing of the file readers found and fixed a defect in the ManageBIM model reader: a damaged file now gives a clear error.
 
-### Previous release — 0.30.18
+### Recent releases
 
-**Clash Map: top-down cut plan**
-- **The cube's top face is the cut** — opening the Clash Map shows the top of the section box in green; the plan is the Top view cut there and shows everything seen from that plane looking down (visible edges, the floor slab included), with the clashes. Pull the cube's top arrow down in 3D and the plan follows; the toolbar shows the cut height.
-- **The 2D View window is untouched** — the Clash Map has its own drawing cache and never changes the 2D View's cut height, face or edge settings.
-
-**Start page**
-- **Back to your model** — from a model, *Start* opens the start page with a **Back to <model>** button (also Esc). Opening another file from the start page opens it in a new window.
-- **First-run dialog** — *Got it* closes it; the welcome cards are centred.
-
-**Diagnostics and robustness**
-- **Help › Open crash log / Diagnostics** — `crash.log` records the version and system; *Diagnostics* saves a plain-text report (version, system, open models). Local only, nothing is sent.
-- **Romanian translations** completed (105 added, with a test that every UI string has a translation).
-- Corrupted-file test run with 300 random corruptions: no panics. Viewport culling measured at 13 ms for 12 million triangles.
-
-### Previous release — 0.30.17
-
-- **Navisworks Live Link works with Revit models (NWC)** — Revit models in Navisworks carry no GUID, so a selection made in ManageBIM was not found. ManageBIM and the Navisworks add-in now also match on the Revit element id of the source file: select an element in ManageBIM and Navisworks selects it and zooms to it. Checked automatically on every release, on the Navisworks sample `Architecture.nwc`.
-- **Clash Map window** — it no longer grows wider than the screen; it can be resized freely again.
-
-### Previous release — 0.30.16
-
-**Live Link that follows you in every program**
-- **Navisworks** — a selection made in ManageBIM or Revit is now found, selected and **framed in the view** for IFC and NWC models (the identifiers are on the element node, not on its geometry). Checked automatically on every release.
-- **Revit** — the selection is framed in the active view without Revit's "searching through closed views" dialog; the **Live Link** button shows when the link is on.
-
-**Plant 3D / AutoCAD** — one icon per command (send, export, levels, attach / reload / detach reference), in the same style as the Navisworks tab.
-
-**Clash advice to your specification** — *Clash Map › Project clearances*: the gap between services, sleeve and opening gaps and the free space above cable trays, saved with the project; the recommendations recalculate.
-
-**Reviewed before release** — test hooks can never close a normal session, opening a project with the Clash Map open keeps the new project's section, and Live Link indexes large Navisworks models without freezing.
-
-### Previous release — 0.30.15
+| Version | Highlights |
+|---|---|
+| **0.30.19** | **Markups and issues on the Clash Map**, a Dashboard comparison with the previous run, large point clouds and the Open dialog |
+| **0.30.18** | **Clash Map top-down plan** — cut at the green top of the section box, with the 2D View left untouched · start page with a way back to the model, and new files opening in a new window · crash diagnostics (local only) · complete Romanian translation |
+| **0.30.17** | **Navisworks Live Link with Revit models** — selection follows in both directions, also for Revit models in NWC · a Clash Map window that fits the screen |
+| **0.30.16** | **Live Link in every program** — the selection is found, selected and framed in Navisworks and Revit · icons for AutoCAD / Plant 3D · clash advice to your own clearances |
+| **0.30.15** | **Technical clash resolution** (reroute and penetrations with real sizes, X / Y / Z location) · the Navisworks **ManageBIM tab** · night light |
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/clash-map.png" alt="Clash Map"><br><sub><b>Clash Map</b> — opens with a section box over the storey of the clash; the <b>Top plane</b> slider moves the plan cut. Every clash has its X / Y / Z coordinates and a technical recommendation with sizes.</sub></td>
-<td width="50%"><img src="docs/images/dashboard.png" alt="Dashboard"><br><sub><b>Dashboard</b> — project health, resolved %, critical open, the most frequent fixes and the priority clashes (click to zoom), also in the PDF / Word report.</sub></td>
+<td width="50%"><img src="docs/images/clash-map.png" alt="Clash Map"><br><sub><b>Clash Map</b> — a plan of the storey with every clash, its coordinates and a technical recommendation.</sub></td>
+<td width="50%"><img src="docs/images/dashboard.png" alt="Dashboard"><br><sub><b>Dashboard</b> — project health, resolved %, critical open and the priority clashes, also in the PDF and Word reports.</sub></td>
 </tr>
 </table>
 
-**Clash resolution, the technical way**
-- **Reroute** — duct under a beam with the exact drop and the straight run two 45° bends need, or a flattened duct of the same area (≤ 4:1); drainage that can only fall; 300 mm free above cable trays; water never above electrical; columns are never cut.
-- **Penetrations** — standard sleeve / opening sizes through walls and slabs, sleeve length = wall / slab thickness, fire stopping matched to the fire rating (damper, collar, pillows), structural approval and the punching-shear distance for load-bearing walls and concrete slabs.
-- **Location** — X / Y / Z in project coordinates (copy button), grid and level, in the Clash Map and on every report sheet.
-
-**Navisworks — its own ManageBIM tab**
-- Send · Coordinate (Issues, Coordination, Levels, Walk path) · Live Link · ManageBIM, each with its own icon; the commands left *Tool add-ins*.
-- **Live Link zooms to the selection** that comes from ManageBIM or Revit (*Zoom to selection* turns it off).
-
-**Also** — Night light slider (0.1–5×) for the 3D view, Ray Trace and renders · release tests for the Dashboard images and a 4K render with materials · a readable Dashboard layout at every window width.
-
 <details>
-<summary><b>Previous release — 0.30.14</b></summary>
+<summary><b>Earlier releases</b></summary>
 
-
-<img src="docs/images/revit-ribbon-0.30.14.png" alt="ManageBIM tab in Revit 2025" width="720">
-
-**Add-ins — a cleaner, more professional ribbon**
-- **Revit**: four controls instead of eight — **Send to ManageBIM ▾** (send / send selection / export BIMC), **Coordinate ▾** (issues / coordination objects / reference model), **Live Link** and **ManageBIM** (all commands). The buttons now show the ManageBIM icon (after an install they had none).
-- **AutoCAD / Plant 3D**: one panel with two split buttons — **Send to ManageBIM ▾** (send / export BIMC / import levels) and **Reference ▾** (attach / reload / detach).
-- Verified on AutoCAD 2025 + Plant 3D and Navisworks Manage 2025 (`tools\test-addins.ps1`: 8 / 8) and live in Revit 2025.
-
-**Dashboard — more detail**
-- New indicators: **Project health** (0–100), **Clashes resolved %** and **Critical open**, coloured green / amber / red.
-- **Priority clashes** table (open, Critical first, deepest penetration first — click to zoom) and **Open by responsible / location / models** breakdowns, also in the PDF and Word reports.
-- The report images **always show the clash**: close-up, other elements dimmed, a section box so nothing stands in front, whatever the clash display settings.
-
-**Clash Map — a proper drawing sheet**
-- Graphic scale bar that follows the zoom, project-north arrow, a hover card on every clash (number, status, severity, depth, both elements, level) and vector icons in the toolbar.
-
-**Renders above 2K**
-- The progress preview no longer re-processes the full image every frame (4K: 311 ms → ~10 ms), and GPU renders read back less data while rendering. Measured with materials, 64 samples: 1080p 5 s · 1440p 7 s · 4K 18 s · 4096×2304 23 s.
-
-**Installer** — the current ManageBIM icon in the sidebar, and "What's new" taken from the CHANGELOG of the version being installed.
-
-**Release checks** — `tools\backcheck.ps1` now really fails on a problem (a scope bug made it always pass) and also checks the `Cargo.lock` versions.
+- **0.30.14** — a cleaner ribbon in every add-in, a more detailed Dashboard (health score, priority clashes), renders above 2K up to 30× faster in the preview.
+- **0.30.7 – 0.30.13** — the Clash Map as a real plan clipped to the section box, glass and curtain walls visible from Navisworks, GPU texture budget, Navisworks Live Link and a local bridge for assistants.
+- **0.30.0 – 0.30.6** — the 2D Clash Map with move suggestions, panel management, PBR textures up to 8K, one-click start of the AI connection.
+- **0.29.6** — first-run welcome, search in Settings, High Contrast theme, workspace presets, colour-blind safe clash colours, contextual help.
+- **0.29.5** — headless model checks for continuous integration, 5D cost estimation, performance measurement from assistants.
+- **0.29.0 – 0.29.2** — GPU path tracing and the interactive Ray Trace view, multi-bounce light, all length units, Level and Storey Manager, the Dashboard report.
 
 </details>
 
-<details>
-<summary><b>Previous releases — 0.30.7 – 0.30.13</b></summary>
-
-Clash Map: real TOP plan at the section height, clipped to the section-box cube, height slider, legend with counts and a full-plan fallback so the sheet is never empty · Navisworks: glass / curtain-wall panels stay visible, Live Link selection sync · GPU texture budget (Auto / 512 MB – 4 GB) for several 8K PBR materials · installer with the real icon and no false "installation failed".
-</details>
-
-<details>
-<summary><b>Previous release — 0.30.6</b></summary>
-
-Maintenance release on top of 0.30.0:
-- **Clash Map window** — now resizes only when *you* drag it: no more moving or growing by itself. The window is small enough to fit any display, and the two-column layout adapts to narrow widths.
-- **Levels on / off** — a `≡ Levels` button in the horizontal toolbar (and in the Clash Map toolbar) shows / hides the level lines; grids + levels defined in the model are visible by default.
-- **Add panel** — the status-bar menu can **Restore all panels** or **Add all panels** as tabs (no panel is lost).
-- **PBR textures up to 8K** — Texture size now offers 512 / 1K / 2K / 4K / 8K; 8K images are uploaded natively when the GPU reports `MAX_TEXTURE_SIZE ≥ 8192` and are downgraded gracefully on older hardware. High resolutions limit the number of loaded layers to stay within GPU memory (one 8K textured material).
-- **🗺 Clash Map** (from 0.30.0, button in the **Coordination** ribbon tab) — a 2D top view of every clash in the test. Clashes are dots coloured by status (red = New, orange = Reviewed, green = Resolved); numbered labels appear when you zoom in. Scroll = zoom, drag = pan, **Reset view** restores the default. Click a dot (or a result in the Clash panel) to focus the 3D camera on that clash.
-- **Move suggestions, purely informative** — for the selected clash the map draws an arrow from the element to the nearest collision-free position (distance + clearance), checked against all nearby elements so it never suggests moving into a third obstacle. The right-hand panel explains **How to fix** in plain language (MEP elements first — pipes, ducts, cable trays are easier to reroute than walls and slabs), lets you change the clash **status** and edit / save **comments**, and has a **🎯 Focus + Section box** button that flies the camera to the clash and wraps the two elements in a section box. Nothing in the model is moved.
-- **Path Trace timer fix** — a GPU job that ends with 0 samples no longer leaves the progress label counting up for ever; the window title no longer claims "CPU" (rendering can run on the GPU).
-- **MCP connection** — the AI connection window has a one-click **Start / Stop server** button in its header, next to the live status.
-- **Verification hardening** — `tools\backcheck.ps1` runs before the build/installer (version consistency, scripts, CHANGELOG, clippy 0 warnings); `verify-release.ps1` also runs the headless `--check` CLI and UI screenshot smoke tests.
-</details>
-
-<details>
-<summary><b>Previous release — 0.30.0</b></summary>
-
-Stability release: Path Trace timer fix, 2D Clash Map with informative move suggestions, backcheck + verification hardening.
-</details>
-
-<details>
-<summary><b>Previous release — 0.29.6</b></summary>
-
-UI/UX polish from the roadmap — the application is functionally complete, these make it easier to discover and use:
-- **Welcome dialog on first run** with the essential shortcuts and an „Open Settings" button.
-- **Search in Settings** — type a keyword to filter the sections (theme, units, shortcuts, files…).
-- **Recently closed panels** in the View › Windows menu, plus **Alt+1..4** to focus Left / Right / Bottom / Properties.
-- **High Contrast theme** (WCAG AA): black / white, yellow accent, strong outlines — in View › Theme and Settings.
-- **Workspace presets** — 4 slots to save / restore the whole panel arrangement.
-- **Colour-blind safe clash colours** (blue / orange) and an **annotation scale** for 3D labels independent of the UI font.
-- **Contextual F1 help** (opens the manual page for the active ribbon tab), **ribbon tab groups** (Groups menu) and shortcut hints in tooltips.
-
-</details>
-
-<details>
-<summary><b>Previous release — 0.29.5</b></summary>
-
-- **Headless model checks for CI** — `ManageBIM --check model.ifc [more] [--ids spec.ids] [--out report.json]` runs quick checks and IDS rules without a window or graphics card. JSON report with every failure; exit codes: 0 (pass), 1 (failures), 2 (load / IDS error).
-- **5D cost estimation** — load a price catalog from Excel / CSV (code, description, unit, unit price, optional budget), price the quantities, compare budget with actual, export to Excel or CSV. Catalog and chosen quantity column saved in the project.
-- **MCP for automated testing** — new tools `get_performance`, `set_performance`, `run_check`, `get_log`, `load_price_catalog`, `get_cost`, `export_cost`. Measure what was drawn, run checks, read errors and verify 5D numbers programmatically.
-- **Performance measurement (C1)** — `get_performance` reports FPS, elements / triangles total vs. drawn, hidden and frustum / section / LOD culled counts, draw calls and point-cloud points.
-- **Notifications and exit** — toasts wrap on several lines; closing the window (X, Alt+F4 or File › Exit) asks for confirmation with Save and close / Close without saving / Cancel.
-- **Top bar** — removed the redundant **Light** button (use View › Lighting); larger **ManageBIM** title on the left with the version beside it.
-- **Code quality / CI** — clippy baseline lowered from 33 to 0 (`as_chunks`, Rust 1.88+); `quality.sh` accepts a zero-warning baseline; FreeBSD memory test no longer assumes `/proc/meminfo` exists.
-
-</details>
-
-<details>
-<summary><b>Older releases (0.29.0 – 0.29.2)</b></summary>
-
-**0.29.2** — Interactive Ray Trace fixes (no black rectangle, no flicker, stable accumulation), damaged HDR/LAZ hardening, OpenGL resource cleanup, functional fixes (light placement, OSNAP Surface, viewpoint state, MEP classification, IFC angles, `run_script` double execution), verification tools (`get_render_status`, `capture_view(live: true)`, `test-raytrace.ps1`, `verify-release.ps1`, fuzz targets).
-
-**0.29.1** — Multi-bounce indirect light (up to 4 bounces, CPU and GPU), faster Ray Trace refinement on fast GPUs (up to 64 samples/frame), stability improvements (damaged LAS, OOM handling, missing data in quantities/4D/reports), new `render_settings` MCP tool, clippy warnings 130 → 33.
-
-**0.29.0** — GPU path tracing and interactive Ray Trace view, all length units including ft-in, OSNAP up to 40 px, Level & Storey Manager, Dashboard report with clash/viewpoint sheets, IFC Mapping window, crash-safe add-ins, damaged file handling, no Visual C++ Redistributable required on Windows.
-</details>
-
-Full history: [CHANGELOG](CHANGELOG.md) · Planned work: [ROADMAP](ROADMAP.md) · Interface guidelines: [DESIGN](docs/DESIGN.md)
+Complete history: [Changelog](CHANGELOG.md) · Planned work: [Roadmap](ROADMAP.md) · Interface guidelines: [Design](docs/DESIGN.md)
 
 ---
 
@@ -250,7 +149,8 @@ Full history: [CHANGELOG](CHANGELOG.md) · Planned work: [ROADMAP](ROADMAP.md) �
 - **Selection Tree** grouped by any property, **Property Tree**, **Find Items** with conditions, selection and search **sets**, **Smart sets** with live value counts and plain-language search, **Select Same Type / Category**.
 - **Navigation** like Navisworks: orbit, pan, walk with gravity and collision, ViewCube, viewpoints, walk paths and animations; adaptive level of detail on large models.
 - **Visual styles**: Realistic, Shaded, Concept, Wireframe and Hidden line; sun shadows by date, time and location.
-- **Point clouds**: one item per scan, LAS split by classification with intensity, returns and GPS time; colour by elevation; measurements snap to scan points.
+- **Point clouds**: one item per scan, LAS split by classification with intensity, returns and GPS time; colour by elevation; measurements snap to scan points; large scans stream in with a controlled memory use; the cut through a scan is drawn in 2D as contour points.
+- **Very large models**: a model that does not fit in memory opens simplified while it is read - every element, name and property is kept; a Navisworks selection can be sent on its own.
 - **Command palette** (Ctrl+K), dockable and floating panels, five themes, interface in **English or Romanian**.
 - **Undo / Redo** for the view and for model changes (properties, colours, materials).
 </details>
@@ -376,10 +276,10 @@ Full history: [CHANGELOG](CHANGELOG.md) · Planned work: [ROADMAP](ROADMAP.md) �
 | Program | Versions | Commands |
 |---|---|---|
 | **Revit** | 2023 – 2026 | Ribbon tab **ManageBIM**: *Send to ManageBIM ▾* (send — live update, send selection, export BIMC), *Coordinate ▾* (issues, coordination objects, reference model), *Live Link*, *ManageBIM* (all commands) |
-| **Navisworks Manage / Simulate** | 2022 – 2026 | Ribbon tab **ManageBIM**: *Send to ManageBIM*, *Export BIMC* · *Issues*, *Coordination*, *Levels*, *Walk path* · *Live Link* (selection sync, *Zoom to selection*) · *ManageBIM* (all commands) |
+| **Navisworks Manage / Simulate** | 2022 – 2026 | Ribbon tab **ManageBIM**: *Send to ManageBIM*, *Send selection*, *Export BIMC* · *Issues*, *Coordination*, *Levels*, *Walk path* · *Live Link* (selection sync, *Zoom to selection*) · *ManageBIM* (all commands) |
 | **AutoCAD / Plant 3D** | 2021 and later | Ribbon tab **ManageBIM**: *Send to ManageBIM ▾* (`BIMCSEND`, `BIMCEXPORT`, `MBLEVELS`), *Reference ▾* (`MBREFERENCE`, `MBREFRELOAD`, `MBREFUNLOAD`) |
 
-The add-ins are installed per user by the setup wizard. Every command runs inside an error guard: an unexpected error is logged to `%LOCALAPPDATA%\ManageBIM\addin.log` and shown in ManageBIM, and never closes the host program.
+The add-ins are installed per user by the setup wizard. Every command runs inside an error guard: an unexpected error is logged locally and shown in ManageBIM, and never closes the host program.
 
 ---
 
@@ -388,14 +288,9 @@ The add-ins are installed per user by the setup wizard. Every command runs insid
 ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol.io) server (**Share › AI connection**). Assistants such as Claude Code, Claude Desktop, OpenCode, VS Code or local Ollama models can find elements, read properties, select, hide and isolate, set properties, run clash tests and scripts, change the render settings and capture the 3D view.
 
 - Off by default; listens on `127.0.0.1` only and requires a bearer token.
-- Ready-to-copy client configurations in the AI connection window; `ManageBIM.exe --mcp-stdio` bridges clients that use stdio.
+- Ready-to-copy client configurations in the AI connection window; a stdio bridge is included for clients that need it.
 - A read-only mode blocks every tool that changes the model.
-- `get_render_status` reports Ray Trace samples, resolution, denoise state and GPU errors; `capture_view(live: true)` returns the accumulated 3D view instead of a new offscreen render.
-- New in 0.30.15: technical clash advice and X / Y / Z coordinates, Clash Map storey section box, Navisworks ribbon tab with Live Link zoom, night light.
-- New in 0.30.14: dashboard health score / priority clashes, Clash Map scale bar + north arrow, faster renders above 2K (`MANAGEBIM_TEST_WINDOW=render` / `dashboard-export` test hooks).
-- New in 0.30.6: 2D Clash Map with move suggestions, editable status / comments and Focus + Section box; one-click MCP start/stop; pre-build backcheck; headless `--check` + UI screenshot smoke in verify-release.
-- New in 0.29.6: welcome dialog, Settings search, recently closed panels, Alt+1..4 focus, High Contrast theme, workspace presets, colour-blind clash colours, contextual F1, annotation scale, ribbon tab groups (all from the UX roadmap).
-- New in 0.29.5: `get_performance`, `set_performance`, `run_check`, `get_log`, `load_price_catalog`, `get_cost`, `export_cost` — full test and 5D verification from the assistant.
+- Assistants can run the model checks, read performance figures and the render status, price quantities against a catalogue (5D) and capture the live 3D view, so a whole review can be automated and verified.
 
 ---
 
@@ -408,107 +303,18 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ---
 
-## Working from another computer
-
-Everything needed is on GitHub, so you can continue on any machine:
-
-```bash
-git clone https://github.com/Latinu2020/ManageBIM.git
-cd ManageBIM
-git checkout v0.30.19       # or stay on main for the newest code
-cargo build --release
-```
-
-On a machine that already has the repository: `git pull` (and `git fetch --tags`). Without compiling, install the setup from [Releases](https://github.com/Latinu2020/ManageBIM/releases) instead.
-
-These are **per machine** and are not in git — copy or redo them after moving:
-
-| What | Where | How to carry it over |
-|---|---|---|
-| Settings (theme, units, texture size, shortcuts) | `%APPDATA%\ManageBIM\settings.json` (`~/.config/ManageBIM` on Linux) | run `powershell -ExecutionPolicy Bypass -File tools\set-recommended-settings.ps1` on the new machine, or copy the file |
-| Recommended texture size (2K — fast, all materials load) | in the settings file | the script above sets it; 8K costs about 1 GB of graphics memory per material |
-| Projects | `.bimr` keeps **absolute** paths to the models | **File › 📦 Publish .bimd…** packs the project and the models into one file (up to 4 GB) — copy that file. Otherwise copy the models together with the `.bimr`, or reopen the IFC / RVT exports |
-| AI connection (MCP) | token and port are stored locally | open **Share › AI connection** and copy the configuration again |
-
----
-
 ## Building from source
 
-Requirements: [Rust](https://rustup.rs) (stable). On Windows also Visual Studio 2022 Build Tools (C++ and .NET) and CMake.
+ManageBIM is written in Rust and builds with a single command:
 
 ```bash
 git clone https://github.com/Latinu2020/ManageBIM.git
 cd ManageBIM
-cargo build --release        # the application and bimc-convert
-cargo test --release         # the test suite
+cargo build --release
+cargo test --release
 ```
 
-The repository is self-contained. OpenCascade (STEP / IGES / BREP) and the Autodesk add-ins are optional; without them the application builds and runs, and those formats report that the runtime is missing. On Windows, `powershell -ExecutionPolicy Bypass -File tools\verify-release.ps1` runs the tests, the clippy/rustfmt gate, the release build with add-ins, the setup wizard, a Ray Trace smoke test through MCP and a SHA256 manifest. `tools\test-raytrace.ps1` can be used on its own; `tools\fuzz.ps1` needs nightly + cargo-fuzz.
-
-<details>
-<summary><b>Windows: add-ins, OpenCascade and the installer</b></summary>
-
-```powershell
-# OpenCascade runtime (STEP / IGES / BREP / ACIS solids), once
-powershell -ExecutionPolicy Bypass -File tools\build-occt.ps1
-
-# add-ins (the Autodesk API reference assemblies are restored by the scripts)
-powershell -ExecutionPolicy Bypass -File revit-addin\build.ps1
-powershell -ExecutionPolicy Bypass -File acad-addin\build.ps1
-powershell -ExecutionPolicy Bypass -File navis-addin\build.ps1
-
-# application and add-in installers
-cargo build --release --features addins
-
-# PBR material library, denoiser and software OpenGL, once
-cargo run --release --bin fetch_pro_library
-powershell -ExecutionPolicy Bypass -File tools\get-oidn.ps1
-powershell -ExecutionPolicy Bypass -File tools\get-mesa.ps1
-
-# setup wizard -> ManageBIM-Setup-<version>.exe
-powershell -ExecutionPolicy Bypass -File tools\make-setup.ps1
-
-# automated add-in test (AutoCAD / Plant 3D, Navisworks, Revit)
-powershell -ExecutionPolicy Bypass -File tools\test-addins.ps1
-```
-</details>
-
-<details>
-<summary><b>Linux and FreeBSD packages</b></summary>
-
-```bash
-# Debian / Ubuntu build dependencies
-sudo apt install pkg-config libx11-dev libxcursor-dev libxrandr-dev libxi-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev
-cargo build --release --bin ManageBIM
-bash packaging/linux/build-appimage.sh      # -> dist/ManageBIM-<version>-x86_64.AppImage
-
-# FreeBSD
-pkg install rust pkgconf libxkbcommon wayland mesa-libs
-cargo build --release --bin ManageBIM
-sh packaging/freebsd/build-tarball.sh       # -> dist/ManageBIM-<version>-freebsd-x86_64.tar.gz
-```
-</details>
-
-<details>
-<summary><b>Cross-compiling the Windows application from Linux</b></summary>
-
-```bash
-rustup target add x86_64-pc-windows-gnu
-sudo apt install gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64
-cargo build --release --target x86_64-pc-windows-gnu --bin ManageBIM --bin bimc-convert
-```
-</details>
-
-**Continuous integration** — every push is built and tested on Windows, Linux and FreeBSD with [GitHub Actions](.github/workflows/build.yml), together with clippy and licence checks. A `v*` tag publishes the Windows setup, the Linux AppImage and the FreeBSD package to [Releases](https://github.com/Latinu2020/ManageBIM/releases).
-
-| Folder | Content |
-|---|---|
-| `src/` | Application (egui / OpenGL), file readers, clash detection, model checker, renderer and path tracer, exporters |
-| `src/bin/` | `bimc-convert` command-line converter and build tools |
-| `revit-addin/`, `acad-addin/`, `navis-addin/` | C# add-ins |
-| `installers/`, `packaging/` | Windows setup wizard; Linux AppImage and FreeBSD packaging |
-| `tests/` | Integration, robustness and endurance tests |
-| `tools/` | Build, packaging and add-in test scripts |
+The repository is self-contained. The OpenCascade runtime (STEP / IGES / BREP) and the Autodesk add-ins are optional: without them the application builds and runs, and those formats report that the runtime is missing. The Windows installer, the add-ins, the Linux AppImage and the FreeBSD package, cross-compilation and the release checks are described in the **[developer guide](docs/BUILDING.md)**. Every push is built and tested on Windows, Linux and FreeBSD with [GitHub Actions](.github/workflows/build.yml), together with static analysis and licence checks; a version tag publishes the installer and the packages to [Releases](https://github.com/Latinu2020/ManageBIM/releases).
 
 Further documentation: [BIMC file format](BIMC_FORMAT.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Third-party components](THIRD_PARTY.md)
 
@@ -516,7 +322,7 @@ Further documentation: [BIMC file format](BIMC_FORMAT.md) · [Changelog](CHANGEL
 
 ## Project status and support
 
-ManageBIM is under active development; releases follow [the changelog](CHANGELOG.md). Bug reports and feature requests are welcome in [GitHub Issues](https://github.com/Latinu2020/ManageBIM/issues) — please include the ManageBIM version (**Help › About**), the operating system and, for crashes, `crash.log` from `%APPDATA%\ManageBIM` (Windows).
+ManageBIM is under active development; releases follow [the changelog](CHANGELOG.md). Bug reports and feature requests are welcome in [GitHub Issues](https://github.com/Latinu2020/ManageBIM/issues) — please include the ManageBIM version (**Help › About**), the operating system and, for crashes, the report from **Help › Diagnostics** or **Help › Open crash log** (both stay on your computer).
 
 ---
 

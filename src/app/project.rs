@@ -109,7 +109,9 @@ impl App {
                 .unwrap_or_else(|e| Err(format!("Internal error while reading the file: {}", panic_text(&e))))
             });
             let res = loaded.map(|raw| {
-                if auto_cache && is_ifc && note.is_none() {
+                // a model simplified to fit in memory is never written back as the cache (that would replace the full one)
+                let simplified = raw.info.iter().any(|(k, _)| k == "Simplified");
+                if auto_cache && is_ifc && note.is_none() && !simplified && !crate::bimc::fresh_cache(&p2).is_some_and(|c| std::fs::metadata(&c).map(|m| m.len() > 0).unwrap_or(false)) {
                     prog(0.95, "Writing cache (.bimc)");
                     let cp = crate::bimc::cache_path(&p2);
                     note = Some(match crate::bimc::write(&raw, &cp) {

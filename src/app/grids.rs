@@ -609,6 +609,10 @@ impl App {
             });
             segs.extend(self.section_projection(view, axis, value, pclip, &models, &to2d, edges));
         }
+        // point clouds: contour dots on their own layer, added after everything above (nothing there is changed)
+        if !plan {
+            segs.extend(self.cloud_contour(axis, value, clip, &models, &to2d));
+        }
         if segs.is_empty() {
             return None;
         }
@@ -682,6 +686,51 @@ impl App {
             segs.extend(extra);
         }
         Some((segs, texts, axis, value))
+    }
+
+    /// The point clouds in the 2D View, the Multi-view and their DWG / PDF export: the points that lie in a thin slab
+    /// around the cut plane - the contour of what the plane cuts - as dots on the CLOUD layer. No hidden lines: a
+    /// scan has no surfaces to hide behind. Models without a point cloud add nothing, so the mesh drawing
+    /// (cut lines, edges, hatch) is exactly what it was.
+    fn cloud_contour(&self, axis: usize, value: f32, clip: Option<([f32; 3], [f32; 3])>, models: &[(usize, Arc<Model>)], to2d: &dyn Fn(Vec3) -> [f64; 2]) -> CadSegs {
+        /// half the thickness of the slab around the cut plane (m)
+        const SLAB: f32 = 0.05;
+        /// a scan is far denser than a drawing: one dot per 1 cm cell
+        const CELL: f64 = 100.0;
+        const MAX_DOTS: usize = 400_000;
+        /// the length of a dot (m): a tiny dash, a point in the 2D view and in the DWG
+        const DOT: f64 = 0.004;
+        let mut out: CadSegs = Vec::new();
+        for (mi, m) in models {
+            let Some(pc) = &m.cloud else { continue };
+            let mut seen: std::collections::HashSet<(i64, i64)> = std::collections::HashSet::new();
+            for &(ei, start, n) in &pc.scans {
+                let id = ElemId { m: *mi as u32, e: ei };
+                if self.hidden.contains(&id) || m.elements.get(ei as usize).is_none_or(|e| e.default_hidden) {
+                    continue;
+                }
+                let end = ((start + n) as usize).min(pc.pos.len());
+                for p in &pc.pos[(start as usize).min(end)..end] {
+                    if (p[axis] - value).abs() > SLAB {
+                        continue;
+                    }
+                    if let Some((a, b)) = clip {
+                        if (0..3).any(|d| p[d] < a[d] - 1e-3 || p[d] > b[d] + 1e-3) {
+                            continue;
+                        }
+                    }
+                    let q = to2d(*p);
+                    if !seen.insert(((q[0] * CELL).round() as i64, (q[1] * CELL).round() as i64)) {
+                        continue;
+                    }
+                    out.push(("CLOUD".to_string(), [q[0], q[1], q[0] + DOT, q[1]]));
+                    if out.len() >= MAX_DOTS {
+                        return out;
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// Visible / hidden lines beyond the cut plane (VISIBLE / HIDDEN layers), with a cache:

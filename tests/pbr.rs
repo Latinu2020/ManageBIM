@@ -66,8 +66,10 @@ fn freepbr_names_are_detected() {
     assert_eq!(name("Metal063_2K-PNG_NormalDX.png"), Some("normal"));
     assert_eq!(name("Metal063_2K-PNG_Roughness.png"), Some("roughness"));
     assert_eq!(name("Metal063_2K-PNG_Displacement.png"), Some("height"));
-    let zip = r"C:\Users\Home\Downloads\Metal063_2K-PNG.zip";
-    if std::path::Path::new(zip).exists() {
+    // optional: a downloaded ambientCG pack (MANAGEBIM_TEST_PBR_ZIP=<path to Metal063_2K-PNG.zip>); skipped when not set
+    let zip_path = std::env::var("MANAGEBIM_TEST_PBR_ZIP").unwrap_or_default();
+    let zip = zip_path.as_str();
+    if !zip.is_empty() && std::path::Path::new(zip).exists() {
         let dir = std::env::temp_dir().join("mb_pbr_metal063");
         let _ = std::fs::remove_dir_all(&dir);
         let m = bimrust::materials::import_pbr(zip, &dir).expect("Metal063 zip");

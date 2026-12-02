@@ -27,36 +27,30 @@ impl App {
                 let fb = egui::Button::new(crate::theme::icon_job("≡", crate::i18n::tr("File "), 14.0, ftxt)).fill(accent()).rounding(crate::theme::RADIUS_MD).min_size(EV::new(78.0, 26.0));
                 let r = ui.add(fb);
                 let popup = ui.make_persistent_id("file_menu");
+                if std::mem::take(&mut self.test_file_menu) {
+                    ui.memory_mut(|m| m.open_popup(popup));
+                }
                 if r.clicked() {
                     ui.memory_mut(|m| m.toggle_popup(popup));
                 }
                 egui::popup_below_widget(ui, popup, &r, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| self.file_menu(ui));
                 ui.add_space(4.0);
-                // grouped tabs: Modeling / Coordination / Output / Advanced (collapsible menu)
-                let groups: [(&str, &[usize]); 4] = [
-                    ("Modeling", &[0, 1, 2]),
-                    ("Coordination", &[3, 4, 5, 6, 7]),
-                    ("Output", &[8, 9, 10, 11]),
-                    ("Advanced", &[12, 13]),
-                ];
-                let tab_names = ["Home", "Select", "Viewpoint", "Review", "Sections", "Annotation", "BIM", "Coordination", "Analyze", "Render", "Export", "Share", "Script", "View"];
-                let gr = ui.add(egui::Button::new(RichText::new("Groups ⏷").size(12.0)).fill(Color32::TRANSPARENT).stroke(Stroke::NONE).rounding(crate::theme::RADIUS_LG).min_size(EV::new(62.0, 26.0)));
-                let gid = ui.make_persistent_id("tab_groups");
-                if gr.clicked() { ui.memory_mut(|m| m.toggle_popup(gid)); }
-                egui::popup_below_widget(ui, gid, &gr, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
-                    ui.set_min_width(170.0);
-                    for (gname, tabs) in groups {
-                        ui.label(RichText::new(gname).size(11.0).strong().color(accent()));
-                        for &i in tabs.iter() {
-                            if ui.selectable_label(self.ribbon_tab == i, crate::i18n::tr(tab_names[i])).clicked() {
-                                self.ribbon_tab = i;
-                                self.settings.ribbon_mode = crate::theme::RibbonMode::Full;
-                                ui.close_menu();
-                            }
-                        }
-                        ui.add_space(3.0);
+                // Start page <-> back to the model: one button (the place of the old Groups menu); the project stays open
+                if self.has_open_project() {
+                    use egui_phosphor::regular::{ARROW_LEFT, HOUSE};
+                    let on_start = self.show_start;
+                    let (icon, label, tip) = if on_start {
+                        (ARROW_LEFT, crate::i18n::tr("Back"), "Back to your model (Esc)")
+                    } else {
+                        (HOUSE, crate::i18n::tr("Start"), "Start page: recent files, Open, New - the project stays open, the button brings you back")
+                    };
+                    let col = if on_start { Color32::WHITE } else { ui.visuals().text_color() };
+                    let fill = if on_start { accent() } else { Color32::TRANSPARENT };
+                    let b = egui::Button::new(crate::theme::icon_job(icon, label, 12.5, col)).fill(fill).stroke(Stroke::NONE).rounding(crate::theme::RADIUS_LG).min_size(EV::new(72.0, 26.0));
+                    if ui.add(b).on_hover_text(tip).clicked() {
+                        self.show_start = !on_start;
                     }
-                });
+                }
                 ui.add_space(4.0);
                 // The tabs now have the full width: the top bar is separate.
                 // Scrolling remains only for very narrow windows.
@@ -1060,6 +1054,37 @@ impl App {
         }
         self.colors_dirty = true;
         self.toast(format!("Applied '{}'", t.name));
+    }
+
+    /// The grouped tabs menu (Modeling / Coordination / Output / Advanced), in the top bar next to the search box.
+    pub(super) fn groups_menu_button(&mut self, ui: &mut egui::Ui) {
+        let groups: [(&str, &[usize]); 4] = [
+            ("Modeling", &[0, 1, 2]),
+            ("Coordination", &[3, 4, 5, 6, 7]),
+            ("Output", &[8, 9, 10, 11]),
+            ("Advanced", &[12, 13]),
+        ];
+        let tab_names = ["Home", "Select", "Viewpoint", "Review", "Sections", "Annotation", "BIM", "Coordination", "Analyze", "Render", "Export", "Share", "Script", "View"];
+        let gr = ui.add(egui::Button::new(RichText::new("Groups ⏷").size(11.5).color(ui.visuals().text_color())).fill(ui.visuals().window_fill).stroke(Stroke::NONE).rounding(7.0).min_size(EV::new(70.0, 22.0)));
+        let gr = gr.on_hover_text("Ribbon tabs grouped by task: Modeling, Coordination, Output, Advanced");
+        let gid = ui.make_persistent_id("tab_groups");
+        if gr.clicked() {
+            ui.memory_mut(|m| m.toggle_popup(gid));
+        }
+        egui::popup_below_widget(ui, gid, &gr, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+            ui.set_min_width(170.0);
+            for (gname, tabs) in groups {
+                ui.label(RichText::new(gname).size(11.0).strong().color(accent()));
+                for &i in tabs.iter() {
+                    if ui.selectable_label(self.ribbon_tab == i, crate::i18n::tr(tab_names[i])).clicked() {
+                        self.ribbon_tab = i;
+                        self.settings.ribbon_mode = crate::theme::RibbonMode::Full;
+                        ui.close_menu();
+                    }
+                }
+                ui.add_space(3.0);
+            }
+        });
     }
 
     pub(super) fn ribbon_view(&mut self, ui: &mut egui::Ui) {

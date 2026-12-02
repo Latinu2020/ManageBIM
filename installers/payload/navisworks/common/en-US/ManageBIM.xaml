@@ -8,6 +8,7 @@
     <RibbonPanel x:Uid="ID_MB_PanelSend">
       <RibbonPanelSource x:Uid="ID_MB_PanelSendSource" Title="Send" KeyTip="S">
         <local:NWRibbonButton x:Uid="ID_MB_Send" Id="ID_MB_Send" Size="Large" ShowText="True" Orientation="Vertical" KeyTip="S" />
+        <local:NWRibbonButton x:Uid="ID_MB_SendSel" Id="ID_MB_SendSel" Size="Large" ShowText="True" Orientation="Vertical" KeyTip="D" />
         <local:NWRibbonButton x:Uid="ID_MB_Export" Id="ID_MB_Export" Size="Large" ShowText="True" Orientation="Vertical" KeyTip="E" />
       </RibbonPanelSource>
     </RibbonPanel>

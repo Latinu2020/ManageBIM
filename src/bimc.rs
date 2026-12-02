@@ -473,7 +473,12 @@ fn read_element_v3(r: &mut R, strs: &[String], lim: usize, shared: &mut Vec<(Vec
 }
 
 /// v2: independent chunks, each compressed separately (written as the export goes).
-fn decode_v2(mut b: &[u8]) -> Result<RawModel, String> {
+fn decode_v2(mut b: &[u8], budget: Option<usize>) -> Result<RawModel, String> {
+    // pass 1 (only for a model over the budget): the triangles of every element, to find the cap per element
+    let plan = match budget {
+        Some(bud) => plan_cap(b, bud)?,
+        None => None,
+    };
     let mut strs: Vec<String> = Vec::new();
     let mut elements = Vec::new();
     let mut info = Vec::new();
@@ -508,8 +513,13 @@ fn decode_v2(mut b: &[u8]) -> Result<RawModel, String> {
             2 => {
                 let n = r.n(lim)?;
                 elements.reserve(n);
+                let first = elements.len();
                 for _ in 0..n {
                     elements.push(read_element(&mut r, &strs, lim, &mut verts)?);
+                }
+                if let Some((cap, _)) = plan {
+                    use rayon::prelude::*;
+                    elements[first..].par_iter_mut().for_each(|e| simplify_element(e, cap));
                 }
             }
             3 => {
@@ -528,7 +538,263 @@ fn decode_v2(mut b: &[u8]) -> Result<RawModel, String> {
             _ => {} // future types: ignored
         }
     }
+    if let Some((cap, total)) = plan {
+        let kept: u64 = elements.iter().map(|e| e.tris.len() as u64).sum();
+        info.push(("Simplified".into(), format!("{total} -> {kept} triangles (at most {cap} per element)")));
+        warnings.push(format!(
+            "Large model simplified to fit in memory: {total} triangles in the file, {kept} loaded (every element keeps at most {cap}). \
+             Names, properties and positions are unchanged and the file on disk is untouched. MANAGEBIM_TRI_BUDGET=<millions of triangles> changes the limit."
+        ));
+    }
     Ok(RawModel { elements, info, warnings })
+}
+
+/// Pass 1: the triangle count of every element (the chunks are decoded but no geometry is built), then the cap per
+/// element: the largest C with sum(min(triangles, C)) <= budget. None = the model fits, nothing to do.
+fn plan_cap(mut b: &[u8], budget: usize) -> Result<Option<(usize, u64)>, String> {
+    let mut counts: Vec<u32> = Vec::new();
+    loop {
+        if b.len() < 9 {
+            return Err("Incomplete .bimc (the export was interrupted or the file is truncated).".into());
+        }
+        let kind = b[0];
+        let raw = u32::from_le_bytes([b[1], b[2], b[3], b[4]]) as usize;
+        let comp = u32::from_le_bytes([b[5], b[6], b[7], b[8]]) as usize;
+        let body = b.get(9..9 + comp).ok_or("Incomplete .bimc chunk")?;
+        b = &b[9 + comp..];
+        if kind == 0 {
+            break;
+        }
+        if kind != 2 {
+            continue;
+        }
+        let data = if raw == 0 { Vec::new() } else { miniz_oxide::inflate::decompress_to_vec_with_limit(body, raw).map_err(|e| format!("Corrupt .bimc chunk (deflate): {e:?}"))? };
+        let lim = data.len();
+        let mut r = R { b: &data, p: 0 };
+        let n = r.n(lim)?;
+        for _ in 0..n {
+            // the same layout as read_element, reading the numbers without building anything
+            for _ in 0..4 {
+                r.u()?;
+            }
+            r.u()?;
+            let np = r.n(lim)?;
+            for _ in 0..np * 3 {
+                r.u()?;
+            }
+            let nv = r.n(lim)?;
+            let nt = r.n(lim)?;
+            for _ in 0..nv * 3 + nt * 3 {
+                r.u()?;
+            }
+            let nr = r.n(lim)?;
+            for _ in 0..nr {
+                r.u()?;
+                r.n(nt)?;
+            }
+            counts.push(nt.min(u32::MAX as usize) as u32);
+        }
+    }
+    let total: u64 = counts.iter().map(|&c| c as u64).sum();
+    if total <= budget as u64 {
+        return Ok(None);
+    }
+    let (mut lo, mut hi) = (12usize, counts.iter().copied().max().unwrap_or(12).max(12) as usize);
+    let cost = |c: usize| -> u64 { counts.iter().map(|&n| (n as usize).min(c) as u64).sum() };
+    // the largest cap that fits (at least 12: a box)
+    while lo < hi {
+        let mid = lo + (hi - lo).div_ceil(2);
+        if cost(mid) <= budget as u64 {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    Ok(Some((lo, total)))
+}
+
+/// Simplifies an element to about `cap` triangles by vertex clustering: the vertices are snapped to a grid, the
+/// ones in a cell become one (their mean), degenerate and duplicate triangles go. The grid is the finest one that
+/// stays within the cap; each kept triangle keeps the colour of the first source triangle in it. An element at or
+/// under the cap is not touched.
+pub fn simplify_element(e: &mut RawElement, cap: usize) {
+    let n = e.tris.len();
+    if n <= cap || cap == 0 {
+        return;
+    }
+    let (mut lo, mut hi) = (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY));
+    for t in &e.tris {
+        for v in t {
+            lo = lo.min(*v);
+            hi = hi.max(*v);
+        }
+    }
+    let ext = hi - lo;
+    let size = ext.x.max(ext.y).max(ext.z);
+    if !(size.is_finite() && size > 0.0) {
+        return;
+    }
+    // the finest grid (largest N cells along the longest side) whose result stays within the cap. A surface of
+    // t triangles gives about t = c * N^2 clusters, so the first guess is close; the bracket around it is checked
+    // (the counts stop early once they pass the cap) and bisected: ~6 passes instead of 14.
+    let fits = |n: usize| cluster_count(&e.tris, lo, size / n as f64, cap) <= cap;
+    let guess = ((cap as f64 / 2.0).sqrt().round() as usize).clamp(2, 8192);
+    let (mut nlo, mut nhi);
+    if fits(guess) {
+        // grow until it no longer fits
+        nlo = guess;
+        nhi = guess;
+        while nhi < 8192 {
+            nhi = (nhi * 2).min(8192);
+            if fits(nhi) {
+                nlo = nhi;
+            } else {
+                break;
+            }
+        }
+        if nlo == nhi {
+            nhi = nlo; // fits even at the finest grid
+        }
+    } else {
+        nhi = guess - 1;
+        nlo = 2;
+        // shrink until it fits
+        let mut t = guess / 2;
+        while t > 2 {
+            if fits(t) {
+                nlo = t;
+                break;
+            }
+            nhi = t - 1;
+            t /= 2;
+        }
+    }
+    while nlo < nhi {
+        let mid = nlo + (nhi - nlo).div_ceil(2);
+        if fits(mid) {
+            nlo = mid;
+        } else {
+            nhi = mid - 1;
+        }
+    }
+    let cell = size / nlo as f64;
+    let (tris, colors) = cluster_build(&e.tris, &e.colors, lo, cell);
+    if tris.is_empty() {
+        // everything collapsed: the bounding box (12 triangles) keeps the element visible and clashable
+        let c = |x: f64, y: f64, z: f64| DVec3::new(if x == 0.0 { lo.x } else { hi.x }, if y == 0.0 { lo.y } else { hi.y }, if z == 0.0 { lo.z } else { hi.z });
+        let q = [c(0., 0., 0.), c(1., 0., 0.), c(1., 1., 0.), c(0., 1., 0.), c(0., 0., 1.), c(1., 0., 1.), c(1., 1., 1.), c(0., 1., 1.)];
+        let f = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];
+        let col = e.colors.first().copied().unwrap_or([200, 200, 200, 255]);
+        e.tris = f.iter().map(|t| [q[t[0]], q[t[1]], q[t[2]]]).collect();
+        e.colors = vec![col; 12];
+    } else {
+        e.tris = tris;
+        e.colors = colors;
+    }
+}
+
+/// FxHash: a multiply-rotate hash for the small integer keys of the clustering (SipHash was most of the time)
+#[derive(Default, Clone, Copy)]
+struct FxHasher(u64);
+
+impl FxHasher {
+    #[inline]
+    fn add(&mut self, w: u64) {
+        self.0 = (self.0.rotate_left(5) ^ w).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
+impl std::hash::Hasher for FxHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.add(*b as u64);
+        }
+    }
+    #[inline]
+    fn write_u32(&mut self, i: u32) {
+        self.add(i as u64);
+    }
+    #[inline]
+    fn write_i32(&mut self, i: i32) {
+        self.add(i as u32 as u64);
+    }
+    #[inline]
+    fn write_usize(&mut self, i: usize) {
+        self.add(i as u64);
+    }
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+type FastMap<K, V> = HashMap<K, V, std::hash::BuildHasherDefault<FxHasher>>;
+type FastSet<K> = std::collections::HashSet<K, std::hash::BuildHasherDefault<FxHasher>>;
+
+fn cell_of(v: DVec3, lo: DVec3, cell: f64) -> (i32, i32, i32) {
+    let q = (v - lo) / cell;
+    (q.x as i32, q.y as i32, q.z as i32)
+}
+
+/// the number of triangles that survive the clustering with this cell size (no geometry built)
+fn cluster_count(tris: &[[DVec3; 3]], lo: DVec3, cell: f64, limit: usize) -> usize {
+    let mut ids: FastMap<(i32, i32, i32), u32> = FastMap::default();
+    let mut seen: FastSet<[u32; 3]> = FastSet::default();
+    for t in tris {
+        let mut k = [0u32; 3];
+        for (i, v) in t.iter().enumerate() {
+            let len = ids.len() as u32;
+            k[i] = *ids.entry(cell_of(*v, lo, cell)).or_insert(len);
+        }
+        if k[0] != k[1] && k[1] != k[2] && k[0] != k[2] {
+            k.sort_unstable();
+            seen.insert(k);
+            if seen.len() > limit {
+                return seen.len(); // already over the cap: the exact number does not matter
+            }
+        }
+    }
+    seen.len()
+}
+
+fn cluster_build(tris: &[[DVec3; 3]], colors: &[[u8; 4]], lo: DVec3, cell: f64) -> (Vec<[DVec3; 3]>, Vec<[u8; 4]>) {
+    let mut ids: FastMap<(i32, i32, i32), u32> = FastMap::default();
+    let mut sum: Vec<(DVec3, u32)> = Vec::new();
+    let mut seen: FastSet<[u32; 3]> = FastSet::default();
+    let mut out: Vec<([u32; 3], usize)> = Vec::new();
+    for (ti, t) in tris.iter().enumerate() {
+        let mut k = [0u32; 3];
+        for (i, v) in t.iter().enumerate() {
+            let id = match ids.get(&cell_of(*v, lo, cell)) {
+                Some(&id) => id,
+                None => {
+                    let id = sum.len() as u32;
+                    ids.insert(cell_of(*v, lo, cell), id);
+                    sum.push((DVec3::ZERO, 0));
+                    id
+                }
+            };
+            sum[id as usize].0 += *v;
+            sum[id as usize].1 += 1;
+            k[i] = id;
+        }
+        if k[0] != k[1] && k[1] != k[2] && k[0] != k[2] {
+            let mut sorted = k;
+            sorted.sort_unstable();
+            if seen.insert(sorted) {
+                out.push((k, ti)); // the winding and the colour of the first source triangle
+            }
+        }
+    }
+    let pos: Vec<DVec3> = sum.iter().map(|(s, c)| *s / (*c).max(1) as f64).collect();
+    let mut t2 = Vec::with_capacity(out.len());
+    let mut c2 = Vec::with_capacity(out.len());
+    for (k, ti) in out {
+        t2.push([pos[k[0] as usize], pos[k[1] as usize], pos[k[2] as usize]]);
+        c2.push(colors.get(ti).copied().unwrap_or([200, 200, 200, 255]));
+    }
+    (t2, c2)
 }
 
 /// v2 from Rust (the same structure as the Navisworks add-in) - used in tests and for very large models.
@@ -589,6 +855,12 @@ pub fn encode_v2(raw: &RawModel, chunk_elements: usize) -> Vec<u8> {
 }
 
 pub fn decode(data: &[u8]) -> Result<RawModel, String> {
+    decode_budget(data, None)
+}
+
+/// `decode` with a triangle budget: for a chunked (v2) file bigger than the budget every element gets a cap and the
+/// ones above it are simplified while they are read, so the whole model is never in memory. Other layouts: full detail.
+pub fn decode_budget(data: &[u8], budget: Option<usize>) -> Result<RawModel, String> {
     if data.len() < 8 || &data[0..4] != MAGIC {
         return Err("Not a ManageBIM cache file (.bimc).".into());
     }
@@ -601,7 +873,7 @@ pub fn decode(data: &[u8]) -> Result<RawModel, String> {
         if flags & 0xff != 2 {
             return Err(format!("Unknown .bimc v2 layout ({flags})"));
         }
-        return decode_v2(&data[8..]);
+        return decode_v2(&data[8..], budget);
     }
     let payload = match flags & 0xff {
         0 => {
@@ -687,8 +959,31 @@ pub fn write(raw: &RawModel, path: &str) -> Result<usize, String> {
 }
 
 pub fn read(path: &str) -> Result<RawModel, String> {
+    let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    // A file under 120 MB holds at most ~50 M triangles: it is never simplified. MANAGEBIM_TRI_BUDGET (millions of
+    // triangles) forces a budget on any chunked (v2) file - for tests and for people who want a lighter model.
+    let forced = std::env::var("MANAGEBIM_TRI_BUDGET").is_ok();
+    let budget = (len > 120 << 20 || forced).then(triangle_budget);
+    read_budget(path, budget)
+}
+
+/// Like `read`, with an explicit triangle budget (None = full detail).
+pub fn read_budget(path: &str, budget: Option<usize>) -> Result<RawModel, String> {
     let data = std::fs::read(path).map_err(|e| format!("Cannot read file: {e}"))?;
-    decode(&data)
+    decode_budget(&data, budget)
+}
+
+/// How many triangles ManageBIM can hold: a triangle costs about 120 bytes (the model, its index and the graphics
+/// card copy), at most 45 % of the free memory is used, between 4 and 60 million triangles.
+/// MANAGEBIM_TRI_BUDGET=<millions> overrides it.
+pub fn triangle_budget() -> usize {
+    if let Some(m) = std::env::var("MANAGEBIM_TRI_BUDGET").ok().and_then(|v| v.trim().parse::<f64>().ok()) {
+        return ((m * 1e6) as usize).max(1_000);
+    }
+    match crate::app::available_memory() {
+        Some(free) => ((free as f64 * 0.45 / 120.0) as usize).clamp(4_000_000, 60_000_000),
+        None => 30_000_000,
+    }
 }
 
 /// Cache path next to a source model: `model.ifc` -> `model.ifc.bimc`
@@ -767,5 +1062,105 @@ mod overflow_tests {
     fn corrupt_triangle_deltas_are_an_error_not_an_overflow() {
         let b = element_bytes(&[0, 0, 0], &[i64::MAX, i64::MAX, 0], 1);
         assert!(matches!(read(&b), Err(e) if e.contains("Bad triangle index")));
+    }
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::*;
+
+    /// a UV sphere with about `n` triangles
+    fn sphere(n: usize, r: f64, at: DVec3) -> Vec<[DVec3; 3]> {
+        let seg = ((n as f64 / 2.0).sqrt().ceil() as usize).max(3);
+        let p = |i: usize, j: usize| {
+            let (a, b) = (std::f64::consts::PI * i as f64 / seg as f64, std::f64::consts::TAU * j as f64 / seg as f64);
+            at + DVec3::new(r * a.sin() * b.cos(), r * a.sin() * b.sin(), r * a.cos())
+        };
+        let mut t = Vec::new();
+        for i in 0..seg {
+            for j in 0..seg {
+                t.push([p(i, j), p(i + 1, j), p(i, j + 1)]);
+                t.push([p(i + 1, j), p(i + 1, j + 1), p(i, j + 1)]);
+            }
+        }
+        t
+    }
+
+    fn el(name: &str, tris: Vec<[DVec3; 3]>, grey: u8) -> RawElement {
+        let n = tris.len();
+        RawElement { name: name.into(), ifc_type: "IfcPipeFitting".into(), guid: format!("g-{name}"), storey: "L1".into(), props: vec![Prop { group: "G".into(), name: "N".into(), value: name.into() }], tris, colors: vec![[grey, grey, grey, 255]; n], default_hidden: false }
+    }
+
+    fn model() -> RawModel {
+        let mut elements = vec![el("big", sphere(20_000, 1.0, DVec3::ZERO), 10), el("big2", sphere(8_000, 0.5, DVec3::new(5.0, 0.0, 0.0)), 20)];
+        for i in 0..200 {
+            elements.push(el(&format!("small{i}"), sphere(40, 0.02, DVec3::new(i as f64 * 0.1, 3.0, 0.0)), 30));
+        }
+        RawModel { elements, info: vec![], warnings: vec![] }
+    }
+
+    fn total(m: &RawModel) -> usize {
+        m.elements.iter().map(|e| e.tris.len()).sum()
+    }
+
+    #[test]
+    fn a_model_over_the_budget_is_simplified_while_it_is_read() {
+        let raw = model();
+        let full = total(&raw);
+        let bytes = encode_v2(&raw, 50);
+        // the budget is half of the model: the 200 small elements (10 000 triangles) stay whole, the two big ones are cut
+        let budget = full / 2;
+        let m = decode_budget(&bytes, Some(budget)).unwrap();
+        assert_eq!(m.elements.len(), raw.elements.len(), "every element stays");
+        assert!(total(&m) <= budget, "{} <= {budget}", total(&m));
+        assert!(total(&m) > budget / 3, "the budget is used, not far undershot: {}", total(&m));
+        assert!(m.info.iter().any(|(k, _)| k == "Simplified"));
+        assert!(m.warnings.iter().any(|w| w.contains("simplified to fit in memory")));
+        // names, GUIDs, levels and properties are exactly the original ones
+        for (a, b) in raw.elements.iter().zip(&m.elements) {
+            assert_eq!((&a.name, &a.guid, &a.storey, &a.ifc_type), (&b.name, &b.guid, &b.storey, &b.ifc_type));
+            assert_eq!(a.props.len(), b.props.len());
+            assert_eq!(b.tris.len(), b.colors.len(), "a colour for every triangle");
+        }
+        // the small elements are below the cap: untouched
+        assert_eq!(m.elements[10].tris.len(), raw.elements[10].tris.len());
+        // the big ones are reduced and still have the shape (the bounding box is about the same)
+        let bb = |e: &RawElement| {
+            let (mut lo, mut hi) = (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY));
+            for t in &e.tris {
+                for v in t {
+                    assert!(v.is_finite());
+                    lo = lo.min(*v);
+                    hi = hi.max(*v);
+                }
+            }
+            (lo, hi)
+        };
+        assert!(m.elements[0].tris.len() < raw.elements[0].tris.len() / 2);
+        let (l0, h0) = bb(&raw.elements[0]);
+        let (l1, h1) = bb(&m.elements[0]);
+        assert!((h1 - l1).length() > (h0 - l0).length() * 0.7 && (h1 - l1).length() < (h0 - l0).length() * 1.1, "{:?} vs {:?}", h1 - l1, h0 - l0);
+        // the colour of the simplified element is its own
+        assert!(m.elements[0].colors.iter().all(|c| c[0] == 10));
+    }
+
+    #[test]
+    fn a_model_that_fits_the_budget_is_read_in_full() {
+        let raw = model();
+        let bytes = encode_v2(&raw, 50);
+        let m = decode_budget(&bytes, Some(total(&raw))).unwrap();
+        assert_eq!(total(&m), total(&raw));
+        assert!(m.info.iter().all(|(k, _)| k != "Simplified"));
+        // and no budget at all
+        assert_eq!(total(&decode(&bytes).unwrap()), total(&raw));
+    }
+
+    #[test]
+    fn simplify_never_empties_an_element() {
+        // a flat strip of tiny triangles collapses into one cell: the bounding box takes its place
+        let mut e = el("flat", (0..500).map(|i| { let x = i as f64 * 1e-9; [DVec3::new(x, 0.0, 0.0), DVec3::new(x + 1e-9, 0.0, 0.0), DVec3::new(x, 1e-9, 0.0)] }).collect(), 5);
+        simplify_element(&mut e, 12);
+        assert!(!e.tris.is_empty() && e.tris.len() <= 12);
+        assert_eq!(e.tris.len(), e.colors.len());
     }
 }

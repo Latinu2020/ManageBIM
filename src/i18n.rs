@@ -228,6 +228,7 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("Save project", "Salvează proiectul"),
     ("Save project as…", "Salvează proiectul ca…"),
     ("Recent", "Recente"),
+    ("Application", "Aplicație"),
     ("Settings", "Setări"),
     ("Start page", "Pagina de start"),
     ("Exit", "Ieșire"),

@@ -692,6 +692,8 @@ impl App {
                 let clip = painter.with_clip_rect(draw_area.expand(4.0));
                 // the order: fine (hatch, grids) -> hidden -> visible -> the thick cut outline
                 let rank = |l: &str| match l.to_ascii_uppercase().as_str() {
+                    // point cloud dots: under everything else
+                    "CLOUD" => 0,
                     "HATCH" | "GRIDS" | "LEVELS" | "DIMS" => 0,
                     "HIDDEN" | "BEHIND" => 1,
                     "VISIBLE" => 2,
@@ -704,6 +706,11 @@ impl App {
                     let (layer, s) = &segs[i];
                     let (a, b) = (pt(s[0], s[1]), pt(s[2], s[3]));
                     if !draw_area.expand(40.0).intersects(egui::Rect::from_two_pos(a, b)) {
+                        continue;
+                    }
+                    // point cloud contour: a dot (a 4 mm dash has no visible length on screen)
+                    if layer == "CLOUD" {
+                        clip.circle_filled(a, 1.1, Color32::from_rgb(40, 70, 130));
                         continue;
                     }
                     match rank(layer) {
@@ -886,6 +893,8 @@ impl App {
                     }
                 }
                 let rank = |l: &str| match l.to_ascii_uppercase().as_str() {
+                    // point cloud dots: under everything else
+                    "CLOUD" => 0,
                     "HATCH" | "GRIDS" | "LEVELS" | "DIMS" => 0,
                     "HIDDEN" | "BEHIND" => 1,
                     "VISIBLE" => 2,
@@ -898,6 +907,10 @@ impl App {
                     let (layer, s) = &sheet.segs[i];
                     let (a, b) = (pt(s[0], s[1]), pt(s[2], s[3]));
                     if !frame.expand(40.0).intersects(egui::Rect::from_two_pos(a, b)) {
+                        continue;
+                    }
+                    if layer == "CLOUD" {
+                        clip.circle_filled(a, 1.0, Color32::from_rgb(40, 70, 130));
                         continue;
                     }
                     match rank(layer) {

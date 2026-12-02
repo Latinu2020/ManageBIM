@@ -37,3 +37,8 @@ tests/fixtures/*.nwc
 
 # personal Claude Code instructions
 CLAUDE.local.md
+
+# kept on this computer only: working notes, old documents, diagnostic tools for local files
+/local/
+# personal presentations
+/docs/presentation*

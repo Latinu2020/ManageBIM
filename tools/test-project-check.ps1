@@ -4,7 +4,7 @@
   opens the project, runs the clash tests and reports the texture / material errors.
   Also measures how long the model + materials take to be ready.
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File tools\test-project-check.ps1 -Project C:\Users\florin\Documents\project.bimr
+  powershell -ExecutionPolicy Bypass -File tools\test-project-check.ps1 -Project "$env:USERPROFILE\Documents\project.bimr"
 #>
 param(
     [string]$Exe = (Join-Path (Split-Path -Parent $PSScriptRoot) 'target\release\ManageBIM.exe'),

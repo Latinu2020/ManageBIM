@@ -17,6 +17,7 @@ namespace ManageBIM.Navis
         private static readonly (string Group, string Title, string Desc, Func<AddInPlugin> Make)[] Items =
         {
             ("Send", "Send to ManageBIM", "Send the open model; send again to update it live", () => new SendPlugin()),
+            ("Send", "Send selection", "Send only the elements selected in Navisworks (ideal for very large models)", () => new SendSelectionPlugin()),
             ("Send", "Export BIMC…", "Save the model as a .bimc file (geometry, colours, all properties)", () => new ExportPlugin()),
             ("Coordination", "Coordination objects", "Show clearance zones, voids and placeholders from ManageBIM (display only)", () => new CoordinationPlugin()),
             ("Coordination", "Issues", "Bring ManageBIM viewpoints / issues in as Saved Viewpoints", () => new IssuesPlugin()),

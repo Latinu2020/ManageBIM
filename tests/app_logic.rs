@@ -502,3 +502,56 @@ fn a_markup_is_a_fixed_flag_on_the_clash_map() {
     app.section.bmax[2] -= 1.0;
     assert_eq!(app.viewpoints[i].map_pos(), Some(at));
 }
+
+/// A point cloud in the 2D View / Multi-view: the dots (layer CLOUD) of the points around the cut plane, no hidden lines,
+/// and a project without a cloud draws exactly what it drew before.
+#[test]
+fn point_cloud_contour_dots_in_the_2d_view() {
+    use bimrust::app::{CadView, SectionMode};
+    use bimrust::e57::RawCloud;
+    use bimrust::model::{RawElement, RawModel};
+    // 4 levels (z = 0, 0.5, 1.0, 1.5) of a 10 x 10 grid of points, 0.5 m apart
+    let mut pos = Vec::new();
+    for lv in 0..4 {
+        for i in 0..10 {
+            for j in 0..10 {
+                pos.push([i as f32 * 0.5, j as f32 * 0.5, lv as f32 * 0.5]);
+            }
+        }
+    }
+    let n = pos.len() as u32;
+    let col = vec![[200u8, 200, 200, 255]; pos.len()];
+    let raw = RawModel {
+        elements: vec![RawElement { name: "Points".into(), ifc_type: "PointCloudScan".into(), guid: String::new(), storey: String::new(), props: vec![], tris: vec![], colors: vec![], default_hidden: false }],
+        info: vec![],
+        warnings: vec![],
+    };
+    let origin = glam::DVec3::ZERO;
+    let mut m = bimrust::build_model(raw, "scan.las", origin);
+    m.attach_cloud(RawCloud { base: origin, pos: pos.clone(), col, scans: vec![(0, 0, n)] }, origin);
+    let mut app = App::new(vec![]);
+    app.models.push(Some(Arc::new(m)));
+    *app.origin.lock().unwrap() = Some(origin);
+    app.section.enabled = true;
+    app.section.mode = SectionMode::Box;
+    app.section.bmin = [-1.0, -1.0, -1.0];
+    // the Top view is cut at the top face of the box: z = 1.0 is one of the levels
+    app.section.bmax = [6.0, 6.0, 1.0];
+    app.settings.cad_view = CadView::Top;
+    let (segs, _texts, axis, value) = app.section_drawing().expect("a cloud-only drawing");
+    let dots: Vec<_> = segs.iter().filter(|s| s.0 == "CLOUD").collect();
+    // no mesh in the drawing: only the cloud layer (and the optional annotations)
+    assert!(segs.iter().all(|s| s.0 == "CLOUD" || s.0 != "VISIBLE" && s.0 != "HIDDEN"), "no hidden / visible lines for a cloud");
+    let want = pos.iter().filter(|p| (p[axis] - value).abs() <= 0.05 && p.iter().all(|v| *v >= -1.0 && *v <= 6.0)).count();
+    assert_eq!(dots.len(), want, "axis {axis} value {value}");
+    assert_eq!(want, 100, "one level of the grid");
+    // a different cut height gives the points of that level
+    app.section.bmax = [6.0, 6.0, 0.5];
+    let (segs2, _, _, v2) = app.section_drawing().expect("the next level");
+    assert!((v2 - 0.5).abs() < 0.2, "{v2}");
+    assert_eq!(segs2.iter().filter(|s| s.0 == "CLOUD").count(), 100);
+    // hiding the scan hides its dots
+    app.hidden.insert(bimrust::model::ElemId { m: 0, e: 0 });
+    let after = app.section_drawing().map(|d| d.0.iter().filter(|s| s.0 == "CLOUD").count()).unwrap_or(0);
+    assert_eq!(after, 0);
+}

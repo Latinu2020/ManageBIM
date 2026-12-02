@@ -605,16 +605,124 @@ mod tests {
 /// Reads a .las file (point formats 0-10): coordinates (scale + offset from the header), RGB colour or intensity.
 /// .laz (compressed) is not supported: convert it to .las (e.g. CloudCompare, LAStools).
 pub fn read_las(path: &str, progress: &dyn Fn(f32, &str)) -> Result<(RawModel, RawCloud), String> {
-    let data = std::fs::read(path).map_err(|e| format!("Cannot read the file: {e}"))?;
-    if data.len() > 104 && &data[..4] == b"LASF" && data[104] & 0x80 != 0 {
-        progress(0.02, "Decompressing LAZ");
-        let plain = laz_to_las(&data)?;
-        return parse_las(&plain, progress).map(|(mut m, c)| {
-            m.info.insert(0, ("Compression".into(), "LAZ (LASzip), decompressed on open".into()));
-            (m, c)
-        });
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(path).map_err(|e| format!("Cannot read the file: {e}"))?;
+    let file_len = f.metadata().map_err(|e| format!("Cannot read the file: {e}"))?.len() as usize;
+    // the header + the variable length records (the LASzip record is in there): `offset` bytes
+    let mut head = vec![0u8; 375.min(file_len)];
+    f.read_exact(&mut head).map_err(|e| format!("Cannot read the file: {e}"))?;
+    if head.len() < 227 || &head[..4] != b"LASF" {
+        return Err("Not a LAS file (LASF signature missing).".into());
     }
-    parse_las(&data, progress)
+    let offset = u32::from_le_bytes([head[96], head[97], head[98], head[99]]) as usize;
+    if offset < 227 || offset > file_len || offset > 256 << 20 {
+        return Err("LAS: the header is damaged (the point data offset is outside the file).".into());
+    }
+    let mut h = vec![0u8; offset];
+    f.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+    f.read_exact(&mut h).map_err(|e| format!("Cannot read the file: {e}"))?;
+    let compressed = h[104] & 0x80 != 0;
+    // The points are streamed in blocks and thinned while they are read: neither the file nor the decompressed
+    // points are ever held in memory (a 218 MB LAZ with 33 M points used to need 218 MB + 1.1 GB + the thinned copy).
+    let mut src: Box<dyn Records> = if compressed {
+        progress(0.02, "Opening LAZ (streamed)");
+        let vlr = laszip_vlr(&h)?;
+        let rec = u16::from_le_bytes([h[105], h[106]]) as usize;
+        let mut count = u32::from_le_bytes([h[107], h[108], h[109], h[110]]) as usize;
+        if count == 0 && h[24] == 1 && h[25] >= 4 && h.len() >= 255 {
+            count = u64::from_le_bytes(h[247..255].try_into().unwrap()) as usize;
+        }
+        laz_points_bytes(file_len, count, rec)?;
+        f.seek(SeekFrom::Start(offset as u64)).map_err(|e| e.to_string())?;
+        let dec = laz::LasZipDecompressor::new(std::io::BufReader::with_capacity(1 << 20, f), vlr).map_err(|e| format!("LAZ: {e}"))?;
+        Box::new(LazRecords { dec, rec })
+    } else {
+        f.seek(SeekFrom::Start(offset as u64)).map_err(|e| e.to_string())?;
+        Box::new(FileRecords { r: std::io::BufReader::with_capacity(1 << 20, f) })
+    };
+    let (mut m, c) = parse_las_core(&h, file_len, compressed, src.as_mut(), progress)?;
+    if compressed {
+        m.info.insert(0, ("Compression".into(), "LAZ (LASzip), streamed and thinned while reading".into()));
+    }
+    Ok((m, c))
+}
+
+/// Where the point records come from: a block at a time (a multiple of the record size; fewer at the end).
+trait Records {
+    /// fills `buf` (a whole number of records) and returns the number of bytes read; 0 = no more points
+    fn read(&mut self, buf: &mut [u8]) -> Result<usize, String>;
+}
+
+/// records from a slice already in memory (parse_las, tests, the fuzz target)
+struct SliceRecords<'a> {
+    b: &'a [u8],
+}
+
+impl Records for SliceRecords<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> Result<usize, String> {
+        let n = buf.len().min(self.b.len());
+        buf[..n].copy_from_slice(&self.b[..n]);
+        self.b = &self.b[n..];
+        Ok(n)
+    }
+}
+
+/// uncompressed records from the file
+struct FileRecords {
+    r: std::io::BufReader<std::fs::File>,
+}
+
+impl Records for FileRecords {
+    fn read(&mut self, buf: &mut [u8]) -> Result<usize, String> {
+        use std::io::Read;
+        let mut got = 0;
+        while got < buf.len() {
+            match self.r.read(&mut buf[got..]) {
+                Ok(0) => break,
+                Ok(n) => got += n,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(format!("Cannot read the file: {e}")),
+            }
+        }
+        Ok(got)
+    }
+}
+
+/// LASzip-compressed records, decompressed a block at a time
+struct LazRecords {
+    dec: laz::LasZipDecompressor<'static, std::io::BufReader<std::fs::File>>,
+    rec: usize,
+}
+
+impl Records for LazRecords {
+    fn read(&mut self, buf: &mut [u8]) -> Result<usize, String> {
+        let n = buf.len() / self.rec.max(1) * self.rec;
+        self.dec.decompress_many(&mut buf[..n]).map_err(|e| format!("LAZ: decompression failed ({e})."))?;
+        Ok(n)
+    }
+}
+
+/// The LASzip record (user id "laszip encoded", record 22204) from the header + VLR bytes.
+fn laszip_vlr(b: &[u8]) -> Result<laz::LazVlr, String> {
+    let u16_ = |o: usize| u16::from_le_bytes([b[o], b[o + 1]]) as usize;
+    let u32_ = |o: usize| u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) as usize;
+    let header = u16_(94);
+    let nvlr = u32_(100);
+    let mut p = header;
+    for _ in 0..nvlr {
+        if p + 54 > b.len() {
+            break;
+        }
+        let user = String::from_utf8_lossy(&b[p + 2..p + 18]).trim_end_matches('\0').to_string();
+        let id = u16_(p + 18);
+        let len = u16_(p + 20);
+        let data = &b[p + 54..(p + 54 + len).min(b.len())];
+        if user == "laszip encoded" && id == 22204 {
+            return laz::LazVlr::from_buffer(data).map_err(|e| format!("LAZ: invalid LASzip record ({e})."));
+        }
+        p += 54 + len;
+    }
+    Err("LAZ: the LASzip record is missing - the file is damaged or not LASzip-compressed.".into())
 }
 
 /// LAZ (LASzip) -> uncompressed LAS in memory: the header and the VLRs stay, the points are decompressed
@@ -670,17 +778,32 @@ pub fn laz_to_las(b: &[u8]) -> Result<Vec<u8>, String> {
     dec.decompress_many(&mut out[start..]).map_err(|e| format!("LAZ: decompression failed ({e}).")).map(|_| out)
 }
 
+/// A whole uncompressed LAS file in memory (tests, the fuzz target). The file reader streams instead: `read_las`.
 pub fn parse_las(b: &[u8], progress: &dyn Fn(f32, &str)) -> Result<(RawModel, RawCloud), String> {
     if b.len() < 227 || &b[..4] != b"LASF" {
         return Err("Not a LAS file (LASF signature missing).".into());
     }
+    let offset = u32::from_le_bytes([b[96], b[97], b[98], b[99]]) as usize;
+    if offset > b.len() {
+        return Err(format!("LAS: unsupported point record (format {}, {} bytes).", b[104] & 0x3f, u16::from_le_bytes([b[105], b[106]])));
+    }
+    let mut src = SliceRecords { b: &b[offset..] };
+    parse_las_core(&b[..offset.max(227).min(b.len())], b.len(), false, &mut src, progress)
+}
+
+/// The reader core: `h` = the header + VLR bytes, `file_len` = the size of the file, `src` = the point records.
+fn parse_las_core(h: &[u8], file_len: usize, compressed: bool, src: &mut dyn Records, progress: &dyn Fn(f32, &str)) -> Result<(RawModel, RawCloud), String> {
+    if h.len() < 227 || &h[..4] != b"LASF" {
+        return Err("Not a LAS file (LASF signature missing).".into());
+    }
+    let b = h; // the header fields below are read from the header bytes only
     let u16_ = |o: usize| u16::from_le_bytes([b[o], b[o + 1]]) as usize;
     let u32_ = |o: usize| u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) as usize;
     let f64_ = |o: usize| f64::from_le_bytes(b[o..o + 8].try_into().unwrap());
     let (maj, min) = (b[24], b[25]);
     let offset = u32_(96);
     let fmt = b[104] & 0x3f;
-    if b[104] & 0x80 != 0 {
+    if b[104] & 0x80 != 0 && !compressed {
         return Err("This LAS file is compressed (LAZ). Convert it to plain .las (e.g. with CloudCompare) and open that.".into());
     }
     let rec = u16_(105);
@@ -707,62 +830,103 @@ pub fn parse_las(b: &[u8], progress: &dyn Fn(f32, &str)) -> Result<(RawModel, Ra
     // every field read from a point must lie inside its record (a damaged header could declare records too short
     // for the format: reading past the end of the file closed ManageBIM - found by the extended robustness test)
     let min_rec = [rgb_at.map(|o| o + 6), gps_at.map(|o| o + 8), Some(class_at + 1)].into_iter().flatten().max().unwrap_or(class_at + 1);
-    if rec < min_rec || offset >= b.len() {
+    if rec < min_rec || offset >= file_len {
         return Err(format!("LAS: unsupported point record (format {fmt}, {rec} bytes)."));
     }
-    let avail = (b.len() - offset) / rec;
+    // an uncompressed file cannot hold more points than its size; a LAZ is checked against its size when opened
+    let avail = if compressed { count } else { (file_len - offset) / rec };
     let count = count.min(avail);
     if count == 0 {
         return Err("LAS: the file has no points.".into());
     }
     let stride = ((count as f64 / point_budget() as f64).ceil() as usize).max(1);
+    let mem_err = || "Not enough memory to read the point cloud.".to_string();
+    // the points are read a block at a time and only the ones that are kept (one in `stride`) are stored
+    let block_recs = count.clamp(1, 262_144);
+    let mut buf: Vec<u8> = Vec::new();
+    buf.try_reserve_exact(block_recs * rec).map_err(|_| mem_err())?;
+    buf.resize(block_recs * rec, 0);
+    let mut got = src.read(&mut buf)? / rec;
+    if got == 0 {
+        return Err("LAS: the file has no points.".into());
+    }
+    let ru16 = |r: &[u8], o: usize| u16::from_le_bytes([r[o], r[o + 1]]) as usize;
     // 16-bit colours (as in the standard) or 8-bit (some programs): detected from the first points
-    let wide = rgb_at.is_some_and(|o| (0..count.min(2000)).any(|i| {
-        let p = offset + i * rec + o;
-        u16_(p) > 255 || u16_(p + 2) > 255 || u16_(p + 4) > 255
+    let head = got.min(5000);
+    let wide = rgb_at.is_some_and(|o| (0..head.min(2000)).any(|i| {
+        let r = &buf[i * rec..(i + 1) * rec];
+        ru16(r, o) > 255 || ru16(r, o + 2) > 255 || ru16(r, o + 4) > 255
     }));
-    let max_int = (0..count.min(5000)).map(|i| u16_(offset + i * rec + 12)).max().unwrap_or(0).max(1) as f32;
-    let base = DVec3::new(i32::from_le_bytes(b[offset..offset + 4].try_into().unwrap()) as f64, i32::from_le_bytes(b[offset + 4..offset + 8].try_into().unwrap()) as f64, i32::from_le_bytes(b[offset + 8..offset + 12].try_into().unwrap()) as f64) * scale + off;
-    let mut cloud = RawCloud { base, pos: Vec::with_capacity(count / stride + 1), col: Vec::with_capacity(count / stride + 1), scans: Vec::new() };
+    let max_int = (0..head).map(|i| ru16(&buf[i * rec..(i + 1) * rec], 12)).max().unwrap_or(0).max(1) as f32;
+    let base = DVec3::new(i32::from_le_bytes(buf[0..4].try_into().unwrap()) as f64, i32::from_le_bytes(buf[4..8].try_into().unwrap()) as f64, i32::from_le_bytes(buf[8..12].try_into().unwrap()) as f64) * scale + off;
+    let cap = count / stride + 1;
+    let mut cloud = RawCloud { base, pos: Vec::new(), col: Vec::new(), scans: Vec::new() };
+    cloud.pos.try_reserve_exact(cap).map_err(|_| mem_err())?;
+    cloud.col.try_reserve_exact(cap).map_err(|_| mem_err())?;
     let (mut lo, mut hi) = (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY));
-    let mut classes: Vec<u8> = Vec::with_capacity(count / stride + 1);
+    let mut classes: Vec<u8> = Vec::new();
+    classes.try_reserve_exact(cap).map_err(|_| mem_err())?;
     let mut stats: std::collections::BTreeMap<u8, ClassStats> = std::collections::BTreeMap::new();
-    let mut i = 0;
-    while i < count {
-        if i % 2_000_000 == 0 {
-            progress(0.05 + 0.85 * i as f32 / count as f32, "Reading points");
+    let mut done = 0usize; // records consumed so far
+    let mut ended_early: Option<String> = None;
+    loop {
+        // the records of this block whose position in the file is a multiple of `stride`
+        let mut k = (stride - done % stride) % stride;
+        while k < got {
+            let r = &buf[k * rec..(k + 1) * rec];
+            k += stride;
+            let xyz = DVec3::new(
+                i32::from_le_bytes(r[0..4].try_into().unwrap()) as f64,
+                i32::from_le_bytes(r[4..8].try_into().unwrap()) as f64,
+                i32::from_le_bytes(r[8..12].try_into().unwrap()) as f64,
+            ) * scale
+                + off;
+            if xyz.is_finite() {
+                lo = lo.min(xyz);
+                hi = hi.max(xyz);
+                let l = xyz - base;
+                cloud.pos.push([l.x as f32, l.y as f32, l.z as f32]);
+                let c = match rgb_at {
+                    Some(o) => {
+                        let q = |v: usize| if wide { (v >> 8) as u8 } else { v.min(255) as u8 };
+                        [q(ru16(r, o)), q(ru16(r, o + 2)), q(ru16(r, o + 4)), 255]
+                    }
+                    None => {
+                        let g = (ru16(r, 12) as f32 / max_int * 230.0 + 25.0).min(255.0) as u8;
+                        [g, g, g, 255]
+                    }
+                };
+                cloud.col.push(c);
+                let cls = if new_fmt { r[class_at] } else { r[class_at] & 0x1f };
+                let ret = r[14];
+                let (rn, nr) = if new_fmt { (ret & 0x0f, ret >> 4) } else { (ret & 0x07, (ret >> 3) & 0x07) };
+                let gps = gps_at.map(|o| f64::from_le_bytes(r[o..o + 8].try_into().unwrap()));
+                stats.entry(cls).or_default().add(ru16(r, 12) as u32, rn, nr, gps, xyz.z);
+                classes.push(cls);
+            }
         }
-        let p = offset + i * rec;
-        let xyz = DVec3::new(
-            i32::from_le_bytes(b[p..p + 4].try_into().unwrap()) as f64,
-            i32::from_le_bytes(b[p + 4..p + 8].try_into().unwrap()) as f64,
-            i32::from_le_bytes(b[p + 8..p + 12].try_into().unwrap()) as f64,
-        ) * scale
-            + off;
-        if xyz.is_finite() {
-            lo = lo.min(xyz);
-            hi = hi.max(xyz);
-            let l = xyz - base;
-            cloud.pos.push([l.x as f32, l.y as f32, l.z as f32]);
-            let c = match rgb_at {
-                Some(o) => {
-                    let k = |v: usize| if wide { (v >> 8) as u8 } else { v.min(255) as u8 };
-                    [k(u16_(p + o)), k(u16_(p + o + 2)), k(u16_(p + o + 4)), 255]
-                }
-                None => {
-                    let g = (u16_(p + 12) as f32 / max_int * 230.0 + 25.0).min(255.0) as u8;
-                    [g, g, g, 255]
-                }
-            };
-            cloud.col.push(c);
-            let cls = if new_fmt { b[p + class_at] } else { b[p + class_at] & 0x1f };
-            let ret = b[p + 14];
-            let (rn, nr) = if new_fmt { (ret & 0x0f, ret >> 4) } else { (ret & 0x07, (ret >> 3) & 0x07) };
-            let gps = gps_at.map(|o| f64::from_le_bytes(b[p + o..p + o + 8].try_into().unwrap()));
-            stats.entry(cls).or_default().add(u16_(p + 12) as u32, rn, nr, gps, xyz.z);
-            classes.push(cls);
+        done += got;
+        progress(0.05 + 0.85 * (done as f32 / count as f32).min(1.0), "Reading points");
+        if done >= count {
+            break;
         }
-        i += stride;
+        let want = (count - done).min(block_recs);
+        match src.read(&mut buf[..want * rec]) {
+            Ok(0) => break,
+            Ok(nb) => got = nb / rec,
+            // a damaged tail: the points read so far are kept
+            Err(e) => {
+                ended_early = Some(e);
+                break;
+            }
+        }
+        if got == 0 {
+            break;
+        }
+    }
+    drop(buf);
+    if cloud.pos.is_empty() {
+        return Err(ended_early.unwrap_or_else(|| "LAS: the file has no points.".into()));
     }
     let n = cloud.pos.len();
     // unclassified cloud (all points 0 / 1): automatic classification - ground, vegetation, buildings
@@ -836,6 +1000,9 @@ pub fn parse_las(b: &[u8], progress: &dyn Fn(f32, &str)) -> Result<(RawModel, Ra
     raw.info.push(("Points".into(), n.to_string()));
     if stride > 1 {
         raw.warnings.push(thinned_note(count as u64, stride, n));
+    }
+    if let Some(e) = ended_early {
+        raw.warnings.push(format!("The file ended early ({e}): the points read so far are shown."));
     }
     progress(0.95, "Point cloud read");
     Ok((raw, cloud))
@@ -1143,6 +1310,27 @@ mod las_tests {
         assert_eq!(m.elements[2].name, "Ground");
         assert!(m.elements[2].props.iter().any(|p| p.name == "Intensity min / mean / max"));
         assert_eq!(c.scans.iter().map(|s| s.2).sum::<u32>(), n);
+
+        // the file reader streams the points in blocks: the same cloud as from memory, for the LAZ and the plain LAS
+        let dir = std::env::temp_dir().join(format!("mb_las_stream_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (laz_p, las_p) = (dir.join("a.laz"), dir.join("a.las"));
+        std::fs::write(&laz_p, &b).unwrap();
+        std::fs::write(&las_p, &plain).unwrap();
+        for p in [&laz_p, &las_p] {
+            let (m2, c2) = read_las(&p.to_string_lossy(), &|_, _| {}).unwrap();
+            assert_eq!(c2.pos, c.pos, "{p:?}: positions");
+            assert_eq!(c2.col, c.col, "{p:?}: colours");
+            assert_eq!(c2.scans, c.scans, "{p:?}: scans");
+            assert_eq!(m2.elements.len(), m.elements.len());
+        }
+        // a file cut in the middle of the points: an error or the points read so far - never a crash
+        let cut = dir.join("cut.laz");
+        for keep in [offset + 3, offset + data.len() / 2, b.len() - 1] {
+            std::fs::write(&cut, &b[..keep]).unwrap();
+            let _ = read_las(&cut.to_string_lossy(), &|_, _| {});
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Ground (on a gentle slope) + a 6 m building (grey) + a green tree -> ground / building / high vegetation.

@@ -26,7 +26,7 @@ fn app() -> App {
 fn main() {
     let out = std::env::args()
         .nth(1)
-        .unwrap_or_else(|| "clash_map_verify.pdf".into());
+        .unwrap_or_else(|| std::env::temp_dir().join("clash_map_preview.pdf").to_string_lossy().into_owned());
     let mut app = app();
     app.clash.tests[0].a = Selector {
         kind: SelKind::Model,

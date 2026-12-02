@@ -15,6 +15,9 @@ namespace ManageBIM.Navis
     [RibbonTab("ID_MB_Tab", DisplayName = "ManageBIM")]
     [Command("ID_MB_Send", DisplayName = "Send to\nManageBIM", Icon = "mb_send_16.png", LargeIcon = "mb_send_32.png",
         ToolTip = "Send the open model straight into ManageBIM", ExtendedToolTip = "Opens ManageBIM if needed. Send again to update the model live - the selection, hidden items and camera are kept.")]
+    [Command("ID_MB_SendSel", DisplayName = "Send\nselection", Icon = "mb_sendsel_16.png", LargeIcon = "mb_sendsel_32.png",
+        ToolTip = "Send only the selected elements into ManageBIM",
+        ExtendedToolTip = "Select what you need (a level, a discipline, an area) in the Selection Tree or in the 3D view, then press this: only those elements are sent, with their geometry, colours and properties. Ideal for very large models.")]
     [Command("ID_MB_Export", DisplayName = "Export BIMC", Icon = "mb_export_16.png", LargeIcon = "mb_export_32.png",
         ToolTip = "Save the model as a ManageBIM .bimc file (geometry, colours, all properties)")]
     [Command("ID_MB_Issues", DisplayName = "Issues", Icon = "mb_issues_16.png", LargeIcon = "mb_issues_32.png",
@@ -39,6 +42,7 @@ namespace ManageBIM.Navis
             switch (name)
             {
                 case "ID_MB_Send": return new SendPlugin().Execute(parameters);
+                case "ID_MB_SendSel": return new SendSelectionPlugin().Execute(parameters);
                 case "ID_MB_Export": return new ExportPlugin().Execute(parameters);
                 case "ID_MB_Issues": return new IssuesPlugin().Execute(parameters);
                 case "ID_MB_Coordination": return new CoordinationPlugin().Execute(parameters);
@@ -55,6 +59,12 @@ namespace ManageBIM.Navis
         public override CommandState CanExecuteCommand(string name)
         {
             var s = new CommandState(true);
+            // Send selection is available only while something is selected
+            if (name == "ID_MB_SendSel")
+            {
+                var d = Autodesk.Navisworks.Api.Application.ActiveDocument;
+                s.IsEnabled = d != null && d.CurrentSelection.SelectedItems.Count > 0;
+            }
             if (name == "ID_MB_LiveLink") s.IsChecked = NavisSync.IsOn;
             if (name == "ID_MB_LiveZoom") s.IsChecked = NavisSync.ZoomOnSync;
             return s;

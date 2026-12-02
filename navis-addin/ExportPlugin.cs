@@ -56,6 +56,62 @@ namespace ManageBIM.Navis
     }
 
     /// <summary>
+    /// "Send selection": only the items selected in Navisworks (Selection Tree or 3D view) go to ManageBIM - geometry,
+    /// colours, all properties, GUIDs - through the same Inbox. For a big model: select the level, the discipline or the
+    /// area that is needed and send just that. A second send of the same model updates it live.
+    /// </summary>
+    [Plugin("SendSelection", "MBIM", DisplayName = "Send selection to ManageBIM", ToolTip = "Send only the selected elements into ManageBIM")]
+    [AddInPlugin(AddInLocation.None)]
+    public class SendSelectionPlugin : AddInPlugin
+    {
+        public override int Execute(params string[] parameters) => Safe.Plugin(GetType().Name.Replace("Plugin", ""), parameters, () => Run(parameters));
+
+        private int Run(string[] parameters)
+        {
+            Document doc = NwApp.ActiveDocument;
+            if (doc == null || doc.Models.Count == 0)
+            {
+                MessageBox.Show("Open a model first (NWD, NWC, NWF, RVT, DWG, IFC...).", "ManageBIM");
+                return 1;
+            }
+            var items = new System.Collections.Generic.List<ModelItem>(doc.CurrentSelection.SelectedItems);
+            if (items.Count == 0)
+            {
+                MessageBox.Show("Select the elements to send (in the Selection Tree or in the 3D view), then press Send selection.", "ManageBIM");
+                return 1;
+            }
+            string src = string.IsNullOrEmpty(doc.FileName) ? doc.Models[0].FileName : doc.FileName;
+            string path = ManageBimLink.InboxPath("Navisworks - " + Path.GetFileNameWithoutExtension(src) + " (selection)");
+            string tmp = ManageBimLink.TempPath(path);
+            Progress pr = NwApp.BeginProgress("ManageBIM", "Sending the selection to ManageBIM");
+            try
+            {
+                NwExporter.Result r = NwExporter.Export(doc, tmp, (f, msg) => pr.Update(f), items);
+                NwApp.EndProgress();
+                pr = null;
+                ManageBimLink.Commit(tmp, path);
+                ManageBimLink.EnsureRunning(path);
+                ManageBimLink.Log("Navisworks", $"selection sent: {items.Count} items -> {r.Elements} elements, {r.Triangles} triangles");
+                return 0;
+            }
+            catch (OperationCanceledException)
+            {
+                return 2;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Send selection failed:\n" + ex.Message, "ManageBIM");
+                return 3;
+            }
+            finally
+            {
+                if (pr != null) NwApp.EndProgress();
+                try { File.Delete(tmp); } catch { }
+            }
+        }
+    }
+
+    /// <summary>
     /// The "Export to ManageBIM (.bimc)" button in the Tool add-ins tab.
     /// From Automation (nwd2bimc.exe): parameters[0] = the .bimc path, no dialogs.
     /// </summary>
@@ -64,6 +120,28 @@ namespace ManageBIM.Navis
     public class ExportPlugin : AddInPlugin
     {
         public override int Execute(params string[] parameters) => Safe.Plugin(GetType().Name.Replace("Plugin", ""), parameters, () => Run(parameters));
+
+        private static System.Collections.Generic.List<ModelItem> TestSelection(Document doc, string spec)
+        {
+            var parts = spec.Split(':');
+            int depth = int.Parse(parts[0]), count = int.Parse(parts[1]);
+            var level = new System.Collections.Generic.List<ModelItem> { doc.Models[0].RootItem };
+            for (int d = 0; d < depth; d++)
+            {
+                var next = new System.Collections.Generic.List<ModelItem>();
+                foreach (ModelItem it in level) foreach (ModelItem c in it.Children) next.Add(c);
+                level = next;
+            }
+            var pick = new System.Collections.Generic.List<ModelItem>();
+            foreach (ModelItem it in level)
+            {
+                bool geo = false;
+                foreach (ModelItem g in it.DescendantsAndSelf) { if (g.HasGeometry) { geo = true; break; } }
+                if (geo) pick.Add(it);
+                if (pick.Count >= count) break;
+            }
+            return pick;
+        }
 
         private int Run(string[] parameters)
         {
@@ -102,8 +180,12 @@ namespace ManageBIM.Navis
                     try { File.WriteAllText(progFile, f.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) + "\t" + msg); } catch { }
                     return true;
                 };
+                // tests (nwd2bimc, MANAGEBIM_NW_SELECT=<depth>:<count>): the first <count> nodes with geometry at that depth
+                // of the first model, exported as a selection - the same code path as the Send selection button
+                System.Collections.Generic.List<ModelItem> testSel = null;
+                if (batch && parameters.Length > 1 && parameters[1].StartsWith("select:")) testSel = TestSelection(doc, parameters[1].Substring(7));
                 NwExporter.Result r;
-                try { r = NwExporter.Export(doc, path, report); }
+                try { r = NwExporter.Export(doc, path, report, testSel); }
                 finally { try { File.Delete(progFile); } catch { } }
                 File.WriteAllText(path + ".log", $"OK {r.Elements} elements, {r.Triangles} triangles, {r.Bytes} bytes, {(DateTime.Now - t0).TotalSeconds:0.0} s\r\n" + r.Timing + "\r\n" + string.Join("\r\n", r.Warnings));
                 if (!batch)

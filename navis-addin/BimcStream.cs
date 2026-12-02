@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
+using System.Threading;
+using System.Collections.Concurrent;
 
 namespace ManageBIM.Navis
 {
@@ -17,6 +19,10 @@ namespace ManageBIM.Navis
     ///   type 3 INFO    : info (k, v) + warnings (indices into the string table)
     ///   type 0 END     : end
     /// Must stay compatible with src/bimc.rs (read_v2).
+    ///
+    /// The encoding (vertex welding, varints, DEFLATE) runs on its own thread: Add only queues the element, so
+    /// Navisworks keeps extracting geometry meanwhile (on a 660 M triangle model the encoding was 12 of the 35
+    /// minutes, all of it on the Navisworks thread). One worker, first in first out: the file is byte-identical.
     /// </summary>
     public sealed class BimcStream : IDisposable
     {
@@ -35,8 +41,14 @@ namespace ManageBIM.Navis
         private readonly List<(long, long, long)> verts = new List<(long, long, long)>();
         private readonly List<int> idx = new List<int>();
 
-        public long Elements { get; private set; }
-        public long Triangles { get; private set; }
+        private long elements, triangles;
+        public long Elements => Interlocked.Read(ref elements);
+        public long Triangles => Interlocked.Read(ref triangles);
+
+        // bounded: if the encoder falls behind, Add waits instead of filling the memory
+        private readonly BlockingCollection<BimcElement> queue = new BlockingCollection<BimcElement>(4096);
+        private readonly Thread worker;
+        private volatile Exception failed;
 
         public BimcStream(string path)
         {
@@ -46,6 +58,27 @@ namespace ManageBIM.Navis
             fs.Write(Encoding.ASCII.GetBytes("BIMC"), 0, 4);
             fs.Write(BitConverter.GetBytes((ushort)2), 0, 2); // version
             fs.Write(BitConverter.GetBytes((ushort)2), 0, 2); // flags: DEFLATE chunks
+            worker = new Thread(Run) { IsBackground = true, Name = "bimc encoder" };
+            worker.Start();
+        }
+
+        private void Run()
+        {
+            try
+            {
+                foreach (var e in queue.GetConsumingEnumerable()) Encode(e);
+            }
+            catch (Exception ex)
+            {
+                failed = ex;
+                // keep draining so Add never blocks forever; the error is reported by Add / Finish
+                foreach (var _ in queue.GetConsumingEnumerable()) { }
+            }
+        }
+
+        private void ThrowIfFailed()
+        {
+            if (failed != null) throw new IOException("Writing the .bimc failed: " + failed.Message, failed);
         }
 
         private uint Id(string s)
@@ -58,8 +91,17 @@ namespace ManageBIM.Navis
             return i;
         }
 
-        /// <summary>Encodes the element into the current chunk; its geometry can be freed after the call.</summary>
+        /// <summary>Queues the element for encoding; the caller must not change it afterwards.</summary>
         public void Add(BimcElement e)
+        {
+            ThrowIfFailed();
+            Interlocked.Increment(ref elements);
+            Interlocked.Add(ref triangles, e.TriangleCount);
+            queue.Add(e);
+        }
+
+        /// the element encoding (on the worker thread)
+        private void Encode(BimcElement e)
         {
             body.U(Id(e.Name)); body.U(Id(e.Type)); body.U(Id(e.Guid)); body.U(Id(e.Level));
             body.U(e.DefaultHidden ? 1UL : 0UL);
@@ -101,8 +143,6 @@ namespace ManageBIM.Navis
             foreach (var r in runs) { body.U(r.Item1); body.U((ulong)r.Item2); }
 
             pending++;
-            Elements++;
-            Triangles += e.TriangleCount;
             if (body.Length >= FlushBytes) Flush();
         }
 
@@ -152,6 +192,9 @@ namespace ManageBIM.Navis
         /// <summary>Writes the model info, closes the file and moves it to its final place. Returns the size.</summary>
         public long Finish(IList<KeyValuePair<string, string>> info, IList<string> warnings)
         {
+            queue.CompleteAdding();
+            worker.Join();
+            ThrowIfFailed();
             Flush();
             var b = new Buf();
             var ids = new List<uint>();
@@ -175,6 +218,8 @@ namespace ManageBIM.Navis
 
         public void Dispose()
         {
+            if (!queue.IsAddingCompleted) queue.CompleteAdding();
+            worker.Join();
             if (fs != null)
             {
                 fs.Dispose();
