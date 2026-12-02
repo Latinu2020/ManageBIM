@@ -3,9 +3,9 @@
 What is planned next. What is already done is in the [changelog](CHANGELOG.md); the features are described in the [README](README.md).
 Priorities change with user feedback: bug reports and requests are welcome in [GitHub Issues](https://github.com/Latinu2020/ManageBIM/issues).
 
-## Current release - 0.30.21
+## Current release - 0.30.22
 
-Assistant-guided review (with an AI assistant, or offline with the rules of the application), model health, the issue round trip with Revit
+Workflows (a node editor with lists from the model and a Selection node) and a path trace Cancel that stops at once. Before it: assistant-guided review (with an AI assistant, or offline with the rules of the application), model health, the issue round trip with Revit
 and Navisworks, a dynamic Dashboard, Revit Levels and Walk path, point clouds as a contour in the 2D section, a web viewer with the issues and
 viewpoints for the site, and models far from the origin. Before it: very large models, Navisworks Send selection, streamed point clouds.
 

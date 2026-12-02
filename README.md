@@ -13,7 +13,7 @@ Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open cit
 [![All releases](https://img.shields.io/badge/Linux%20%C2%B7%20FreeBSD-all%20releases-334155?style=for-the-badge&logo=github)](https://github.com/Latinu2020/ManageBIM/releases)
 
 [![Build](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml/badge.svg)](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/version-0.30.21-2563eb)
+![Version](https://img.shields.io/badge/version-0.30.22-2563eb)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20FreeBSD-0078d4)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 ![License](https://img.shields.io/badge/license-MIT-16a34a)
@@ -58,12 +58,12 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 | Platform | Download | Notes |
 |---|---|---|
-| **Windows 10 / 11** (x64) | [Windows installer 0.30.21](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.21/ManageBIM-Setup-0.30.21.exe) | Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, the OpenCascade runtime, Intel Open Image Denoise, a software OpenGL fallback and the scanned PBR material library. Per-user install, no administrator rights. |
-| **Windows portable** (x64) | [Portable package 0.30.21](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.21/ManageBIM-0.30.21-windows-x64-portable.zip) | The application only, no installation: unzip and run (no add-ins). |
-| **Linux** (x86-64) | [AppImage 0.30.21](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.21/ManageBIM-0.30.21-x86_64.AppImage) | A single file: make it executable and run. |
-| **FreeBSD** (x86-64) | [FreeBSD package 0.30.21](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.21/ManageBIM-0.30.21-freebsd-x86_64.tar.gz) | Unpack and run; requires the `mesa-libs` and `libxkbcommon` packages. |
+| **Windows 10 / 11** (x64) | [Windows installer 0.30.22](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.22/ManageBIM-Setup-0.30.22.exe) | Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, the OpenCascade runtime, Intel Open Image Denoise, a software OpenGL fallback and the scanned PBR material library. Per-user install, no administrator rights. |
+| **Windows portable** (x64) | [Portable package 0.30.22](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.22/ManageBIM-0.30.22-windows-x64-portable.zip) | The application only, no installation: unzip and run (no add-ins). |
+| **Linux** (x86-64) | [AppImage 0.30.22](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.22/ManageBIM-0.30.22-x86_64.AppImage) | A single file: make it executable and run. |
+| **FreeBSD** (x86-64) | [FreeBSD package 0.30.22](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.22/ManageBIM-0.30.22-freebsd-x86_64.tar.gz) | Unpack and run; requires the `mesa-libs` and `libxkbcommon` packages. |
 
-All versions, with their release notes, are on the [Releases page](https://github.com/Latinu2020/ManageBIM/releases). The links above point to version 0.30.21.
+All versions, with their release notes, are on the [Releases page](https://github.com/Latinu2020/ManageBIM/releases). The links above point to version 0.30.22.
 
 **Windows notes**
 
@@ -80,6 +80,14 @@ All versions, with their release notes, are on the [Releases page](https://githu
 ---
 
 ## What's new
+
+### 0.30.22
+
+**Workflows**
+- **Workflow** - a canvas of nodes for the routines of a coordinator: find elements by type, level or a property rule, filter them, then set a property, select, hide or isolate, create an issue, or report. The types, levels, properties and values are chosen from lists scanned from the model, and a **Selection** node starts from the elements you select with the mouse. **Preview** shows what would happen without changing the model; **Run** does it. Workflows are saved in the project, in a library next to the scripts, or in any file, and the Script tab has a Workflow group.
+
+**Rendering**
+- **Path trace: Cancel stops at once** - a cancelled render keeps its image and no longer runs the denoiser, and the processor render stops within a fraction of a second instead of finishing the sample in progress.
 
 ### 0.30.21
 
@@ -98,30 +106,15 @@ All versions, with their release notes, are on the [Releases page](https://githu
 - **Web viewer for the site** - the exported HTML has the issues with their markups and text, and the clashes, each with a click that shows it; notes and status written on site are downloaded and imported into ManageBIM.
 - Models placed millions of metres from the origin keep their precision.
 
-### 0.30.20
-
-**Very large models**
-- **Models that do not fit in memory now open.** A federated model with hundreds of millions of triangles is simplified while it is read, so it never has to fit in memory at once: every element is kept, with its name, GUID, level and properties, and the small ones stay untouched. A 1.3 GB Navisworks model (730 000 elements, 659 million triangles) opens in about a minute and a half; the number of triangles kept follows the free memory of the computer.
-- **Navisworks: Send selection.** Select a level, a discipline or an area in Navisworks and send only that into ManageBIM, with geometry, colours and every property. A second send updates it live.
-- **Large Navisworks files no longer freeze the import.** The conversion is several times faster (a model of 1.4 million triangles: 54 s → 7 s), shows a real progress bar and keeps the converted model, so the next opening does not convert again.
-
-**Point clouds**
-- **Scans are streamed** while they open: about half the memory, and large scans that were refused before now open (33 million points in 14 seconds).
-- **2D View and Multi-view from a point cloud** — the cut through a scan is drawn as contour points on their own layer, without hidden lines; the drawings of models without a scan are unchanged.
-
-**Interface**
-- **Groups** moved next to the search box; a **Start** button takes you to the start page and **Back** returns to the model.
-- A cleaner, narrower **File** menu with sections, icons and shortcuts.
-
 ### Recent releases
 
 | Version | Highlights |
 |---|---|
+| **0.30.21** | **Assistant-guided review** (AI or offline), **model health**, the issue round trip with Revit and Navisworks, point clouds as a contour in the 2D section, a web viewer for the site |
 | **0.30.20** | **Very large models** open (simplified while read), Navisworks **Send selection**, streamed point clouds with contour points in the 2D View |
 | **0.30.19** | **Markups and issues on the Clash Map**, a Dashboard comparison with the previous run, large point clouds and the Open dialog |
 | **0.30.18** | **Clash Map top-down plan** — cut at the green top of the section box, with the 2D View left untouched · start page with a way back to the model, and new files opening in a new window · crash diagnostics (local only) · complete Romanian translation |
 | **0.30.17** | **Navisworks Live Link with Revit models** — selection follows in both directions, also for Revit models in NWC · a Clash Map window that fits the screen |
-| **0.30.16** | **Live Link in every program** — the selection is found, selected and framed in Navisworks and Revit · icons for AutoCAD / Plant 3D · clash advice to your own clearances |
 
 <table>
 <tr>
@@ -133,6 +126,7 @@ All versions, with their release notes, are on the [Releases page](https://githu
 <details>
 <summary><b>Earlier releases</b></summary>
 
+- **0.30.16** — Live Link in every program (the selection framed in Navisworks and Revit), icons for AutoCAD / Plant 3D, clash advice to your own clearances.
 - **0.30.15** — technical clash resolution (reroute and penetrations with real sizes), the Navisworks ManageBIM tab, night light.
 - **0.30.14** — a cleaner ribbon in every add-in, a more detailed Dashboard (health score, priority clashes), renders above 2K up to 30× faster in the preview.
 - **0.30.7 – 0.30.13** — the Clash Map as a real plan clipped to the section box, glass and curtain walls visible from Navisworks, GPU texture budget, Navisworks Live Link and a local bridge for assistants.
