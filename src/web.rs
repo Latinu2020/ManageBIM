@@ -13,8 +13,61 @@ pub struct WebStats {
     pub bytes: usize,
 }
 
+/// A viewpoint / issue in the web viewer: the camera as an eye and a target (local coordinates, metres), the
+/// elements as indexes into `items`, and the data of the issue.
+#[derive(Clone, Debug, Default)]
+pub struct WebView {
+    pub guid: String,
+    pub name: String,
+    pub status: String,
+    pub priority: String,
+    pub assigned: String,
+    pub author: String,
+    pub created: String,
+    pub comment: String,
+    pub comments: Vec<(String, String, String)>,
+    pub eye: [f32; 3],
+    pub target: [f32; 3],
+    pub selected: Vec<usize>,
+    pub hidden: Vec<usize>,
+    /// the vertical field of view of the viewpoint (degrees): the markups line up with the model only with it
+    pub fov: f32,
+    /// the markups drawn on the viewpoint (the Review tools): kind, points in viewport units, colour, width, text
+    pub reds: Vec<crate::markup::Redline>,
+}
+
+/// A clash in the web viewer: the test, the result, the status, the depth, the point and the two elements (indexes
+/// into the exported items; None when the element is not exported).
+#[derive(Clone, Debug, Default)]
+pub struct WebClash {
+    pub test: String,
+    pub name: String,
+    pub status: String,
+    pub severity: String,
+    /// penetration (mm, hard clashes) or the clearance distance
+    pub depth_mm: f32,
+    pub point: [f32; 3],
+    pub a: Option<usize>,
+    pub b: Option<usize>,
+    pub a_name: String,
+    pub b_name: String,
+    pub assigned: String,
+    pub comment: String,
+    pub group: String,
+}
+
 /// `items`: the elements to export (model, element); `origin` is not needed - the positions are already local.
 pub fn html(items: &[(&Model, &Element)], title: &str, date: &str) -> (String, WebStats) {
+    html_with_views(items, title, date, &[])
+}
+
+/// Like `html`, with the issues and viewpoints of the project (the "Issues" tab of the viewer, with field notes).
+pub fn html_with_views(items: &[(&Model, &Element)], title: &str, date: &str, views: &[WebView]) -> (String, WebStats) {
+    html_full(items, title, date, views, &[])
+}
+
+/// Like `html_with_views`, with the clashes too (the "Clashes" tab).
+pub fn html_full(items: &[(&Model, &Element)], title: &str, date: &str, views: &[WebView], clashes: &[WebClash]) -> (String, WebStats) {
     // the models, in order of appearance
     let mut models: Vec<*const Model> = Vec::new();
     let mut model_names: Vec<String> = Vec::new();
@@ -47,7 +100,31 @@ pub fn html(items: &[(&Model, &Element)], title: &str, date: &str) -> (String, W
         let props: Vec<[&str; 3]> = e.props.iter().map(|p| [p.group.as_str(), p.name.as_str(), p.value.as_str()]).collect();
         elems.push(serde_json::json!([e.name, e.ifc_type, e.guid, e.storey, mi, props]));
     }
-    let meta = serde_json::json!({ "title": title, "date": date, "models": model_names, "elems": elems }).to_string();
+    let vjson: Vec<serde_json::Value> = views
+        .iter()
+        .map(|v| {
+            serde_json::json!({
+                "guid": v.guid, "name": v.name, "status": v.status, "priority": v.priority, "assigned": v.assigned,
+                "author": v.author, "created": v.created, "comment": v.comment,
+                "comments": v.comments.iter().map(|c| serde_json::json!([c.0, c.1, c.2])).collect::<Vec<_>>(),
+                "eye": v.eye, "target": v.target, "selected": v.selected, "hidden": v.hidden, "fov": v.fov,
+                "reds": v.reds.iter().map(|r| serde_json::json!({
+                    "k": r.kind.label(), "p": r.pts, "c": r.color, "w": r.width, "t": r.text
+                })).collect::<Vec<_>>()
+            })
+        })
+        .collect();
+    let cjson: Vec<serde_json::Value> = clashes
+        .iter()
+        .map(|c| {
+            serde_json::json!({
+                "test": c.test, "name": c.name, "status": c.status, "severity": c.severity, "depth": c.depth_mm,
+                "p": c.point, "a": c.a, "b": c.b, "an": c.a_name, "bn": c.b_name, "assigned": c.assigned,
+                "comment": c.comment, "group": c.group
+            })
+        })
+        .collect();
+    let meta = serde_json::json!({ "title": title, "date": date, "models": model_names, "elems": elems, "views": vjson, "clashes": cjson }).to_string();
     let mut blob: Vec<u8> = Vec::with_capacity(12 + vc * 20 + meta.len());
     blob.extend_from_slice(&(vc as u32).to_le_bytes());
     blob.extend_from_slice(&(items.len() as u32).to_le_bytes());
@@ -78,6 +155,65 @@ pub fn read_back(html: &str) -> Option<(u32, u32, serde_json::Value)> {
     let jl = u(off) as usize;
     let meta = serde_json::from_slice(&b[off + 4..off + 4 + jl]).ok()?;
     Some((vc, ec, meta))
+}
+
+/// A note written on a clash in the web viewer: the test and the result by name, a status and / or a text.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ClashNote {
+    pub test: String,
+    pub result: String,
+    pub status: String,
+    pub author: String,
+    pub date: String,
+    pub text: String,
+}
+
+/// The clash notes of a notes file (the entries with "clash": {"test", "result"}).
+pub fn parse_clash_notes(text: &str) -> Vec<ClashNote> {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else { return Vec::new() };
+    if v.get("managebim_notes").and_then(|x| x.as_u64()) != Some(1) {
+        return Vec::new();
+    }
+    let s = |x: &serde_json::Value, k: &str| x.get(k).and_then(|t| t.as_str()).unwrap_or("").to_string();
+    let who = s(&v, "author");
+    v.get("notes")
+        .and_then(|n| n.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|n| {
+                    let c = n.get("clash")?;
+                    Some(ClashNote { test: s(c, "test"), result: s(c, "result"), status: s(n, "status"), author: if s(n, "author").is_empty() { who.clone() } else { s(n, "author") }, date: s(n, "date"), text: s(n, "text") })
+                })
+                .filter(|c| !c.test.is_empty() && !c.result.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The field notes written in the web viewer ("Download notes", a .json file): one update per note, to be applied to
+/// the issues of the project (by the issue guid). Returns `None` when the text is not a notes file.
+pub fn parse_notes(text: &str) -> Option<Vec<crate::app::IssueUpdate>> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    if v.get("managebim_notes")?.as_u64()? != 1 {
+        return None;
+    }
+    let s = |x: &serde_json::Value, k: &str| x.get(k).and_then(|t| t.as_str()).unwrap_or("").to_string();
+    let who = s(&v, "author");
+    Some(
+        v.get("notes")?
+            .as_array()?
+            .iter()
+            .filter(|n| !s(n, "guid").is_empty())
+            .map(|n| crate::app::IssueUpdate {
+                guid: s(n, "guid"),
+                status: s(n, "status"),
+                author: if s(n, "author").is_empty() { who.clone() } else { s(n, "author") },
+                date: s(n, "date"),
+                source: "the web viewer".into(),
+                text: s(n, "text"),
+            })
+            .collect(),
+    )
 }
 
 fn esc(s: &str) -> String {

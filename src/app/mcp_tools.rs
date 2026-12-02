@@ -37,6 +37,9 @@ impl App {
             }
             let r = if crate::mcp::is_edit(&c.tool) && !self.settings.mcp.allow_edit {
                 Err("Changes from AI assistants are turned off in ManageBIM (Collaborate › AI connection › Allow changes).".to_string())
+            } else if self.review.active && crate::review::allowed_action(&c.tool) && !matches!(c.tool.as_str(), "zoom_to" | "focus_clash" | "select_elements") {
+                // a guided review is running: every change goes through a proposal the user approves
+                Err(format!("A guided review is running: propose this change with propose_step (action {{\"tool\": \"{}\", \"args\": ...}}) and wait for the approval (get_step_status).", c.tool))
             } else {
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.mcp_tool(&c.tool, &c.args))).unwrap_or_else(|_| Err("internal error".into()))
             };
@@ -578,6 +581,78 @@ impl App {
                 self.apply_script_result(out, &input);
                 Ok(json!({ "log": logs, "actions": n, "selected": self.selected.len() }))
             }
+            "propose_step" => {
+                // the elements must exist (a proposal about nothing is useless)
+                if let Some(a) = args.get("elements").and_then(|v| v.as_array()) {
+                    for v in a {
+                        let s = v.as_str().unwrap_or("");
+                        if parse_id(s).and_then(|id| self.elem(id)).is_none() {
+                            return Err(format!("element {s:?} not found (ids \"model:element\" from find_elements)"));
+                        }
+                    }
+                }
+                let id = self.review.propose(args)?;
+                if self.review.flow.is_empty() {
+                    self.review.flow = self.mcp.server.as_ref().and_then(|s| s.client.lock().ok().map(|c| c.clone())).unwrap_or_default();
+                }
+                self.review_open = true;
+                Ok(json!({ "id": id, "status": "pending", "message": "Waiting for the user to approve it in ManageBIM (Assistant review window). Poll get_step_status." }))
+            }
+            "get_step_status" => self.review.status_json(args.get("id").and_then(|v| v.as_u64()).map(|v| v as u32)),
+            "get_model_health" => {
+                let want = args.get("model").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let rows = self.health_rows();
+                let out: Vec<Value> = rows
+                    .iter()
+                    .filter(|r| want.is_empty() || r.model.eq_ignore_ascii_case(&want))
+                    .map(|r| {
+                        let since = crate::health::last_row(&self.health_history, &r.model).map(|b| crate::health::trend_text(&crate::health::trend(r, b)));
+                        json!({
+                            "model": r.model, "elements": r.elements, "score": r.score, "grade": r.grade(), "since_last_snapshot": since,
+                            "checks": r.checks.iter().map(|c| json!({ "check": c.name, "about": c.about, "failing": c.failed, "checked": c.checked, "weight": crate::health::weight(&c.name) })).collect::<Vec<_>>()
+                        })
+                    })
+                    .collect();
+                Ok(json!({ "project_score": crate::health::project_score(&rows), "models": out, "method": crate::health::method() }))
+            }
+            "create_issue" => {
+                let title = args.get("title").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+                if title.is_empty() {
+                    return Err("create_issue needs a title".into());
+                }
+                let ids = match args.get("elements").and_then(|v| v.as_array()) {
+                    Some(a) if !a.is_empty() => {
+                        let mut v = Vec::new();
+                        for x in a {
+                            let s = x.as_str().unwrap_or("");
+                            v.push(parse_id(s).filter(|id| self.elem(*id).is_some()).ok_or_else(|| format!("element {s:?} not found"))?);
+                        }
+                        v
+                    }
+                    _ => self.selected.iter().copied().collect(),
+                };
+                // framed on the elements, at once (the viewpoint keeps the camera of the moment)
+                if !ids.is_empty() {
+                    self.apply(Action::Select(ids.clone(), false));
+                    self.apply(Action::Focus(ids.clone()));
+                    if let Some((_, to, _)) = self.cam_anim.take() {
+                        self.cam = to;
+                    }
+                }
+                self.save_viewpoint();
+                let i = self.viewpoints.len() - 1;
+                let v = &mut self.viewpoints[i];
+                v.name = title;
+                v.comment = args.get("description").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                if let Some(p) = args.get("priority").and_then(|v| v.as_str()) {
+                    v.issue.priority = p.to_string();
+                }
+                if let Some(a) = args.get("assigned").and_then(|v| v.as_str()) {
+                    v.issue.assigned = a.to_string();
+                }
+                v.issue.author = format!("{} (AI assistant)", crate::markup::user_name());
+                Ok(json!({ "issue": v.name, "guid": v.issue.guid, "elements": ids.len() }))
+            }
             "open_model" => {
                 let p = s("path");
                 if !std::path::Path::new(&p).is_file() {
@@ -631,11 +706,11 @@ impl App {
     }
 }
 
-fn fmt_id(id: ElemId) -> String {
+pub(super) fn fmt_id(id: ElemId) -> String {
     format!("{}:{}", id.m, id.e)
 }
 
-fn parse_id(s: &str) -> Option<ElemId> {
+pub(super) fn parse_id(s: &str) -> Option<ElemId> {
     let (a, b) = s.trim().trim_matches('"').split_once(':')?;
     Some(ElemId { m: a.trim().parse().ok()?, e: b.trim().parse().ok()? })
 }

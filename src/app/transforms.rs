@@ -171,6 +171,18 @@ impl App {
             Purpose::ExportUserProps => self.export_user_props(&path),
             Purpose::ExportClashTestsCsv => self.export_clash_tests_csv(&path),
             Purpose::ExportWeb => self.export_web(&path),
+            Purpose::ImportSiteNotes => {
+                let text = std::fs::read_to_string(&path).unwrap_or_default();
+                match crate::web::parse_notes(&text) {
+                    Some(ups) => {
+                        let n = ups.iter().filter(|u| self.apply_issue_update(u)).count();
+                        let cn = crate::web::parse_clash_notes(&text);
+                        let m = cn.iter().filter(|c| self.apply_clash_note(c)).count();
+                        self.toast(format!("Site notes: {n} of {} notes applied to the issues, {m} of {} to the clashes.", ups.len(), cn.len()));
+                    }
+                    None => self.error(format!("{} is not a notes file from the web viewer (Download notes).", crate::file_name(&path))),
+                }
+            }
             Purpose::ExportAsBuilt => self.export_asbuilt_xlsx(&path),
             Purpose::ExportSectionCad | Purpose::ExportSectionPdf => self.export_section_cad(&path),
             Purpose::ExportClashMapCad | Purpose::ExportClashMapPdf => self.export_clash_map(&path),
@@ -215,6 +227,14 @@ impl App {
             Purpose::ImportPbr | Purpose::ImportPbrFolder => self.import_pbr_packs(std::slice::from_ref(&path)),
             Purpose::ExportVpHtml => self.start_report(0, &path),
             Purpose::ExportVpXlsx => self.start_report(1, &path),
+            Purpose::ExportHealthXlsx => {
+                let rows = self.health_rows();
+                let name = self.title_block.project_or("Project").to_string();
+                match std::fs::write(&path, crate::health::xlsx(&rows, &self.health_history, &name)) {
+                    Ok(_) => self.toast(format!("Model health exported: {path}")),
+                    Err(e) => self.error(format!("Could not write {path}: {e}")),
+                }
+            }
             Purpose::ExportVpPdf => self.start_report(3, &path),
             Purpose::ExportBatch => {
                 let dir = std::path::PathBuf::from(&path);
@@ -685,6 +705,7 @@ impl App {
                 Purpose::ExportUserProps => d.set_title("Export properties (Excel template)").add_filter("Excel workbook", &["xlsx"]).set_file_name("properties.xlsx").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ImportClashTests => d.set_title("Import Clash Tests").add_filter("Clash tests (Navisworks XML, CSV, Excel)", &["xml", "csv", "xlsx"]).pick_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportClashTestsCsv => d.set_title("Export Clash Tests (CSV)").add_filter("CSV", &["csv"]).set_file_name("clash_tests.csv").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
+                Purpose::ImportSiteNotes => d.set_title("Import site notes (from the web viewer)").add_filter("Notes", &["json"]).pick_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportWeb => d.set_title("Web viewer (HTML)").add_filter("Web page", &["html"]).set_file_name("model.html").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportAsBuilt => d.set_title("As-built report (Excel)").add_filter("Excel workbook", &["xlsx"]).set_file_name("as_built.xlsx").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportSectionCad => d.set_title("Section cut (DWG / DXF)").add_filter("AutoCAD DWG (2018)", &["dwg"]).add_filter("DXF", &["dxf"]).add_filter("PDF sheet", &["pdf"]).set_file_name("section.dwg").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
@@ -747,6 +768,7 @@ Purpose::ExportPathTrace => d.set_title("Export path trace").add_filter("PNG ima
                 Purpose::ExportClassifications => d.set_title("Export classification catalogue").add_filter("CSV", &["csv"]).set_file_name("classifications.csv").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportVpHtml => d.set_title("Viewpoints report (HTML)").add_filter("HTML report", &["html"]).set_file_name("viewpoints_report.html").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportVpXlsx => d.set_title("Viewpoints report (Excel)").add_filter("Excel workbook", &["xlsx"]).set_file_name("viewpoints_report.xlsx").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
+                Purpose::ExportHealthXlsx => d.set_title("Model health (Excel)").add_filter("Excel workbook", &["xlsx"]).set_file_name("model_health.xlsx").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportVpPdf => d.set_title("Sheets (PDF)").add_filter("PDF", &["pdf"]).set_file_name("sheets.pdf").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportBatch => d.set_title("Batch export folder (PDF, HTML, Excel, BCF)").pick_folder().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportSettingsProfile => d.set_title("Export settings profile (.mbprofile)").add_filter("ManageBIM profile", &["mbprofile"]).set_file_name("settings.mbprofile").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
@@ -845,6 +867,7 @@ Purpose::ExportPathTrace => d.set_title("Export path trace").add_filter("PNG ima
                 Purpose::ImportMaterialX => "materials.mtlx".into(),
                 Purpose::ExportVpHtml => "viewpoints_report.html".into(),
                 Purpose::ExportVpXlsx => "viewpoints_report.xlsx".into(),
+                Purpose::ExportHealthXlsx => "model_health.xlsx".into(),
                 Purpose::ExportVpPdf => "sheets.pdf".into(),
                 Purpose::ExportBatch | Purpose::ExportSettingsProfile | Purpose::ImportSettingsProfile => "settings.mbprofile".into(),
                 Purpose::ExportBcf => "issues.bcf".into(),

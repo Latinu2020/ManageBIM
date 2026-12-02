@@ -210,6 +210,8 @@ foreach ($r in $revits) {
         }
     }
     Add-Result "$name Send (3D view)" ($res -like 'OK*' -and -not $err) $(if ($err -and $res -like 'OK*') { $err } else { $res })
+    # the Levels and Walk path commands (ManageBIM -> Revit), on synthetic input, rolled back
+    if ($res -like 'OK*') { Add-Result "$name Levels + Walk path" ($res -like '*tools OK*') $(if ($res -match 'tools .*') { $Matches[0] } else { 'no result' }) }
 }
 
 Write-Host ''

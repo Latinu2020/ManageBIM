@@ -8,11 +8,12 @@ use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
 use egui_phosphor::regular as P;
 
 /// (file name, glyph): the commands of the Navisworks ribbon tab and the AutoCAD / Plant 3D panel
-const ICONS: [(&str, &str); 13] = [
+const ICONS: [(&str, &str); 14] = [
     ("send", P::PAPER_PLANE_TILT),
     ("sendsel", P::SELECTION_PLUS),
     ("export", P::EXPORT),
     ("issues", P::WARNING_CIRCLE),
+    ("issuesback", P::ARROW_BEND_UP_LEFT),
     ("coordination", P::CUBE_TRANSPARENT),
     ("levels", P::STACK),
     ("walk", P::PERSON_SIMPLE_WALK),

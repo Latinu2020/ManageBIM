@@ -199,7 +199,7 @@ impl App {
         let text = walk_path_text(&format!("Walk - {name}"), self.settings.walk_speed, self.settings.eye_height, self.cam.fov_deg, &self.walk_path.iter().map(|p| self.world(*p)).collect::<Vec<_>>());
         let p = dir.join("walkpath.txt");
         match crate::formats::write_atomic(&p, text.as_bytes(), false) {
-            Ok(()) => self.toast("Walk path sent - in Navisworks: ManageBIM › Walk path (it becomes a viewpoint animation in Saved Viewpoints)."),
+            Ok(()) => self.toast("Walk path sent - Navisworks: ManageBIM › Walk path (a viewpoint animation) · Revit: ManageBIM › Coordinate › Walk path (perspective 3D views)."),
             Err(e) => self.error(format!("Cannot write {}: {e}", p.display())),
         }
     }

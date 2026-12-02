@@ -26,6 +26,8 @@ namespace ManageBIM.Revit
             ("Send", "Export BIMC…", "Save the model as a .bimc file", () => new ExportCommand()),
             ("Coordination", "Coordination objects", "Show clearance zones, voids and placeholders from ManageBIM (display only)", () => new CoordinationCommand()),
             ("Coordination", "Issues", "Open a ManageBIM issue: 3D view with its camera, section box and elements", () => new IssuesCommand()),
+            ("Coordination", "Levels", "Create the levels sent from ManageBIM (and floor plans) that the project does not have", () => new LevelsCommand()),
+            ("Coordination", "Walk path", "The walk path drawn in ManageBIM as perspective 3D views along the path", () => new WalkCommand()),
             ("Reference", "ManageBIM reference", "Bring a ManageBIM model in as pinned reference geometry", () => new ReferenceCommand()),
             ("Live Link", "Sync selection", "Selection follows ManageBIM and Navisworks, both ways (click again to stop)", () => new SyncCommand()),
         };

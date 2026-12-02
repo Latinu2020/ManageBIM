@@ -51,6 +51,28 @@ namespace ManageBIM.Revit
         static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ManageBIM", "Sync");
         static string Incoming => Path.Combine(Dir, "managebim.sel");
         static string Outgoing => Path.Combine(Dir, "revit.sel");
+        const string PEER = "revit";
+
+        // ---- "the link is on" for ManageBIM: <peer>.on = the time the link was started (unix seconds), its date is
+        // refreshed every few seconds while it runs (a file left by a crash goes stale); ManageBIM turns its own Live
+        // Link on when it sees a fresh one, so one button is enough
+        static string OnFile => Path.Combine(Dir, PEER + ".on");
+        static string _started = "";
+        static DateTime _beat = DateTime.MinValue;
+
+        static void Beat(bool on)
+        {
+            try
+            {
+                if (!on) { if (File.Exists(OnFile)) File.Delete(OnFile); return; }
+                if (_started.Length == 0) _started = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if ((DateTime.UtcNow - _beat).TotalSeconds < 4) return;
+                _beat = DateTime.UtcNow;
+                Directory.CreateDirectory(Dir);
+                File.WriteAllText(OnFile, _started);
+            }
+            catch { }
+        }
 
         public static bool Toggle()
         {
@@ -62,11 +84,15 @@ namespace ManageBIM.Revit
                 _lastKey = "";
                 if (_event == null) _event = ExternalEvent.Create(new Handler());
                 _timer = new System.Threading.Timer(_ => { try { _event.Raise(); } catch { } }, null, 500, 500);
+                _started = "";
+                _beat = DateTime.MinValue;
+                Beat(true);
             }
             else
             {
                 _timer?.Dispose();
                 _timer = null;
+                Beat(false);
             }
             return _on;
         }
@@ -84,6 +110,7 @@ namespace ManageBIM.Revit
 
         static void Poll(UIApplication app)
         {
+            Beat(true);
             UIDocument uidoc = app.ActiveUIDocument;
             if (uidoc == null) return;
             Document doc = uidoc.Document;

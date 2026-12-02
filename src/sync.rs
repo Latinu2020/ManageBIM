@@ -16,6 +16,23 @@ pub fn sync_dir() -> Option<PathBuf> {
     crate::formats::data_root().map(|d| d.join("ManageBIM").join("Sync"))
 }
 
+/// The add-ins whose Live Link is running: `revit.on` / `navis.on`, refreshed every few seconds by the add-in while
+/// the link is on, holding the time it was started (unix seconds). A file older than 20 s is a link that is not
+/// running any more (Revit closed or crashed). Returns (who, started).
+pub fn peers_on(dir: &std::path::Path, now: std::time::SystemTime) -> Vec<(&'static str, u64)> {
+    let mut v = Vec::new();
+    for (file, who) in [("revit.on", "Revit"), ("navis.on", "Navisworks")] {
+        let p = dir.join(file);
+        let Ok(t) = std::fs::metadata(&p).and_then(|m| m.modified()) else { continue };
+        if now.duration_since(t).map(|d| d.as_secs() > 20).unwrap_or(false) {
+            continue;
+        }
+        let started = std::fs::read_to_string(&p).ok().and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0);
+        v.push((who, started));
+    }
+    v
+}
+
 const B64: &[u8; 64] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$";
 
 /// IFC GlobalId (22 characters) -> standard GUID "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" (lowercase)
@@ -150,11 +167,38 @@ pub struct SyncState {
     pub index: std::collections::HashMap<String, crate::model::ElemId>,
     pub index_key: usize,
     pub last_msg: String,
+    /// when the link was turned off here (unix seconds; 0 = not in this session): an add-in link started before it
+    /// does not turn it back on
+    pub off_at: u64,
+    pub peer_check: std::time::Instant,
 }
 
 impl Default for SyncState {
     fn default() -> Self {
-        SyncState { enabled_at: std::time::SystemTime::now(), last_poll: std::time::Instant::now(), sent: u64::MAX, seen: [None; 2], peer_seen: [None; 2], index: Default::default(), index_key: 0, last_msg: String::new() }
+        SyncState { enabled_at: std::time::SystemTime::now(), last_poll: std::time::Instant::now(), sent: u64::MAX, seen: [None; 2], peer_seen: [None; 2], index: Default::default(), index_key: 0, last_msg: String::new(), off_at: 0, peer_check: std::time::Instant::now() }
+    }
+}
+
+#[cfg(test)]
+mod link_on_tests {
+    use super::*;
+    use std::time::{Duration, SystemTime};
+
+    #[test]
+    fn a_running_add_in_link_is_seen_and_a_stale_one_is_not() {
+        let dir = std::env::temp_dir().join(format!("mb-linkon-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let now = SystemTime::now();
+        // Revit: started at 1000, refreshed just now
+        std::fs::write(dir.join("revit.on"), "1000").unwrap();
+        // Navisworks: left by a crash a minute ago
+        std::fs::write(dir.join("navis.on"), "900").unwrap();
+        std::fs::File::options().write(true).open(dir.join("navis.on")).unwrap().set_modified(now - Duration::from_secs(60)).unwrap();
+        assert_eq!(peers_on(&dir, now), vec![("Revit", 1000)]);
+        // nothing running: nothing seen
+        std::fs::remove_file(dir.join("revit.on")).unwrap();
+        assert!(peers_on(&dir, now).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

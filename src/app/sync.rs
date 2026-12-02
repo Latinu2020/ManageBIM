@@ -12,7 +12,25 @@ impl App {
         if on {
             // "Send to ManageBIM" from Revit / Navisworks: the sent model is added to the scene immediately.
             self.scan_inbox();
-            self.toast("Live Link on: selection follows Revit / Navisworks; new models sent from them are added automatically (Revit: ManageBIM › Sync Selection; Navisworks: Tool Add-ins › Sync Selection).");
+            self.toast("Live Link on: selection follows Revit / Navisworks; new models sent from them are added automatically (Revit: ManageBIM › Live Link; Navisworks: ManageBIM › Sync Selection).");
+        } else {
+            self.sync.off_at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        }
+    }
+
+    /// The Live Link is off here but turned on in Revit / Navisworks: it is turned on here too (one button is
+    /// enough). Not when it was turned off here after the add-in started it. Checked once a second.
+    pub fn sync_autostart(&mut self) {
+        if self.settings.sync_selection || self.sync.peer_check.elapsed().as_millis() < 1000 {
+            return;
+        }
+        self.sync.peer_check = Instant::now();
+        let Some(dir) = crate::sync::sync_dir() else { return };
+        let on = crate::sync::peers_on(&dir, std::time::SystemTime::now());
+        if let Some((who, _)) = on.iter().find(|(_, started)| *started > self.sync.off_at) {
+            let who = *who;
+            self.set_sync(true);
+            self.toast(format!("Live Link turned on: it is running in {who}."));
         }
     }
 

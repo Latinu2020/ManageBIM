@@ -123,13 +123,29 @@ impl App {
                     });
                 }
                 prog(0.99, "Building spatial index");
-                let o = {
+                let mut raw = raw;
+                let (o, existed) = {
                     let mut g = origin.lock().unwrap_or_else(|p| p.into_inner());
-                    *g.get_or_insert_with(|| match &cloud_raw {
+                    let existed = g.is_some();
+                    (*g.get_or_insert_with(|| match &cloud_raw {
                         Some(c) => DVec3::new(c.base.x.round(), c.base.y.round(), if c.base.z.abs() > 5000.0 { c.base.z.round() } else { 0.0 }),
                         None => raw.center(),
-                    })
+                    }), existed)
                 };
+                // a model in another coordinate system (far from the project origin) is placed at the origin: 32-bit
+                // coordinates millions of metres away would be half a metre coarse
+                let mut o = o;
+                if existed {
+                    let centre = match &cloud_raw {
+                        Some(c) => c.base,
+                        None => raw.center(),
+                    };
+                    if let (ob, Some(d)) = crate::model::placement_origin(centre, o) {
+                        o = ob;
+                        raw.info.push(("Placed at the project origin".into(), format!("its file coordinates are {:.0} m ({:.0}, {:.0}, {:.0}) from the first model", d.length(), d.x, d.y, d.z)));
+                        raw.warnings.push(format!("{} lies {:.1} km from the first model (another coordinate system?): it was placed at the project origin; its coordinates in ManageBIM are relative to its own centre.", crate::file_name(&p2), d.length() / 1000.0));
+                    }
+                }
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     let mut m = crate::build_model(raw, &p2, o);
                     if let Some(c) = cloud_raw.take() {
@@ -188,6 +204,7 @@ impl App {
         }
         self.changed_files = changed;
         self.scan_inbox();
+        self.scan_issue_updates();
         self.write_issue_outbox();
         self.scan_addin_errors();
     }
@@ -252,6 +269,60 @@ impl App {
 
     /// After reloading: moves the selection, hidden items, colours, offsets, sets
     /// and clash results from the old model to the new one, matching elements by GUID.
+    /// The issues (viewpoints with elements) whose elements changed between the old and the new version of a model:
+    /// the element is matched by GUID, its geometry (to the millimetre) and its properties are compared. An Open or
+    /// In Progress issue becomes Resolved, with a comment that says what changed - the audit trail of the round trip
+    /// (a fix made in Revit / Navisworks and sent again closes the issue in ManageBIM). Returns the number of issues
+    /// closed. Must run BEFORE the ids are remapped: the viewpoints still point into the old version.
+    pub fn auto_resolve_issues(&mut self, slot: usize, old: &Model, new: &Model) -> usize {
+        if !self.settings.issues_auto_resolve {
+            return 0;
+        }
+        let by_guid: HashMap<&str, usize> = new.elements.iter().enumerate().filter(|(_, e)| !e.guid.is_empty()).map(|(i, e)| (e.guid.as_str(), i)).collect();
+        let s = slot as u32;
+        let mut closed = 0;
+        let now = crate::markup::now_iso();
+        for v in self.viewpoints.iter_mut() {
+            if !matches!(v.issue.status.as_str(), "Open" | "In Progress") {
+                continue;
+            }
+            let mut what: Vec<String> = Vec::new();
+            for id in v.selected.iter().filter(|i| i.m == s) {
+                let Some(oe) = old.elements.get(id.e as usize) else { continue };
+                if oe.guid.is_empty() {
+                    continue;
+                }
+                match by_guid.get(oe.guid.as_str()) {
+                    None => what.push(format!("{} is no longer in the model", oe.name)),
+                    Some(&ni) => {
+                        let ne = &new.elements[ni];
+                        let (og, op) = old.element_fingerprint(oe);
+                        let (ng, np) = new.element_fingerprint(ne);
+                        if og != ng {
+                            let d = (ne.aabb.center() - oe.aabb.center()).length();
+                            what.push(if d >= 0.001 { format!("{} moved {:.0} mm", ne.name, d * 1000.0) } else { format!("{} geometry was modified", ne.name) });
+                        } else if op != np {
+                            what.push(format!("{} properties were changed", ne.name));
+                        }
+                    }
+                }
+            }
+            if what.is_empty() {
+                continue;
+            }
+            let extra = if what.len() > 3 { format!(" and {} more", what.len() - 3) } else { String::new() };
+            let text = format!("Resolved automatically: in the new version of {} {}{extra}.", new.name, what.iter().take(3).cloned().collect::<Vec<_>>().join("; "));
+            v.issue.status = "Resolved".into();
+            v.comments.push(crate::markup::VpComment { author: "ManageBIM".into(), date: now.clone(), text });
+            closed += 1;
+        }
+        if closed > 0 {
+            self.toast(format!("{closed} issue{} resolved: the elements changed in the new version of {}", if closed == 1 { "" } else { "s" }, new.name));
+            self.outbox_sig = 0; // the add-ins get the new statuses
+        }
+        closed
+    }
+
     pub(super) fn remap_reloaded(&mut self, slot: usize, old: &Model, new: &Model) {
         let by_guid: HashMap<&str, u32> = new.elements.iter().enumerate().filter(|(_, e)| !e.guid.is_empty()).map(|(i, e)| (e.guid.as_str(), i as u32)).collect();
         let n_new = new.elements.len() as u32;
@@ -352,6 +423,8 @@ impl App {
         self.anim_sim_active = false;
         self.loads.clear();
         *self.origin.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        self.health_history.clear();
+        self.health_cache = None;
         self.selected.clear();
         self.primary = None;
         self.hidden.clear();
@@ -483,6 +556,10 @@ impl App {
                     self.base_models[job.slot] = Some(m.clone());
                     if let Some(old) = self.reloading.remove(&job.slot) {
                         // Refresh: we keep the user's state (selection, hidden, colours...)
+                        // first the issues: their elements are still the ones of the old version
+                        self.auto_resolve_issues(job.slot, &old, &m);
+                        // and the health of the new version is kept (when everything has loaded)
+                        self.health_pending = Some(format!("New version of {}", m.name));
                         self.remap_reloaded(job.slot, &old, &m);
                     } else {
                         for (k, e) in m.elements.iter().enumerate() {
@@ -526,6 +603,9 @@ impl App {
             }
         }
         if self.loads.is_empty() {
+            if let Some(label) = self.health_pending.take() {
+                self.save_health_snapshot(&label);
+            }
             if let Some(p) = self.pending_project.take() {
                 self.apply_project_state(p);
             }
@@ -638,6 +718,7 @@ impl App {
             animations: self.animations.clone(),
             render: self.render.clone(),
             clash_clearances: self.clash_clearances,
+            health_history: self.health_history.clone(),
             user_levels: self.level.user.clone(),
             level_zero: self.level.zero,
             use_user_levels: self.level.custom,
@@ -797,6 +878,7 @@ impl App {
         self.animations = pf.animations;
         self.render = pf.render;
         self.clash_clearances = pf.clash_clearances.sane();
+        self.health_history = pf.health_history;
         // the limits from the interface (the project may come damaged or from another version)
         self.render.width = self.render.width.clamp(64, 7680);
         self.render.height = self.render.height.clamp(64, 4320);

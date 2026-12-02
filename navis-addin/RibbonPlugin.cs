@@ -22,6 +22,9 @@ namespace ManageBIM.Navis
         ToolTip = "Save the model as a ManageBIM .bimc file (geometry, colours, all properties)")]
     [Command("ID_MB_Issues", DisplayName = "Issues", Icon = "mb_issues_16.png", LargeIcon = "mb_issues_32.png",
         ToolTip = "Bring the ManageBIM issues / viewpoints in as Saved Viewpoints (camera, section box, comments)")]
+    [Command("ID_MB_IssuesBack", DisplayName = "Return\nissues", Icon = "mb_issuesback_16.png", LargeIcon = "mb_issuesback_32.png",
+        ToolTip = "Send the status and the comments of the ManageBIM issues back to ManageBIM",
+        ExtendedToolTip = "Change the status of an issue's Saved Viewpoint (or add a comment), then press this: ManageBIM updates the issue. When the model is sent again with the element fixed, ManageBIM closes the issue by itself.")]
     [Command("ID_MB_Coordination", DisplayName = "Coordination", Icon = "mb_coordination_16.png", LargeIcon = "mb_coordination_32.png",
         ToolTip = "Show the clearance zones, voids and placeholders sent from ManageBIM (display only)")]
     [Command("ID_MB_Levels", DisplayName = "Levels", Icon = "mb_levels_16.png", LargeIcon = "mb_levels_32.png",
@@ -45,6 +48,7 @@ namespace ManageBIM.Navis
                 case "ID_MB_SendSel": return new SendSelectionPlugin().Execute(parameters);
                 case "ID_MB_Export": return new ExportPlugin().Execute(parameters);
                 case "ID_MB_Issues": return new IssuesPlugin().Execute(parameters);
+                case "ID_MB_IssuesBack": return new ReturnIssuesPlugin().Execute(parameters);
                 case "ID_MB_Coordination": return new CoordinationPlugin().Execute(parameters);
                 case "ID_MB_Levels": return new LevelsPlugin().Execute(parameters);
                 case "ID_MB_Walk": return new WalkPlugin().Execute(parameters);

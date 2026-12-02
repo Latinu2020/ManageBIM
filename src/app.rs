@@ -33,6 +33,7 @@ mod sync;
 mod userprops;
 mod coord;
 mod mcp_tools;
+mod review_actions;
 mod measure_types;
 mod search_types;
 mod clash_types;
@@ -43,6 +44,7 @@ pub use clash_types::*;
 pub use measure_types::*;
 pub use project_types::*;
 pub use project::{available_memory, estimated_memory};
+pub use issues::{parse_issue_updates, IssueUpdate};
 pub use search_types::*;
 
 #[path = "walk.rs"]
@@ -211,6 +213,7 @@ pub enum Purpose {
     ExportUserProps,
     ExportClashTestsCsv,
     ExportWeb,
+    ImportSiteNotes,
     ExportAsBuilt,
     ExportSectionCad,
     ExportSectionPdf,
@@ -243,6 +246,7 @@ pub enum Purpose {
     ImportPbrFolder,
     ExportVpHtml,
     ExportVpXlsx,
+    ExportHealthXlsx,
     ExportVpPdf,
     /// Batch export: destination folder, 3 reports (PDF / HTML / Excel) + STATUS
     ExportBatch,
@@ -514,6 +518,8 @@ pub struct App {
     /// the same for the Clash Map plan: its own slot, so the Clash Map and the 2D View windows never
     /// overwrite each other's projection (each would recompute it, ~0.3 s, on every frame)
     pub hlr_cache_map: std::sync::Mutex<Option<(String, CadSegs)>>,
+    /// the point cloud drawing of the 2D section (the contour lines cost more than a frame): by the cut and the settings
+    pub cloud_cache: std::sync::Mutex<Option<(String, CadSegs)>>,
     /// picking a face of the section box with the mouse, for the 2D drawing
     pub face_pick: bool,
     /// the view history (Undo / Redo): the states, the current position, the signature of the last state
@@ -698,6 +704,23 @@ pub struct App {
     pub set_snap: HashMap<String, std::collections::HashSet<String>>,
     /// the Dashboard export with the clash images (one capture per frame)
     pub dash_job: Option<crate::dashboard::CaptureJob>,
+    /// the filters of the Dashboard, the view they give (cached per filter) and the values the lists offer
+    pub dash_filter: crate::dashboard::Filter,
+    /// Model health: the window, the model chosen in it, the snapshots kept in the project, a snapshot waiting for the
+    /// models to finish loading (a new version arrived) and the figures (cached per set of loaded models)
+    pub health_open: bool,
+    /// Assistant-guided review: the steps proposed by the AI assistant, waiting for approval; the window, the note typed
+    pub review: crate::review::Review,
+    pub review_open: bool,
+    pub review_note: String,
+    pub review_level: String,
+    pub health_sel: usize,
+    pub health_label: String,
+    pub health_history: Vec<crate::health::HealthSnapshot>,
+    pub health_pending: Option<String>,
+    pub health_cache: Option<(u64, Vec<crate::health::HealthRow>)>,
+    pub dash_view: Option<(crate::dashboard::Filter, crate::dashboard::Summary)>,
+    pub dash_opts: Option<crate::dashboard::FilterOptions>,
     pub tex_failed: HashSet<String>,
     pub pending_csv: Vec<String>,
     pub settings: crate::theme::Settings,
@@ -938,6 +961,7 @@ impl App {
             cad_hidden_edges: false,
             hlr_cache: std::sync::Mutex::new(None),
             hlr_cache_map: std::sync::Mutex::new(None),
+            cloud_cache: std::sync::Mutex::new(None),
             face_pick: false,
             hist: Vec::new(),
             view_templates: Vec::new(),
@@ -1055,6 +1079,19 @@ impl App {
             dash: None,
             set_snap: HashMap::new(),
             dash_job: None,
+            dash_filter: Default::default(),
+            health_open: false,
+            review: Default::default(),
+            review_open: false,
+            review_note: String::new(),
+            review_level: String::new(),
+            health_sel: 0,
+            health_label: String::new(),
+            health_history: Vec::new(),
+            health_pending: None,
+            health_cache: None,
+            dash_view: None,
+            dash_opts: None,
             tex_failed: HashSet::new(),
             pending_csv: Vec::new(),
             settings: crate::theme::Settings::load(),
@@ -2021,6 +2058,8 @@ pub fn cut_dxf_layers(segs: &[(String, [f64; 4])], extra: &[&str]) -> String {
                 "dims" | "dims_text" => 5, // dimensions: blue
                 "sheet" | "sheet_text" => 7, // border / title block: black
                 "tags" => 1, // labels: subtle red
+                "cloud" => 8,       // point cloud dots: grey
+                "cloud_lines" => 5, // point cloud contour: blue
                 "hatch" | "levels" | "levels_text" | "grids" | "grid_text" => 8, // hatch, levels, grids: gray
                 _ => 7, // the cut and the elements: black
             }

@@ -70,6 +70,8 @@ namespace ManageBIM.Navis
                     if (box) boxes++;
                     var sv = new SavedViewpoint(doc.CurrentViewpoint.CreateCopy()) { DisplayName = it.Name };
                     string body = $"Status: {it.Status}" + (string.IsNullOrEmpty(it.Priority) ? "" : $" | Priority: {it.Priority}") + (string.IsNullOrEmpty(it.Assigned) ? "" : $" | Assigned to: {it.Assigned}") + (string.IsNullOrEmpty(it.Text) ? "" : "\n" + it.Text);
+                    // the id of the ManageBIM issue: the Return issues command finds the viewpoint by it
+                    if (!string.IsNullOrEmpty(it.Guid)) body += "\n" + IdMarker + it.Guid;
                     sv.Comments.Add(new Comment(body, StatusOf(it.Status)));
                     // the folder from ManageBIM (and the "A/B" subfolders) becomes a Saved Viewpoints folder
                     GroupItem folder = EnsureFolder(doc, it.Folder);
@@ -91,6 +93,9 @@ namespace ManageBIM.Navis
             MessageBox.Show($"{ok} viewpoints added to Saved Viewpoints (folder list), {boxes} with a section box." + marks + (failed.Count > 0 ? "\n\nNot added:\n" + string.Join("\n", failed) : ""), "ManageBIM");
             return 0;
         }
+
+        /// <summary>The line that ties a Saved Viewpoint to its ManageBIM issue.</summary>
+        internal const string IdMarker = "ManageBIM ID: ";
 
         private static CommentStatus StatusOf(string s)
         {
@@ -234,5 +239,106 @@ namespace ManageBIM.Navis
             }
             catch { }
         }
+    }
+    /// <summary>
+    /// "Return issues": the status and the new comments of the Saved Viewpoints that came from ManageBIM go back to
+    /// ManageBIM (Return\issue-updates.txt). The status of a viewpoint is the status of its last comment in
+    /// Navisworks (New / Active / Resolved / Approved = Open / In Progress / Resolved / Closed in ManageBIM).
+    /// </summary>
+    [Plugin("ReturnIssues", "MBIM", DisplayName = "Return issues to ManageBIM", ToolTip = "Send the status and the comments of the ManageBIM issues back to ManageBIM")]
+    [AddInPlugin(AddInLocation.None)]
+    public class ReturnIssuesPlugin : AddInPlugin
+    {
+        public override int Execute(params string[] parameters) => Safe.Plugin(GetType().Name.Replace("Plugin", ""), parameters, () => Run(parameters));
+
+        private int Run(string[] parameters)
+        {
+            bool quiet = parameters != null && parameters.Contains("quiet");
+            Document doc = NwApp.ActiveDocument;
+            if (doc == null)
+            {
+                if (!quiet) MessageBox.Show("Open the model first.", "ManageBIM");
+                return 1;
+            }
+            // Automation / tests: "out=<file>" writes somewhere else; "simulate=<status>|<text>" first adds a comment with that
+            // status to every ManageBIM viewpoint, as a user would in Navisworks
+            string outFile = parameters?.FirstOrDefault(x => x.StartsWith("out="))?.Substring(4);
+            string sim = parameters?.FirstOrDefault(x => x.StartsWith("simulate="))?.Substring(9);
+            if (!string.IsNullOrEmpty(sim)) Simulate(doc, sim);
+            var updates = new List<string[]>();
+            Collect(doc.SavedViewpoints.Value, updates);
+            int n = IssueReturn.Write("Navisworks", updates, outFile);
+            if (!quiet)
+                MessageBox.Show(n > 0 ? $"{n} issue updates sent to ManageBIM (status and comments)." : "No Saved Viewpoint from ManageBIM was found. Bring the issues in first (Issues), then change their status or add comments.", "ManageBIM");
+            return 0;
+        }
+
+        private static void Simulate(Document doc, string spec)
+        {
+            var t = spec.Split(new[] { '|' }, 2);
+            CommentStatus st = t[0].Trim().ToLowerInvariant() == "resolved" ? CommentStatus.Resolved : t[0].Trim().ToLowerInvariant() == "closed" ? CommentStatus.Approved : t[0].Trim().ToLowerInvariant() == "active" ? CommentStatus.Active : CommentStatus.New;
+            string body = t.Length > 1 ? t[1] : "";
+            var found = new List<SavedViewpoint>();
+            Walk(doc.SavedViewpoints.Value, found);
+            // the same call Navisworks makes when a user adds a comment with a status to a Saved Viewpoint
+            foreach (SavedViewpoint sv in found) doc.SavedViewpoints.AddComment(sv, new Comment(body, st));
+        }
+
+        private static void Walk(IEnumerable<SavedItem> items, List<SavedViewpoint> found)
+        {
+            foreach (SavedItem it in items)
+            {
+                if (it is SavedViewpoint sv)
+                {
+                    if (sv.Comments != null && sv.Comments.Count > 0 && (sv.Comments[0].Body ?? "").Contains(IssuesPlugin.IdMarker)) found.Add(sv);
+                }
+                else if (it is GroupItem g) Walk(g.Children, found);
+            }
+        }
+
+        private static void Collect(IEnumerable<SavedItem> items, List<string[]> updates)
+        {
+            foreach (SavedItem it in items)
+            {
+                if (it is SavedViewpoint sv)
+                {
+                    var c = sv.Comments;
+                    if (c == null || c.Count == 0) continue;
+                    // the id is in the first comment, written by "Issues"
+                    string first = c[0].Body ?? "";
+                    int k = first.IndexOf(IssuesPlugin.IdMarker, StringComparison.Ordinal);
+                    if (k < 0) continue;
+                    string guid = first.Substring(k + IssuesPlugin.IdMarker.Length).Split('\r', '\n')[0].Trim();
+                    if (guid.Length == 0) continue;
+                    // the status of the viewpoint = the status of the last comment
+                    string status = StatusName(c[c.Count - 1].Status);
+                    bool statusSent = false;
+                    // the comments added in Navisworks (everything after the first one)
+                    for (int i = 1; i < c.Count; i++)
+                    {
+                        updates.Add(new[] { guid, i == c.Count - 1 ? status : "", c[i].Author ?? "", Iso(c[i].CreationDate), c[i].Body ?? "" });
+                        if (i == c.Count - 1) statusSent = true;
+                    }
+                    if (!statusSent) updates.Add(new[] { guid, status, "", Iso(DateTime.Now), "" });
+                }
+                else if (it is GroupItem g)
+                {
+                    Collect(g.Children, updates);
+                }
+            }
+        }
+
+        private static string StatusName(CommentStatus s)
+        {
+            switch (s)
+            {
+                case CommentStatus.Active: return "In Progress";
+                case CommentStatus.Resolved: return "Resolved";
+                case CommentStatus.Approved: return "Closed";
+                default: return "Open";
+            }
+        }
+
+        private static string Iso(DateTime? d) => (d ?? DateTime.Now).ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
     }
 }

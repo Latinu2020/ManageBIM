@@ -38,6 +38,9 @@ mod prop_editor;
 mod mcp_window;
 mod smart_sets;
 mod dashboard;
+mod health;
+mod review;
+pub(crate) use health::health_color;
 mod levels;
 mod ribbon;
 mod viewport;
@@ -216,6 +219,9 @@ impl eframe::App for App {
                         self.run_clash_blocking(0);
                     }
                     self.dash = None;
+                    self.dash_view = None;
+                    self.dash_opts = None;
+                    self.apply_test_dash_filter();
                     self.dash_open = true;
                 }
                 // a final render with materials (tools / manual check): MANAGEBIM_TEST_RENDER=WxHxSAMPLES,
@@ -248,6 +254,7 @@ impl eframe::App for App {
                         self.run_clash_blocking(0);
                     }
                     let out = std::env::var("MANAGEBIM_TEST_DASH_OUT").unwrap_or_else(|_| std::env::temp_dir().join("bim-dashboard.pdf").to_string_lossy().to_string());
+                    self.apply_test_dash_filter();
                     self.dashboard_export(true, out);
                 }
                 "settings" => self.settings_open = true,
@@ -383,6 +390,10 @@ impl eframe::App for App {
         if self.settings.sync_selection {
             self.sync_tick();
             ctx.request_repaint_after(std::time::Duration::from_millis(300));
+        } else {
+            // the link turned on in Revit / Navisworks turns it on here
+            self.sync_autostart();
+            ctx.request_repaint_after(std::time::Duration::from_millis(1000));
         }
         self.section_follow_tick();
         // view history (Undo / Redo)
@@ -1267,6 +1278,8 @@ impl App {
         self.keys_window(ctx);
         self.smart_sets_window(ctx);
         self.dashboard_window(ctx);
+        self.health_window(ctx);
+        self.review_window(ctx);
         self.command_palette(ctx);
         self.asbuilt_window(ctx);
         if let Some(pr) = &mut self.prompt {
@@ -1295,6 +1308,7 @@ impl App {
                 Purpose::ExportUserProps => "Export properties (Excel template)",
                 Purpose::ExportClashTestsCsv => "Export Clash Tests (CSV)",
                 Purpose::ExportWeb => "Web viewer (HTML)",
+                Purpose::ImportSiteNotes => "Import site notes (web viewer)",
                 Purpose::ExportAsBuilt => "As-built report (Excel)",
                 Purpose::ExportSectionCad => "Section cut (DWG / DXF)",
                 Purpose::ExportSectionPdf => "Section cut on sheet (PDF)",
@@ -1319,6 +1333,7 @@ impl App {
                 Purpose::ImportPbrFolder => "Import PBR folder",
                 Purpose::ExportVpHtml => "Viewpoints report (HTML)",
                 Purpose::ExportVpXlsx => "Viewpoints report (Excel .xlsx)",
+                Purpose::ExportHealthXlsx => "Model health (Excel .xlsx)",
                 Purpose::ExportVpPdf => "Sheets (PDF)",
                 Purpose::ExportBatch => "Batch export folder (PDF, HTML, Excel, BCF)",
                 Purpose::ExportSettingsProfile => "Export settings profile (.mbprofile)",
@@ -2598,6 +2613,9 @@ fn commands() -> Vec<Cmd> {
         c!("PDF sheets from viewpoints…", "Export", "📄", "planse pdf", |a| a.request_path(Purpose::ExportVpPdf)),
         c!("Viewpoints report (HTML)…", "Export", "📄", "raport", |a| a.request_path(Purpose::ExportVpHtml)),
         c!("Viewpoints report (Excel)…", "Export", "📊", "raport excel", |a| a.request_path(Purpose::ExportVpXlsx)),
+        c!("Assistant review", "Analyze", "🧭", "review asistent propuneri aprobare", |a| a.review_open = true),
+        c!("Import site notes…", "Export", "📥", "note teren web viewer import", |a| a.request_path(Purpose::ImportSiteNotes)),
+        c!("Model health (Excel)…", "Export", "🩺", "sanatate model raport excel", |a| a.request_path(Purpose::ExportHealthXlsx)),
         c!("Issues to BCF…", "Export", "📤", "bcf issue", |a| a.request_path(Purpose::ExportBcf)),
         c!("Import BCF…", "Export", "📥", "bcf import", |a| a.request_path(Purpose::ImportBcf)),
         c!("Reference for Revit / AutoCAD…", "Share", "🔗", "mbref referinta", |a| a.request_path(Purpose::ExportReference)),

@@ -52,28 +52,113 @@ fn traffic(pct: f32) -> Color32 {
 }
 
 /// a ranked list as label + proportional bar + count (the first `n`, then "+k more")
-fn bar_list(ui: &mut egui::Ui, list: &[(String, usize)], n: usize) {
+/// A list of bars; a click on a row returns its name (the Dashboard filter). `active` is the value the filter has now.
+fn bar_list(ui: &mut egui::Ui, list: &[(String, usize)], n: usize, active: &str, clickable: &dyn Fn(&str) -> bool) -> Option<String> {
+    let mut clicked = None;
     if list.is_empty() {
         ui.label(RichText::new(crate::i18n::tr("No open clashes.")).weak());
-        return;
+        return None;
     }
     let max = list.first().map(|x| x.1).unwrap_or(1).max(1);
     let label_w = (ui.available_width() * 0.45).clamp(80.0, 200.0);
     let bar_w = (ui.available_width() - label_w - 50.0).max(30.0);
     for (name, k) in list.iter().take(n) {
-        ui.horizontal(|ui| {
-            ui.add_sized([label_w, 16.0], egui::Label::new(name.as_str()).truncate()).on_hover_text(name);
+        let can = clickable(name);
+        let on = !active.is_empty() && name == active;
+        let row = ui.horizontal(|ui| {
+            let t = if on { RichText::new(name.as_str()).strong().color(accent()) } else { RichText::new(name.as_str()) };
+            ui.add_sized([label_w, 16.0], egui::Label::new(t).truncate()).on_hover_text(if can { format!("{name} - click to filter") } else { name.clone() });
             let (r, _) = ui.allocate_exact_size(egui::vec2(bar_w, 10.0), egui::Sense::hover());
             ui.painter().rect_filled(r, 3.0, ui.visuals().extreme_bg_color);
             let w = r.width() * *k as f32 / max as f32;
-            ui.painter().rect_filled(egui::Rect::from_min_size(r.min, egui::vec2(w.max(2.0), r.height())), 3.0, accent());
+            ui.painter().rect_filled(egui::Rect::from_min_size(r.min, egui::vec2(w.max(2.0), r.height())), 3.0, if on { accent() } else { accent().gamma_multiply(0.75) });
             ui.label(RichText::new(k.to_string()).strong());
         });
+        if can {
+            let resp = ui.interact(row.response.rect, ui.id().with(("dash_bar", name.as_str())), egui::Sense::click());
+            if resp.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                ui.painter().rect_stroke(row.response.rect.expand(1.0), 4.0, Stroke::new(1.0_f32, accent().gamma_multiply(0.6)));
+            }
+            if resp.clicked() {
+                clicked = Some(if on { String::new() } else { name.clone() });
+            }
+        }
     }
     if list.len() > n {
         let rest: usize = list[n..].iter().map(|x| x.1).sum();
         ui.label(RichText::new(format!("+{} more ({rest})", list.len() - n)).small().weak());
     }
+    clicked
+}
+
+/// a rounded toggle with a colour (a status or a severity) - filled when it is on
+fn chip(ui: &mut egui::Ui, text: &str, color: Color32, on: bool) -> egui::Response {
+    let fill = if on { color } else { Color32::TRANSPARENT };
+    let fg = if on { Color32::WHITE } else { ui.visuals().text_color() };
+    let b = egui::Button::new(RichText::new(text).size(11.5).color(fg)).fill(fill).stroke(Stroke::new(1.0_f32, color.gamma_multiply(if on { 1.0 } else { 0.7 }))).rounding(12.0).min_size(egui::vec2(0.0, 22.0));
+    ui.add(b).on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// The filter bar of the Dashboard: search, lists, status and severity chips, clear. `base` is the unfiltered summary
+/// (the counts on the chips), `shown` the clashes that pass.
+fn filter_bar(ui: &mut egui::Ui, f: &mut crate::dashboard::Filter, opts: &crate::dashboard::FilterOptions, base: &Summary, shown: usize) {
+    let tr = crate::i18n::tr;
+    egui::Frame::none().fill(ui.visuals().faint_bg_color).stroke(ui.visuals().widgets.noninteractive.bg_stroke).rounding(8.0).inner_margin(egui::Margin::symmetric(12.0, 8.0)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(tr("Filters").to_uppercase()).size(11.0).strong().color(ui.visuals().weak_text_color()));
+            ui.add(egui::TextEdit::singleline(&mut f.text).hint_text(tr("Search clashes, elements, comments…")).desired_width(220.0));
+            let pick = |ui: &mut egui::Ui, id: &str, all: &str, value: &mut String, options: &[String]| {
+                let shown = if value.is_empty() { tr(all).to_string() } else { value.clone() };
+                egui::ComboBox::from_id_salt(id).selected_text(RichText::new(shown).size(12.0)).width(140.0).show_ui(ui, |ui| {
+                    if ui.selectable_label(value.is_empty(), tr(all)).clicked() {
+                        value.clear();
+                    }
+                    for o in options {
+                        if ui.selectable_label(value == o, o.as_str()).clicked() {
+                            *value = o.clone();
+                        }
+                    }
+                });
+            };
+            pick(ui, "dash_f_test", "All tests", &mut f.test, &opts.tests);
+            pick(ui, "dash_f_loc", "All locations", &mut f.location, &opts.locations);
+            pick(ui, "dash_f_who", "Everyone", &mut f.assigned, &opts.assignees);
+            pick(ui, "dash_f_model", "All models", &mut f.model, &opts.models);
+        });
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr("Status")).small().weak());
+            for k in 0..5 {
+                let n: usize = base.clash.iter().map(|c| c.by_status[k]).sum();
+                let c = STATUS_RGB[k];
+                let on = f.statuses.iter().any(|s| s.eq_ignore_ascii_case(STATUS[k]));
+                if chip(ui, &format!("{} {}", tr(STATUS[k]), n), Color32::from_rgb(c[0], c[1], c[2]), on).clicked() {
+                    crate::dashboard::Filter::toggle(&mut f.statuses, STATUS[k]);
+                }
+            }
+            ui.add_space(10.0);
+            ui.label(RichText::new(tr("Severity")).small().weak());
+            for k in 0..3 {
+                let n: usize = base.clash.iter().map(|c| c.by_severity[k]).sum();
+                let c = SEVERITY_RGB[k];
+                let on = f.severities.iter().any(|s| s.eq_ignore_ascii_case(SEVERITY[k]));
+                if chip(ui, &format!("{} {}", tr(SEVERITY[k]), n), Color32::from_rgb(c[0], c[1], c[2]), on).on_hover_text(tr("Open clashes of this severity")).clicked() {
+                    crate::dashboard::Filter::toggle(&mut f.severities, SEVERITY[k]);
+                }
+            }
+            // the right end: what is shown and the way to clear the filters
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add_enabled(!f.is_empty(), egui::Button::new(crate::theme::icon_job(P::X_CIRCLE, tr("Clear filters"), 13.0, ui.visuals().text_color()))).clicked() {
+                    *f = Default::default();
+                }
+                let total = base.clashes_total();
+                let txt = format!("{} {} / {} {}", tr("Showing"), shown, total, tr("clashes"));
+                ui.label(if shown < total { RichText::new(txt).small().strong().color(accent()) } else { RichText::new(txt).small().weak() });
+            });
+        });
+    });
 }
 
 impl App {
@@ -86,6 +171,9 @@ impl App {
             date: crate::markup::now_iso().chars().take(10).collect(),
             ..Default::default()
         };
+        s.health = crate::health::compute(&self.loaded_models().map(|(i, m)| (i, &**m)).collect::<Vec<_>>());
+        s.health_prev = s.health.iter().filter_map(|h| crate::health::last_row(&self.health_history, &h.model).map(|r| (h.model.clone(), r.score))).collect();
+        s.health_trend = self.health_history.iter().filter_map(|h| h.project_score().map(|p| (h.date.clone(), p))).collect();
         let mut cats: std::collections::HashMap<&str, usize> = Default::default();
         for (_, m) in self.loaded_models() {
             let fmt = std::path::Path::new(&m.path).extension().map(|e| e.to_string_lossy().to_uppercase()).unwrap_or_default();
@@ -101,7 +189,7 @@ impl App {
         let oz = self.origin_f64().z;
         let zero = if self.level.custom { self.level.zero } else { 0.0 };
         s.levels = self.scene_grids().levels.iter().map(|(n, z)| (n.clone(), *z as f64 + oz - zero)).collect();
-        for t in &self.clash.tests {
+        for (ti, t) in self.clash.tests.iter().enumerate() {
             let mut by_status = [0usize; 5];
             let mut by_sev = [0usize; 3];
             for r in &t.results {
@@ -123,7 +211,8 @@ impl App {
             let results: Vec<crate::dashboard::ResultRow> = t
                 .results
                 .iter()
-                .map(|r| {
+                .enumerate()
+                .map(|(ri, r)| {
                     let loc = self.grid_location(Vec3::from(r.point));
                     let ta = self.elem(r.a).map(|(_, e)| e.ifc_type.clone()).unwrap_or_default();
                     let tb = self.elem(r.b).map(|(_, e)| e.ifc_type.clone()).unwrap_or_default();
@@ -135,6 +224,8 @@ impl App {
                         None => crate::routing::resolution_advice(&ta, &tb, "→", 0.3).replace("0.30 m", &format!("{:.2} m", (r.dist.abs() + 0.3).max(0.3))),
                     };
                     crate::dashboard::ResultRow {
+                        ti,
+                        ri,
                         name: r.name.clone(),
                         group: r.group.clone(),
                         status: r.status.label().to_string(),
@@ -216,8 +307,21 @@ impl App {
         }
         if self.dash.is_none() {
             self.dash = Some(self.dashboard_summary());
+            self.dash_view = None;
+            self.dash_opts = None;
         }
-        let Some(s) = self.dash.clone() else { return };
+        // the filters, the summary they give (cached: recomputed only when a filter changes or the data is refreshed)
+        let mut filter = self.dash_filter.clone();
+        if self.dash_view.as_ref().is_none_or(|v| v.0 != filter) {
+            let v = self.dash.as_ref().map(|b| b.filtered(&filter)).unwrap_or_default();
+            self.dash_view = Some((filter.clone(), v));
+        }
+        if self.dash_opts.is_none() {
+            self.dash_opts = self.dash.as_ref().map(|b| b.filter_options());
+        }
+        let Some((_, s)) = self.dash_view.take() else { return };
+        let opts = self.dash_opts.clone().unwrap_or_default();
+        let base = self.dash.clone().unwrap_or_default();
         let mut open = true;
         let mut export: Option<Purpose> = None;
         let mut refresh = false;
@@ -249,6 +353,8 @@ impl App {
                     });
                 });
                 ui.add_space(8.0);
+                filter_bar(ui, &mut filter, &opts, &base, s.clashes_total());
+                ui.add_space(8.0);
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     // ---- indicators
                     let kpis = s.kpis();
@@ -260,7 +366,7 @@ impl App {
                     let w = (row_w - 10.0 * (cols as f32 - 1.0)) / cols as f32;
                     egui::Grid::new("dash_kpi").num_columns(cols).spacing([10.0, 10.0]).show(ui, |ui| {
                         for (i, (label, value, detail)) in kpis.iter().enumerate() {
-                            egui::Frame::none().fill(ui.visuals().faint_bg_color).stroke(ui.visuals().widgets.noninteractive.bg_stroke).rounding(8.0).inner_margin(egui::Margin::same(12.0)).show(ui, |ui| {
+                            let card_resp = egui::Frame::none().fill(ui.visuals().faint_bg_color).stroke(ui.visuals().widgets.noninteractive.bg_stroke).rounding(8.0).inner_margin(egui::Margin::same(12.0)).show(ui, |ui| {
                                 ui.set_width((w - 26.0).max(60.0));
                                 // a grid cell lays its content out horizontally: label, value and
                                 // detail must be stacked, or they are drawn on top of each other
@@ -277,6 +383,30 @@ impl App {
                                 ui.add(egui::Label::new(RichText::new(detail).small().weak()).truncate()).on_hover_text(detail);
                                 });
                             });
+                            // the clash indicators filter the view: a click selects what they count, a second click clears it
+                            let kpi_filter = match *label {
+                                "Critical open" => Some((vec!["New", "Active", "Reviewed"], vec!["Critical"])),
+                                "Open clashes" => Some((vec!["New", "Active", "Reviewed"], vec![])),
+                                "Clashes resolved" => Some((vec!["Approved", "Resolved"], vec![])),
+                                _ => None,
+                            };
+                            if let Some((st, sv)) = kpi_filter {
+                                let resp = ui.interact(card_resp.response.rect, ui.id().with(("dash_kpi_click", i)), egui::Sense::click());
+                                if resp.hovered() {
+                                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                                    ui.painter().rect_stroke(card_resp.response.rect, 8.0, Stroke::new(1.5_f32, accent()));
+                                }
+                                let (st, sv): (Vec<String>, Vec<String>) = (st.into_iter().map(String::from).collect(), sv.into_iter().map(String::from).collect());
+                                if resp.on_hover_text(crate::i18n::tr("Click to filter the dashboard")).clicked() {
+                                    if filter.statuses == st && filter.severities == sv {
+                                        filter.statuses.clear();
+                                        filter.severities.clear();
+                                    } else {
+                                        filter.statuses = st;
+                                        filter.severities = sv;
+                                    }
+                                }
+                            }
                             if (i + 1) % cols == 0 {
                                 ui.end_row();
                             }
@@ -292,6 +422,28 @@ impl App {
                         });
                         ui.add_space(10.0);
                     };
+                    // ---- model health
+                    if !s.health.is_empty() {
+                        card(ui, "Model health", &mut |ui| {
+                            egui::Grid::new("dash_health").striped(true).num_columns(5).spacing([16.0, 4.0]).show(ui, |ui| {
+                                for h in ["Model", "Score", "Since last", "Elements", "Main finding"] {
+                                    ui.label(RichText::new(crate::i18n::tr(h)).strong());
+                                }
+                                ui.end_row();
+                                for h in &s.health {
+                                    ui.label(&h.model);
+                                    ui.label(RichText::new(format!("{} · {}", h.score, h.grade())).strong().color(crate::ui::health_color(h.score)));
+                                    ui.label(base.health_delta(&h.model, h.score).map(|d| format!("{d:+}")).unwrap_or_else(|| "-".into()));
+                                    ui.label(crate::dashboard::thousands(h.elements));
+                                    ui.label(h.worst().map(|w| format!("{}: {} / {}", crate::i18n::tr(&w.name), w.failed, w.checked)).unwrap_or_else(|| crate::i18n::tr("no findings").to_string()));
+                                    ui.end_row();
+                                }
+                            });
+                            if base.health_trend.len() > 1 {
+                                ui.label(RichText::new(format!("{}: {}", crate::i18n::tr("Project score over time"), base.health_trend.iter().map(|t| t.1.to_string()).collect::<Vec<_>>().join(" → "))).weak());
+                            }
+                        });
+                    }
                     // ---- clashes
                     card(ui, "Clash Detective", &mut |ui| {
                         if s.clash.is_empty() {
@@ -303,7 +455,9 @@ impl App {
                             }
                             ui.end_row();
                             for c in &s.clash {
-                                ui.label(&c.name);
+                                if ui.link(&c.name).on_hover_text(crate::i18n::tr("Filter by this test")).clicked() {
+                                    filter.test = if filter.test == c.name { String::new() } else { c.name.clone() };
+                                }
                                 ui.label(RichText::new(&c.kind).weak());
                                 ui.label(c.total.to_string());
                                 let parts: Vec<(String, usize, [u8; 3])> = (0..5).map(|k| (STATUS[k].to_string(), c.by_status[k], STATUS_RGB[k])).collect();
@@ -364,7 +518,8 @@ impl App {
                                 for &(ti, ri) in &prio {
                                     let Some(r) = s.clash.get(ti).and_then(|c| c.results.get(ri)) else { continue };
                                     if ui.link(&r.name).on_hover_text(format!("{} › {}", s.clash[ti].name, r.name)).clicked() {
-                                        focus = Some((ti, ri));
+                                        // the position in the Clash Detective, not in the (filtered) view
+                                        focus = Some((r.ti, r.ri));
                                     }
                                     let k = SEVERITY.iter().position(|x| *x == r.severity).unwrap_or(2);
                                     ui.label(RichText::new(&r.severity).strong().color(rgb3(SEVERITY_RGB[k])));
@@ -380,7 +535,30 @@ impl App {
                         // ---- where the open clashes are, who owns them, which models meet
                         ui.columns(3, |c| {
                             for (i, (title, list)) in [("Open by responsible", s.open_by_assignee()), ("Open by location", s.open_by_location()), ("Open by models", s.open_by_model_pair())].into_iter().enumerate() {
-                                card(&mut c[i], title, &mut |ui| bar_list(ui, &list, 8));
+                                let active = match i {
+                                    0 => filter.assigned.clone(),
+                                    1 => filter.location.clone(),
+                                    _ => filter.model.clone(),
+                                };
+                                let mut hit: Option<String> = None;
+                                // a pair of models ("A ↔ B") and "(no location)" are not one value: not clickable
+                                let can = |n: &str| match i {
+                                    1 => n != "(no location)",
+                                    2 => !n.contains('↔'),
+                                    _ => true,
+                                };
+                                card(&mut c[i], title, &mut |ui| {
+                                    // "A (internal)" filters by the model A
+                                    let shown: Vec<(String, usize)> = list.iter().map(|(n, k)| (if i == 2 { n.trim_end_matches(" (internal)").to_string() } else { n.clone() }, *k)).collect();
+                                    hit = bar_list(ui, &shown, 8, &active, &can);
+                                });
+                                if let Some(v) = hit {
+                                    match i {
+                                        0 => filter.assigned = v,
+                                        1 => filter.location = v,
+                                        _ => filter.model = v,
+                                    }
+                                }
                             }
                         });
                     }
@@ -453,8 +631,15 @@ impl App {
                 });
             });
         self.dash_open = open;
+        self.dash_view = Some((self.dash_filter.clone(), s));
+        if filter != self.dash_filter {
+            self.dash_filter = filter;
+            self.dash_view = None; // the view of the new filter is made next frame
+        }
         if refresh {
             self.dash = Some(self.dashboard_summary());
+            self.dash_view = None;
+            self.dash_opts = None;
         }
         if let Some(p) = goto {
             self.open_panel(p);
@@ -470,6 +655,8 @@ impl App {
         }
         if let Some(p) = export {
             self.dash = Some(self.dashboard_summary());
+            self.dash_view = None;
+            self.dash_opts = None;
             self.request_path(p);
         }
     }
@@ -478,15 +665,29 @@ impl App {
 impl App {
     /// The Dashboard export: first the captures (the clash sheets and the viewpoints with markups), then the file.
     pub(crate) fn dashboard_export(&mut self, pdf: bool, path: String) {
+        // the report is made with the Dashboard filter: only the clashes and the viewpoints that pass it get a sheet
+        let filter = self.dash_filter.clone();
+        let base = self.dashboard_summary();
         let tests: Vec<(Vec<String>, Vec<bool>)> = self
             .clash.tests
             .iter()
-            .map(|t| (t.results.iter().map(|r| r.group.clone()).collect(), t.results.iter().map(|r| matches!(r.status, ClashStatus::New | ClashStatus::Active | ClashStatus::Reviewed)).collect()))
+            .enumerate()
+            .map(|(ti, t)| {
+                let rows = base.clash.get(ti);
+                (
+                    t.results.iter().map(|r| r.group.clone()).collect(),
+                    t.results
+                        .iter()
+                        .enumerate()
+                        .map(|(ri, r)| matches!(r.status, ClashStatus::New | ClashStatus::Active | ClashStatus::Reviewed) && rows.and_then(|c| c.results.get(ri)).is_some_and(|row| filter.matches(&t.name, row)))
+                        .collect(),
+                )
+            })
             .collect();
         let queue = crate::dashboard::pick_images(&tests, 25, 60);
-        let views: Vec<usize> = (0..self.viewpoints.len().min(60)).collect();
+        let views: Vec<usize> = (0..self.viewpoints.len()).filter(|i| base.views.get(*i).is_some_and(|v| filter.matches_view(v))).take(60).collect();
         if (queue.is_empty() && views.is_empty()) || self.loaded_models().next().is_none() {
-            return self.dashboard_write(pdf, &path, Vec::new(), Vec::new());
+            return self.dashboard_write(pdf, &path, Vec::new(), Vec::new(), filter);
         }
         let saved_bottom = self.settings.layout.bottom_open;
         if !queue.is_empty() {
@@ -511,6 +712,7 @@ impl App {
             saved_selected: self.selected.clone(),
             saved_vp: self.active_vp,
             saved_clash_view: (self.clash.others, self.clash.auto_zoom, self.settings.clash_ui.animate),
+            filter,
         });
         self.toast("Dashboard: capturing the clash and viewpoint images…");
     }
@@ -568,7 +770,7 @@ impl App {
             (self.clash.others, self.clash.auto_zoom, self.settings.clash_ui.animate) = j.saved_clash_view;
             self.clash.focus = None;
             self.colors_dirty = true;
-            self.dashboard_write(j.pdf, &j.path, j.images, j.view_images);
+            self.dashboard_write(j.pdf, &j.path, j.images, j.view_images, j.filter);
             return;
         }
         if j.wait == 0 {
@@ -649,7 +851,7 @@ impl App {
         true
     }
 
-    fn dashboard_write(&mut self, pdf: bool, path: &str, images: Vec<((usize, usize), Jpeg)>, view_images: Vec<(usize, Jpeg)>) {
+    fn dashboard_write(&mut self, pdf: bool, path: &str, images: Vec<((usize, usize), Jpeg)>, view_images: Vec<(usize, Jpeg)>, filter: crate::dashboard::Filter) {
         let ext = if pdf { ".pdf" } else { ".docx" };
         let mut out = path.to_string();
         if !out.to_ascii_lowercase().ends_with(ext) {
@@ -676,7 +878,12 @@ impl App {
                 v.image = Some(img);
             }
         }
+        // the captures are attached to their clashes of the FULL summary (by position in the Clash Detective); only then
+        // the filter narrows it: every row that stays has its own picture
         self.dash = Some(s.clone());
+        self.dash_view = None;
+        self.dash_opts = None;
+        let s = s.filtered(&filter);
         let bytes = if pdf { crate::dashboard::pdf(&s) } else { crate::dashboard::docx(&s) };
         let written = std::fs::write(&out, bytes);
         if test_dump {
@@ -689,6 +896,25 @@ impl App {
                 crate::formats::open_with_system(std::path::Path::new(&out));
             }
             Err(e) => self.error(format!("Cannot write {out}: {e}")),
+        }
+    }
+}
+
+impl App {
+    /// tests: MANAGEBIM_TEST_DASH_FILTER="status=New,Active;severity=Critical;assigned=MEP;text=duct" sets the Dashboard filter
+    pub(crate) fn apply_test_dash_filter(&mut self) {
+        let Ok(spec) = std::env::var("MANAGEBIM_TEST_DASH_FILTER") else { return };
+        let list = |v: &str| v.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect::<Vec<_>>();
+        for kv in spec.split(';') {
+            match kv.split_once('=') {
+                Some(("status", v)) => self.dash_filter.statuses = list(v),
+                Some(("severity", v)) => self.dash_filter.severities = list(v),
+                Some(("assigned", v)) => self.dash_filter.assigned = v.trim().to_string(),
+                Some(("location", v)) => self.dash_filter.location = v.trim().to_string(),
+                Some(("model", v)) => self.dash_filter.model = v.trim().to_string(),
+                Some(("text", v)) => self.dash_filter.text = v.trim().to_string(),
+                _ => {}
+            }
         }
     }
 }

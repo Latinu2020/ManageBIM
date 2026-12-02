@@ -83,6 +83,80 @@ impl App {
         }
     }
 
+    /// The way back: the Revit / Navisworks add-ins write the status and the comments of the issues they received to
+    /// %LOCALAPPDATA%\ManageBIM\Return\issue-updates.txt - plain text, one line per update:
+    ///   MBUPDATES 1
+    ///   UPD <tab> issue guid <tab> status <tab> author <tab> date (ISO) <tab> source <tab> text (\n encoded)
+    /// The file is consumed (renamed, read, deleted); each update sets the status of the issue and adds the comment
+    /// (a comment already there is not added twice).
+    pub(super) fn scan_issue_updates(&mut self) {
+        let Some(dir) = crate::formats::data_root().map(|d| d.join("ManageBIM").join("Return")) else { return };
+        let file = dir.join("issue-updates.txt");
+        if !file.exists() {
+            return;
+        }
+        let taken = dir.join("issue-updates.reading");
+        if std::fs::rename(&file, &taken).is_err() {
+            return; // the add-in is still writing: next time
+        }
+        let text = std::fs::read_to_string(&taken).unwrap_or_default();
+        let _ = std::fs::remove_file(&taken);
+        let updates = parse_issue_updates(&text);
+        let n = updates.iter().filter(|u| self.apply_issue_update(u)).count();
+        if n > 0 {
+            let src = updates.first().map(|u| u.source.clone()).unwrap_or_default();
+            self.toast(format!("{n} issue update{} from {}", if n == 1 { "" } else { "s" }, if src.is_empty() { "the add-in".to_string() } else { src }));
+            self.outbox_sig = 0;
+        }
+    }
+
+    /// One update from an add-in: the status (when it is one of ours and different) and the comment (when it is new).
+    /// True when something changed.
+    pub fn apply_issue_update(&mut self, u: &IssueUpdate) -> bool {
+        let Some(v) = self.viewpoints.iter_mut().find(|v| v.issue.guid == u.guid) else { return false };
+        let mut changed = false;
+        let status = crate::markup::STATUSES.iter().find(|s| s.eq_ignore_ascii_case(u.status.trim())).copied();
+        if let Some(st) = status {
+            if v.issue.status != st {
+                v.issue.status = st.to_string();
+                changed = true;
+                v.comments.push(crate::markup::VpComment { author: u.author.clone(), date: u.date.clone(), text: format!("Status set to {st} in {}.", if u.source.is_empty() { "the add-in" } else { &u.source }) });
+            }
+        }
+        let t = u.text.trim();
+        if !t.is_empty() && !v.comments.iter().any(|c| c.text.trim() == t && c.author == u.author) {
+            v.comments.push(crate::markup::VpComment { author: u.author.clone(), date: u.date.clone(), text: t.to_string() });
+            changed = true;
+        }
+        changed
+    }
+
+    /// A note written on a clash in the web viewer: the status (when it is a clash status and different) and the text
+    /// (added under the comment, never twice). True when something changed.
+    pub fn apply_clash_note(&mut self, c: &crate::web::ClashNote) -> bool {
+        let Some(t) = self.clash.tests.iter_mut().find(|t| t.name == c.test) else { return false };
+        let Some(r) = t.results.iter_mut().find(|r| r.name == c.result) else { return false };
+        let mut changed = false;
+        if let Some(st) = ClashStatus::ALL.iter().find(|s| format!("{s:?}").eq_ignore_ascii_case(c.status.trim())) {
+            if r.status != *st {
+                r.status = *st;
+                changed = true;
+            }
+        }
+        let t = c.text.trim();
+        if !t.is_empty() {
+            let line = format!("{} {}: {t}", c.author, c.date);
+            if !r.comment.contains(&line) {
+                if !r.comment.is_empty() {
+                    r.comment.push('\n');
+                }
+                r.comment.push_str(&line);
+                changed = true;
+            }
+        }
+        changed
+    }
+
     /// "Send to ManageBIM" from Revit / AutoCAD / Plant 3D / Navisworks: the add-in writes the model to
     /// %LOCALAPPDATA%\ManageBIM\Inbox\<source>.bimc (atomic write: .tmp + rename).
     /// A new file is added to the scene; one already open and rewritten reloads by itself (live),
@@ -123,4 +197,34 @@ impl App {
             self.open_path(&p, append);
         }
     }
+}
+
+/// An update of an issue sent back by an add-in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct IssueUpdate {
+    pub guid: String,
+    pub status: String,
+    pub author: String,
+    pub date: String,
+    pub source: String,
+    pub text: String,
+}
+
+/// The lines `UPD <tab> guid <tab> status <tab> author <tab> date <tab> source <tab> text` of an update file.
+pub fn parse_issue_updates(text: &str) -> Vec<IssueUpdate> {
+    let un = |s: &str| s.replace("\\n", "\n").replace("\\\\", "\\");
+    text.lines()
+        .filter(|l| l.starts_with("UPD\t"))
+        .filter_map(|l| {
+            let t: Vec<&str> = l.split('\t').collect();
+            (t.len() >= 3 && !t[1].trim().is_empty()).then(|| IssueUpdate {
+                guid: t[1].trim().to_string(),
+                status: t[2].trim().to_string(),
+                author: t.get(3).map(|s| un(s)).unwrap_or_default(),
+                date: t.get(4).map(|s| s.trim().to_string()).unwrap_or_default(),
+                source: t.get(5).map(|s| un(s)).unwrap_or_default(),
+                text: t.get(6).map(|s| un(s)).unwrap_or_default(),
+            })
+        })
+        .collect()
 }

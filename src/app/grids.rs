@@ -287,7 +287,12 @@ impl App {
     /// Builds EXACTLY the 2D drawing of the cut: segments (layer, x1,y1,x2,y2) + texts.
     /// Used both by the DWG / PDF export and by the preview window, so they are identical.
     pub fn section_drawing(&self) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
-        self.section_drawing_view(self.settings.cad_view, false, None)
+        self.section_drawing_view(self.settings.cad_view, false, None, true)
+    }
+
+    /// The same cut for the Multi-view: a point cloud stays as dots there (the contour lines are for the 2D section).
+    pub fn section_drawing_dots(&self) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
+        self.section_drawing_view(self.settings.cad_view, false, None, false)
     }
 
     /// The Clash Map sheet: always a TOP plan, cut at the plan height above the floor
@@ -454,8 +459,8 @@ impl App {
     }
 
     /// The 2D View drawing: its own edge settings (Settings > 2D view), unchanged.
-    fn section_drawing_view(&self, view: crate::app::CadView, plan: bool, z_override: Option<f32>) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
-        self.section_drawing_view_with(view, plan, z_override, Edges { visible: self.cad_visible_edges, hidden: self.cad_hidden_edges, depth_below: 0.0 })
+    fn section_drawing_view(&self, view: crate::app::CadView, plan: bool, z_override: Option<f32>, cloud_lines: bool) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
+        self.section_drawing_view_with(view, plan, z_override, Edges { visible: self.cad_visible_edges, hidden: self.cad_hidden_edges, depth_below: 0.0, cloud_lines })
     }
 
     fn section_drawing_view_with(&self, view: crate::app::CadView, plan: bool, z_override: Option<f32>, edges: Edges) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
@@ -611,7 +616,7 @@ impl App {
         }
         // point clouds: contour dots on their own layer, added after everything above (nothing there is changed)
         if !plan {
-            segs.extend(self.cloud_contour(axis, value, clip, &models, &to2d));
+            segs.extend(self.cloud_contour(axis, value, clip, &models, &to2d, edges.cloud_lines));
         }
         if segs.is_empty() {
             return None;
@@ -688,22 +693,44 @@ impl App {
         Some((segs, texts, axis, value))
     }
 
-    /// The point clouds in the 2D View, the Multi-view and their DWG / PDF export: the points that lie in a thin slab
-    /// around the cut plane - the contour of what the plane cuts - as dots on the CLOUD layer. No hidden lines: a
-    /// scan has no surfaces to hide behind. Models without a point cloud add nothing, so the mesh drawing
-    /// (cut lines, edges, hatch) is exactly what it was.
-    fn cloud_contour(&self, axis: usize, value: f32, clip: Option<([f32; 3], [f32; 3])>, models: &[(usize, Arc<Model>)], to2d: &dyn Fn(Vec3) -> [f64; 2]) -> CadSegs {
-        /// half the thickness of the slab around the cut plane (m)
-        const SLAB: f32 = 0.05;
-        /// a scan is far denser than a drawing: one dot per 1 cm cell
-        const CELL: f64 = 100.0;
+    /// The point clouds in the 2D drawings: the points that lie in a slab around the cut plane, as dots on the CLOUD
+    /// layer. In the 2D section (`lines`) they also become the contour lines of what the plane cuts - straight lines
+    /// with closed corners, from `crate::cloud2d` - on the CLOUD_LINES layer; the slab (thickness), the tolerance and the
+    /// noise filter are set in Settings. The Multi-view and the Clash Map keep the plain dots. No hidden lines: a scan
+    /// has no surfaces to hide behind. Models without a point cloud add nothing, so the mesh drawing (cut lines, edges,
+    /// hatch) is exactly what it was.
+    fn cloud_contour(&self, axis: usize, value: f32, clip: Option<([f32; 3], [f32; 3])>, models: &[(usize, Arc<Model>)], to2d: &dyn Fn(Vec3) -> [f64; 2], lines: bool) -> CadSegs {
+        /// the cell of the dots: one dot per 1 cm
+        const CELL: f64 = 0.01;
         const MAX_DOTS: usize = 400_000;
+        /// a scan of a whole building has far more cells than the drawing can use: the grid stops here
+        const MAX_CELLS: usize = 6_000_000;
         /// the length of a dot (m): a tiny dash, a point in the 2D view and in the DWG
         const DOT: f64 = 0.004;
-        let mut out: CadSegs = Vec::new();
+        let s = &self.settings;
+        // the same cut and settings as the last time: the same drawing (a frame must not redo the lines)
+        let key = format!(
+            "{axis}|{value:.4}|{clip:?}|{lines}|{}|{}|{}|{}|{}|{}|{}",
+            s.cloud_slab_cm,
+            s.cloud_lines,
+            s.cloud_dots,
+            s.cloud_tol_cm,
+            s.cloud_noise,
+            self.hidden.len(),
+            models.iter().map(|(i, m)| format!("{i}:{:p}", Arc::as_ptr(m))).collect::<Vec<_>>().join(",")
+        );
+        if let Some((k, v)) = self.cloud_cache.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            if *k == key {
+                return v.clone();
+            }
+        }
+        // half the thickness of the slab around the cut plane (m); the other drawings keep 5 cm
+        let slab = if lines { (s.cloud_slab_cm.clamp(1.0, 300.0) / 200.0).max(0.005) } else { 0.05 };
+        let want_dots = !lines || s.cloud_dots;
+        let want_lines = lines && s.cloud_lines;
+        let mut grid = crate::cloud2d::Grid::new(CELL);
         for (mi, m) in models {
             let Some(pc) = &m.cloud else { continue };
-            let mut seen: std::collections::HashSet<(i64, i64)> = std::collections::HashSet::new();
             for &(ei, start, n) in &pc.scans {
                 let id = ElemId { m: *mi as u32, e: ei };
                 if self.hidden.contains(&id) || m.elements.get(ei as usize).is_none_or(|e| e.default_hidden) {
@@ -711,7 +738,7 @@ impl App {
                 }
                 let end = ((start + n) as usize).min(pc.pos.len());
                 for p in &pc.pos[(start as usize).min(end)..end] {
-                    if (p[axis] - value).abs() > SLAB {
+                    if (p[axis] - value).abs() > slab {
                         continue;
                     }
                     if let Some((a, b)) = clip {
@@ -719,17 +746,26 @@ impl App {
                             continue;
                         }
                     }
-                    let q = to2d(*p);
-                    if !seen.insert(((q[0] * CELL).round() as i64, (q[1] * CELL).round() as i64)) {
-                        continue;
-                    }
-                    out.push(("CLOUD".to_string(), [q[0], q[1], q[0] + DOT, q[1]]));
-                    if out.len() >= MAX_DOTS {
-                        return out;
+                    grid.add(to2d(*p));
+                    if grid.len() >= MAX_CELLS {
+                        break;
                     }
                 }
             }
         }
+        if grid.is_empty() {
+            return Vec::new();
+        }
+        let opts = crate::cloud2d::Opts::from_settings(s.cloud_tol_cm, s.cloud_noise);
+        let d = crate::cloud2d::draw(&grid, &opts, want_dots, want_lines, MAX_DOTS);
+        let mut out: CadSegs = Vec::with_capacity(d.dots.len() + d.lines.len());
+        for q in &d.dots {
+            out.push(("CLOUD".to_string(), [q[0], q[1], q[0] + DOT, q[1]]));
+        }
+        for l in &d.lines {
+            out.push(("CLOUD_LINES".to_string(), *l));
+        }
+        *self.cloud_cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, out.clone()));
         out
     }
 
@@ -868,7 +904,7 @@ impl App {
             }
             self.settings.cad_view = *v;
             self.settings.cad_view_pos = 0.0;
-            if let Some((segs, texts, _, _)) = self.section_drawing() {
+            if let Some((segs, texts, _, _)) = self.section_drawing_dots() {
                 if !segs.is_empty() {
                     views.push((*v, segs, texts));
                 }
@@ -1400,7 +1436,7 @@ impl App {
         }
         let p = dir.join("levels.txt");
         match crate::formats::write_atomic(&p, levels_text(&levels).as_bytes(), false) {
-            Ok(()) => self.toast(format!("{} levels sent - AutoCAD / Plant 3D: command MBLEVELS · Navisworks: ManageBIM › Levels.", levels.len())),
+            Ok(()) => self.toast(format!("{} levels sent - AutoCAD / Plant 3D: command MBLEVELS · Navisworks: ManageBIM › Levels · Revit: ManageBIM › Coordinate › Levels.", levels.len())),
             Err(e) => self.error(format!("Cannot write {}: {e}", p.display())),
         }
     }
@@ -1459,11 +1495,13 @@ struct Edges {
     hidden: bool,
     /// how far below the box floor the projection looks (m)
     depth_below: f32,
+    /// the point cloud as contour lines (2D section only; the Multi-view and the Clash Map keep the dots)
+    cloud_lines: bool,
 }
 
 /// The Clash Map plan: always the visible edges below the cut (a real floor plan), whatever the
 /// 2D View window is set to, and 1 m below the storey floor so the floor slab is on the plan.
-const PLAN_EDGES: Edges = Edges { visible: true, hidden: false, depth_below: 1.0 };
+const PLAN_EDGES: Edges = Edges { visible: true, hidden: false, depth_below: 1.0, cloud_lines: false };
 
 /// The storey band that contains height `z` (local): (floor, ceiling, level name).
 /// Levels closer than 1.5 m above the floor (e.g. "L2 TOS" under "L2") do not end the band;

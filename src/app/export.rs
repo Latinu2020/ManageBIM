@@ -529,7 +529,65 @@ impl App {
             return self.error("Nothing to export: no visible items with geometry.");
         }
         let title = self.project_path.as_ref().map(|p| model_label(&crate::file_name(p))).or_else(|| models.first().map(|(_, m)| model_label(&m.name))).unwrap_or_else(|| "ManageBIM model".into());
-        let (html, st) = crate::web::html(&items, &title, &now_string());
+        // the viewpoints / issues, with their elements as indexes into the exported items
+        let mut index: HashMap<ElemId, usize> = HashMap::new();
+        {
+            let mut k = 0;
+            for (mi, m) in &models {
+                for (ei, e) in m.elements.iter().enumerate() {
+                    let id = ElemId { m: *mi as u32, e: ei as u32 };
+                    let take = if use_sel { self.selected.contains(&id) } else { !self.hidden.contains(&id) && !e.default_hidden };
+                    if take && e.tri_count > 0 {
+                        index.insert(id, k);
+                        k += 1;
+                    }
+                }
+            }
+        }
+        let views: Vec<crate::web::WebView> = self
+            .viewpoints
+            .iter()
+            .map(|v| crate::web::WebView {
+                guid: v.issue.guid.clone(),
+                name: v.name.clone(),
+                status: v.issue.status.clone(),
+                priority: v.issue.priority.clone(),
+                assigned: v.issue.assigned.clone(),
+                author: v.issue.author.clone(),
+                created: v.issue.created.clone(),
+                comment: v.comment.clone(),
+                comments: v.comments.iter().map(|c| (c.author.clone(), c.date.clone(), c.text.clone())).collect(),
+                eye: v.cam.eye().to_array(),
+                target: v.cam.target().to_array(),
+                selected: v.selected.iter().filter_map(|i| index.get(i).copied()).collect(),
+                hidden: v.hidden.iter().filter_map(|i| index.get(i).copied()).collect(),
+                fov: v.cam.fov_deg,
+                reds: v.redlines.clone(),
+            })
+            .collect();
+        // the clashes of every test (all statuses: the viewer filters them)
+        let mut clashes: Vec<crate::web::WebClash> = Vec::new();
+        for t in &self.clash.tests {
+            for r in &t.results {
+                let nm = |id: ElemId| self.elem(id).map(|(_, e)| e.name.clone()).unwrap_or_default();
+                clashes.push(crate::web::WebClash {
+                    test: t.name.clone(),
+                    name: r.name.clone(),
+                    status: format!("{:?}", r.status),
+                    severity: format!("{:?}", t.severity(r.dist)),
+                    depth_mm: (r.dist * -1000.0).round(),
+                    point: r.point,
+                    a: index.get(&r.a).copied(),
+                    b: if r.b_is_scan { None } else { index.get(&r.b).copied() },
+                    a_name: nm(r.a),
+                    b_name: if r.b_is_scan { "Point cloud".into() } else { nm(r.b) },
+                    assigned: r.assigned.clone(),
+                    comment: r.comment.clone(),
+                    group: r.group.clone(),
+                });
+            }
+        }
+        let (html, st) = crate::web::html_full(&items, &title, &now_string(), &views, &clashes);
         match std::fs::write(&path, html) {
             Ok(()) => {
                 self.toast(format!("Web viewer saved: {} ({} items, {} triangles, {:.1} MB) - open it in any browser", crate::file_name(&path), st.elements, st.triangles, st.bytes as f64 / 1e6));

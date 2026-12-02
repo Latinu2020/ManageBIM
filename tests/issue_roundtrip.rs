@@ -1,0 +1,255 @@
+//! The issue round trip: an element fixed in Revit / Navisworks and sent again closes its issue in ManageBIM.
+use bimrust::app::*;
+use bimrust::clash::ClashStatus;
+use bimrust::model::{ElemId, Prop, RawElement, RawModel};
+use glam::DVec3;
+use std::sync::Arc;
+
+fn cube(c: DVec3) -> Vec<[DVec3; 3]> {
+    let p = |x: f64, y: f64, z: f64| c + DVec3::new(x, y, z) * 0.5;
+    let q = [
+        p(-1., -1., -1.),
+        p(1., -1., -1.),
+        p(1., 1., -1.),
+        p(-1., 1., -1.),
+        p(-1., -1., 1.),
+        p(1., -1., 1.),
+        p(1., 1., 1.),
+        p(-1., 1., 1.),
+    ];
+    let f = [
+        [0, 2, 1],
+        [0, 3, 2],
+        [4, 5, 6],
+        [4, 6, 7],
+        [0, 1, 5],
+        [0, 5, 4],
+        [1, 2, 6],
+        [1, 6, 5],
+        [2, 3, 7],
+        [2, 7, 6],
+        [3, 0, 4],
+        [3, 4, 7],
+    ];
+    f.iter().map(|t| [q[t[0]], q[t[1]], q[t[2]]]).collect()
+}
+
+fn el(guid: &str, at: DVec3, mark: &str) -> RawElement {
+    RawElement {
+        name: format!("Duct {guid}"),
+        ifc_type: "IfcDuctSegment".into(),
+        guid: guid.into(),
+        storey: "L1".into(),
+        props: vec![Prop {
+            group: "Pset".into(),
+            name: "Mark".into(),
+            value: mark.into(),
+        }],
+        tris: cube(at),
+        colors: vec![],
+        default_hidden: false,
+    }
+}
+
+fn model(els: Vec<RawElement>) -> bimrust::model::Model {
+    bimrust::build_model(
+        RawModel {
+            elements: els,
+            info: vec![],
+            warnings: vec![],
+        },
+        "mep.ifc",
+        DVec3::ZERO,
+    )
+}
+
+fn app_with_issues(v1: &Arc<bimrust::model::Model>) -> App {
+    let mut app = App::new(vec![]);
+    app.models.push(Some(v1.clone()));
+    // (selected element index, status)
+    for (sel, status) in [
+        (vec![0u32], "Open"),
+        (vec![1], "Open"),
+        (vec![2], "In Progress"),
+        (vec![1], "Closed"),
+        (vec![0, 1], "Open"),
+    ] {
+        app.save_viewpoint();
+        let v = app.viewpoints.last_mut().unwrap();
+        v.selected = sel.into_iter().map(|e| ElemId { m: 0, e }).collect();
+        v.issue.status = status.into();
+    }
+    app
+}
+
+fn versions() -> (Arc<bimrust::model::Model>, bimrust::model::Model) {
+    let v1 = Arc::new(model(vec![
+        el("g1", DVec3::new(0., 0., 0.), "A"),
+        el("g2", DVec3::new(5., 0., 0.), "B"),
+        el("g3", DVec3::new(10., 0., 0.), "C"),
+    ]));
+    // the new version: g2 moved 300 mm (the fix), g3 got another mark, g1 is untouched
+    let v2 = model(vec![
+        el("g1", DVec3::new(0., 0., 0.), "A"),
+        el("g2", DVec3::new(5.3, 0., 0.), "B"),
+        el("g3", DVec3::new(10., 0., 0.), "C2"),
+    ]);
+    (v1, v2)
+}
+
+#[test]
+fn issues_whose_elements_changed_are_resolved_with_a_comment() {
+    let (v1, v2) = versions();
+    let mut app = app_with_issues(&v1);
+    let n = app.auto_resolve_issues(0, &v1, &v2);
+    let st: Vec<&str> = app
+        .viewpoints
+        .iter()
+        .map(|v| v.issue.status.as_str())
+        .collect();
+    // untouched element: stays Open; moved: Resolved; property changed (was In Progress): Resolved;
+    // already Closed: untouched; two elements, one of them moved: Resolved
+    assert_eq!(st, ["Open", "Resolved", "Resolved", "Closed", "Resolved"]);
+    assert_eq!(n, 3);
+    let c = &app.viewpoints[1]
+        .comments
+        .last()
+        .expect("the audit comment")
+        .text;
+    assert!(c.contains("Duct g2 moved 300 mm"), "{c}");
+    assert!(app.viewpoints[2]
+        .comments
+        .last()
+        .unwrap()
+        .text
+        .contains("properties were changed"));
+    assert!(app.viewpoints[0].comments.is_empty() && app.viewpoints[3].comments.is_empty());
+    // it is a round trip, not a loop: the same two versions again change nothing (the issues are Resolved now)
+    assert_eq!(app.auto_resolve_issues(0, &v1, &v2), 0);
+}
+
+#[test]
+fn an_element_that_left_the_model_resolves_its_issue() {
+    let (v1, _) = versions();
+    let mut app = app_with_issues(&v1);
+    let v2 = model(vec![
+        el("g2", DVec3::new(5., 0., 0.), "B"),
+        el("g3", DVec3::new(10., 0., 0.), "C"),
+    ]); // g1 is gone
+    assert_eq!(
+        app.auto_resolve_issues(0, &v1, &v2),
+        1 + 1,
+        "the issues of g1 (alone, and with g2)"
+    );
+    assert!(app.viewpoints[0]
+        .comments
+        .last()
+        .unwrap()
+        .text
+        .contains("no longer in the model"));
+}
+
+#[test]
+fn the_same_version_changes_nothing_and_the_setting_can_turn_it_off() {
+    let (v1, v2) = versions();
+    let mut app = app_with_issues(&v1);
+    let same = model(vec![
+        el("g1", DVec3::new(0., 0., 0.), "A"),
+        el("g2", DVec3::new(5., 0., 0.), "B"),
+        el("g3", DVec3::new(10., 0., 0.), "C"),
+    ]);
+    assert_eq!(
+        app.auto_resolve_issues(0, &v1, &same),
+        0,
+        "a refresh of an unchanged file"
+    );
+    app.settings.issues_auto_resolve = false;
+    assert_eq!(
+        app.auto_resolve_issues(0, &v1, &v2),
+        0,
+        "the setting is off"
+    );
+    assert_eq!(app.viewpoints[1].issue.status, "Open");
+}
+
+#[test]
+fn updates_from_the_add_ins_set_the_status_and_add_the_comment_once() {
+    let (v1, _) = versions();
+    let mut app = app_with_issues(&v1);
+    let guid = app.viewpoints[0].issue.guid.clone();
+    // what Navisworks writes: a status (Navisworks "Active" = In Progress) and a comment with a line break
+    let file = format!("MBUPDATES 1\nUPD\t{guid}\tIn Progress\tMaria\t2026-12-02T10:00:00\tNavisworks\tRerouting the duct\\nunder the beam\nUPD\tnot-an-issue\tResolved\tMaria\t\tNavisworks\tx\nnoise\n");
+    let ups = bimrust::app::parse_issue_updates(&file);
+    assert_eq!(ups.len(), 2);
+    assert_eq!(ups[0].text, "Rerouting the duct\nunder the beam");
+    assert_eq!(
+        ups.iter().filter(|u| app.apply_issue_update(u)).count(),
+        1,
+        "only the known issue changes"
+    );
+    let v = &app.viewpoints[0];
+    assert_eq!(v.issue.status, "In Progress");
+    assert!(v
+        .comments
+        .iter()
+        .any(|c| c.text == "Rerouting the duct\nunder the beam" && c.author == "Maria"));
+    assert!(v.comments.iter().any(|c| c
+        .text
+        .starts_with("Status set to In Progress in Navisworks")));
+    // the same file read again changes nothing: no duplicated comments
+    let n = v.comments.len();
+    assert_eq!(ups.iter().filter(|u| app.apply_issue_update(u)).count(), 0);
+    assert_eq!(app.viewpoints[0].comments.len(), n);
+    // a status that is not ours is ignored, the comment still arrives
+    let u = bimrust::app::IssueUpdate {
+        guid,
+        status: "whatever".into(),
+        author: "Ion".into(),
+        date: String::new(),
+        source: "Revit".into(),
+        text: "checked on site".into(),
+    };
+    assert!(app.apply_issue_update(&u));
+    assert_eq!(app.viewpoints[0].issue.status, "In Progress");
+}
+
+#[test]
+fn site_notes_from_the_web_viewer_reach_the_clashes() {
+    let (v1, _) = versions();
+    let mut app = app_with_issues(&v1);
+    let mut t = ClashTest::new("S vs A".into());
+    t.results.push(ClashResult {
+        name: "Clash 3".into(),
+        a: ElemId { m: 0, e: 0 },
+        b: ElemId { m: 0, e: 1 },
+        ga: String::new(),
+        gb: String::new(),
+        point: [0.0; 3],
+        dist: -0.1,
+        status: ClashStatus::New,
+        assigned: String::new(),
+        comment: "Old comment".into(),
+        found: String::new(),
+        group: String::new(),
+        approved_by: String::new(),
+        approved_at: String::new(),
+        resolved_by: String::new(),
+        resolved_at: String::new(),
+        b_is_scan: false,
+        view: None,
+    });
+    app.clash.tests.push(t);
+    let file = r#"{"managebim_notes":1,"author":"Ion","notes":[
+        {"clash":{"test":"S vs A","result":"Clash 3"},"text":"Columns checked on site","date":"2026-12-02 19:31","author":"","status":""},
+        {"clash":{"test":"S vs A","result":"Clash 3"},"text":"","date":"2026-12-02 19:32","author":"Ion","status":"Active"},
+        {"clash":{"test":"S vs A","result":"Clash 99"},"text":"no such clash","date":"d","author":"Ion","status":""}]}"#;
+    let notes = bimrust::web::parse_clash_notes(file);
+    assert_eq!(notes.len(), 3);
+    let applied: Vec<bool> = notes.iter().map(|n| app.apply_clash_note(n)).collect();
+    assert_eq!(applied, vec![true, true, false]);
+    let r = &app.clash.tests.iter().find(|t| t.name == "S vs A").unwrap().results[0];
+    assert_eq!(r.status, ClashStatus::Active);
+    assert_eq!(r.comment, "Old comment\nIon 2026-12-02 19:31: Columns checked on site");
+    // the same file imported twice adds nothing
+    assert!(!notes.iter().any(|n| app.apply_clash_note(n)));
+}

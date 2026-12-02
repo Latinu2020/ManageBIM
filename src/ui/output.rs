@@ -708,6 +708,11 @@ impl App {
                     if !draw_area.expand(40.0).intersects(egui::Rect::from_two_pos(a, b)) {
                         continue;
                     }
+                    // point cloud contour lines: a clean blue line, over the dots
+                    if layer == "CLOUD_LINES" {
+                        clip.line_segment([a, b], Stroke::new(1.4_f32, Color32::from_rgb(20, 90, 200)));
+                        continue;
+                    }
                     // point cloud contour: a dot (a 4 mm dash has no visible length on screen)
                     if layer == "CLOUD" {
                         clip.circle_filled(a, 1.1, Color32::from_rgb(40, 70, 130));
@@ -907,6 +912,10 @@ impl App {
                     let (layer, s) = &sheet.segs[i];
                     let (a, b) = (pt(s[0], s[1]), pt(s[2], s[3]));
                     if !frame.expand(40.0).intersects(egui::Rect::from_two_pos(a, b)) {
+                        continue;
+                    }
+                    if layer == "CLOUD_LINES" {
+                        clip.line_segment([a, b], Stroke::new(1.2_f32, Color32::from_rgb(20, 90, 200)));
                         continue;
                     }
                     if layer == "CLOUD" {

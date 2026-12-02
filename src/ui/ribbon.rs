@@ -288,6 +288,14 @@ impl App {
             if rbtn(ui, "📊", "Dashboard", "Project summary: models, clashes, issues, checks, levels - export as a PDF or Word report", self.dash_open, true).clicked() {
                 self.dash_open = !self.dash_open;
                 self.dash = None;
+                self.dash_view = None;
+                self.dash_opts = None;
+            }
+            if rbtn(ui, "🧭", "Review", "Assistant review: the steps proposed by the rules of the application or by an AI assistant wait here for your approval - nothing changes until you approve", self.review_open || self.review.pending() > 0, has_models).clicked() {
+                self.review_open = !self.review_open;
+            }
+            if rbtn(ui, "🩺", "Health", "Model health: a score from 0 to 100 and a grade for every model, what to fix first, and the trend between versions", self.health_open, has_models).clicked() {
+                self.health_open = !self.health_open;
             }
         });
     }

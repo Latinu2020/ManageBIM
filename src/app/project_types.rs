@@ -260,6 +260,9 @@ pub struct ProjectFile {
     /// the clearances the clash advice uses (the project specification)
     #[serde(default)]
     pub clash_clearances: crate::clash_advice::Clearances,
+    /// the snapshots of the model health (one per version of the models)
+    #[serde(default)]
+    pub health_history: Vec<crate::health::HealthSnapshot>,
     /// user-defined levels (elevation relative to ±0.00) and the real elevation of ±0.00
     #[serde(default)]
     pub user_levels: Vec<UserLevel>,

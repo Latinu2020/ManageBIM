@@ -196,6 +196,7 @@ namespace ManageBIM.Navis
         private static IEnumerable<Level> SelectionTops(IList<ModelItem> selection)
         {
             var set = new HashSet<ModelItem>(selection);
+            var lifted = new HashSet<string>();
             foreach (ModelItem x in selection)
             {
                 var chain = new List<ModelItem>();
@@ -204,6 +205,31 @@ namespace ManageBIM.Navis
                 {
                     chain.Add(a);
                     if (set.Contains(a)) { nested = true; break; }
+                }
+                // A node inside an element (a solid, a part of a family instance...) is not the element: the properties of
+                // the element are on the object above it. As in the full export, the object is the first node from the
+                // top that is not a file, a layer or a group - the whole object is sent (unless it is a huge assembly).
+                if (!nested)
+                {
+                    int objAt = -1;
+                    for (int i = chain.Count - 1; i >= 0; i--)
+                    {
+                        ModelItem a = chain[i];
+                        if (!a.IsLayer && !a.IsCollection && !IsFileNode(a)) { objAt = i; break; }
+                    }
+                    if (objAt >= 0 && FewGeometryNodes(chain[objAt]))
+                    {
+                        ModelItem obj = chain[objAt];
+                        string key = obj.InstanceGuid != Guid.Empty ? obj.InstanceGuid.ToString() : "h" + obj.GetHashCode();
+                        if (lifted.Add(key))
+                        {
+                            Level up2 = null;
+                            for (int i = chain.Count - 1; i > objAt; i--) up2 = new Level { Item = chain[i], Up = up2, Kept = true, NoDispose = true };
+                            yield return new Level { En = new List<ModelItem> { obj }.GetEnumerator(), Item = up2 != null ? up2.Item : obj, Up = up2, Kept = true, NoDispose = true };
+                        }
+                        foreach (ModelItem a in chain) a.Dispose();
+                        continue;
+                    }
                 }
                 if (!nested)
                 {
@@ -214,6 +240,18 @@ namespace ManageBIM.Navis
                 }
                 foreach (ModelItem a in chain) a.Dispose();
             }
+        }
+
+        /// an object with at most SplitAbove (50) geometry nodes is sent whole; a bigger one (an assembly, a 3ds / DWG
+        /// without blocks) is split by the export into its parts, so a selected part stays a part
+        private static bool FewGeometryNodes(ModelItem obj)
+        {
+            int n = 0;
+            foreach (ModelItem d in obj.DescendantsAndSelf)
+            {
+                using (d) if (d.HasGeometry && ++n > 50) return false;
+            }
+            return true;
         }
 
         /// one level of the depth-first walk

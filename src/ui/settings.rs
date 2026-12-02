@@ -306,6 +306,34 @@ impl App {
                         if ui.checkbox(&mut self.settings.show_cad_plane, "Highlight the cut plane in 3D").on_hover_text("Off by default: the cut plane quad and drag handle appear only when you turn this on.").changed() {
                             self.settings.save();
                         }
+                        ui.label(RichText::new("Point clouds in the 2D section").strong());
+                        ui.horizontal_wrapped(|ui| {
+                            let mut ch = false;
+                            ch |= ui.checkbox(&mut self.settings.cloud_lines, "Contour lines").on_hover_text("Straight lines with closed corners, from the points that the cut plane crosses (layer CLOUD_LINES in DWG / PDF). Only in the 2D section; the Multi-view keeps the dots.").changed();
+                            ch |= ui.checkbox(&mut self.settings.cloud_dots, "Dots").on_hover_text("One dot per 1 cm of scanned surface (layer CLOUD).").changed();
+                            if ch {
+                                self.settings.save();
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Slab thickness");
+                            if ui.add(egui::Slider::new(&mut self.settings.cloud_slab_cm, 1.0..=300.0).logarithmic(true).suffix(" cm")).on_hover_text("The points within half this thickness of the cut plane are used. A thin slab (5 - 10 cm) gives the exact cut; a thick one (100 - 300 cm) gives the footprint of everything above the floor.").changed() {
+                                self.settings.save();
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Line tolerance");
+                            if ui.add(egui::Slider::new(&mut self.settings.cloud_tol_cm, 1.0..=20.0).suffix(" cm")).on_hover_text("How far from a line a point can be and still belong to it (a rough scan or a curved wall needs more).").changed() {
+                                self.settings.save();
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Noise filter");
+                            if ui.add(egui::Slider::new(&mut self.settings.cloud_noise, 1..=8).suffix(" neighbours")).on_hover_text("A cell of the scan with fewer occupied neighbours is noise and does not make a line (a point on a wall has two, one on each side).").changed() {
+                                self.settings.save();
+                            }
+                        });
+                        ui.separator();
                         ui.horizontal(|ui| {
                             ui.label("BCF export version");
                             for (v, label) in [(2u8, "2.1"), (3, "3.0")] {
@@ -317,6 +345,9 @@ impl App {
                         })
                         .response
                         .on_hover_text("BCF 3.0 places comments inside the Topic (newer BIMcollab / Solibri).");
+                        if ui.checkbox(&mut self.settings.issues_auto_resolve, "Resolve issues when their elements change in a new version").on_hover_text("When a model is refreshed or sent again from Revit / Navisworks, an Open or In Progress issue whose elements were moved, modified or removed becomes Resolved, with a comment that says what changed.").changed() {
+                            self.settings.save();
+                        }
                         ui.label(RichText::new("The cut options (view, hatch, dimensions, levels, title block) are in the Annotation tab; the IFC class mapping in BIM › Map classes.").small().weak());
                         ui.separator();
                         section_title(ui, "Graphics");

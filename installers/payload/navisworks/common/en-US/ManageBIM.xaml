@@ -15,6 +15,7 @@
     <RibbonPanel x:Uid="ID_MB_PanelCoord">
       <RibbonPanelSource x:Uid="ID_MB_PanelCoordSource" Title="Coordinate" KeyTip="C">
         <local:NWRibbonButton x:Uid="ID_MB_Issues" Id="ID_MB_Issues" Size="Large" ShowText="True" Orientation="Vertical" KeyTip="I" />
+        <local:NWRibbonButton x:Uid="ID_MB_IssuesBack" Id="ID_MB_IssuesBack" Size="Large" ShowText="True" Orientation="Vertical" KeyTip="R" />
         <local:NWRibbonButton x:Uid="ID_MB_Coordination" Id="ID_MB_Coordination" Size="Large" ShowText="True" Orientation="Vertical" KeyTip="O" />
         <local:NWRibbonButton x:Uid="ID_MB_Levels" Id="ID_MB_Levels" Size="Large" ShowText="True" Orientation="Vertical" KeyTip="L" />
         <local:NWRibbonButton x:Uid="ID_MB_Walk" Id="ID_MB_Walk" Size="Large" ShowText="True" Orientation="Vertical" KeyTip="W" />

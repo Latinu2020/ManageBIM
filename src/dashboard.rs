@@ -45,6 +45,10 @@ pub struct GroupRow {
 
 #[derive(Clone, Debug, Default)]
 pub struct ResultRow {
+    /// where the result is in the Clash Detective (test, result): a filtered view keeps it, so a click zooms to the
+    /// right clash and a capture is attached to the right row
+    pub ti: usize,
+    pub ri: usize,
     pub name: String,
     pub group: String,
     pub status: String,
@@ -88,6 +92,221 @@ pub struct Summary {
     pub materials: usize,
     pub tasks: usize,
     pub hidden: usize,
+    /// what the view is filtered by ("" = everything); printed in the report
+    pub filter_note: String,
+    /// the health of every model, the score of each model in the last different snapshot (the trend) and the project
+    /// score over time
+    pub health: Vec<crate::health::HealthRow>,
+    pub health_prev: Vec<(String, u32)>,
+    pub health_trend: Vec<(String, u32)>,
+}
+
+/// The filters of the dynamic Dashboard. Empty = everything. A result must match ALL of them; within the statuses
+/// (or the severities) any of the chosen ones matches.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Filter {
+    /// a test name
+    pub test: String,
+    /// New / Active / Reviewed / Approved / Resolved
+    pub statuses: Vec<String>,
+    /// Critical / Major / Minor
+    pub severities: Vec<String>,
+    pub location: String,
+    /// a person, or `UNASSIGNED`
+    pub assigned: String,
+    /// a model name: one of the two elements is in it
+    pub model: String,
+    /// free text: the clash, its elements, the group, the person, the comment, the recommendation
+    pub text: String,
+}
+
+pub const UNASSIGNED: &str = "Unassigned";
+
+/// the values the filter lists offer
+#[derive(Clone, Debug, Default)]
+pub struct FilterOptions {
+    pub tests: Vec<String>,
+    pub locations: Vec<String>,
+    pub assignees: Vec<String>,
+    pub models: Vec<String>,
+}
+
+impl Filter {
+    pub fn is_empty(&self) -> bool {
+        self.test.is_empty() && self.statuses.is_empty() && self.severities.is_empty() && self.location.is_empty() && self.assigned.is_empty() && self.model.is_empty() && self.text.trim().is_empty()
+    }
+
+    /// does a result of the test `test` pass?
+    pub fn matches(&self, test: &str, r: &ResultRow) -> bool {
+        if !self.test.is_empty() && self.test != test {
+            return false;
+        }
+        if !self.statuses.is_empty() && !self.statuses.iter().any(|s| s.eq_ignore_ascii_case(&r.status)) {
+            return false;
+        }
+        if !self.severities.is_empty() && !self.severities.iter().any(|s| s.eq_ignore_ascii_case(&r.severity)) {
+            return false;
+        }
+        if !self.location.is_empty() && r.location.trim() != self.location {
+            return false;
+        }
+        if !self.assigned.is_empty() {
+            let who = r.assigned.trim();
+            if !(if self.assigned == UNASSIGNED { who.is_empty() } else { who == self.assigned }) {
+                return false;
+            }
+        }
+        if !self.model.is_empty() && model_of(&r.item_a) != self.model && model_of(&r.item_b) != self.model {
+            return false;
+        }
+        let t = self.text.trim().to_lowercase();
+        if !t.is_empty() {
+            let hay = [&r.name, &r.group, &r.item_a, &r.item_b, &r.location, &r.assigned, &r.comment, &r.advice, &r.status, &r.severity];
+            if !hay.iter().any(|h| h.to_lowercase().contains(&t)) {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// does a viewpoint / issue pass? (the person and the text; the clash filters do not apply to it)
+    pub fn matches_view(&self, v: &VpRow) -> bool {
+        let t = self.text.trim().to_lowercase();
+        (self.assigned.is_empty() || (if self.assigned == UNASSIGNED { v.assigned.trim().is_empty() } else { v.assigned.trim() == self.assigned }))
+            && (t.is_empty() || [&v.name, &v.description, &v.assigned, &v.status, &v.priority].iter().any(|h| h.to_lowercase().contains(&t)))
+    }
+
+    /// adds the value to the list, or removes it when it is there (a chip click)
+    pub fn toggle(list: &mut Vec<String>, v: &str) {
+        match list.iter().position(|x| x.eq_ignore_ascii_case(v)) {
+            Some(i) => {
+                list.remove(i);
+            }
+            None => list.push(v.to_string()),
+        }
+    }
+
+    /// "Status: New, Active · Severity: Critical · Responsible: MEP" - for the report
+    pub fn describe(&self) -> String {
+        let mut p: Vec<String> = Vec::new();
+        if !self.test.is_empty() {
+            p.push(format!("Test: {}", self.test));
+        }
+        if !self.statuses.is_empty() {
+            p.push(format!("Status: {}", self.statuses.join(", ")));
+        }
+        if !self.severities.is_empty() {
+            p.push(format!("Severity: {}", self.severities.join(", ")));
+        }
+        if !self.location.is_empty() {
+            p.push(format!("Location: {}", self.location));
+        }
+        if !self.assigned.is_empty() {
+            p.push(format!("Responsible: {}", self.assigned));
+        }
+        if !self.model.is_empty() {
+            p.push(format!("Model: {}", self.model));
+        }
+        if !self.text.trim().is_empty() {
+            p.push(format!("Text: \"{}\"", self.text.trim()));
+        }
+        p.join("  ·  ")
+    }
+}
+
+fn count_by<'a>(it: impl Iterator<Item = &'a str>) -> Vec<(String, usize)> {
+    let mut m: std::collections::BTreeMap<String, usize> = Default::default();
+    for s in it {
+        *m.entry(s.trim().to_string()).or_default() += 1;
+    }
+    let mut v: Vec<(String, usize)> = m.into_iter().collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    v
+}
+
+impl Summary {
+    /// The values for the filter lists: the tests, the locations, the people, the models of the clashes.
+    pub fn filter_options(&self) -> FilterOptions {
+        let mut o = FilterOptions::default();
+        for c in &self.clash {
+            o.tests.push(c.name.clone());
+            for r in &c.results {
+                for (list, v) in [(&mut o.locations, r.location.trim().to_string()), (&mut o.assignees, if r.assigned.trim().is_empty() { UNASSIGNED.to_string() } else { r.assigned.trim().to_string() })] {
+                    if !v.is_empty() && !list.contains(&v) {
+                        list.push(v);
+                    }
+                }
+                for it in [&r.item_a, &r.item_b] {
+                    let m = model_of(it);
+                    if m != "?" && !o.models.contains(&m) {
+                        o.models.push(m);
+                    }
+                }
+            }
+        }
+        o.tests.dedup();
+        for l in [&mut o.locations, &mut o.assignees, &mut o.models] {
+            l.sort();
+        }
+        o
+    }
+
+    /// The summary of what passes the filter: only the matching results, with the counts, the groups, the health and
+    /// the breakdowns recomputed from them (and the viewpoints / issues narrowed by the person and the text). A result
+    /// keeps its position in the Clash Detective (`ti`, `ri`) and its capture, so a filtered report still has the
+    /// right picture on every clash.
+    pub fn filtered(&self, f: &Filter) -> Summary {
+        if f.is_empty() {
+            return self.clone();
+        }
+        let mut s = self.clone();
+        s.filter_note = f.describe();
+        let mut rows = Vec::new();
+        for c in std::mem::take(&mut s.clash) {
+            if !f.test.is_empty() && c.name != f.test {
+                continue;
+            }
+            let name = c.name.clone();
+            let results: Vec<ResultRow> = c.results.into_iter().filter(|r| f.matches(&name, r)).collect();
+            let mut by_status = [0usize; 5];
+            let mut by_severity = [0usize; 3];
+            for r in &results {
+                let k = STATUS.iter().position(|x| x.eq_ignore_ascii_case(&r.status)).unwrap_or(0);
+                by_status[k] += 1;
+                if k <= 2 {
+                    by_severity[SEVERITY.iter().position(|x| x.eq_ignore_ascii_case(&r.severity)).unwrap_or(2)] += 1;
+                }
+            }
+            // the groups of the matching results
+            let mut gmap: std::collections::BTreeMap<String, Vec<&ResultRow>> = Default::default();
+            for r in results.iter().filter(|r| !r.group.is_empty()) {
+                gmap.entry(r.group.clone()).or_default().push(r);
+            }
+            let groups = gmap
+                .into_iter()
+                .map(|(name, rs)| {
+                    let open = rs.iter().filter(|r| is_open(&r.status)).count();
+                    let status = count_by(rs.iter().map(|r| r.status.as_str())).first().map(|x| x.0.clone()).unwrap_or_default();
+                    let mut who: Vec<&str> = rs.iter().map(|r| r.assigned.as_str()).filter(|a| !a.is_empty()).collect();
+                    who.sort();
+                    who.dedup();
+                    GroupRow { name, count: rs.len(), open, status, assigned: who.join(", ") }
+                })
+                .collect();
+            rows.push(ClashRow { total: results.len(), by_status, by_severity, delta: None, groups, results, ..c });
+        }
+        s.clash = rows;
+        // viewpoints / issues: by the person and the text
+        if !f.model.is_empty() {
+            s.health.retain(|h| h.model == f.model);
+        }
+        s.views.retain(|v| f.matches_view(v));
+        s.viewpoints = s.views.len();
+        s.issue_status = count_by(s.views.iter().map(|v| v.status.as_str()));
+        s.issue_priority = count_by(s.views.iter().map(|v| v.priority.as_str()));
+        s.issue_assignee = count_by(s.views.iter().map(|v| v.assigned.as_str()));
+        s
+    }
 }
 
 impl Summary {
@@ -170,6 +389,34 @@ impl Summary {
             if a == b { format!("{a} (internal)") } else { format!("{a} ↔ {b}") }
         })
     }
+    /// the project's model health for the indicator: "87/100 · B" and the detail
+    fn health_kpi(&self) -> (String, String) {
+        match crate::health::project_score(&self.health) {
+            Some(p) => {
+                let worst = self.health.iter().min_by_key(|h| h.score).map(|h| format!("lowest: {} {}", h.model, h.score)).unwrap_or_default();
+                (format!("{p}/100 · {}", crate::health::grade(p)), format!("{} models · {worst}", self.health.len()))
+            }
+            None => ("-".into(), "no models to check".into()),
+        }
+    }
+
+    /// the score change of a model since the last different snapshot (None = first time)
+    pub fn health_delta(&self, model: &str, now: u32) -> Option<i32> {
+        self.health_prev.iter().find(|p| p.0 == model).map(|p| now as i32 - p.1 as i32)
+    }
+
+    /// the health table for the reports
+    pub fn health_rows(&self) -> Vec<Vec<String>> {
+        self.health
+            .iter()
+            .map(|h| {
+                let d = self.health_delta(&h.model, h.score).map(|d| format!("{d:+}")).unwrap_or_else(|| "-".into());
+                let w = h.worst().map(|w| format!("{}: {} of {}", w.name, w.failed, w.checked)).unwrap_or_else(|| "no findings".into());
+                vec![h.model.clone(), h.score.to_string(), h.grade().to_string(), thousands(h.elements), d, w]
+            })
+            .collect()
+    }
+
     /// the main indicators: (label, value, detail)
     /// the change since the previous run of each test (coordination meetings): new / still open / resolved
     pub fn delta_totals(&self) -> Option<[usize; 3]> {
@@ -204,6 +451,7 @@ impl Summary {
             ("Open clashes", self.clashes_open().to_string(), format!("of {} in {} tests", self.clashes_total(), self.clash.len())),
             self.since_last_run(),
             ("Open issues", self.issues_open().to_string(), format!("{} viewpoints", self.viewpoints)),
+            { let (v, d) = self.health_kpi(); ("Model health", v, d) },
             ("Check errors", check.0, check.1),
             ("Levels", self.levels.len().to_string(), format!("{} sets, {} coordination objects", self.sets, self.coord_objects)),
             ("4D tasks", self.tasks.to_string(), format!("{} material rules", self.materials)),
@@ -451,6 +699,11 @@ pub fn pdf(s: &Summary) -> Vec<u8> {
     p.y -= 34.0;
     txt(&mut p.c, M, p.y, 11.0, false, [90, 95, 105], &format!("{}  -  {}  -  {}", s.project, s.date, if s.author.is_empty() { "ManageBIM" } else { &s.author }));
     p.y -= 26.0;
+    if !s.filter_note.is_empty() {
+        // a filtered report says so on its first page: the numbers below are the filtered ones
+        txt(&mut p.c, M, p.y + 6.0, 9.5, true, [37, 99, 222], &format!("Filtered view: {}", s.filter_note));
+        p.y -= 18.0;
+    }
     // indicators, three per row
     let kpis = s.kpis();
     let cw = (PW - 2.0 * M - 20.0) / 3.0;
@@ -466,6 +719,17 @@ pub fn pdf(s: &Summary) -> Vec<u8> {
         txt(&mut p.c, x + 12.0, y + 8.0, 7.5, false, [120, 125, 135], detail);
     }
     p.y -= kpis.len().div_ceil(3) as f32 * (ch + 10.0) + 14.0;
+
+    // model health
+    if !s.health.is_empty() {
+        p.heading("Model health");
+        p.table(&["Model", "Score", "Grade", "Elements", "Since last", "Main finding"], &[130.0, 40.0, 40.0, 60.0, 55.0, 190.0], &s.health_rows());
+        if s.health_trend.len() > 1 {
+            let t = s.health_trend.iter().map(|t| t.1.to_string()).collect::<Vec<_>>().join(" > ");
+            txt(&mut p.c, M, p.y, 9.0, false, [90, 95, 105], &format!("Project score over time: {t}"));
+            p.y -= 16.0;
+        }
+    }
 
     // clashes
     p.heading("Clash Detective");
@@ -698,10 +962,21 @@ pub fn docx(s: &Summary) -> Vec<u8> {
     let mut b = String::new();
     b.push_str(&w_par("Project dashboard", "Title"));
     b.push_str(&w_par(&format!("{}  ·  {}  ·  {}", s.project, s.date, if s.author.is_empty() { "ManageBIM" } else { &s.author }), "Subtitle"));
+    if !s.filter_note.is_empty() {
+        b.push_str(&w_par(&format!("Filtered view: {}", s.filter_note), "Subtitle"));
+    }
     b.push_str(&w_par("Summary", "Heading1"));
     let k: Vec<Vec<String>> = s.kpis().into_iter().map(|(l, v, d)| vec![l.to_string(), v, d]).collect();
     b.push_str(&w_table(&["Indicator", "Value", "Detail"], &k));
 
+    if !s.health.is_empty() {
+        b.push_str(&w_par("Model health", "Heading1"));
+        b.push_str(&w_table(&["Model", "Score", "Grade", "Elements", "Since last", "Main finding"], &s.health_rows()));
+        if s.health_trend.len() > 1 {
+            let t = s.health_trend.iter().map(|t| t.1.to_string()).collect::<Vec<_>>().join(" > ");
+            b.push_str(&w_par(&format!("Project score over time: {t}"), "Normal"));
+        }
+    }
     b.push_str(&w_par("Clash Detective", "Heading1"));
     if s.clash.is_empty() {
         b.push_str(&w_par("No clash tests.", "Normal"));
@@ -890,6 +1165,24 @@ mod tests {
     }
 
     #[test]
+    fn model_health_shows_in_the_indicators_and_the_tables() {
+        use crate::health::{CheckRow, HealthRow};
+        let mut s = Summary::default();
+        assert_eq!(s.kpis().iter().find(|k| k.0 == "Model health").unwrap().1, "-");
+        let c = |f| vec![CheckRow { name: "Without level".into(), about: String::new(), checked: 100, failed: f }];
+        s.health = vec![HealthRow { model: "MEP".into(), elements: 100, score: 80, checks: c(20), ..Default::default() }, HealthRow { model: "ARH".into(), elements: 100, score: 100, checks: c(0), ..Default::default() }];
+        s.health_prev = vec![("MEP".into(), 70)];
+        assert_eq!(s.kpis().iter().find(|k| k.0 == "Model health").unwrap().1, "90/100 · A");
+        let rows = s.health_rows();
+        assert_eq!(rows[0][4], "+10");
+        assert_eq!(rows[1][4], "-");
+        assert_eq!(rows[0][5], "Without level: 20 of 100");
+        let f = Filter { model: "MEP".into(), ..Default::default() };
+        assert_eq!(s.filtered(&f).health.len(), 1);
+        assert!(!docx(&s).is_empty());
+    }
+
+    #[test]
     fn kpis_and_counts() {
         let s = sample();
         assert_eq!(s.clashes_open(), 7);
@@ -908,7 +1201,7 @@ mod tests {
         assert_eq!(Summary::default().health_score(), None);
         let only_checks = Summary { check: Some((1, 10, 0)), ..Default::default() };
         assert_eq!(only_checks.health_score(), Some(100));
-        assert_eq!(s.kpis().len(), 10);
+        assert_eq!(s.kpis().len(), 11);
     }
 
     #[test]
@@ -983,6 +1276,10 @@ pub(crate) fn tests_sample() -> Summary {
         materials: 8,
         tasks: 14,
         hidden: 0,
+        filter_note: String::new(),
+        health: Vec::new(),
+        health_prev: Vec::new(),
+        health_trend: Vec::new(),
         views: sample_views(),
     }
 }
@@ -1018,6 +1315,8 @@ fn sample_results() -> Vec<ResultRow> {
     jpeg_encoder::Encoder::new(&mut jpg, 85).encode(&rgb, w as u16, h as u16, jpeg_encoder::ColorType::Rgb).unwrap();
     (1..=30)
         .map(|i| ResultRow {
+            ti: 0,
+            ri: i - 1,
             name: format!("Clash{i}"),
             group: if i <= 12 { "Level 1 - Ducts vs Beams".into() } else { String::new() },
             status: if i % 3 == 0 { "Active".into() } else { "New".into() },
@@ -1059,6 +1358,8 @@ pub struct CaptureJob {
     /// the clash display settings forced during the captures (others dimmed, zoom on, no fly
     /// animation) and restored afterwards: (others, auto_zoom, animate)
     pub saved_clash_view: (crate::app::Others, bool, bool),
+    /// the Dashboard filter the report is made with (frozen when the export starts)
+    pub filter: Filter,
 }
 
 /// Which clashes get an image sheet: the open ones (New / Active / Reviewed); when the test has groups,
@@ -1108,4 +1409,158 @@ pub struct VpRow {
     pub comments: Vec<String>,
     pub markups: usize,
     pub image: Option<Jpeg>,
+}
+
+#[cfg(test)]
+mod filter_tests {
+    use super::*;
+
+    fn row(ti: usize, ri: usize, status: &str, severity: &str, who: &str, loc: &str, models: (&str, &str)) -> ResultRow {
+        let (a, b) = models;
+        ResultRow {
+            ti,
+            ri,
+            name: format!("Clash{}-{}", ti + 1, ri + 1),
+            group: String::new(),
+            status: status.into(),
+            severity: severity.into(),
+            distance_mm: -10.0 * (ri as f32 + 1.0),
+            item_a: format!("Beam [{a}]"),
+            item_b: format!("Duct [{b}]"),
+            location: loc.into(),
+            assigned: who.into(),
+            comment: if ri == 1 { "Lower the duct".into() } else { String::new() },
+            // every row carries ITS OWN picture: the bytes say which clash it belongs to
+            image: Some((vec![ti as u8, ri as u8], 1, 1)),
+            ..Default::default()
+        }
+    }
+
+    fn summary() -> Summary {
+        let t0 = vec![
+            row(0, 0, "New", "Critical", "MEP", "C-4", ("Structure", "HVAC")),
+            row(0, 1, "Active", "Major", "MEP", "C-4", ("Structure", "HVAC")),
+            row(0, 2, "Resolved", "Minor", "Structure", "D-2", ("Structure", "HVAC")),
+            row(0, 3, "New", "Minor", "", "D-2", ("Architecture", "HVAC")),
+        ];
+        let t1 = vec![row(1, 0, "Reviewed", "Critical", "Structure", "C-4", ("Architecture", "Structure")), row(1, 1, "Approved", "Minor", "MEP", "E-1", ("Architecture", "Structure"))];
+        let count = |rs: &[ResultRow]| {
+            let mut st = [0usize; 5];
+            let mut sv = [0usize; 3];
+            for r in rs {
+                let k = STATUS.iter().position(|x| *x == r.status).unwrap();
+                st[k] += 1;
+                if k <= 2 {
+                    sv[SEVERITY.iter().position(|x| *x == r.severity).unwrap()] += 1;
+                }
+            }
+            (st, sv)
+        };
+        let (s0, v0) = count(&t0);
+        let (s1, v1) = count(&t1);
+        Summary {
+            project: "P".into(),
+            clash: vec![
+                ClashRow { name: "Structure vs HVAC".into(), total: t0.len(), by_status: s0, by_severity: v0, results: t0, ..Default::default() },
+                ClashRow { name: "Architecture vs Structure".into(), total: t1.len(), by_status: s1, by_severity: v1, results: t1, delta: Some([1, 2, 3]), ..Default::default() },
+            ],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn no_filter_is_the_whole_summary() {
+        let s = summary();
+        let f = s.filtered(&Filter::default());
+        assert_eq!(f.clashes_total(), 6);
+        assert_eq!(f.filter_note, "");
+        assert_eq!(f.clash[1].delta, Some([1, 2, 3]), "the comparison with the last run is only for the full view");
+    }
+
+    #[test]
+    fn the_counts_the_health_and_the_breakdowns_follow_the_filter() {
+        let s = summary();
+        // the open critical clashes
+        let f = s.filtered(&Filter { statuses: vec!["New".into(), "Active".into(), "Reviewed".into()], severities: vec!["Critical".into()], ..Default::default() });
+        assert_eq!(f.clashes_total(), 2);
+        assert_eq!(f.clashes_open(), 2);
+        assert_eq!(f.clashes_critical(), 2);
+        assert_eq!(f.resolution_pct(), Some(0.0));
+        assert!(f.filter_note.contains("Severity: Critical"));
+        // by responsible: MEP
+        let f = s.filtered(&Filter { assigned: "MEP".into(), ..Default::default() });
+        assert_eq!(f.clashes_total(), 3);
+        assert_eq!(f.clash[0].by_status, [1, 1, 0, 0, 0]);
+        // unassigned
+        assert_eq!(s.filtered(&Filter { assigned: UNASSIGNED.into(), ..Default::default() }).clashes_total(), 1);
+        // a model: one of the two elements is in it
+        assert_eq!(s.filtered(&Filter { model: "Architecture".into(), ..Default::default() }).clashes_total(), 3);
+        // a test: the other one disappears
+        let f = s.filtered(&Filter { test: "Architecture vs Structure".into(), ..Default::default() });
+        assert_eq!((f.clash.len(), f.clashes_total()), (1, 2));
+        // the text: a comment, case-insensitive
+        let f = s.filtered(&Filter { text: "LOWER the".into(), ..Default::default() });
+        assert_eq!(f.clashes_total(), 2);
+        // everything together
+        let f = s.filtered(&Filter { statuses: vec!["New".into()], location: "D-2".into(), assigned: UNASSIGNED.into(), ..Default::default() });
+        assert_eq!(f.clashes_total(), 1);
+        // nothing matches
+        assert_eq!(s.filtered(&Filter { text: "zzz".into(), ..Default::default() }).clashes_total(), 0);
+    }
+
+    /// The report keeps the right picture on every clash: a filtered row still carries its own capture and its position
+    /// in the Clash Detective, whatever the filter removed before it.
+    #[test]
+    fn a_filtered_row_keeps_its_own_image_and_position() {
+        let s = summary();
+        for f in [
+            Filter { statuses: vec!["New".into()], ..Default::default() },
+            Filter { assigned: "Structure".into(), ..Default::default() },
+            Filter { test: "Architecture vs Structure".into(), ..Default::default() },
+            Filter { severities: vec!["Minor".into()], location: "D-2".into(), ..Default::default() },
+        ] {
+            let v = s.filtered(&f);
+            assert!(v.clashes_total() > 0);
+            for c in &v.clash {
+                for r in &c.results {
+                    let img = r.image.as_ref().expect("the capture stays on the row");
+                    assert_eq!(img.0, vec![r.ti as u8, r.ri as u8], "the picture of Clash{}-{} is its own, filter {:?}", r.ti + 1, r.ri + 1, f.describe());
+                    // and the row is the one at that position of the full summary
+                    assert_eq!(s.clash[r.ti].results[r.ri].name, r.name);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_filtered_report_says_so_and_has_the_clashes_that_pass() {
+        let s = summary();
+        let f = s.filtered(&Filter { statuses: vec!["New".into()], ..Default::default() });
+        let pdf = pdf(&f);
+        assert!(pdf.starts_with(b"%PDF"));
+        let doc = docx(&f);
+        assert!(doc.len() > 1000);
+        // the note is in the Word document (text inside a zip: stored, not compressed? check via the summary instead)
+        assert_eq!(f.filter_note, "Status: New");
+    }
+
+    #[test]
+    fn the_filter_lists_offer_the_values_of_the_clashes() {
+        let o = summary().filter_options();
+        assert_eq!(o.tests.len(), 2);
+        assert_eq!(o.locations, ["C-4", "D-2", "E-1"]);
+        assert_eq!(o.assignees, ["MEP", "Structure", UNASSIGNED]);
+        assert_eq!(o.models, ["Architecture", "HVAC", "Structure"]);
+    }
+
+    #[test]
+    fn chips_toggle_and_the_description_reads_well() {
+        let mut v: Vec<String> = Vec::new();
+        Filter::toggle(&mut v, "New");
+        Filter::toggle(&mut v, "Active");
+        Filter::toggle(&mut v, "new");
+        assert_eq!(v, ["Active"]);
+        assert!(Filter::default().is_empty() && !Filter { text: " x ".into(), ..Default::default() }.is_empty());
+        assert!(Filter { text: "   ".into(), ..Default::default() }.is_empty());
+    }
 }

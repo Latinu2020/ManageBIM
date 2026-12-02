@@ -99,7 +99,17 @@ namespace ManageBIM.Revit
                               (string.IsNullOrEmpty(it.Text) ? "" : "\n\n" + it.Text) +
                               (it.Selected.Count > 0 ? $"\n\n{ids.Count} of {it.Selected.Count} elements found and selected." : "") + markInfo,
             };
-            td.Show();
+            // the way back: the status the user chooses goes to ManageBIM (Return\issue-updates.txt)
+            td.MainContent += "\n\nWhat is the status of this issue now?";
+            td.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, "Leave it as it is");
+            td.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, "In progress", "Send the status back to ManageBIM");
+            td.AddCommandLink(TaskDialogCommandLinkId.CommandLink3, "Resolved", "Send the status back to ManageBIM (when the model is sent again with the element fixed, ManageBIM resolves the issue by itself)");
+            td.AddCommandLink(TaskDialogCommandLinkId.CommandLink4, "Closed", "Send the status back to ManageBIM");
+            td.CommonButtons = TaskDialogCommonButtons.Close;
+            TaskDialogResult res = td.Show();
+            string status = res == TaskDialogResult.CommandLink2 ? "In Progress" : res == TaskDialogResult.CommandLink3 ? "Resolved" : res == TaskDialogResult.CommandLink4 ? "Closed" : null;
+            if (status != null && !string.IsNullOrEmpty(it.Guid))
+                IssueReturn.Write("Revit", new[] { new[] { it.Guid, status, Environment.UserName, DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture), "" } });
             return Result.Succeeded;
         }
 

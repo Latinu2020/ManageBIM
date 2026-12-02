@@ -289,7 +289,7 @@ pub fn dispatch(m: &Value, call: &dyn Fn(String, Value) -> Result<Value, String>
             let ver = if ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"].contains(&ver) { ver } else { PROTOCOL };
             Ok(json!({
                 "protocolVersion": ver,
-                "capabilities": { "tools": { "listChanged": false } },
+                "capabilities": { "tools": { "listChanged": false }, "prompts": { "listChanged": false } },
                 "serverInfo": { "name": "managebim", "title": "ManageBIM", "version": env!("CARGO_PKG_VERSION") },
                 "instructions": INSTRUCTIONS
             }))
@@ -297,7 +297,16 @@ pub fn dispatch(m: &Value, call: &dyn Fn(String, Value) -> Result<Value, String>
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({ "tools": tools() })),
         "resources/list" => Ok(json!({ "resources": [] })),
-        "prompts/list" => Ok(json!({ "prompts": [] })),
+        // the guided review flows (Assistant review): the client offers them as ready-made prompts
+        "prompts/list" => Ok(json!({ "prompts": crate::review::prompts_json() })),
+        "prompts/get" => {
+            let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let args = params.get("arguments").cloned().unwrap_or(json!({}));
+            match crate::review::prompt_text(name, &args) {
+                Ok(text) => Ok(json!({ "description": name, "messages": [{ "role": "user", "content": { "type": "text", "text": text } }] })),
+                Err(e) => Err((-32602, e)),
+            }
+        }
         "tools/call" => {
             let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
@@ -336,7 +345,11 @@ const INSTRUCTIONS: &str = "ManageBIM is a BIM viewer / coordination app. Elemen
 get_properties / select_elements -> set_visibility or set_property; capture_view shows the 3D view as an image. \
 Clash tests: list_clash_tests, run_clash_test, get_clash_results, focus_clash + capture_view, update_clash_results, export_clash_bcf. \
 Quality: run_check runs the quick checks and the IDS rules; get_performance reports what the last frame drew; get_log returns recent messages and errors. \
-run_script executes a Rhai script of the app's Script console for bulk work.";
+run_script executes a Rhai script of the app's Script console for bulk work. \
+Guided review (the prompts review_level, fix_critical_clashes, model_health_review): never change the model directly - \
+propose every change with propose_step and wait with get_step_status until the user approves it in ManageBIM; \
+while a review runs, the tools that change something are refused when called directly. get_model_health gives the health score of every model; \
+create_issue makes an issue (viewpoint) on elements for the person who has to fix them.";
 
 fn tool(name: &str, title: &str, desc: &str, props: Value, required: &[&str], read_only: bool) -> Value {
     json!({
@@ -551,13 +564,46 @@ pub fn tools() -> Vec<Value> {
             &["source"],
             false,
         ),
+        tool(
+            "propose_step",
+            "Propose a review step",
+            "Guided review: propose ONE change for the user to approve in ManageBIM (Assistant review window). Nothing is changed now; when the user approves, ManageBIM runs the action. Then poll get_step_status.",
+            json!({
+                "title": { "type": "string", "description": "What the step does, in one line" },
+                "why": { "type": "string", "description": "The evidence: ids, distances, values, what was checked" },
+                "elements": ids,
+                "action": {
+                    "type": "object",
+                    "description": "The call to run when approved: {\"tool\": \"update_clash_results\" | \"set_property\" | \"create_issue\" | \"set_visibility\" | ..., \"args\": {...}}; omit it for advice only",
+                    "properties": { "tool": { "type": "string" }, "args": { "type": "object" } }
+                }
+            }),
+            &["title"],
+            true,
+        ),
+        tool("get_step_status", "Review step status", "Guided review: the status of a proposed step (pending / approved / done / failed / rejected) with the note of the user and the result; without id, all the steps.", json!({ "id": { "type": "integer" } }), &[], true),
+        tool("get_model_health", "Model health", "The health score 0-100 and grade A-E of every model, the checks behind it (failing / checked elements, weight) and the change since the last snapshot.", json!({ "model": { "type": "string", "description": "A model name (default all)" } }), &[], true),
+        tool(
+            "create_issue",
+            "Create issue",
+            "Create an issue (a viewpoint framed on the elements, with them selected) for the person who has to fix it.",
+            json!({
+                "title": { "type": "string" },
+                "description": { "type": "string" },
+                "elements": ids,
+                "priority": { "type": "string", "enum": ["Low", "Normal", "High", "Critical"] },
+                "assigned": { "type": "string" }
+            }),
+            &["title"],
+            false,
+        ),
         tool("open_model", "Open model", "Open a model file (IFC, RVT export, DWG, NWD, glTF, E57, LAS ...) and add it to the scene. Loading continues in the background.", json!({ "path": { "type": "string" } }), &["path"], false),
     ]
 }
 
 /// The tools that change something (blocked when "Allow changes" is off)
 pub fn is_edit(tool: &str) -> bool {
-    matches!(tool, "set_property" | "run_script" | "open_model" | "run_clash_test" | "update_clash_results" | "export_clash_bcf" | "set_performance" | "load_price_catalog" | "export_cost")
+    matches!(tool, "set_property" | "run_script" | "open_model" | "run_clash_test" | "update_clash_results" | "export_clash_bcf" | "set_performance" | "load_price_catalog" | "export_cost" | "create_issue")
 }
 
 // ---------------------------------------------------------------- the stdio bridge

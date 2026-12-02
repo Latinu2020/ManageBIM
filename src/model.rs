@@ -84,6 +84,23 @@ pub struct RawModel {
     pub warnings: Vec<String>,
 }
 
+/// A model whose centre is farther than this from the project origin cannot share its 32-bit frame: a float resolves 2 mm
+/// at 20 km but 0.5 m at 6 500 km (a survey grid), so the geometry would jitter and the picking, the sections and the
+/// clash points would be coarse. Such a model is another coordinate system - it is placed at the project origin.
+pub const FAR_FROM_ORIGIN_M: f64 = 20_000.0;
+
+/// The origin to build a model with. Normally the project origin; when the model's centre lies farther from it than
+/// `FAR_FROM_ORIGIN_M`, the model's own centre (the model is placed at the project origin). The second value is the
+/// offset of the model's centre from the project origin when it was moved.
+pub fn placement_origin(model_centre: DVec3, project_origin: DVec3) -> (DVec3, Option<DVec3>) {
+    let d = model_centre - project_origin;
+    if d.is_finite() && d.length() > FAR_FROM_ORIGIN_M {
+        (model_centre, Some(d))
+    } else {
+        (project_origin, None)
+    }
+}
+
 impl RawModel {
     /// Puts a 2D drawing (extracted via „Cut to DWG”) back into the 3D cut plane.
     /// The 2D coordinates are in metres, in world space; the application keeps them
@@ -445,6 +462,30 @@ impl Model {
             }
         }
         self.cloud = Some(std::sync::Arc::new(PointCloud { pos, col: c.col, scans: c.scans }));
+    }
+
+    /// What changed between two versions of an element: a fingerprint of its geometry (the vertices to the millimetre)
+    /// and of its properties. Equal fingerprints = the element is the same in both versions.
+    pub fn element_fingerprint(&self, e: &Element) -> (u64, u64) {
+        const FNV: u64 = 0x0000_0100_0000_01b3;
+        let mut g: u64 = 0xcbf2_9ce4_8422_2325;
+        let feed = |h: &mut u64, v: u64| {
+            *h ^= v;
+            *h = h.wrapping_mul(FNV);
+        };
+        feed(&mut g, e.tri_count as u64);
+        for v in self.tris(e) {
+            for c in v.to_array() {
+                feed(&mut g, (c * 1000.0).round() as i64 as u64);
+            }
+        }
+        let mut p: u64 = 0xcbf2_9ce4_8422_2325;
+        for pr in &e.props {
+            for b in pr.group.bytes().chain([0u8]).chain(pr.name.bytes()).chain([0u8]).chain(pr.value.bytes()).chain([1u8]) {
+                feed(&mut p, b as u64);
+            }
+        }
+        (g, p)
     }
 
     pub fn tris(&self, e: &Element) -> &[Vec3] {

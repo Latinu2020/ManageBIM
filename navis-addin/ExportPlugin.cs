@@ -124,6 +124,18 @@ namespace ManageBIM.Navis
         private static System.Collections.Generic.List<ModelItem> TestSelection(Document doc, string spec)
         {
             var parts = spec.Split(':');
+            if (parts[0] == "leaf")
+            {
+                // "leaf:N": every 7th leaf node with geometry, N of them (a click on a deep node in the Selection Tree)
+                int want = int.Parse(parts[1]), k = 0;
+                var leaves = new System.Collections.Generic.List<ModelItem>();
+                foreach (ModelItem it in doc.Models[0].RootItem.Descendants)
+                {
+                    if (it.HasGeometry && !it.Children.GetEnumerator().MoveNext() && (k++ % 7 == 0)) leaves.Add(it);
+                    if (leaves.Count >= want) break;
+                }
+                return leaves;
+            }
             int depth = int.Parse(parts[0]), count = int.Parse(parts[1]);
             var level = new System.Collections.Generic.List<ModelItem> { doc.Models[0].RootItem };
             for (int d = 0; d < depth; d++)

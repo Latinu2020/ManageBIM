@@ -359,6 +359,10 @@ pub struct Settings {
     /// true on first run: shows welcome dialog with key shortcuts
     #[serde(default = "yes")]
     pub first_run: bool,
+    /// an issue whose elements changed between two versions of the model (Refresh, Send again from Revit / Navisworks)
+    /// is set to Resolved, with a comment saying what changed
+    #[serde(default = "yes")]
+    pub issues_auto_resolve: bool,
     /// saved workspace presets (panel layouts), up to 4
     #[serde(default = "default_workspaces")]
     pub workspaces: [Option<crate::layout::UiLayout>; 4],
@@ -368,6 +372,31 @@ pub struct Settings {
     /// annotation text scale in the 3D viewport (dimensions, tags, labels), independent of UI font
     #[serde(default = "default_annotation_scale")]
     pub annotation_scale: f32,
+    /// Point clouds in the 2D section: the thickness of the slab around the cut plane (cm), the contour lines and the
+    /// dots, how far from a line a point can be (cm), and the points a 1 cm cell needs (noise filter)
+    #[serde(default = "default_cloud_slab")]
+    pub cloud_slab_cm: f32,
+    #[serde(default = "default_true_fn")]
+    pub cloud_lines: bool,
+    #[serde(default = "default_true_fn")]
+    pub cloud_dots: bool,
+    #[serde(default = "default_cloud_tol")]
+    pub cloud_tol_cm: f32,
+    #[serde(default = "default_cloud_noise")]
+    pub cloud_noise: u32,
+}
+
+fn default_cloud_slab() -> f32 {
+    10.0
+}
+fn default_true_fn() -> bool {
+    true
+}
+fn default_cloud_tol() -> f32 {
+    3.0
+}
+fn default_cloud_noise() -> u32 {
+    2
 }
 
 fn default_annotation_scale() -> f32 {
@@ -458,7 +487,7 @@ fn default_walk() -> f32 {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Theme::Dark, auto_cache: true, use_cache: true, recent: Vec::new(), tools: Default::default(), layout: Default::default(), walk_speed: default_walk(), gravity: false, collision: false, eye_height: 1.7, tree_levels: crate::app::default_tree_levels(), ribbon_min: false, ribbon_mode: RibbonMode::Full, sync_selection: false, sync_follow: true, visual_style: crate::render::VisualStyle::Realistic, nav_bar: true, units_mm: false, navis_units: auto(), romanian: false, ui_scale: default_ui_scale(), font_family: default_font_family(), font_size: default_font_size(), cad_view: crate::app::CadView::Current, cad_view_pos: default_cad_view_pos(), bcf_version: default_bcf_version(), section_cut_offset: default_cut_offset(), snap_cut_to_grid: true, scripts_dir: String::new(), script_params: std::collections::BTreeMap::new(), show_cad_plane: false, show_section_box: true, show_section_behind: true, snap_radius: default_snap_radius(), snap_types: default_snap_types(), unit_system: "m".into(), unit_precision: default_precision(), keybinds: std::collections::BTreeMap::new(), vp_root_label: default_vp_root(), clash_ui: ClashUiPrefs::default(), sel_rgb: default_sel_rgb(), sel_mix: default_sel_mix(), recent_cmds: Vec::new(), color_icons: true, vp_bg: default_vp_bg(), render_denoise: true, pt_gpu: true, software_gl: false, rt_samples: default_rt_samples(), light_bounces: default_light_bounces(), tex_res: 0, tex_budget_mb: 0, no_lod: false, ifc_mvd: crate::ifc_mvd::Mvd::Reference, ifc_map: crate::ifc_map::default_rules(), classifications: crate::classification::builtin(), check_updates: true, mcp: Default::default(), first_run: true, workspaces: default_workspaces(), color_blind: false, annotation_scale: 1.0 }
+        Settings { theme: Theme::Dark, auto_cache: true, use_cache: true, recent: Vec::new(), tools: Default::default(), layout: Default::default(), walk_speed: default_walk(), gravity: false, collision: false, eye_height: 1.7, tree_levels: crate::app::default_tree_levels(), ribbon_min: false, ribbon_mode: RibbonMode::Full, sync_selection: false, sync_follow: true, visual_style: crate::render::VisualStyle::Realistic, nav_bar: true, units_mm: false, navis_units: auto(), romanian: false, ui_scale: default_ui_scale(), font_family: default_font_family(), font_size: default_font_size(), cad_view: crate::app::CadView::Current, cad_view_pos: default_cad_view_pos(), bcf_version: default_bcf_version(), section_cut_offset: default_cut_offset(), snap_cut_to_grid: true, scripts_dir: String::new(), script_params: std::collections::BTreeMap::new(), show_cad_plane: false, show_section_box: true, show_section_behind: true, snap_radius: default_snap_radius(), snap_types: default_snap_types(), unit_system: "m".into(), unit_precision: default_precision(), keybinds: std::collections::BTreeMap::new(), vp_root_label: default_vp_root(), clash_ui: ClashUiPrefs::default(), sel_rgb: default_sel_rgb(), sel_mix: default_sel_mix(), recent_cmds: Vec::new(), color_icons: true, vp_bg: default_vp_bg(), render_denoise: true, pt_gpu: true, software_gl: false, rt_samples: default_rt_samples(), light_bounces: default_light_bounces(), tex_res: 0, tex_budget_mb: 0, no_lod: false, ifc_mvd: crate::ifc_mvd::Mvd::Reference, ifc_map: crate::ifc_map::default_rules(), classifications: crate::classification::builtin(), check_updates: true, mcp: Default::default(), first_run: true, issues_auto_resolve: true, workspaces: default_workspaces(), color_blind: false, annotation_scale: 1.0, cloud_slab_cm: default_cloud_slab(), cloud_lines: true, cloud_dots: true, cloud_tol_cm: default_cloud_tol(), cloud_noise: default_cloud_noise() }
     }
 }
 
@@ -1095,6 +1124,7 @@ pub fn ph(s: &str) -> &str {
         "✏" => P::PENCIL_SIMPLE,
         "📋" => P::CLIPBOARD_TEXT,
         "📊" => P::CHART_BAR,
+        "🩺" => P::HEARTBEAT,
         "🖼" => P::IMAGE,
         "📷" => P::CAMERA,
         "📦" => P::PACKAGE,

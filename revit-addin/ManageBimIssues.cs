@@ -26,6 +26,45 @@ namespace ManageBIM
     internal sealed class MbMarkLine { public int R = 230, G = 40, B = 40; public double Width = 3; public List<double[]> Pts = new List<double[]>(); }
     internal sealed class MbMarkText { public int R = 230, G = 40, B = 40; public double Size = 3; public double X, Y; public string Text = ""; }
 
+    /// <summary>
+    /// The way back to ManageBIM: the status and the comments of the issues, written to
+    /// %LOCALAPPDATA%\ManageBIM\Return\issue-updates.txt (ManageBIM reads and deletes it):
+    ///   MBUPDATES 1  /  UPD &lt;tab&gt; issue guid &lt;tab&gt; status &lt;tab&gt; author &lt;tab&gt; date &lt;tab&gt; source &lt;tab&gt; text
+    /// </summary>
+    internal static class IssueReturn
+    {
+        public static string FilePath() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ManageBIM", "Return", "issue-updates.txt");
+
+        private static string Clean(string s) => (s ?? "").Replace("\\", "\\\\").Replace("\t", " ").Replace("\r\n", "\\n").Replace("\n", "\\n");
+
+        /// <summary>Appends the updates (guid, status, author, iso date, text) - several add-in commands can add to the same file.</summary>
+        public static int Write(string source, System.Collections.Generic.IEnumerable<string[]> updates, string pathOverride = null)
+        {
+            string path = pathOverride ?? FilePath();
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            var sb = new System.Text.StringBuilder();
+            int n = 0;
+            foreach (var u in updates)
+            {
+                sb.Append("UPD\t").Append(u[0]).Append('\t').Append(Clean(u[1])).Append('\t').Append(Clean(u[2])).Append('\t').Append(u[3]).Append('\t').Append(Clean(source)).Append('\t').Append(Clean(u[4])).Append('\n');
+                n++;
+            }
+            if (n == 0) return 0;
+            // the header only on a new file; ManageBIM renames the file when it reads it
+            for (int i = 0; i < 20; i++)
+            {
+                try
+                {
+                    bool fresh = !File.Exists(path);
+                    File.AppendAllText(path, (fresh ? "MBUPDATES 1\n" : "") + sb);
+                    return n;
+                }
+                catch (IOException) { System.Threading.Thread.Sleep(150); }
+            }
+            return 0;
+        }
+    }
+
     internal static class ManageBimIssues
     {
         public static string OutboxFile() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ManageBIM", "Outbox", "issues.txt");

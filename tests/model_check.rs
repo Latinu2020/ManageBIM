@@ -137,6 +137,138 @@ fn pbr_pack_names_and_roles() {
     assert_eq!(bimrust::materials::pbr_name("Wood_Floor_2K.zip"), "Wood Floor");
 }
 
+#[test]
+fn web_viewer_carries_the_issues_and_reads_the_site_notes_back() {
+    let mut a = el("Wall 1", "IfcWall", &[]);
+    a.tri_count = 1;
+    let mut m = model(vec![a]);
+    m.pos = vec![glam::Vec3::ZERO, glam::Vec3::X, glam::Vec3::Y];
+    m.tri_color = vec![[200, 10, 10, 255]];
+    let items: Vec<(&Model, &Element)> = m.elements.iter().map(|e| (&m, e)).collect();
+    let v = bimrust::web::WebView {
+        guid: "g-1".into(),
+        name: "Duct through the wall".into(),
+        status: "Open".into(),
+        priority: "High".into(),
+        assigned: "MEP".into(),
+        comment: "Move it 300 mm".into(),
+        comments: vec![("Ana".into(), "2026-12-01".into(), "Checked on site".into())],
+        eye: [5.0, -5.0, 3.0],
+        target: [0.5, 0.5, 0.0],
+        selected: vec![0],
+        ..Default::default()
+    };
+    let (html, _) = bimrust::web::html_with_views(&items, "Test", "2026-12-02", &[v]);
+    let (_, _, meta) = bimrust::web::read_back(&html).unwrap();
+    let views = meta["views"].as_array().unwrap();
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0]["name"], "Duct through the wall");
+    assert_eq!(views[0]["selected"][0], 0);
+    assert_eq!(views[0]["comments"][0][2], "Checked on site");
+    assert_eq!(views[0]["eye"][0], 5.0);
+    // without issues the file is as before (an empty list)
+    let (plain, _) = bimrust::web::html(&items, "Test", "2026-12-02");
+    assert_eq!(bimrust::web::read_back(&plain).unwrap().2["views"].as_array().unwrap().len(), 0);
+    // the notes file from the viewer
+    let notes = r#"{"managebim_notes":1,"project":"Test","author":"Ion","notes":[
+        {"guid":"g-1","text":"Fixed, please check","date":"2026-12-02 10:15","author":"","status":""},
+        {"guid":"g-1","text":"","date":"2026-12-02 10:20","author":"Ion","status":"Resolved"},
+        {"guid":"","text":"orphan"}]}"#;
+    let ups = bimrust::web::parse_notes(notes).unwrap();
+    assert_eq!(ups.len(), 2, "a note without an issue is dropped");
+    assert_eq!((ups[0].author.as_str(), ups[0].text.as_str(), ups[0].source.as_str()), ("Ion", "Fixed, please check", "the web viewer"));
+    assert_eq!(ups[1].status, "Resolved");
+    assert!(bimrust::web::parse_notes("{\"something\": 1}").is_none());
+    let cn = bimrust::web::parse_clash_notes(r#"{"managebim_notes":1,"author":"Ion","notes":[{"clash":{"test":"S vs A","result":"Clash 3"},"text":"seen","date":"d","author":"","status":"Active"},{"guid":"g-1","text":"x"}]}"#);
+    assert_eq!(cn, vec![bimrust::web::ClashNote { test: "S vs A".into(), result: "Clash 3".into(), status: "Active".into(), author: "Ion".into(), date: "d".into(), text: "seen".into() }]);
+    assert!(bimrust::web::parse_notes("not json").is_none());
+}
+
+/// the sample web viewer with issues, markups and clashes (run manually: --ignored): MB_WEB_OUT=file.html.
+/// The markups of the first issue are placed around element 10, projected with the camera math of ManageBIM, so in the
+/// browser the cloud must surround the highlighted element.
+#[test]
+#[ignore]
+fn export_sample_web_viewer_with_issues() {
+    use bimrust::markup::{RedKind, Redline};
+    let p = "samples/Block_A_Architecture_Structure.ifc";
+    let raw = bimrust::load_any(p, &|_, _| {}).unwrap();
+    let m = bimrust::build_model(raw, p, glam::DVec3::ZERO);
+    let items: Vec<(&Model, &Element)> = m.elements.iter().filter(|e| e.tri_count > 0).map(|e| (&m, e)).collect();
+    let c = m.aabb;
+    let mid = (c.min + c.max) * 0.5;
+    // the camera of the viewpoint, as ManageBIM keeps it (eye, yaw, pitch, focus, vertical fov 50)
+    let cam_for = |eye: glam::Vec3, target: glam::Vec3| {
+        let f = (target - eye).normalize();
+        bimrust::camera::Camera { eye: eye.to_array(), yaw: f.y.atan2(f.x), pitch: f.z.asin(), focus: (target - eye).length(), fov_deg: 50.0, ortho: false }
+    };
+    // viewport units of a world point: (pixel - centre) / height = (ndc.x * aspect / 2, -ndc.y / 2) for any aspect
+    let to_vp = |cam: &bimrust::camera::Camera, p: glam::Vec3| {
+        let clip = glam::Mat4::perspective_rh(cam.fov(), 1.0, 0.1, 5000.0) * cam.view() * p.extend(1.0);
+        [clip.x / clip.w * 0.5, -clip.y / clip.w * 0.5]
+    };
+    let target_el = &items[10].1;
+    let bb = target_el.aabb;
+    let cam0 = cam_for(glam::Vec3::new(mid.x + 9.0, mid.y - 16.0, mid.z + 7.0), (bb.min + bb.max) * 0.5);
+    // the corners of the element box on the screen: the cloud goes around them
+    let mut lo = [f32::MAX; 2];
+    let mut hi = [f32::MIN; 2];
+    for k in 0..8 {
+        let q = glam::Vec3::new(if k & 1 == 0 { bb.min.x } else { bb.max.x }, if k & 2 == 0 { bb.min.y } else { bb.max.y }, if k & 4 == 0 { bb.min.z } else { bb.max.z });
+        let v = to_vp(&cam0, q);
+        lo = [lo[0].min(v[0]), lo[1].min(v[1])];
+        hi = [hi[0].max(v[0]), hi[1].max(v[1])];
+    }
+    let red = |kind, pts: Vec<[f32; 2]>, text: &str| Redline { kind, pts, color: [230, 40, 40], width: 3.0, text: text.into() };
+    let reds = vec![
+        red(RedKind::Cloud, vec![[lo[0] - 0.02, lo[1] - 0.02], [hi[0] + 0.02, hi[1] + 0.02]], ""),
+        red(RedKind::Text, vec![[(lo[0] + hi[0]) * 0.5 - 0.02, (lo[1] + hi[1]) * 0.5]], "test"),
+        red(RedKind::Arrow, vec![[hi[0] + 0.20, lo[1] - 0.12], [hi[0] + 0.03, lo[1] - 0.01]], ""),
+        red(RedKind::Text, vec![[hi[0] + 0.12, lo[1] - 0.17]], "Check the support"),
+        red(RedKind::Rect, vec![[-0.45, 0.30], [-0.30, 0.42]], ""),
+        red(RedKind::Ellipse, vec![[-0.25, 0.30], [-0.10, 0.42]], ""),
+        red(RedKind::Line, vec![[-0.45, 0.45], [-0.10, 0.45]], ""),
+        red(RedKind::Freehand, (0..20).map(|i| [-0.45 + i as f32 * 0.018, 0.25 + (i as f32 * 0.7).sin() * 0.015]).collect(), ""),
+    ];
+    let mk = |name: &str, status: &str, pri: &str, cam: &bimrust::camera::Camera, sel: usize, reds: Vec<Redline>| bimrust::web::WebView {
+        guid: format!("guid-{name}"),
+        name: name.into(),
+        status: status.into(),
+        priority: pri.into(),
+        assigned: "MEP".into(),
+        comment: "Door clearance and the duct above it.".into(),
+        eye: cam.eye,
+        target: cam.target().to_array(),
+        selected: vec![sel],
+        fov: cam.fov_deg,
+        reds,
+        ..Default::default()
+    };
+    let cam1 = cam_for(glam::Vec3::new(mid.x - 8.0, mid.y - 18.0, mid.z + 8.0), mid);
+    let views = vec![mk("Duct hits the beam", "Open", "Critical", &cam0, 10, reds), mk("Wall without level", "In Progress", "Normal", &cam1, 40, vec![]), mk("Stair clearance", "Resolved", "Low", &cam1, 70, vec![])];
+    // three clashes between real elements, at the centre of the first one
+    let ctr = |i: usize| ((items[i].1.aabb.min + items[i].1.aabb.max) * 0.5).to_array();
+    let cl = |i: usize, j: usize, status: &str, sev: &str, depth: f32, test: &str| bimrust::web::WebClash {
+        test: test.into(),
+        name: format!("Clash {i}-{j}"),
+        status: status.into(),
+        severity: sev.into(),
+        depth_mm: depth,
+        point: ctr(i),
+        a: Some(i),
+        b: Some(j),
+        a_name: items[i].1.name.clone(),
+        b_name: items[j].1.name.clone(),
+        assigned: if status == "New" { String::new() } else { "Structure".into() },
+        comment: if status == "Active" { "Move the beam 50 mm up".into() } else { String::new() },
+        group: String::new(),
+    };
+    let clashes = vec![cl(10, 11, "New", "Critical", 120.0, "Structure vs Architecture"), cl(20, 21, "Active", "Major", 40.0, "Structure vs Architecture"), cl(30, 31, "Resolved", "Minor", 5.0, "Walls vs Doors")];
+    let (html, _) = bimrust::web::html_full(&items, "Block A", "2026-12-02", &views, &clashes);
+    let out = std::env::var("MB_WEB_OUT").unwrap_or_else(|_| "target/sample_web_issues.html".into());
+    std::fs::write(out, html).unwrap();
+}
+
 /// exports the sample model as a web viewer (run manually: --ignored), for checking in a browser
 #[test]
 #[ignore]

@@ -13,7 +13,7 @@ Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open cit
 [![All releases](https://img.shields.io/badge/Linux%20%C2%B7%20FreeBSD-all%20releases-334155?style=for-the-badge&logo=github)](https://github.com/Latinu2020/ManageBIM/releases)
 
 [![Build](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml/badge.svg)](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/version-0.30.20-2563eb)
+![Version](https://img.shields.io/badge/version-0.30.21-2563eb)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20FreeBSD-0078d4)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 ![License](https://img.shields.io/badge/license-MIT-16a34a)
@@ -58,12 +58,12 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 | Platform | Download | Notes |
 |---|---|---|
-| **Windows 10 / 11** (x64) | [Windows installer 0.30.20](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.20/ManageBIM-Setup-0.30.20.exe) | Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, the OpenCascade runtime, Intel Open Image Denoise, a software OpenGL fallback and the scanned PBR material library. Per-user install, no administrator rights. |
-| **Windows portable** (x64) | [Portable package 0.30.20](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.20/ManageBIM-0.30.20-windows-x64-portable.zip) | The application only, no installation: unzip and run (no add-ins). |
-| **Linux** (x86-64) | [AppImage 0.30.20](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.20/ManageBIM-0.30.20-x86_64.AppImage) | A single file: make it executable and run. |
-| **FreeBSD** (x86-64) | [FreeBSD package 0.30.20](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.20/ManageBIM-0.30.20-freebsd-x86_64.tar.gz) | Unpack and run; requires the `mesa-libs` and `libxkbcommon` packages. |
+| **Windows 10 / 11** (x64) | [Windows installer 0.30.21](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.21/ManageBIM-Setup-0.30.21.exe) | Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, the OpenCascade runtime, Intel Open Image Denoise, a software OpenGL fallback and the scanned PBR material library. Per-user install, no administrator rights. |
+| **Windows portable** (x64) | [Portable package 0.30.21](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.21/ManageBIM-0.30.21-windows-x64-portable.zip) | The application only, no installation: unzip and run (no add-ins). |
+| **Linux** (x86-64) | [AppImage 0.30.21](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.21/ManageBIM-0.30.21-x86_64.AppImage) | A single file: make it executable and run. |
+| **FreeBSD** (x86-64) | [FreeBSD package 0.30.21](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.21/ManageBIM-0.30.21-freebsd-x86_64.tar.gz) | Unpack and run; requires the `mesa-libs` and `libxkbcommon` packages. |
 
-All versions, with their release notes, are on the [Releases page](https://github.com/Latinu2020/ManageBIM/releases). The links above point to version 0.30.20.
+All versions, with their release notes, are on the [Releases page](https://github.com/Latinu2020/ManageBIM/releases). The links above point to version 0.30.21.
 
 **Windows notes**
 
@@ -81,6 +81,23 @@ All versions, with their release notes, are on the [Releases page](https://githu
 
 ## What's new
 
+### 0.30.21
+
+**Coordination**
+- **Assistant-guided review.** An AI assistant (or the rules of the application, offline, with no AI) proposes the changes of a review - the critical clashes with the recommendation, an issue for the author of every failing check, one level at a time - and you approve or reject every step. Nothing changes until you approve it.
+- **Model health.** A score from 0 to 100 and a grade for every discipline, the trend between versions kept in the project, an Excel report, and the figures in the Dashboard, the PDF and the Word report.
+- **Issues round trip with Revit and Navisworks.** A fix in a new version resolves the issue by itself, and the status set in Navisworks or Revit comes back. Live Link started in Revit or Navisworks starts in ManageBIM too.
+- **A dynamic Dashboard** with filters, and PDF / Word reports that follow the filter, with the right picture on every clash.
+
+**Add-ins**
+- **Revit: Levels and Walk path** - the levels and the walk path drawn in ManageBIM become Revit levels with floor plans, and perspective views along the path.
+- **Navisworks: Send selection** sends the whole element, with all its properties, when you select a part of it.
+
+**Drawings and site**
+- **Point clouds in the 2D section as a contour** - straight lines with closed corners and polylines for curves, with the dots kept under them; thickness, tolerance and noise are settings.
+- **Web viewer for the site** - the exported HTML has the issues with their markups and text, and the clashes, each with a click that shows it; notes and status written on site are downloaded and imported into ManageBIM.
+- Models placed millions of metres from the origin keep their precision.
+
 ### 0.30.20
 
 **Very large models**
@@ -96,28 +113,15 @@ All versions, with their release notes, are on the [Releases page](https://githu
 - **Groups** moved next to the search box; a **Start** button takes you to the start page and **Back** returns to the model.
 - A cleaner, narrower **File** menu with sections, icons and shortcuts.
 
-### 0.30.19
-
-**Coordination**
-- **Markups and issues on the Clash Map.** A viewpoint with markup shows as a flag at the place it looks at and stays where it is when you orbit or move the section. Click it to see the markup, with its text and elements, in 3D. **⚑ Issue** creates an issue from the selected clash.
-- **Dashboard: since the last run** — what is new, still open and resolved against the previous run of each test.
-
-**Files**
-- **Large point clouds open** — a 218 MB scan with 33 million points was refused as a "damaged header"; it opens now.
-- The **Open** dialog starts with the ManageBIM formats; the recent files list no longer repeats a file.
-- **Navisworks files** say on the first open that Navisworks is converting and that the next open comes from the cache.
-
-**Reliability** — automated fuzzing of the file readers found and fixed a defect in the ManageBIM model reader: a damaged file now gives a clear error.
-
 ### Recent releases
 
 | Version | Highlights |
 |---|---|
+| **0.30.20** | **Very large models** open (simplified while read), Navisworks **Send selection**, streamed point clouds with contour points in the 2D View |
 | **0.30.19** | **Markups and issues on the Clash Map**, a Dashboard comparison with the previous run, large point clouds and the Open dialog |
 | **0.30.18** | **Clash Map top-down plan** — cut at the green top of the section box, with the 2D View left untouched · start page with a way back to the model, and new files opening in a new window · crash diagnostics (local only) · complete Romanian translation |
 | **0.30.17** | **Navisworks Live Link with Revit models** — selection follows in both directions, also for Revit models in NWC · a Clash Map window that fits the screen |
 | **0.30.16** | **Live Link in every program** — the selection is found, selected and framed in Navisworks and Revit · icons for AutoCAD / Plant 3D · clash advice to your own clearances |
-| **0.30.15** | **Technical clash resolution** (reroute and penetrations with real sizes, X / Y / Z location) · the Navisworks **ManageBIM tab** · night light |
 
 <table>
 <tr>
@@ -129,6 +133,7 @@ All versions, with their release notes, are on the [Releases page](https://githu
 <details>
 <summary><b>Earlier releases</b></summary>
 
+- **0.30.15** — technical clash resolution (reroute and penetrations with real sizes), the Navisworks ManageBIM tab, night light.
 - **0.30.14** — a cleaner ribbon in every add-in, a more detailed Dashboard (health score, priority clashes), renders above 2K up to 30× faster in the preview.
 - **0.30.7 – 0.30.13** — the Clash Map as a real plan clipped to the section box, glass and curtain walls visible from Navisworks, GPU texture budget, Navisworks Live Link and a local bridge for assistants.
 - **0.30.0 – 0.30.6** — the 2D Clash Map with move suggestions, panel management, PBR textures up to 8K, one-click start of the AI connection.
@@ -182,7 +187,7 @@ Complete history: [Changelog](CHANGELOG.md) · Planned work: [Roadmap](ROADMAP.m
 - **Materials** — 28 scanned PBR materials (ambientCG, CC0) applied by IFC type; import of PBR packs and **OpenPBR / MaterialX**.
 - **Lighting** — point, spot and distant lights with a move / rotate gizmo; sun and sky by date, time and location; night mode.
 - **Images and video** — PNG, path-traced images, MP4, AVI, GIF and PNG frames, optionally rendered with materials.
-- **Reports** — project **Dashboard** exported to PDF or Word with a sheet and picture for every open clash and every viewpoint.
+- **Reports** — an interactive project **Dashboard**: filter by test, location, responsible, model, status, severity or text, click an indicator or a bar to drill down, and export exactly that view to PDF or Word, with a sheet and picture for every open clash and every viewpoint that passes the filter.
 - **Web viewer** — the model in a single offline `.html` file with tree, search, properties, section and measurement.
 </details>
 
