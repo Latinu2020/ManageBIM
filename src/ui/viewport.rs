@@ -1812,8 +1812,12 @@ impl App {
         draw_redlines(painter, rect, &reds);
         if let Some(i) = self.active_vp.filter(|_| self.report_job.is_none()) {
             if let Some(v) = self.viewpoints.get(i) {
-                let t = format!("Viewpoint: {}  ·  {}  ·  {} markups", v.name, v.issue.status, v.redlines.len());
-                painter.text(rect.left_bottom() + EV::new(10.0, -10.0), Align2::LEFT_BOTTOM, t, FontId::proportional(13.0), Color32::from_rgb(255, 190, 60));
+                let mut t = format!("Viewpoint: {}  ·  {}  ·  {} markups", v.name, v.issue.status, v.redlines.len());
+                let note = v.comment.trim();
+                if !note.is_empty() {
+                    t.push_str(&format!("  ·  {}", note.lines().next().unwrap_or("")));
+                }
+                painter.text(rect.left_top() + EV::new(10.0, 30.0), Align2::LEFT_TOP, t, FontId::proportional(13.0), Color32::from_rgb(255, 190, 60));
             }
         }
         if let Some((pos, mut txt)) = self.red_text.take() {

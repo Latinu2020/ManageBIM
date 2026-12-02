@@ -655,14 +655,9 @@ pub fn laz_to_las(b: &[u8]) -> Result<Vec<u8>, String> {
         return Err("LAZ: no point data.".into());
     }
     // The point count comes from the header: a damaged one must not allocate gigabytes. LASzip compresses
-    // about 7-10 times, so 20x the file size is already generous; 1 GiB is a hard ceiling. The old 100x
+    // about 7-10 times, so 20x the file size is already generous; 3 GiB is a hard ceiling (a 33 M point scan is 1.1 GB decompressed). The old 100x
     // check allowed a 100 MB file to ask for 10 GB and abort the process before decompression failed.
-    const MAX_LAZ_BYTES: usize = 1024 * 1024 * 1024;
-    let max_points = b.len().saturating_mul(20).min(MAX_LAZ_BYTES) / rec.max(1);
-    if count > max_points {
-        return Err("LAZ: the point count does not match the file (damaged header).".into());
-    }
-    let points = count.checked_mul(rec).ok_or("LAZ: the point count does not match the file (damaged header).")?;
+    let points = laz_points_bytes(b.len(), count, rec)?;
     let total = offset.checked_add(points).ok_or("LAZ: point data is too large.")?;
     let mut out = Vec::with_capacity(total);
     out.extend_from_slice(&b[..offset]);
@@ -1260,5 +1255,38 @@ mod las_tests {
         assert!(c.col.iter().all(|k| k[0] == 255 && k[1] == 0));
         b[104] |= 0x80;
         assert!(parse_las(&b, &|_, _| {}).err().unwrap_or_default().contains("LAZ"));
+    }
+}
+
+/// The decompressed size (bytes) the header asks for, or an error when it cannot be right: LASzip
+/// compresses about 7-10 times, so 20x the file size is generous; 3 GiB is a hard ceiling (a 33 M point
+/// scan of 34-byte records is 1.1 GB, which the old 1 GiB ceiling rejected).
+fn laz_points_bytes(file_len: usize, count: usize, rec: usize) -> Result<usize, String> {
+    const MAX_LAZ_BYTES: usize = 3 * 1024 * 1024 * 1024;
+    let bad = || "LAZ: the point count does not match the file (damaged header).".to_string();
+    let max_points = file_len.saturating_mul(20).min(MAX_LAZ_BYTES) / rec.max(1);
+    if count > max_points {
+        return Err(bad());
+    }
+    count.checked_mul(rec).ok_or_else(bad)
+}
+
+#[cfg(test)]
+mod laz_budget_tests {
+    use super::laz_points_bytes;
+
+    #[test]
+    fn a_big_real_scan_is_accepted() {
+        // G_Sw_Anny.laz: 218 MB, 33 066 000 points of 34 bytes = 1.12 GB decompressed
+        assert_eq!(laz_points_bytes(218_636_181, 33_066_000, 34), Ok(33_066_000 * 34));
+    }
+
+    #[test]
+    fn a_damaged_header_is_rejected_without_a_huge_allocation() {
+        // a 100 MB file cannot hold 10 GB of points
+        assert!(laz_points_bytes(100_000_000, 300_000_000, 34).is_err());
+        // above the hard ceiling even for a big file
+        assert!(laz_points_bytes(usize::MAX / 64, 200_000_000, 34).is_err());
+        assert!(laz_points_bytes(1000, usize::MAX, 34).is_err());
     }
 }

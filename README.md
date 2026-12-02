@@ -13,7 +13,7 @@ Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open cit
 [![All releases](https://img.shields.io/badge/Linux%20%C2%B7%20FreeBSD-all%20releases-334155?style=for-the-badge&logo=github)](https://github.com/Latinu2020/ManageBIM/releases)
 
 [![Build](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml/badge.svg)](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/version-0.30.17-2563eb)
+![Version](https://img.shields.io/badge/version-0.30.19-2563eb)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20FreeBSD-0078d4)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 ![License](https://img.shields.io/badge/license-MIT-16a34a)
@@ -58,10 +58,10 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 | Platform | Package | Notes |
 |---|---|---|
-| **Windows 10 / 11** (x64) | [ManageBIM-Setup-0.30.17.exe](https://github.com/Latinu2020/ManageBIM/releases/latest) | Setup wizard with Revit, Navisworks and AutoCAD / Plant 3D add-ins, OpenCascade runtime, Intel Open Image Denoise, software OpenGL fallback and scanned PBR material library. Per-user install, no administrator rights. |
-| **Windows portable** (x64) | [ManageBIM-0.30.17-windows-x64-portable.zip](https://github.com/Latinu2020/ManageBIM/releases/latest) | The application only, no installation: unzip and run `ManageBIM.exe` (no add-ins). |
-| **Linux** (x86-64) | [ManageBIM-0.30.17-x86_64.AppImage](https://github.com/Latinu2020/ManageBIM/releases/latest) | Single file: `chmod +x` and run. |
-| **FreeBSD** (x86-64) | [ManageBIM-0.30.17-freebsd-x86_64.tar.gz](https://github.com/Latinu2020/ManageBIM/releases/latest) | Unpack and run `./ManageBIM`; requires `pkg install mesa-libs libxkbcommon`. |
+| **Windows 10 / 11** (x64) | [ManageBIM-Setup-0.30.19.exe](https://github.com/Latinu2020/ManageBIM/releases/latest) | Setup wizard with Revit, Navisworks and AutoCAD / Plant 3D add-ins, OpenCascade runtime, Intel Open Image Denoise, software OpenGL fallback and scanned PBR material library. Per-user install, no administrator rights. |
+| **Windows portable** (x64) | [ManageBIM-0.30.19-windows-x64-portable.zip](https://github.com/Latinu2020/ManageBIM/releases/latest) | The application only, no installation: unzip and run `ManageBIM.exe` (no add-ins). |
+| **Linux** (x86-64) | [ManageBIM-0.30.19-x86_64.AppImage](https://github.com/Latinu2020/ManageBIM/releases/latest) | Single file: `chmod +x` and run. |
+| **FreeBSD** (x86-64) | [ManageBIM-0.30.19-freebsd-x86_64.tar.gz](https://github.com/Latinu2020/ManageBIM/releases/latest) | Unpack and run `./ManageBIM`; requires `pkg install mesa-libs libxkbcommon`. |
 
 **Windows notes**
 
@@ -77,7 +77,38 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 ---
 
-## What's new in 0.30.17
+## What's new in 0.30.19
+
+**Clash Map: markups and issues**
+- **Markups are flags on the map, fixed like the clashes** — a viewpoint with markup shows as a flag where its saved camera looks; it never moves when you orbit or pull the section cube, and it follows the same cut rule as the clash dots.
+- **Click a flag to see it in 3D** — the view goes to the saved camera and shows the markup with its text, the viewpoint name, status and comment, and its elements, exactly as saved. Nothing in the viewpoint or the Clash Map section is changed.
+- **⚑ Issue** — creates an issue from the selected clash (camera, the two elements, position); it appears in Viewpoints and as a flag on the map, counted in the legend.
+
+**Dashboard** — a *Since last run* card: clashes new / still open / resolved against the previous run of each test.
+
+**Files**
+- **Large point clouds open** — a 218 MB scan with 33 million points was refused as a "damaged header"; it opens in 14 s now.
+- **Open dialog** starts with *ManageBIM models (BIMC, BIMD)* and *ManageBIM project (BIMR)*; the Recent list no longer lists a file twice.
+- **Navisworks files** say on the first open that Navisworks is converting and that the next open comes from the cache.
+
+**Robustness** — fuzzing found a real defect in the `.bimc` reader (corrupted coordinates overflowed); damaged files now give a clear error.
+
+### Previous release — 0.30.18
+
+**Clash Map: top-down cut plan**
+- **The cube's top face is the cut** — opening the Clash Map shows the top of the section box in green; the plan is the Top view cut there and shows everything seen from that plane looking down (visible edges, the floor slab included), with the clashes. Pull the cube's top arrow down in 3D and the plan follows; the toolbar shows the cut height.
+- **The 2D View window is untouched** — the Clash Map has its own drawing cache and never changes the 2D View's cut height, face or edge settings.
+
+**Start page**
+- **Back to your model** — from a model, *Start* opens the start page with a **Back to <model>** button (also Esc). Opening another file from the start page opens it in a new window.
+- **First-run dialog** — *Got it* closes it; the welcome cards are centred.
+
+**Diagnostics and robustness**
+- **Help › Open crash log / Diagnostics** — `crash.log` records the version and system; *Diagnostics* saves a plain-text report (version, system, open models). Local only, nothing is sent.
+- **Romanian translations** completed (105 added, with a test that every UI string has a translation).
+- Corrupted-file test run with 300 random corruptions: no panics. Viewport culling measured at 13 ms for 12 million triangles.
+
+### Previous release — 0.30.17
 
 - **Navisworks Live Link works with Revit models (NWC)** — Revit models in Navisworks carry no GUID, so a selection made in ManageBIM was not found. ManageBIM and the Navisworks add-in now also match on the Revit element id of the source file: select an element in ManageBIM and Navisworks selects it and zooms to it. Checked automatically on every release, on the Navisworks sample `Architecture.nwc`.
 - **Clash Map window** — it no longer grows wider than the screen; it can be resized freely again.
@@ -384,7 +415,7 @@ Everything needed is on GitHub, so you can continue on any machine:
 ```bash
 git clone https://github.com/Latinu2020/ManageBIM.git
 cd ManageBIM
-git checkout v0.30.17       # or stay on main for the newest code
+git checkout v0.30.19       # or stay on main for the newest code
 cargo build --release
 ```
 

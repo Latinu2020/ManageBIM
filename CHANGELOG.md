@@ -3,6 +3,19 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## 0.30.19 - 2026-12-02
+- **Large point clouds open**: a LAZ whose decompressed points exceed 1 GiB was refused as a "damaged header" (a 218 MB scan with 33 M points = 1.1 GB). The ceiling is 3 GiB now (the 20x-file-size guard against damaged headers stays); that scan opens in 14 s. Tests for both cases.
+- **Recent list**: the same file reached as `C:/x` (command line) and `C:\x` (dialog) was listed twice; it is one entry now (test `tests/recent_files.rs`).
+- **Open dialog**: the first filters are *ManageBIM models (BIMC, BIMD)* and *ManageBIM project (BIMR)*, then All supported models and the rest.
+- **Clash Map issues**: *Issue* button next to SwitchBack creates an issue from the selected clash (camera, the two elements, position); the Clash Map shows it as a **flag** (colour = priority, hover = name / status / priority, click selects its elements) and the legend counts them (*Issues n*). SwitchBack issues appear too. No ACC connection yet.
+- **Markups are flags on the Clash Map, fixed like the clashes**: a viewpoint with markup (redlines) is shown as a flag at the point its saved camera looks at; it never moves when you orbit, or pull the section cube - it follows the same cut rule as the clash dots (hidden above the top plane), is part of the map bounds, and clicking it only marks it in the Viewpoints list (nothing of the live view, the section or the markup is touched). Test `a_markup_is_a_fixed_flag_on_the_clash_map`.
+- **Click a markup flag to see it in 3D**: on the Clash Map a click on a flag takes the 3D view to the camera saved in that viewpoint and shows its markup with the text, the viewpoint name / status / comment and its elements, exactly as saved. Read-only: the viewpoint and the Clash Map section are not changed.
+- **Dashboard: since the last run** - a card with the clashes new / still open / resolved against the previous run of each test (`last_delta`, test `clash_run_reports_the_change_since_the_previous_run`).
+- **NWD / NWC / RVT first open** says in the progress text that Navisworks is converting and that the next open comes from the cache.
+- **Fuzzing found a real defect in the .bimc reader**: the delta-coded vertices and triangle indices were added unchecked, so a corrupted file overflowed (a panic in debug builds, silent wrap-around in release). They are checked now and a damaged file gives "Bad vertex delta" / "Bad triangle index" (two tests).
+- **Fuzzing on Windows**: `tools\fuzz.ps1` finds the Visual Studio ASAN runtime (the target exited with 0xc0000135) and passes the time limit correctly.
+- Measurements: `examples/draw_bench.rs` (culling 13 ms for 12 M triangles), `examples/las_bench.rs`.
+
 ## 0.30.18 - 2026-12-01
 - **Clash Map: top-down cut plan** - the plan is cut at the top of the Clash Map cube and always shows everything seen from that plane looking down (visible edges, 1 m below the storey floor so the floor slab is drawn), whatever the 2D View window is set to. The cut starts like a floor plan (1.2 m above the level) and always above the selected clash.
 - **Cut = the cube's top plane**: the plan is the Top view cut at the green top face of the Clash Map cube (like the 2D View, with the clashes); pull the cube's top arrow down in 3D and the plan and the clashes below it follow (redrawn about 3 times a second while dragging, once more when it stops). The toolbar shows the cut height; the slider was removed. The cut can go up to the top of the model, not only to the storey top.

@@ -180,8 +180,26 @@ pub struct Viewpoint {
     /// exactly as it was saved, regardless of which View Template is applied in the meantime
     #[serde(default)]
     pub look: Option<VpLook>,
+    /// where the issue is (model-local metres): the Clash Map shows it as an issue marker; None = a plain viewpoint
+    #[serde(default)]
+    pub at: Option<[f32; 3]>,
 }
 
+impl Viewpoint {
+    /// Where this viewpoint is on the Clash Map (model-local metres): the saved issue position, or - for a markup
+    /// (a viewpoint with redlines) - the point the saved camera looks at. It only depends on what was SAVED, so
+    /// it never moves when the live camera or the section box are dragged.
+    pub fn map_pos(&self) -> Option<[f32; 3]> {
+        if let Some(p) = self.at {
+            return Some(p);
+        }
+        if self.redlines.is_empty() {
+            return None;
+        }
+        let p = self.cam.eye() + self.cam.fwd() * self.cam.focus;
+        Some(p.to_array())
+    }
+}
 
 /// The computed Multi view sheet: segments (layer, x0 y0 x1 y1 in m), texts, the frame of each view.
 #[derive(Clone, Default)]

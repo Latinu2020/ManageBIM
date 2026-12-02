@@ -659,7 +659,9 @@ impl App {
         if crate::formats::native_dialogs() {
             let d = rfd::FileDialog::new();
             let r = match purpose {
-                Purpose::OpenModel { .. } => d.set_title("Open Model").add_filter("All supported models", &crate::SUPPORTED[..crate::SUPPORTED_MODELS])
+                Purpose::OpenModel { .. } => d.set_title("Open Model").add_filter("ManageBIM models (BIMC, BIMD)", &["bimc", "bimd"])
+                    .add_filter("ManageBIM project (BIMR)", &["bimr"])
+                    .add_filter("All supported models", &crate::SUPPORTED[..crate::SUPPORTED_MODELS])
                     .add_filter("Navisworks / Revit (through Navisworks)", &crate::formats::NAVIS_EXT)
                     .add_filter("IFC / ManageBIM (IFC, ifcZIP, ifcXML, ifcJSON, BIMC)", &["ifc", "ifczip", "ifcxml", "json", "bimc"])
                     .add_filter("Open formats (3MF, CityJSON / CityJSONSeq, 3D Tiles, USD)", &["3mf", "json", "jsonl", "b3dm", "cmpt", "usda", "usd"])

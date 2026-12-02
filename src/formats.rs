@@ -1341,8 +1341,8 @@ pub const LAST_SUPPORTED_NAVIS: u32 = 2026;
 fn run_nwd2bimc(exe: &str, path: &str, year: Option<u32>, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
     let ext = ext_of(path).to_uppercase();
     progress(0.02, &match year {
-        Some(y) => format!("Starting Navisworks {y} (background)"),
-        None => "Starting Navisworks (background)".to_string(),
+        Some(y) => format!("Starting Navisworks {y} (background) - the first open converts the model, next time it opens from the cache"),
+        None => "Starting Navisworks (background) - the first open converts the model, next time it opens from the cache".to_string(),
     });
     let dir = temp_dir("navis")?;
     let out = dir.join("model.bimc");

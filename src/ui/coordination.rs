@@ -902,6 +902,16 @@ Move it with the top blue arrow of the cube in 3D.");
                     true
                 };
 
+                // the issue / markup flags follow the same rule as the clash dots (section box + the cut range)
+                let issue_visible = |p: &[f32; 3]| -> bool {
+                    !(sec_on && (p[0] < bmin[0] || p[0] > bmax[0] || p[1] < bmin[1] || p[1] > bmax[1])) && p[2] >= zr.0 && p[2] <= zr.1
+                };
+                let issue_pts: Vec<(usize, [f32; 3])> = self.viewpoints.iter().enumerate()
+                    .filter(|(_, v)| v.issue.status != "Closed")
+                    .filter_map(|(k, v)| v.map_pos().map(|p| (k, p)))
+                    .filter(|(_, p)| issue_visible(p))
+                    .collect();
+
                 // bounds: the drawing AND every visible clash point, so both are always in view
                 let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
                 for (_, s) in &segs {
@@ -917,6 +927,12 @@ Move it with the top blue arrow of the cube in 3D.");
                         x0 = x0.min(wx); x1 = x1.max(wx);
                         y0 = y0.min(wy); y1 = y1.max(wy);
                     }
+                }
+                // the flags are in view too, like the clashes
+                for (_, p) in &issue_pts {
+                    let (wx, wy) = (p[0] as f64 + o.x, p[1] as f64 + o.y);
+                    x0 = x0.min(wx); x1 = x1.max(wx);
+                    y0 = y0.min(wy); y1 = y1.max(wy);
                 }
                 let has_drawing = x0 <= x1;
 
@@ -1043,9 +1059,45 @@ Move it with the top blue arrow of the cube in 3D.");
                     }
                 }
 
+                // the issues (viewpoints with a position): a small flag, like the clash spheres - coloured by priority
+                let issues: Vec<(usize, Pos2)> = issue_pts.iter()
+                    .map(|(k, p)| (*k, tsl(p[0], p[1])))
+                    .filter(|(_, c)| rect.contains(*c))
+                    .collect();
+                let hover = ui.input(|i| i.pointer.hover_pos());
+                for (k, c) in &issues {
+                    let v = &self.viewpoints[*k];
+                    let col = match v.issue.priority.as_str() {
+                        "Critical" => Color32::from_rgb(220, 38, 38),
+                        "High" => Color32::from_rgb(234, 120, 20),
+                        "Low" => Color32::from_rgb(110, 130, 160),
+                        _ => Color32::from_rgb(37, 99, 235),
+                    };
+                    let on = self.active_vp == Some(*k);
+                    // flag: pole + pennant, the tip of the pole is the exact position
+                    let tip = *c;
+                    let top = tip - EV::new(0.0, 15.0);
+                    pnt.line_segment([tip, top], Stroke::new(2.0_f32, Color32::from_rgb(20, 22, 26)));
+                    pnt.add(egui::Shape::convex_polygon(vec![top, top + EV::new(11.0, 4.0), top + EV::new(0.0, 8.0)], col, Stroke::new(1.0_f32, Color32::from_rgb(20, 22, 26))));
+                    pnt.circle_filled(tip, 2.0, Color32::from_rgb(20, 22, 26));
+                    if on {
+                        pnt.circle_stroke(tip - EV::new(0.0, 7.0), 12.0, Stroke::new(2.0_f32, Color32::from_rgb(255, 214, 0)));
+                    }
+                    if hover.is_some_and(|h| (h - (tip - EV::new(0.0, 7.0))).length() < 12.0) {
+                        let txt = format!("{}  ·  {}  ·  {}{}", v.name, v.issue.status, v.issue.priority, if v.redlines.is_empty() { String::new() } else { format!("  ·  {} markups", v.redlines.len()) });
+                        pnt.text(tip + EV::new(10.0, -20.0), Align2::LEFT_BOTTOM, txt, FontId::proportional(11.0), Color32::from_rgb(20, 22, 26));
+                        // a click shows what is saved in the viewpoint, in 3D: its camera, its markup with the text and
+                        // its elements. Read-only: the viewpoint, its section and the Clash Map section stay as they are.
+                        if resp.clicked() {
+                            self.show_viewpoint_markup(*k);
+                        }
+                    }
+                }
+                let n_issues = issues.len();
+
                 // legend + clash count, bottom-right: an exported / photographed sheet
                 // explains itself without the results list beside it.
-                let rows = counts.iter().filter(|&&c| c > 0).count();
+                let rows = counts.iter().filter(|&&c| c > 0).count() + usize::from(n_issues > 0);
                 if rows > 0 {
                     let card = egui::Rect::from_min_max(
                         Pos2::new(rect.max.x - 158.0, rect.max.y - 16.0 - (19.0 + rows as f32 * 13.0)),
@@ -1062,6 +1114,12 @@ Move it with the top blue arrow of the cube in 3D.");
                         pnt.text(Pos2::new(card.min.x + 21.0, y), Align2::LEFT_TOP,
                             format!("{}  {}", st.label(), counts[k]), FontId::proportional(9.5), ink);
                         y += 13.0;
+                    }
+                    if n_issues > 0 {
+                        let f = Pos2::new(card.min.x + 12.0, y + 6.0);
+                        pnt.line_segment([f + EV::new(-3.0, 4.0), f + EV::new(-3.0, -5.0)], Stroke::new(1.4_f32, ink));
+                        pnt.add(egui::Shape::convex_polygon(vec![f + EV::new(-3.0, -5.0), f + EV::new(4.0, -2.5), f + EV::new(-3.0, 0.0)], Color32::from_rgb(37, 99, 235), Stroke::NONE));
+                        pnt.text(Pos2::new(card.min.x + 21.0, y), Align2::LEFT_TOP, format!("Issues  {n_issues}"), FontId::proportional(9.5), ink);
                     }
                 }
 
@@ -1627,6 +1685,9 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                 self.sel_results = idx.iter().copied().collect();
                 self.clash.others = Others::Hide;
                 self.apply(Action::FocusClashes(ti, idx));
+            }
+            if ui.button("⚑ Issue").on_hover_text("Create an issue from this clash (camera + the two elements + position). It appears in Viewpoints and as a flag on the Clash Map").clicked() {
+                self.clash_issue(false);
             }
             if ui.button("⇄ SwitchBack").on_hover_text("Send this clash back to Revit / Navisworks: camera + the two elements, as a ManageBIM issue viewpoint").clicked() {
                 self.switchback();

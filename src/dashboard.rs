@@ -25,6 +25,8 @@ pub struct ClashRow {
     /// Critical, Major, Minor (the open results)
     pub by_severity: [usize; 3],
     pub last_run: String,
+    /// what the last run changed: [new, still open, resolved]; None = first run
+    pub delta: Option<[usize; 3]>,
     pub tolerance: String,
     /// the test groups (name, count, open, assignees)
     pub groups: Vec<GroupRow>,
@@ -169,6 +171,26 @@ impl Summary {
         })
     }
     /// the main indicators: (label, value, detail)
+    /// the change since the previous run of each test (coordination meetings): new / still open / resolved
+    pub fn delta_totals(&self) -> Option<[usize; 3]> {
+        let mut t = [0usize; 3];
+        let mut any = false;
+        for d in self.clash.iter().filter_map(|c| c.delta) {
+            any = true;
+            for (a, b) in t.iter_mut().zip(d) {
+                *a += b;
+            }
+        }
+        any.then_some(t)
+    }
+
+    fn since_last_run(&self) -> (&'static str, String, String) {
+        match self.delta_totals() {
+            Some([new, still, res]) => ("Since last run", format!("+{new} new"), format!("{res} resolved · {still} still open")),
+            None => ("Since last run", "-".into(), "run the clash tests twice to compare".into()),
+        }
+    }
+
     pub fn kpis(&self) -> Vec<(&'static str, String, String)> {
         let check = match self.check {
             Some((r, c, f)) => (format!("{f}"), format!("errors in {c} items, {r} rules")),
@@ -180,6 +202,7 @@ impl Summary {
             ("Critical open", self.clashes_critical().to_string(), "open clashes above the critical depth".into()),
             ("Models", self.models.len().to_string(), format!("{} elements", thousands(self.elements()))),
             ("Open clashes", self.clashes_open().to_string(), format!("of {} in {} tests", self.clashes_total(), self.clash.len())),
+            self.since_last_run(),
             ("Open issues", self.issues_open().to_string(), format!("{} viewpoints", self.viewpoints)),
             ("Check errors", check.0, check.1),
             ("Levels", self.levels.len().to_string(), format!("{} sets, {} coordination objects", self.sets, self.coord_objects)),
@@ -885,7 +908,7 @@ mod tests {
         assert_eq!(Summary::default().health_score(), None);
         let only_checks = Summary { check: Some((1, 10, 0)), ..Default::default() };
         assert_eq!(only_checks.health_score(), Some(100));
-        assert_eq!(s.kpis().len(), 9);
+        assert_eq!(s.kpis().len(), 10);
     }
 
     #[test]
@@ -949,7 +972,7 @@ pub(crate) fn tests_sample() -> Summary {
         ],
         levels: vec![("Ground Floor".into(), 0.0), ("Level 1".into(), 3.3), ("Level 2".into(), 6.6)],
         categories: vec![("IfcBeam".into(), 36), ("IfcColumn".into(), 45), ("IfcWall".into(), 21), ("IfcWindow".into(), 12)],
-        clash: vec![ClashRow { name: "Structure vs HVAC".into(), kind: "Hard".into(), total: 200, by_status: [120, 40, 20, 15, 5], by_severity: [60, 80, 40], last_run: "2026-11-26".into(), tolerance: "10 mm".into(), groups: sample_groups(), results: sample_results() }],
+        clash: vec![ClashRow { name: "Structure vs HVAC".into(), kind: "Hard".into(), total: 200, by_status: [120, 40, 20, 15, 5], by_severity: [60, 80, 40], last_run: "2026-11-26".into(), tolerance: "10 mm".into(), delta: Some([12, 150, 38]), groups: sample_groups(), results: sample_results() }],
         viewpoints: 12,
         issue_status: vec![("Open".into(), 7), ("In Progress".into(), 3), ("Closed".into(), 2)],
         issue_priority: vec![("High".into(), 4), ("Normal".into(), 8)],

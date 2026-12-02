@@ -96,7 +96,8 @@ if ($s) {
 # 5. tests + clippy baseline
 if (-not $SkipTests) {
     Check 'cargo test --release (lib + integration)' {
-        & cargo test --release 2>&1 | Out-Null
+        # cmd /c: cargo's progress lines ("Compiling ...") go to stderr, which PowerShell would turn into an error
+        cmd /c "cargo test --release 2>&1" | Out-Null
         $LASTEXITCODE -eq 0
     }
 }

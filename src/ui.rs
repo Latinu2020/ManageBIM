@@ -180,6 +180,18 @@ impl eframe::App for App {
                     // run_clash_blocking clears the selection; select the first clash for the suggestion
                     if self.clash.tests.first().is_some_and(|t| !t.results.is_empty()) {
                         self.cur_result = Some(0);
+                        // an issue on the first clash: the screenshot shows the flag marker and the legend row
+                        self.clash_issue(false);
+                        // a red cloud markup with a note on that issue, shown in 3D as a click on its flag does
+                        if std::env::var_os("MANAGEBIM_TEST_MARKUP").is_some() {
+                            let i = self.viewpoints.len() - 1;
+                            self.viewpoints[i].redlines.push(crate::markup::Redline { kind: crate::markup::RedKind::Cloud, pts: vec![[-0.2, -0.12], [0.1, 0.1]], color: [230, 30, 30], width: 3.0, text: String::new() });
+                            self.viewpoints[i].redlines.push(crate::markup::Redline { kind: crate::markup::RedKind::Text, pts: vec![[0.02, -0.16]], color: [230, 30, 30], width: 2.0, text: "Slab clashes with the stair".into() });
+                            self.viewpoints[i].comment = "check the opening with structure".into();
+                            self.show_viewpoint_markup(i);
+                            // the map window would cover the 3D view in the screenshot
+                            self.show_clash_map = false;
+                        }
                     }
                 }
                 "dashboard" if !self.loads.is_empty() => self.test_window = w,

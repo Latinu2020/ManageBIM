@@ -173,7 +173,7 @@ impl App {
                 Some((crate::egress::Check::Egress, p)) => format!("{:.0} m travel", p.max_travel),
                 None => format!("{} mm", t.tol_mm),
             };
-            s.clash.push(ClashRow { name: t.name.clone(), kind, total: t.results.len(), by_status, by_severity: by_sev, last_run: t.last_run.clone(), tolerance, groups, results });
+            s.clash.push(ClashRow { name: t.name.clone(), kind, total: t.results.len(), by_status, by_severity: by_sev, last_run: t.last_run.clone(), delta: t.last_delta, tolerance, groups, results });
         }
         s.viewpoints = self.viewpoints.len();
         // each viewpoint (issue) with its markups; the images are attached on export

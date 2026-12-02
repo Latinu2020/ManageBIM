@@ -546,7 +546,10 @@ impl Settings {
         s
     }
     pub fn add_recent(&mut self, path: &str) {
-        self.recent.retain(|p| p != path);
+        // the same file with / or \ (command line vs dialog) is one entry; Windows paths ignore the case
+        let key = |p: &str| p.replace('/', "\\").to_lowercase();
+        let k = key(path);
+        self.recent.retain(|p| key(p) != k);
         self.recent.insert(0, path.to_string());
         self.recent.truncate(12);
         self.save();

@@ -376,7 +376,7 @@ fn read_element(r: &mut R, strs: &[String], lim: usize, verts: &mut Vec<DVec3>) 
     let mut prev = [0i64; 3];
     for _ in 0..nv {
         for a in prev.iter_mut() {
-            *a += r.i()?;
+            *a = a.checked_add(r.i()?).ok_or("Bad vertex delta")?;
         }
         verts.push(DVec3::new(prev[0] as f64 / Q, prev[1] as f64 / Q, prev[2] as f64 / Q));
     }
@@ -384,9 +384,9 @@ fn read_element(r: &mut R, strs: &[String], lim: usize, verts: &mut Vec<DVec3>) 
     let mut pa = 0i64;
     let g = |i: i64| -> Result<DVec3, String> { verts.get(i as usize).copied().ok_or_else(|| "Bad vertex index".to_string()) };
     for _ in 0..nt {
-        let a = pa + r.i()?;
-        let b = a + r.i()?;
-        let c = a + r.i()?;
+        let a = pa.checked_add(r.i()?).ok_or("Bad triangle index")?;
+        let b = a.checked_add(r.i()?).ok_or("Bad triangle index")?;
+        let c = a.checked_add(r.i()?).ok_or("Bad triangle index")?;
         tris.push([g(a)?, g(b)?, g(c)?]);
         pa = a;
     }
@@ -430,16 +430,16 @@ fn read_element_v3(r: &mut R, strs: &[String], lim: usize, shared: &mut Vec<(Vec
             let mut prev = [0i64; 3];
             for _ in 0..nv {
                 for a in prev.iter_mut() {
-                    *a += r.i()?;
+                    *a = a.checked_add(r.i()?).ok_or("Bad vertex delta")?;
                 }
                 v.push(prev);
             }
             let mut idx = Vec::with_capacity(nt * 3);
             let mut pa = 0i64;
             for _ in 0..nt {
-                let a = pa + r.i()?;
-                let b = a + r.i()?;
-                let c = a + r.i()?;
+                let a = pa.checked_add(r.i()?).ok_or("Bad triangle index")?;
+                let b = a.checked_add(r.i()?).ok_or("Bad triangle index")?;
+                let c = a.checked_add(r.i()?).ok_or("Bad triangle index")?;
                 if a < 0 || b < 0 || c < 0 {
                     return Err("Bad vertex index".into());
                 }
@@ -730,4 +730,42 @@ pub fn from_model(m: &Model, origin: DVec3) -> RawModel {
         })
         .collect();
     RawModel { elements, info: m.info.clone(), warnings: m.warnings.clone() }
+}
+
+#[cfg(test)]
+mod overflow_tests {
+    use super::*;
+
+    fn element_bytes(vertex_deltas: &[i64], tri_deltas: &[i64], nt: u64) -> Vec<u8> {
+        let mut w = W { buf: Vec::new() };
+        for _ in 0..4 {
+            w.u(0); // name, type, guid, storey = string 0
+        }
+        w.u(0); // default_hidden
+        w.u(0); // no properties
+        w.u((vertex_deltas.len() / 3) as u64);
+        w.u(nt);
+        for d in vertex_deltas.iter().chain(tri_deltas) {
+            w.i(*d);
+        }
+        w.u(0); // no colour runs
+        w.buf
+    }
+
+    fn read(bytes: &[u8]) -> Result<RawElement, String> {
+        read_element(&mut R { b: bytes, p: 0 }, &["a".to_string()], 100, &mut Vec::new())
+    }
+
+    /// Found by cargo-fuzz: the delta coding added the deltas unchecked ("attempt to add with overflow").
+    #[test]
+    fn corrupt_vertex_deltas_are_an_error_not_an_overflow() {
+        let b = element_bytes(&[i64::MAX, 0, 0, i64::MAX, 0, 0], &[], 0);
+        assert!(matches!(read(&b), Err(e) if e.contains("Bad vertex delta")));
+    }
+
+    #[test]
+    fn corrupt_triangle_deltas_are_an_error_not_an_overflow() {
+        let b = element_bytes(&[0, 0, 0], &[i64::MAX, i64::MAX, 0], 1);
+        assert!(matches!(read(&b), Err(e) if e.contains("Bad triangle index")));
+    }
 }

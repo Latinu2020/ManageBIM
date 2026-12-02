@@ -168,6 +168,9 @@ pub struct ClashTest {
     /// run by crate::egress instead of the usual clash detection
     #[serde(default)]
     pub special: Option<(crate::egress::Check, crate::egress::Params)>,
+    /// what the last run changed against the run before it: [new, still open, resolved]; None = first run
+    #[serde(default)]
+    pub last_delta: Option<[usize; 3]>,
 }
 
 fn sev_default() -> [f32; 2] {
@@ -282,6 +285,7 @@ impl ClashTest {
             sev_mm: sev_default(),
             run_key: 0,
             special: None,
+            last_delta: None,
         }
     }
     pub fn count(&self, s: ClashStatus) -> usize {

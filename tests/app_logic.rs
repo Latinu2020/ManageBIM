@@ -462,3 +462,43 @@ fn undo_covers_model_changes() {
     assert!(app.overrides.contains_key(&id), "colour redone");
 }
 
+
+#[test]
+fn clash_run_reports_the_change_since_the_previous_run() {
+    let mut app = app();
+    app.clash.tests[0].a = Selector { kind: SelKind::Model, value: "Block_A_Architecture_Structure.ifc".into() };
+    app.clash.tests[0].b = Selector { kind: SelKind::Model, value: "Block_A_MEP.ifc".into() };
+    app.run_clash_blocking(0);
+    assert_eq!(app.clash.tests[0].last_delta, None, "the first run has nothing to compare with");
+    let n = app.clash.tests[0].results.len();
+    assert!(n > 0);
+    // same configuration again: nothing new, nothing resolved, all still open
+    app.run_clash_blocking(0);
+    assert_eq!(app.clash.tests[0].last_delta, Some([0, n, 0]));
+    // excluding the beams: those clashes disappear by rule (not resolved), the others stay
+    app.clash.tests[0].rules.exclude_rules.push(rule("IFC Type", SearchOp::Equals, "IfcBeam", false));
+    app.run_clash_blocking(0);
+    let d = app.clash.tests[0].last_delta.expect("second run compares");
+    assert_eq!(d[0], 0);
+    assert_eq!(d[1] + d[2], app.clash.tests[0].results.len() - d[0]);
+}
+
+#[test]
+fn a_markup_is_a_fixed_flag_on_the_clash_map() {
+    let mut app = app();
+    app.save_viewpoint();
+    let i = app.viewpoints.len() - 1;
+    // a plain viewpoint is not an issue: no flag
+    assert_eq!(app.viewpoints[i].map_pos(), None);
+    app.viewpoints[i].redlines.push(bimrust::markup::Redline { kind: bimrust::markup::RedKind::Line, pts: vec![[0.0, 0.0], [0.1, 0.1]], color: [255, 0, 0], width: 2.0, text: String::new() });
+    let at = app.viewpoints[i].map_pos().expect("a viewpoint with a markup has a position");
+    let cam = app.viewpoints[i].cam;
+    let want = cam.eye() + cam.fwd() * cam.focus;
+    assert!((glam::Vec3::from(at) - want).length() < 1e-4);
+    // dragging the live camera or the section box does not move the flag: it comes from the saved viewpoint
+    app.cam.yaw += 0.7;
+    app.cam.eye[0] += 25.0;
+    app.section.enabled = true;
+    app.section.bmax[2] -= 1.0;
+    assert_eq!(app.viewpoints[i].map_pos(), Some(at));
+}

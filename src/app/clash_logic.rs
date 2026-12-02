@@ -140,17 +140,23 @@ impl App {
     /// Sends the current clash to Revit / Navisworks through Outbox\issues.txt:
     /// the add-ins can then open the viewpoint with the camera and the selected elements.
     pub fn switchback(&mut self) {
+        self.clash_issue(true);
+    }
+
+    /// An issue from the selected clash: a viewpoint with the camera, the two elements and the clash position
+    /// (the Clash Map shows it as an issue marker). `switchback` = also meant for Revit / Navisworks.
+    pub fn clash_issue(&mut self, switchback: bool) {
         let picked = self.cur_result.or_else(|| self.sel_results.iter().next().copied());
         let Some(i) = picked else {
-            self.toast("Select a clash first, then SwitchBack.");
+            self.toast("Select a clash first.");
             return;
         };
-        let (name, a, b, dist) = {
+        let (name, a, b, dist, at) = {
             let Some(t) = self.clash.tests.get(self.cur_test) else { return };
             let Some(r) = t.results.get(i) else { return };
-            (format!("SwitchBack — {}", r.name), r.a, r.b, r.dist)
+            (format!("{} — {}", if switchback { "SwitchBack" } else { "Issue" }, r.name), r.a, r.b, r.dist, r.point)
         };
-        let comment = format!("SwitchBack from clash {} · {} mm", name, (dist * 1000.0) as i32);
+        let comment = format!("{} from clash {} · {} mm", if switchback { "SwitchBack" } else { "Issue" }, name, (dist * 1000.0) as i32);
         // if the camera is still flying toward the clash, we take the final position
         let cam = self.cam_anim.map(|(_, to, _)| to).unwrap_or(self.cam);
         self.viewpoints.push(Viewpoint {
@@ -169,12 +175,17 @@ impl App {
             measures: self.measures.clone(),
             folder: self.vp.folder_cur.clone(),
             look: Some(self.current_look()),
+            at: Some(at),
         });
         let n = self.viewpoints.len() - 1;
         self.active_vp = Some(n);
         self.vp_sel = n;
-        self.write_issue_outbox();
-        self.toast("SwitchBack sent — in Revit / Navisworks open ManageBIM Issues › the new viewpoint.");
+        if switchback {
+            self.write_issue_outbox();
+            self.toast("SwitchBack sent — in Revit / Navisworks open ManageBIM Issues › the new viewpoint.");
+        } else {
+            self.toast("Issue created — it is in Viewpoints and on the Clash Map (flag marker).");
+        }
     }
 
     /// Runs a test on the calling thread (batch use / tests).
@@ -316,6 +327,7 @@ impl App {
             (f, ga, gb)
         }).collect();
         let test = &mut self.clash.tests[t];
+        let had_previous = !test.results.is_empty();
         let mut old: HashMap<(String, String), ClashResult> = test.results.drain(..).map(|r| ((r.ga.clone(), r.gb.clone()), r)).collect();
         let mut next = old.values().filter_map(|r| r.name.strip_prefix("Clash").and_then(|n| n.parse::<u32>().ok())).max().unwrap_or(0) + 1;
         let mut out = Vec::new();
@@ -359,6 +371,7 @@ impl App {
             out.push(r);
         }
         test.results = out;
+        test.last_delta = had_previous.then_some([n_new, n_act, n_res]);
         test.last_run = now;
         test.run_key = crate::clash_io::run_key(&test_cfg);
         let name = test.name.clone();

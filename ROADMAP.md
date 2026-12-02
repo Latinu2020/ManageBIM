@@ -3,9 +3,35 @@
 What remains. Done items are in [CHANGELOG.md](CHANGELOG.md); a full feature index is in
 [FEATURE_BACKLOG.md](FEATURE_BACKLOG.md).
 
-## Current build — 0.30.18 (2026-12-01)
+## 0.30.19 — done 2026-12-02 (what is left from this list is marked [ ])
 
-0.30.14 – 0.30.18 done:
+Done locally, NOT committed yet (waiting for the user's "da"):
+- [x] **LAZ / LAS over 1 GiB decompressed** opened as "damaged header" (`src/e57.rs`, ceiling 1 → 3 GiB). Real file `G_Sw_Anny.laz` (218 MB, 33 M points): opens in 14 s, 240 FPS at 50 % display.
+- [x] **Recent list duplicates** (same file with `/` and `\`) merged (`src/theme.rs` `add_recent`).
+- [x] **Open Model dialog**: first filters are "ManageBIM models (BIMC, BIMD)" (default) and "ManageBIM project (BIMR)" (`src/app/transforms.rs`).
+- [x] **README** updated to 0.30.18 (badge, download table, What's new).
+- [x] `examples/draw_bench.rs` (C1 culling: 13 ms for 12 M triangles), `examples/las_bench.rs` (point cloud open time).
+- [x] `tools/fuzz.ps1`: puts the Visual Studio ASAN runtime on PATH (0xc0000135 = DLL not found), passes `-max_total_time` correctly. Nightly + cargo-fuzz installed on this PC.
+- [x] NWD through the converter verified: `ice stadium.nwd` 16,535 elements / 1.44 M triangles in 55 s, 97 FPS.
+
+To do, in this order:
+1. [ ] Read the result of the full `cargo test --release` run and of the fuzz run (`hdri`, `bimc`, `las`, 90 s each); fix anything they find.
+2. [ ] CHANGELOG section for the next version with the items above.
+3. [ ] Build the local installer (same version until the user asks for a new one), user tests, "da" → commit + push.
+4. [ ] Optional checks: the other Navisworks samples (bathcity, snowmobile, enviro-dome); open the new Open-dialog filters in the real dialog.
+5. [ ] Still open from below: code signing (needs the certificate), C1 instancing / occlusion culling (only if a real model is slow on the GPU).
+
+New items (agreed 2026-12-02), after the steps above:
+6. [x] **Clash Map legend check** (checked 2026-12-02 on Block A: CLASHES 57 = status rows = the 57/165 in the footer; dots, legend and bounds use one visibility rule. A clash panned out of view is not drawn but still counted - by design): verify that the legend at the bottom of the Clash Map shows every clash correctly (count per status / colour matches the dots on the plan and the clash list; nothing missing or doubled).
+7. [ ] **Streaming point clouds**: read LAS / LAZ in chunks at the displayed density instead of decompressing the whole file in memory (today 1.1 GB for a 33 M point scan, 3 GiB ceiling) - opens 100 M+ point scans with less memory.
+8. [x] **NWD first-open message**: while Navisworks converts in the background, show "Navisworks is converting (~1 min); next time it opens instantly" with the progress, so the first open does not look frozen.
+9. [x] **Tests for Open / Recent**: recent list with `/` and `\` paths (one entry), a LAZ header above 1 GiB decompressed (accepted), a damaged header (rejected without a huge allocation).
+10. [x] **Clash Map → issue**: *Issue* button + flag markers on the Clash Map (done). Still open: sending to ACC (no ACC account available - excluded for now; BCF export of viewpoints already exists).
+11. [x] **Clash comparison between runs**: resolved / new / still open between two clash runs, shown in the Dashboard (for coordination meetings).
+
+## Current build — 0.30.19 (2026-12-02)
+
+0.30.14 – 0.30.19 done:
 - [x] Add-in ribbons: Revit 4 controls (Send ▾, Coordinate ▾, Live Link, ManageBIM) with working icons; AutoCAD / Plant 3D one panel with two split buttons; **Navisworks its own ManageBIM tab** with per-command icons (verified in Manage 2025).
 - [x] Navisworks Live Link zooms to the selection received from ManageBIM / Revit.
 - [x] Dashboard: health score, resolved %, critical open, priority clashes, open by responsible / location / models; report images always show the clash.

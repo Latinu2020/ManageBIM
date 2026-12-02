@@ -66,9 +66,26 @@ impl App {
             // new viewpoints go into the folder chosen in the panel
             folder: self.vp.folder_cur.clone(),
             look: Some(self.current_look()),
+            at: None,
         });
         self.active_vp = Some(self.viewpoints.len() - 1);
         self.vp_sel = self.viewpoints.len() - 1;
+    }
+
+    /// Shows what a viewpoint saved - its camera, its markup with the text and its elements - in the 3D view, without
+    /// touching the viewpoint, the section box or the Clash Map section (read-only; the Clash Map flag click).
+    pub fn show_viewpoint_markup(&mut self, i: usize) {
+        let Some(v) = self.viewpoints.get(i) else { return };
+        let (cam, sel) = (v.cam, v.selected.clone());
+        self.cam_anim = None;
+        self.cam = cam;
+        self.vp_sel = i;
+        // the markup is drawn while the camera is at the viewpoint: no animation, the camera IS the saved one
+        self.active_vp = Some(i);
+        if !sel.is_empty() {
+            self.selected = sel.into_iter().collect();
+            self.colors_dirty = true;
+        }
     }
 
     /// redlines are shown only while the camera is still at the viewpoint they belong to
