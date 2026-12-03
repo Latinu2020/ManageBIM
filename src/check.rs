@@ -19,6 +19,12 @@ pub enum Value {
     Pattern(String),
     /// numeric range (min / max inclusive)
     Range { min: Option<f64>, max: Option<f64> },
+    /// numeric bounds where an end may be exclusive (`true` = the value itself is NOT allowed)
+    Bounds { min: Option<(f64, bool)>, max: Option<(f64, bool)> },
+    /// length of the text (xs:length / minLength / maxLength)
+    Length { min: Option<usize>, max: Option<usize> },
+    /// a restriction ManageBIM does not understand: nothing satisfies it (better a failure that says so than a silent pass)
+    Unsupported(String),
 }
 
 impl Value {
@@ -41,6 +47,19 @@ impl Value {
                 (None, Some(b)) => format!("<= {b}"),
                 (None, None) => "a number".into(),
             },
+            Value::Bounds { min, max } => {
+                let lo = min.map(|(a, ex)| format!("{} {a}", if ex { ">" } else { ">=" }));
+                let hi = max.map(|(b, ex)| format!("{} {b}", if ex { "<" } else { "<=" }));
+                [lo, hi].into_iter().flatten().collect::<Vec<_>>().join(" and ")
+            }
+            Value::Length { min, max } => match (min, max) {
+                (Some(a), Some(b)) if a == b => format!("{a} characters"),
+                (Some(a), Some(b)) => format!("{a} to {b} characters"),
+                (Some(a), None) => format!("at least {a} characters"),
+                (None, Some(b)) => format!("at most {b} characters"),
+                (None, None) => "any length".into(),
+            },
+            Value::Unsupported(w) => format!("{w} (not supported)"),
         }
     }
     /// does the value `s` satisfy the restriction? Tolerant comparison: no leading/trailing spaces, no
@@ -55,6 +74,17 @@ impl Value {
                 Some(x) => min.map(|a| x >= a - 1e-9).unwrap_or(true) && max.map(|b| x <= b + 1e-9).unwrap_or(true),
                 None => false,
             },
+            Value::Bounds { min, max } => match num(s) {
+                Some(x) => {
+                    min.map(|(a, ex)| if ex { x > a + 1e-9 } else { x >= a - 1e-9 }).unwrap_or(true) && max.map(|(b, ex)| if ex { x < b - 1e-9 } else { x <= b + 1e-9 }).unwrap_or(true)
+                }
+                None => false,
+            },
+            Value::Length { min, max } => {
+                let n = s.chars().count();
+                min.map(|a| n >= a).unwrap_or(true) && max.map(|b| n <= b).unwrap_or(true)
+            }
+            Value::Unsupported(_) => false,
         }
     }
 }
@@ -110,10 +140,12 @@ pub enum Kind {
     Classification,
     /// material
     Material,
+    /// part of a storey (IDS `partOf`): the element has a level
+    PartOf,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 5] = [Kind::Entity, Kind::Attribute, Kind::Property, Kind::Classification, Kind::Material];
+    pub const ALL: [Kind; 6] = [Kind::Entity, Kind::Attribute, Kind::Property, Kind::Classification, Kind::Material, Kind::PartOf];
     pub fn label(self) -> &'static str {
         match self {
             Kind::Entity => "Type",
@@ -121,6 +153,7 @@ impl Kind {
             Kind::Property => "Property",
             Kind::Classification => "Classification",
             Kind::Material => "Material",
+            Kind::PartOf => "Part of",
         }
     }
 }
@@ -180,6 +213,7 @@ impl Facet {
             Kind::Property => format!("{}{nm}{val}{card}", if st.is_empty() { String::new() } else { format!("{st}.") }),
             Kind::Classification => format!("classification{}{val}{card}", if st.is_empty() { String::new() } else { format!(" {st}") }),
             Kind::Material => format!("material{val}{card}"),
+            Kind::PartOf => format!("part of a storey{card}"),
         }
     }
 
@@ -216,6 +250,8 @@ impl Facet {
                 .map(|p| p.value.as_str())
                 .collect(),
             Kind::Material => e.props.iter().filter(|p| p.name.to_ascii_lowercase().contains("material") && !p.value.trim().is_empty()).map(|p| p.value.as_str()).collect(),
+            // the level the element is on (an unsupported relation finds nothing, so it never passes)
+            Kind::PartOf => if matches!(self.name, Value::Unsupported(_)) || e.storey.trim().is_empty() { Vec::new() } else { vec![e.storey.as_str()] },
         }
     }
 
@@ -267,7 +303,7 @@ fn entity_matches(v: &Value, ty: &str) -> bool {
         Value::Any => true,
         Value::OneOf(list) => list.iter().any(|x| x.trim().eq_ignore_ascii_case(ty.trim())),
         Value::Pattern(_) => v.matches(ty) || v.matches(&ty.to_ascii_uppercase()),
-        Value::Range { .. } => false,
+        _ => false,
     }
 }
 
@@ -287,6 +323,12 @@ pub struct Rule {
     /// where it comes from (the IDS file), for display
     #[serde(default)]
     pub source: String,
+    /// how many applicable elements the specification expects (IDS `minOccurs` / `maxOccurs` of the applicability):
+    /// 0 / unbounded = optional, 1 = required (must cover something), max 0 = prohibited
+    #[serde(default)]
+    pub min_occurs: u32,
+    #[serde(default)]
+    pub max_occurs: Option<u32>,
 }
 
 fn yes() -> bool {
@@ -295,7 +337,7 @@ fn yes() -> bool {
 
 impl Rule {
     pub fn new(name: &str) -> Rule {
-        Rule { name: name.into(), description: String::new(), enabled: true, applicability: Vec::new(), requirements: Vec::new(), source: String::new() }
+        Rule { name: name.into(), description: String::new(), enabled: true, applicability: Vec::new(), requirements: Vec::new(), source: String::new(), min_occurs: 0, max_occurs: None }
     }
     pub fn applies(&self, e: &Element) -> bool {
         self.applicability.iter().all(|f| f.holds(e))
@@ -313,6 +355,8 @@ impl Rule {
 pub struct RuleResult {
     pub checked: usize,
     pub failed: Vec<(ElemId, String)>,
+    /// a failure of the specification itself (it covers too few / too many elements)
+    pub note: String,
 }
 
 impl RuleResult {
@@ -336,6 +380,7 @@ pub fn run(rules: &[Rule], models: &[(usize, &Model)]) -> Vec<RuleResult> {
             let uniq: Vec<&Facet> = r.requirements.iter().filter(|f| f.unique && f.kind != Kind::Entity).collect();
             let mut seen: Vec<std::collections::HashMap<String, Vec<ElemId>>> = vec![Default::default(); uniq.len()];
             let mut fails: std::collections::BTreeMap<ElemId, Vec<String>> = Default::default();
+            let mut applicable: Vec<ElemId> = Vec::new();
             for (mi, m) in models {
                 for (ei, e) in m.elements.iter().enumerate() {
                     // point clouds / elements without data are not checked
@@ -347,6 +392,7 @@ pub fn run(rules: &[Rule], models: &[(usize, &Model)]) -> Vec<RuleResult> {
                     }
                     let id = ElemId { m: *mi as u32, e: ei as u32 };
                     res.checked += 1;
+                    applicable.push(id);
                     let why = r.check(e);
                     if !why.is_empty() {
                         fails.entry(id).or_default().extend(why);
@@ -368,6 +414,17 @@ pub fn run(rules: &[Rule], models: &[(usize, &Model)]) -> Vec<RuleResult> {
                 }
             }
             res.failed = fails.into_iter().map(|(id, w)| (id, w.join("; "))).collect();
+            // the specification itself: how many elements it covers
+            if (res.checked as u64) < r.min_occurs as u64 {
+                res.note = format!("The specification expects at least {} applicable element(s), the models have {}", r.min_occurs, res.checked);
+            }
+            if let Some(mx) = r.max_occurs.filter(|mx| res.checked as u64 > *mx as u64) {
+                res.note = format!("The specification allows at most {mx} applicable element(s), the models have {}", res.checked);
+                if mx == 0 {
+                    // prohibited: every element it applies to is a failure
+                    res.failed = applicable.into_iter().map(|id| (id, "elements like this are not allowed".to_string())).collect();
+                }
+            }
             res
         })
         .collect()
@@ -412,10 +469,22 @@ fn ids_value(n: Option<&crate::e57::Node>) -> Value {
             // ".*" = any value
             return if p == ".*" { Value::Any } else { Value::Pattern(p) };
         }
-        let get = |names: &[&str]| r.kids.iter().find(|k| names.contains(&local(&k.name))).and_then(attr).and_then(|s| s.trim().parse::<f64>().ok());
-        let (min, max) = (get(&["minInclusive", "minExclusive"]), get(&["maxInclusive", "maxExclusive"]));
-        if min.is_some() || max.is_some() {
-            return Value::Range { min, max };
+        let get = |name: &str| r.kids.iter().find(|k| local(&k.name) == name).and_then(attr).and_then(|s| s.trim().parse::<f64>().ok());
+        let (lo_in, lo_ex, hi_in, hi_ex) = (get("minInclusive"), get("minExclusive"), get("maxInclusive"), get("maxExclusive"));
+        if lo_in.is_some() || lo_ex.is_some() || hi_in.is_some() || hi_ex.is_some() {
+            if lo_ex.is_none() && hi_ex.is_none() {
+                return Value::Range { min: lo_in, max: hi_in };
+            }
+            return Value::Bounds { min: lo_ex.map(|a| (a, true)).or(lo_in.map(|a| (a, false))), max: hi_ex.map(|b| (b, true)).or(hi_in.map(|b| (b, false))) };
+        }
+        let len = |name: &str| r.kids.iter().find(|k| local(&k.name) == name).and_then(attr).and_then(|s| s.trim().parse::<usize>().ok());
+        let (l, lmin, lmax) = (len("length"), len("minLength"), len("maxLength"));
+        if l.is_some() || lmin.is_some() || lmax.is_some() {
+            return Value::Length { min: l.or(lmin), max: l.or(lmax) };
+        }
+        // something we do not read (whiteSpace, totalDigits, ...): it must not pass unnoticed
+        if let Some(k) = r.kids.first() {
+            return Value::Unsupported(format!("<{}>", local(&k.name)));
         }
     }
     let t = n.text.trim();
@@ -444,6 +513,14 @@ fn ids_facet(n: &crate::e57::Node) -> Option<Facet> {
         "property" => Facet { kind: Kind::Property, set: ids_value(kid(n, "propertySet")), name: ids_value(kid(n, "baseName").or_else(|| kid(n, "name"))), value: ids_value(kid(n, "value")), card, unique: false },
         "classification" => Facet { kind: Kind::Classification, set: ids_value(kid(n, "system")), name: Value::Any, value: ids_value(kid(n, "value")), card, unique: false },
         "material" => Facet { kind: Kind::Material, set: Value::Any, name: Value::Any, value: ids_value(kid(n, "value")), card, unique: false },
+        "partOf" => {
+            // what we know: the element is on a storey (IfcBuildingStorey, contained in / aggregated by)
+            let storey = kid(n, "entity").map(|e| ids_value(kid(e, "name"))).is_some_and(|v| matches!(&v, Value::OneOf(l) if l.iter().any(|s| s.eq_ignore_ascii_case("IFCBUILDINGSTOREY"))));
+            let relation = n.attr("relation").unwrap_or("").to_ascii_uppercase();
+            let known = matches!(relation.as_str(), "" | "IFCRELCONTAINEDINSPATIALSTRUCTURE" | "IFCRELAGGREGATES");
+            let name = if storey && known { Value::OneOf(vec!["IfcBuildingStorey".into()]) } else { Value::Unsupported(format!("partOf {}", if relation.is_empty() { "(any relation)" } else { relation.as_str() })) };
+            Facet { kind: Kind::PartOf, name, set: Value::Any, value: Value::Any, card, unique: false }
+        }
         _ => return None,
     })
 }
@@ -475,6 +552,17 @@ pub fn parse_ids(xml: &str, source: &str) -> Result<(Vec<Rule>, Vec<String>), St
                     None => warn.push(format!("{}: <{}> is not checked yet (ignored)", r.name, local(&f.name))),
                 }
             }
+        }
+        for f in r.applicability.iter().chain(&r.requirements) {
+            for v in [&f.set, &f.name, &f.value] {
+                if let Value::Unsupported(w) = v {
+                    warn.push(format!("{}: {w} is not understood - the requirement cannot be met", r.name));
+                }
+            }
+        }
+        if let Some(a) = kid(s, "applicability") {
+            r.min_occurs = a.attr("minOccurs").and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+            r.max_occurs = a.attr("maxOccurs").and_then(|v| v.trim().parse().ok());
         }
         // "any IFC entity" (this is how we write the rules without conditions) = no conditions
         if r.applicability.len() == 1 && r.applicability[0].kind == Kind::Entity && r.applicability[0].name == Value::Pattern("IFC.*".into()) && r.applicability[0].value.is_any() {
@@ -708,6 +796,29 @@ fn ids_value_xml(v: &Value, upper: bool) -> String {
             s.push_str("</xs:restriction>");
             s
         }
+        Value::Bounds { min, max } => {
+            let mut s = String::from("<xs:restriction base=\"xs:double\">");
+            if let Some((a, ex)) = min {
+                s.push_str(&format!("<xs:min{} value=\"{a}\"/>", if *ex { "Exclusive" } else { "Inclusive" }));
+            }
+            if let Some((b, ex)) = max {
+                s.push_str(&format!("<xs:max{} value=\"{b}\"/>", if *ex { "Exclusive" } else { "Inclusive" }));
+            }
+            s.push_str("</xs:restriction>");
+            s
+        }
+        Value::Length { min, max } => {
+            let mut s = String::from("<xs:restriction base=\"xs:string\">");
+            if let Some(a) = min {
+                s.push_str(&format!("<xs:minLength value=\"{a}\"/>"));
+            }
+            if let Some(b) = max {
+                s.push_str(&format!("<xs:maxLength value=\"{b}\"/>"));
+            }
+            s.push_str("</xs:restriction>");
+            s
+        }
+        Value::Unsupported(w) => format!("<xs:restriction base=\"xs:string\"><xs:pattern value=\"{}\"/></xs:restriction>", x(&format!("(not supported by ManageBIM: {w})"))),
     }
 }
 
@@ -736,6 +847,7 @@ fn ids_facet_xml(f: &Facet, requirement: bool) -> String {
         ),
         Kind::Classification => format!("<ids:classification{card}>{}{}</ids:classification>", val("value", &f.value, false), val("system", &f.set, false)),
         Kind::Material => format!("<ids:material{card}>{}</ids:material>", val("value", &f.value, false)),
+        Kind::PartOf => format!("<ids:partOf{card} relation=\"IFCRELCONTAINEDINSPATIALSTRUCTURE\"><ids:entity><ids:name><ids:simpleValue>IFCBUILDINGSTOREY</ids:simpleValue></ids:name></ids:entity></ids:partOf>"),
     }
 }
 
@@ -754,7 +866,7 @@ pub fn write_ids(rules: &[Rule], title: &str, date: &str) -> String {
             desc.push_str(&format!("Unique values (ManageBIM): {}", uniq.join("; ")));
         }
         s.push_str(&format!("    <ids:specification name=\"{}\" ifcVersion=\"IFC2X3 IFC4 IFC4X3_ADD2\"{}>\n", x(&r.name), if desc.is_empty() { String::new() } else { format!(" description=\"{}\"", x(&desc)) }));
-        s.push_str("      <ids:applicability minOccurs=\"0\" maxOccurs=\"unbounded\">\n");
+        s.push_str(&format!("      <ids:applicability minOccurs=\"{}\" maxOccurs=\"{}\">\n", r.min_occurs, r.max_occurs.map(|m| m.to_string()).unwrap_or_else(|| "unbounded".into())));
         if r.applicability.is_empty() {
             // IDS requires at least one condition: "any element" = any entity
             s.push_str("        <ids:entity><ids:name><xs:restriction base=\"xs:string\"><xs:pattern value=\"IFC.*\"/></xs:restriction></ids:name></ids:entity>\n");

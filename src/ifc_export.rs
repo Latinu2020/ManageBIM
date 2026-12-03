@@ -66,8 +66,11 @@ pub fn guid_from(seed: &str) -> String {
     s
 }
 
+/// A valid IFC GlobalId: 22 characters of the IFC base-64 alphabet whose first one stands for only 2 bits (0 - 3): a
+/// compressed 128-bit GUID. A longer first character (a generator that does not respect it) is not a GUID: strict readers
+/// reject it, so the export derives a valid one from it (always the same).
 fn is_ifc_guid(g: &str) -> bool {
-    g.len() == 22 && g.bytes().all(|b| B64.contains(&b))
+    g.len() == 22 && g.bytes().all(|b| B64.contains(&b)) && matches!(g.as_bytes()[0], b'0'..=b'3')
 }
 
 /// IFC4 classes accepted directly + how many attributes they have after `Representation` (we write them as `$`).
@@ -135,6 +138,13 @@ pub fn write_ifc_mvd(items: &[(&Model, &Element)], origin: DVec3, project: &str,
 
 /// Export with a category -> IFC class mapping.
 pub fn write_ifc_full(items: &[(&Model, &Element)], origin: DVec3, project: &str, now: &str, mvd: crate::ifc_mvd::Mvd, map: &[crate::ifc_map::MapRule]) -> (String, ExportStats) {
+    write_ifc_sets(items, origin, project, now, mvd, map, &[])
+}
+
+/// Export with a category -> IFC class mapping and, per item, what its set gives it (class, name, properties; see `ifc_sets`).
+/// `over[i]` belongs to `items[i]`; a shorter list (or none) means "no set rules".
+#[allow(clippy::too_many_arguments)]
+pub fn write_ifc_sets(items: &[(&Model, &Element)], origin: DVec3, project: &str, now: &str, mvd: crate::ifc_mvd::Mvd, map: &[crate::ifc_map::MapRule], over: &[Option<crate::ifc_sets::ElemOverride>]) -> (String, ExportStats) {
     let mut w = W { s: String::new(), n: 0 };
     let mut st = ExportStats { elements: 0, triangles: 0, properties: 0, closed: 0, instances: 0 };
     let person = w.add("IFCPERSON($,$,'',$,$,$,$,$)");
@@ -198,6 +208,12 @@ pub fn write_ifc_full(items: &[(&Model, &Element)], origin: DVec3, project: &str
     for (k, (m, e)) in items.iter().enumerate() {
         let tris = m.tris(e);
         if tris.len() < 3 {
+            continue;
+        }
+        // the mapping first: an element that is not exported leaves nothing behind (no shape, no placement, no style)
+        let rule = crate::ifc_map::resolve(map, &e.ifc_type).or_else(|| crate::ifc_map::resolve(map, &e.name));
+        let ov = over.get(k).and_then(|o| o.as_ref());
+        if ov.is_some_and(|o| o.class.eq_ignore_ascii_case("Not Exported")) || (ov.is_none_or(|o| o.class.trim().is_empty()) && rule.is_some_and(|r| r.class.eq_ignore_ascii_case("Not Exported") || r.class.trim().is_empty())) {
             continue;
         }
         // the geometry relative to the element's corner (small coordinates = good precision), by color: one surface per color
@@ -277,7 +293,8 @@ pub fn write_ifc_full(items: &[(&Model, &Element)], origin: DVec3, project: &str
                         }
                         let _ = write!(pl, "({},{},{})", f(p[0] as f64), f(p[1] as f64), f(p[2] as f64));
                     }
-                    let plist = w.add(&format!("IFCCARTESIANPOINTLIST3D(({pl}),$)"));
+                    let plist = // IFC4 has one attribute (CoordList); TagList exists only from IFC4.3
+                    w.add(&format!("IFCCARTESIANPOINTLIST3D(({pl}))"));
                     let mut il = String::with_capacity(idx.len() * 16);
                     for (i, t) in idx.iter().enumerate() {
                         if i > 0 {
@@ -319,17 +336,15 @@ pub fn write_ifc_full(items: &[(&Model, &Element)], origin: DVec3, project: &str
         let bp = w.add(&format!("IFCCARTESIANPOINT(({},{},{}))", f(base.x as f64), f(base.y as f64), f(base.z as f64)));
         let bax = w.add(&format!("IFCAXIS2PLACEMENT3D(#{bp},#{zdir},#{xdir})"));
         let epl = w.add(&format!("IFCLOCALPLACEMENT(#{spl},#{bax})"));
-        let mut mapped: Option<(&str, &str)> = None;
-        if let Some(r) = crate::ifc_map::resolve(map, &e.ifc_type).or_else(|| crate::ifc_map::resolve(map, &e.name)) {
-            if r.class.eq_ignore_ascii_case("Not Exported") || r.class.trim().is_empty() {
-                st.elements = st.elements.saturating_sub(0); // the element is not written
-                continue;
-            }
-            mapped = Some((r.class.as_str(), r.ifc_type.as_str()));
-        }
+        // the set beats the category mapping, which beats the element's own class
+        let mapped: Option<(&str, &str)> = match ov.filter(|o| !o.class.trim().is_empty()) {
+            Some(o) => Some((o.class.as_str(), o.ifc_type.as_str())),
+            None => rule.map(|r| (r.class.as_str(), r.ifc_type.as_str())),
+        };
         let (class, extra, otype) = if let Some((c, ty)) = mapped {
-            let cl = ifc_class(c).map(|(x, _)| x).unwrap_or(c);
-            let ex = ifc_class(c).map(|(_, x)| x).unwrap_or(2);
+            // a class the writer cannot spell (wrong attribute count) becomes a proxy: never an invalid entity
+            let (cl, ex) = ifc_class(c).unwrap_or(("IfcBuildingElementProxy", 2));
+            let ty = if ty.trim().is_empty() { ov.map_or("", |o| o.ifc_type.as_str()) } else { ty };
             (cl, ex, if ty.trim().is_empty() { "$".into() } else { step_str(ty) })
         } else {
             match ifc_class(&e.ifc_type) {
@@ -343,16 +358,20 @@ pub fn write_ifc_full(items: &[(&Model, &Element)], origin: DVec3, project: &str
             used_guids.insert(gid.clone());
         }
         let tail = vec!["$"; extra].join(",");
+        let new_name = ov.map(|o| o.name.trim()).filter(|n| !n.is_empty());
         let el = w.add(&format!(
             "{}({},#{oh},{},$,{},#{epl},#{pds},{tail})",
             class.to_uppercase(),
             step_str(&gid),
-            step_str(&e.name),
+            step_str(new_name.unwrap_or(&e.name)),
             otype
         ));
         contained.entry(sid).or_default().push(el);
         st.elements += 1;
-        for key in element_classes(&e.props) {
+        // the properties of the set rule count first (a classification written there is a classification in the file)
+        let set_props: Vec<crate::model::Prop> = ov.map(|o| o.props.iter().map(|(g, n, v)| crate::model::Prop { group: g.clone(), name: n.clone(), value: v.clone() }).collect()).unwrap_or_default();
+        let all_props: Vec<crate::model::Prop> = if set_props.is_empty() { Vec::new() } else { set_props.iter().chain(e.props.iter()).cloned().collect() };
+        for key in element_classes(if set_props.is_empty() { &e.props } else { &all_props }) {
             class_refs.entry(key).or_default().push(el);
         }
 
@@ -367,6 +386,20 @@ pub fn write_ifc_full(items: &[(&Model, &Element)], origin: DVec3, project: &str
                 continue;
             }
             groups.entry(g).or_default().push((p.name.as_str(), p.value.as_str()));
+        }
+        // set properties: written before the element's own, so they win when a name is in both
+        if let Some(o) = ov {
+            let mut front: BTreeMap<&str, Vec<(&str, &str)>> = BTreeMap::new();
+            for (g, n, v) in &o.props {
+                let g = if g.trim().is_empty() { "Properties" } else { g.as_str() };
+                front.entry(g).or_default().push((n.as_str(), v.as_str()));
+            }
+            for (g, list) in front {
+                groups.entry(g).or_default().splice(0..0, list);
+            }
+        }
+        if new_name.is_some() && mvd != crate::ifc_mvd::Mvd::Site {
+            groups.entry("ManageBIM").or_default().push(("Source name", e.name.as_str()));
         }
         if (mvd != crate::ifc_mvd::Mvd::Site) && (!e.ifc_type.is_empty() || !e.guid.is_empty()) {
             let g = "ManageBIM";

@@ -234,6 +234,8 @@ pub struct ProjectFile {
     pub coord_objects: Vec<crate::coord_objects::CoordObject>,
     pub viewpoints: Vec<Viewpoint>,
     pub sets: Vec<SelSet>,
+    #[serde(default)]
+    pub set_ifc: Vec<crate::ifc_sets::SetRule>,
     pub clash_tests: Vec<ClashTest>,
     pub tasks: Vec<Task>,
     pub hidden: Vec<ElemId>,

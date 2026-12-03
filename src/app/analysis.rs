@@ -548,7 +548,7 @@ impl App {
             if !r.enabled {
                 continue;
             }
-            let status = if x.checked == 0 { "Not applicable" } else if x.failed.is_empty() { "Pass" } else { "Fail" };
+            let status = if !x.note.is_empty() { "Fail" } else if x.checked == 0 { "Not applicable" } else if x.failed.is_empty() { "Pass" } else { "Fail" };
             sum.push(vec![Cell::S(r.name.clone()), Cell::S(status.into()), Cell::S(r.applies_text()), Cell::S(r.requirements.iter().map(|f| f.describe()).collect::<Vec<_>>().join("; ")), Cell::N(x.checked as f64), Cell::N(x.passed() as f64), Cell::N(x.failed.len() as f64)]);
             for (id, why) in &x.failed {
                 if let Some((m, e)) = self.elem(*id) {

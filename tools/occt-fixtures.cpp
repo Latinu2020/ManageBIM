@@ -4,6 +4,8 @@
 //   asm_m.step  o cutie 2 x 1 x 0.5 m scrisa in METRI (test conversie unitati)
 //   asm.igs     aceleasi piese in IGES
 //   parts.brep  compound BREP: cutie + sfera
+//   props.step  trei cutii (100 x 50 x 20 mm): "Steel S355" 7.85 g/cm3, "Aluminium" 2.70 g/cm3 si una fara material;
+//               atribute utilizator (sir, real, intreg) pe prima
 // Compilare (o singura data, din "x64 Native Tools Command Prompt"):
 //   cl /nologo /EHsc /MD /std:c++17 /I third_party\occt\inc tools\occt-fixtures.cpp /link /LIBPATH:<lib> TK*.lib
 #include <BRepBndLib.hxx>
@@ -19,7 +21,10 @@
 #include <Interface_Static.hxx>
 #include <STEPCAFControl_Controller.hxx>
 #include <STEPCAFControl_Writer.hxx>
+#include <TCollection_HAsciiString.hxx>
 #include <TDataStd_Name.hxx>
+#include <TDataStd_NamedData.hxx>
+#include <XCAFDoc_MaterialTool.hxx>
 #include <TDocStd_Document.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -152,6 +157,44 @@ int main(int argc, char** argv)
     if (!BRepTools::Write(comp, (dir + "/parts.brep").c_str()))
     {
       printf("BREP write failed\n");
+      return 1;
+    }
+  }
+  // ---------------------------------------------------------------- material + atribute utilizator
+  {
+    Handle(TDocStd_Document)     dp = make_doc(UnitsMethods_LengthUnit_Millimeter);
+    Handle(XCAFDoc_ShapeTool)    sp = XCAFDoc_DocumentTool::ShapeTool(dp->Main());
+    Handle(XCAFDoc_MaterialTool) mt = XCAFDoc_DocumentTool::MaterialTool(dp->Main());
+    auto box = [&](const char* name, double x) {
+      TDF_Label l = sp->AddShape(BRepPrimAPI_MakeBox(gp_Pnt(x, 0, 0), 100.0, 50.0, 20.0).Shape(), false);
+      TDataStd_Name::Set(l, name);
+      return l;
+    };
+    auto hs = [](const char* s) { return new TCollection_HAsciiString(s); };
+    TDF_Label steel = box("Steel block", 0.0);
+    TDF_Label alu   = box("Aluminium block", 200.0);
+    TDF_Label plain = box("Plain block", 400.0);
+    mt->SetMaterial(steel, hs("Steel S355"), hs("Structural steel"), 7.85, hs("density"), hs("mass density"));
+    mt->SetMaterial(alu, hs("Aluminium 6061"), hs("Aluminium alloy"), 2.70, hs("density"), hs("mass density"));
+    Handle(TDataStd_NamedData) nd = TDataStd_NamedData::Set(steel);
+    nd->SetString("Supplier", "Acme Ltd");
+    nd->SetReal("Load limit", 12.5);
+    nd->SetInteger("Batch", 42);
+    TDF_Label root = sp->NewShape();
+    TDataStd_Name::Set(root, "Props assembly");
+    sp->AddComponent(root, steel, TopLoc_Location());
+    sp->AddComponent(root, alu, TopLoc_Location());
+    sp->AddComponent(root, plain, TopLoc_Location());
+    sp->UpdateAssemblies();
+    Interface_Static::SetCVal("write.step.unit", "MM");
+    STEPCAFControl_Writer w;
+    w.SetNameMode(true);
+    w.SetMaterialMode(true);
+    w.SetMetadataMode(true);
+    w.SetPropsMode(true);
+    if (!w.Transfer(dp, STEPControl_AsIs) || w.Write((dir + "/props.step").c_str()) != IFSelect_RetDone)
+    {
+      printf("STEP (props) write failed\n");
       return 1;
     }
   }

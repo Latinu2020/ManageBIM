@@ -593,8 +593,13 @@ impl App {
                 if let Some(x) = results.as_ref().and_then(|v| v.get(si)) {
                     if r.enabled {
                         ui.add_space(4.0);
+                        if !x.note.is_empty() {
+                            ui.label(RichText::new(format!("✖ {}", crate::i18n::tr(&x.note))).color(Color32::from_rgb(235, 85, 85)).strong());
+                        }
                         if x.checked == 0 {
-                            ui.label(RichText::new("No element matches \"Applies to\" - nothing was checked.").weak());
+                            if x.note.is_empty() {
+                                ui.label(RichText::new("No element matches \"Applies to\" - nothing was checked.").weak());
+                            }
                         } else if x.failed.is_empty() {
                             ui.label(RichText::new(format!("✔ All {} elements pass.", x.checked)).color(Color32::from_rgb(70, 190, 110)));
                         } else {

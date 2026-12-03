@@ -97,9 +97,9 @@ fn ids_file_is_imported_as_rules() {
     let (rules, warn) = parse_ids(ids, "test.ids").unwrap();
     assert_eq!(rules.len(), 2);
     assert_eq!(rules[0].name, "Doors");
-    assert_eq!(rules[0].requirements.len(), 2);
+    assert_eq!(rules[0].requirements.len(), 3, "property, attribute and partOf a storey");
     assert_eq!(rules[0].requirements[0].value, Value::OneOf(vec!["EI30".into(), "EI60".into()]));
-    assert_eq!(warn.len(), 1, "partOf is reported as not supported");
+    assert!(warn.is_empty(), "partOf a storey is understood: {warn:?}");
     assert_eq!(rules[1].requirements[0].card, Card::Optional);
     let m = model(vec![
         el("Door A", "IfcDoor", &[("Pset_DoorCommon", "FireRating", "EI60"), ("Qto_DoorBaseQuantities", "Width", "0.9 m")]),

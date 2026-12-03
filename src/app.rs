@@ -410,6 +410,8 @@ pub struct App {
     pub section: Section,
     pub viewpoints: Vec<Viewpoint>,
     pub sets: Vec<SelSet>,
+    /// Sets → IFC: class / name / properties a set gets on IFC export (part of the project)
+    pub set_ifc: Vec<crate::ifc_sets::SetRule>,
     pub find_rules: Vec<SearchRule>,
     pub find_count: Option<usize>,
     /// Clash Detective: the tests, the running job and the display of the results.
@@ -908,6 +910,7 @@ impl App {
             section: Section::default(),
             viewpoints: Vec::new(),
             sets: Vec::new(),
+            set_ifc: Vec::new(),
             find_rules: vec![SearchRule::new(ITEM_CAT, "IFC Type", SearchOp::Equals, "", false)],
             find_count: None,
             clash: ClashState { tests: vec![ClashTest::new("Test 1".into())], job: None, focus: None, others: Others::Dim, highlight_all: false, auto_zoom: true, subtab: 0, filter: None, level_filter: None, filter_sel: 0, focus_mode: false, show_move_hint: false, move_hint_cache: None, queue: Vec::new(), map_window_size: (880.0, 600.0) },

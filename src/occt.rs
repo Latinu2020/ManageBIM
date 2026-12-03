@@ -21,6 +21,14 @@ pub enum CadKind {
 }
 
 impl CadKind {
+    pub fn from_index(i: u8) -> Option<CadKind> {
+        match i {
+            0 => Some(CadKind::Step),
+            1 => Some(CadKind::Iges),
+            2 => Some(CadKind::Brep),
+            _ => None,
+        }
+    }
     pub fn from_ext(ext: &str) -> Option<CadKind> {
         match ext {
             "step" | "stp" | "p21" => Some(CadKind::Step),
@@ -98,6 +106,9 @@ mod ffi {
         pub part_xyz: unsafe extern "C" fn(*const MboModel, c_int) -> *const f64,
         pub part_rgba: unsafe extern "C" fn(*const MboModel, c_int) -> *const u8,
         pub free: unsafe extern "C" fn(*mut MboModel),
+        /// the properties read from the file (material, quantities, attributes); an older mbocct.dll has none
+        pub part_prop_count: Option<unsafe extern "C" fn(*const MboModel, c_int) -> c_int>,
+        pub part_prop: Option<unsafe extern "C" fn(*const MboModel, c_int, c_int, c_int) -> *const c_char>,
         /// the ACIS translator (older mbocct.dll does not have it)
         pub brep_from_desc: Option<unsafe extern "C" fn(*const i32, c_int, *const f64, c_int, f64, f64) -> *mut MboModel>,
     }
@@ -167,6 +178,14 @@ mod ffi {
             part_xyz: sym!("mbo_part_xyz"),
             part_rgba: sym!("mbo_part_rgba"),
             free: sym!("mbo_free"),
+            part_prop_count: {
+                let p = unsafe { GetProcAddress(h, c"mbo_part_prop_count".as_ptr()) };
+                (!p.is_null()).then(|| unsafe { std::mem::transmute::<*mut c_void, _>(p) })
+            },
+            part_prop: {
+                let p = unsafe { GetProcAddress(h, c"mbo_part_prop".as_ptr()) };
+                (!p.is_null()).then(|| unsafe { std::mem::transmute::<*mut c_void, _>(p) })
+            },
             brep_from_desc: {
                 let p = unsafe { GetProcAddress(h, c"mbo_brep_from_desc".as_ptr()) };
                 (!p.is_null()).then(|| unsafe { std::mem::transmute::<*mut c_void, _>(p) })
@@ -217,6 +236,12 @@ pub struct BrepMesh {
 /// Builds the OCCT faces from the B-rep description (`ints` / `reals`, the format in mbocct.cpp), repairs them
 /// (ShapeFix) and triangulates them. Thread-safe: can be called in parallel.
 pub fn brep_from_desc(ints: &[i32], reals: &[f64], q: MeshQuality) -> Result<BrepMesh, String> {
+    // in a worker process: a solid that OpenCascade cannot digest does not take ManageBIM with it (`occt_worker`)
+    crate::occt_worker::brep_from_desc(ints, reals, q)
+}
+
+/// The same, in this process (the worker process uses it; so do the tests and the command-line tools).
+pub fn brep_inprocess(ints: &[i32], reals: &[f64], q: MeshQuality) -> Result<BrepMesh, String> {
     #[cfg(not(windows))]
     {
         let _ = (ints, reals, q);
@@ -270,6 +295,12 @@ pub fn brep_from_desc(ints: &[i32], reals: &[f64], q: MeshQuality) -> Result<Bre
 
 /// Reads a STEP / IGES / BREP file via OCCT.
 pub fn load(path: &str, kind: CadKind, q: MeshQuality, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
+    // in a worker process: a damaged file that crashes OpenCascade does not close ManageBIM (`occt_worker`)
+    crate::occt_worker::load(path, kind, q, progress)
+}
+
+/// The same, in this process (the worker process uses it; so do the tests and the command-line tools).
+pub fn load_inprocess(path: &str, kind: CadKind, q: MeshQuality, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
     #[cfg(not(windows))]
     {
         let _ = (path, kind, q, progress);
@@ -352,6 +383,16 @@ pub fn load(path: &str, kind: CadKind, q: MeshQuality, progress: &dyn Fn(f32, &s
             props.push(p("Faces", faces.to_string()));
             props.push(p("Source format", kind.label().into()));
             props.push(p("XCAF id", id.clone()));
+            // what the file says about the part: material, density, mass, volume, user attributes
+            if let (Some(count), Some(get)) = (api.part_prop_count, api.part_prop) {
+                for k in 0..unsafe { count(m, i) } {
+                    let f = |field: i32| ffi::s(unsafe { get(m, i, k, field) });
+                    let (group, pname, value) = (f(0), f(1), f(2));
+                    if !pname.is_empty() && !value.is_empty() {
+                        props.push(Prop { group, name: pname, value });
+                    }
+                }
+            }
             elements.push(RawElement {
                 name,
                 ifc_type: "Part".into(),

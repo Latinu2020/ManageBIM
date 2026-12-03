@@ -2344,6 +2344,8 @@ fn value_text(v: &crate::check::Value) -> String {
         Value::OneOf(l) => l.join(", "),
         Value::Pattern(p) => format!("/{p}/"),
         Value::Range { min, max } => format!("{}..{}", min.map(|x| x.to_string()).unwrap_or_default(), max.map(|x| x.to_string()).unwrap_or_default()),
+        // read from an IDS file: shown, not edited as text
+        other => other.describe(),
     }
 }
 
@@ -2415,7 +2417,7 @@ fn facet_editor(ui: &mut egui::Ui, f: &mut crate::check::Facet, salt: impl std::
                 }
                 Kind::Attribute => ch |= value_field(ui, &mut f.name, id.with("n"), "Name, Description, Tag...", 150.0),
                 Kind::Classification => ch |= value_field(ui, &mut f.set, id.with("s"), "system (any)", 120.0),
-                Kind::Material => {}
+                Kind::Material | Kind::PartOf => {}
             }
             if f.kind != Kind::Entity {
                 ui.label("=");

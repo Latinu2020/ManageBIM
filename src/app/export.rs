@@ -193,12 +193,14 @@ impl App {
         let models: Vec<(usize, Arc<Model>)> = self.loaded_models().map(|(i, m)| (i, m.clone())).collect();
         let use_sel = self.ifc_selection && !self.selected.is_empty();
         let mut items: Vec<(&Model, &crate::model::Element)> = Vec::new();
+        let mut ids: Vec<ElemId> = Vec::new();
         for (mi, m) in &models {
             for (ei, e) in m.elements.iter().enumerate() {
                 let id = ElemId { m: *mi as u32, e: ei as u32 };
                 let take = if use_sel { self.selected.contains(&id) } else { !self.hidden.contains(&id) && !e.default_hidden };
                 if take && e.tri_count > 0 {
                     items.push((m.as_ref(), e));
+                    ids.push(id);
                 }
             }
         }
@@ -206,7 +208,13 @@ impl App {
             return self.error("Nothing to export: no visible items with geometry.");
         }
         let project = std::path::Path::new(&path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "ManageBIM".into());
-        let (text, st) = crate::ifc_export::write_ifc_full(&items, self.origin_f64(), &project, &now_string(), self.settings.ifc_mvd, &self.settings.ifc_map);
+        // what the sets give their elements (class, name, properties)
+        let over = if self.set_ifc.iter().any(|r| r.enabled) {
+            crate::ifc_sets::build(&self.set_ifc, &items, &ids, &|name| self.sets.iter().find(|s| s.name == name).map(|s| self.resolve_set(s).into_iter().collect()).unwrap_or_default())
+        } else {
+            Vec::new()
+        };
+        let (text, st) = crate::ifc_export::write_ifc_sets(&items, self.origin_f64(), &project, &now_string(), self.settings.ifc_mvd, &self.settings.ifc_map, &over);
         match std::fs::write(&path, text) {
             Ok(()) => self.toast(format!(
                 "IFC4 exported: {} items ({} closed solids, {} reused geometries), {} properties → {}",

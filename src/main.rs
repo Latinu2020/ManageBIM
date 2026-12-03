@@ -191,6 +191,7 @@ fn check_cli(args: &[String]) -> i32 {
                         "source": r.source,
                         "checked": x.checked,
                         "failed": x.failed.len(),
+                        "specification": x.note,
                         "failures": x.failed.iter().map(|(id, why)| failure_json(*id, why)).collect::<Vec<_>>(),
                     }));
                 }
@@ -230,6 +231,10 @@ fn check_cli(args: &[String]) -> i32 {
 }
 
 fn main() -> eframe::Result<()> {
+    // the OpenCascade reader in its own process (see occt_worker): no window, talks through the standard streams
+    if std::env::args().nth(1).as_deref() == Some("--occt-worker") {
+        std::process::exit(bimrust::occt_worker::run_worker());
+    }
     // MCP stdio bridge for Claude Desktop / OpenCode (no window): talks to the already running ManageBIM
     if std::env::args().nth(1).as_deref() == Some("--mcp-stdio") {
         std::process::exit(bimrust::mcp::stdio_bridge());

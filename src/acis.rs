@@ -106,6 +106,8 @@ pub fn mesh_document(doc: &CadDocument, progress: &dyn Fn(f32, &str)) -> AcisMes
         }
         h.join().unwrap_or_default()
     });
+    // the workers that meshed the solids are not needed any more
+    crate::occt_worker::close_pool();
     for (h, r) in all {
         match r {
             Ok(m) => {

@@ -4,6 +4,92 @@
 use super::*;
 
 impl App {
+    /// Sets → IFC: the class, name and properties a set gets on IFC export (saved with the project)
+    fn set_ifc_section(&mut self, ui: &mut egui::Ui) {
+        egui::CollapsingHeader::new(RichText::new("Sets → IFC").strong()).default_open(!self.set_ifc.is_empty()).show(ui, |ui| {
+            ui.label(RichText::new("A set (Sets panel) can be exported as other entities: its own IFC class, a new name and extra properties. The first rule, from the top, whose set contains the element wins. The model is not changed, only the IFC file.").small().weak());
+            ui.label(RichText::new("Name: {Name} {Type} {Level} {Model} {GlobalId} {n} {n3} {Property} {Pset.Property}.   Properties, one per line: Pset_DoorCommon.FireRating = EI60").small().weak());
+            let names: Vec<String> = self.sets.iter().map(|s| s.name.clone()).collect();
+            if names.is_empty() {
+                ui.label(RichText::new("There are no sets yet: select elements or search, then press \"Save as set\" in the Sets panel.").weak());
+            }
+            let mut del: Option<usize> = None;
+            let mut up: Option<usize> = None;
+            let mut preview: Option<usize> = None;
+            for i in 0..self.set_ifc.len() {
+                let missing = !names.iter().any(|n| *n == self.set_ifc[i].set);
+                ui.group(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut self.set_ifc[i].enabled, "");
+                        let shown = if self.set_ifc[i].set.is_empty() { "(choose a set)".to_string() } else { self.set_ifc[i].set.clone() };
+                        egui::ComboBox::from_id_salt(("sifc_set", i)).width(170.0).selected_text(if missing && !self.set_ifc[i].set.is_empty() { format!("⚠ {shown}") } else { shown }).show_ui(ui, |ui| {
+                            for n in &names {
+                                ui.selectable_value(&mut self.set_ifc[i].set, n.clone(), n);
+                            }
+                        });
+                        ui.label("→");
+                        let cur = if self.set_ifc[i].class.is_empty() { "(keep class)".to_string() } else { self.set_ifc[i].class.clone() };
+                        egui::ComboBox::from_id_salt(("sifc_class", i)).width(190.0).selected_text(cur).show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.set_ifc[i].class, String::new(), "(keep class)");
+                            for (code, label) in crate::ifc_map::CLASSES {
+                                ui.selectable_value(&mut self.set_ifc[i].class, code.to_string(), format!("{code} — {label}"));
+                            }
+                        });
+                        if ui.small_button("⬆").on_hover_text("Higher priority").clicked() {
+                            up = Some(i);
+                        }
+                        if ui.small_button("👁").on_hover_text("Preview the first elements").clicked() {
+                            preview = Some(i);
+                        }
+                        if ui.small_button("✖").on_hover_text("Delete this rule").clicked() {
+                            del = Some(i);
+                        }
+                    });
+                    egui::Grid::new(("sifc_grid", i)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                        ui.label("Name");
+                        ui.add(egui::TextEdit::singleline(&mut self.set_ifc[i].name).hint_text("e.g. Door {n3} - {Level}   (empty = keep)").desired_width(380.0));
+                        ui.end_row();
+                        ui.label("IFC type");
+                        ui.add(egui::TextEdit::singleline(&mut self.set_ifc[i].ifc_type).hint_text("PredefinedType / ObjectType (optional)").desired_width(380.0));
+                        ui.end_row();
+                        ui.label("Properties");
+                        ui.add(egui::TextEdit::multiline(&mut self.set_ifc[i].props).hint_text("Pset_DoorCommon.FireRating = EI60").desired_rows(2).desired_width(380.0));
+                        ui.end_row();
+                    });
+                    let key = egui::Id::new(("sifc_preview", i));
+                    if let Some(t) = ui.data(|d| d.get_temp::<String>(key)) {
+                        ui.label(RichText::new(t).small().weak());
+                    }
+                });
+            }
+            ui.horizontal(|ui| {
+                if ui.button("➕ Add set rule").clicked() {
+                    self.set_ifc.push(crate::ifc_sets::SetRule { set: names.first().cloned().unwrap_or_default(), ..Default::default() });
+                }
+                ui.label(RichText::new(format!("{} rules", self.set_ifc.len())).weak().small());
+            });
+            if let Some(i) = up.filter(|i| *i > 0) {
+                self.set_ifc.swap(i, i - 1);
+            }
+            if let Some(i) = del {
+                self.set_ifc.remove(i);
+            }
+            if let Some(i) = preview.filter(|i| *i < self.set_ifc.len()) {
+                let r = self.set_ifc[i].clone();
+                let ids = self.sets.iter().find(|s| s.name == r.set).map(|s| self.resolve_set(s)).unwrap_or_default();
+                let mut text = format!("{} elements in the set.", ids.len());
+                for (k, id) in ids.iter().take(3).enumerate() {
+                    if let Some((m, e)) = self.elem(*id) {
+                        let name = if r.name.trim().is_empty() { e.name.clone() } else { crate::ifc_sets::template(r.name.trim(), m, e, k + 1) };
+                        let props: Vec<String> = crate::ifc_sets::parse_props(&r.props).iter().map(|(g, n, v)| format!("{g}.{n} = {}", crate::ifc_sets::template(v, m, e, k + 1))).collect();
+                        text.push_str(&format!("\n  {} → {}{}", e.name, name, if props.is_empty() { String::new() } else { format!("   [{}]", props.join("; ")) }));
+                    }
+                }
+                ui.data_mut(|d| d.insert_temp(egui::Id::new(("sifc_preview", i)), text));
+            }
+        });
+    }
+
     pub(super) fn ifc_mapping_window(&mut self, ctx: &egui::Context) {
         if !self.ifc_map_open {
             return;
@@ -90,6 +176,8 @@ impl App {
                 if changed {
                     self.settings.save();
                 }
+                ui.separator();
+                self.set_ifc_section(ui);
             });
         if let Some(p) = io {
             self.request_path(p);

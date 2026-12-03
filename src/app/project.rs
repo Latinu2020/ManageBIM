@@ -443,6 +443,7 @@ impl App {
         self.lights.clear();
         self.light_sel = None;
         self.sets.clear();
+        self.set_ifc.clear();
         self.clash.tests = vec![ClashTest::new("Test 1".into())];
         self.cur_test = 0;
         self.cur_result = None;
@@ -685,6 +686,7 @@ impl App {
             viewpoints: self.viewpoints.clone(),
             view_templates: self.view_templates.clone(),
             sets: self.sets.clone(),
+            set_ifc: self.set_ifc.clone(),
             clash_tests: self.clash.tests.clone(),
             tasks: self.tasks.clone(),
             hidden,
@@ -914,6 +916,7 @@ impl App {
         self.viewpoints = pf.viewpoints;
         self.view_templates = pf.view_templates;
         self.sets = pf.sets;
+        self.set_ifc = pf.set_ifc;
         self.clash.tests = if pf.clash_tests.is_empty() { vec![ClashTest::new("Test 1".into())] } else { pf.clash_tests };
         self.cur_test = 0;
         self.tasks = pf.tasks;

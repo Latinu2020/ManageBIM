@@ -13,7 +13,7 @@ Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open cit
 [![All releases](https://img.shields.io/badge/Linux%20%C2%B7%20FreeBSD-all%20releases-334155?style=for-the-badge&logo=github)](https://github.com/Latinu2020/ManageBIM/releases)
 
 [![Build](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml/badge.svg)](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/version-0.30.22-2563eb)
+![Version](https://img.shields.io/badge/version-0.30.23-2563eb)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20FreeBSD-0078d4)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 ![License](https://img.shields.io/badge/license-MIT-16a34a)
@@ -58,12 +58,12 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 | Platform | Download | Notes |
 |---|---|---|
-| **Windows 10 / 11** (x64) | [Windows installer 0.30.22](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.22/ManageBIM-Setup-0.30.22.exe) | Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, the OpenCascade runtime, Intel Open Image Denoise, a software OpenGL fallback and the scanned PBR material library. Per-user install, no administrator rights. |
-| **Windows portable** (x64) | [Portable package 0.30.22](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.22/ManageBIM-0.30.22-windows-x64-portable.zip) | The application only, no installation: unzip and run (no add-ins). |
-| **Linux** (x86-64) | [AppImage 0.30.22](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.22/ManageBIM-0.30.22-x86_64.AppImage) | A single file: make it executable and run. |
-| **FreeBSD** (x86-64) | [FreeBSD package 0.30.22](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.22/ManageBIM-0.30.22-freebsd-x86_64.tar.gz) | Unpack and run; requires the `mesa-libs` and `libxkbcommon` packages. |
+| **Windows 10 / 11** (x64) | [Windows installer 0.30.23](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.23/ManageBIM-Setup-0.30.23.exe) | Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, the OpenCascade runtime, Intel Open Image Denoise, a software OpenGL fallback and the scanned PBR material library. Per-user install, no administrator rights. |
+| **Windows portable** (x64) | [Portable package 0.30.23](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.23/ManageBIM-0.30.23-windows-x64-portable.zip) | The application only, no installation: unzip and run (no add-ins). |
+| **Linux** (x86-64) | [AppImage 0.30.23](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.23/ManageBIM-0.30.23-x86_64.AppImage) | A single file: make it executable and run. |
+| **FreeBSD** (x86-64) | [FreeBSD package 0.30.23](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.23/ManageBIM-0.30.23-freebsd-x86_64.tar.gz) | Unpack and run; requires the `mesa-libs` and `libxkbcommon` packages. |
 
-All versions, with their release notes, are on the [Releases page](https://github.com/Latinu2020/ManageBIM/releases). The links above point to version 0.30.22.
+All versions, with their release notes, are on the [Releases page](https://github.com/Latinu2020/ManageBIM/releases). The links above point to version 0.30.23.
 
 **Windows notes**
 
@@ -80,6 +80,16 @@ All versions, with their release notes, are on the [Releases page](https://githu
 ---
 
 ## What's new
+
+### 0.30.23
+
+**Files and standards**
+- **STEP / IGES / DWG keep their data** - material and density, volume, area and mass, the user attributes of the file and the product data of STEP parts, and the XDATA of DWG objects become properties that the Model Checker, IDS and the IFC export use.
+- **Sets → IFC** - a set can be exported as other entities: its own IFC class, a new name from a template (`Door {n3} - {Level}`) and extra properties, saved with the project.
+- **IFC export and IDS checked against the standards** - the exported IFC4 file is validated entity by entity against the IFC4 schema and IDS 1.0 (exclusive bounds, lengths, required / prohibited specifications, partOf) is covered by conformance tests; the errors they found are fixed.
+
+**Reliability**
+- **OpenCascade in its own process** - a damaged STEP / IGES file or DWG solid that crashes the reader can no longer close ManageBIM.
 
 ### 0.30.22
 

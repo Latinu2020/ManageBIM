@@ -28,7 +28,36 @@
 #include <STEPControl_Reader.hxx>
 #include <Standard_Failure.hxx>
 #include <Standard_Version.hxx>
+#include <Interface_EntityIterator.hxx>
+#include <Interface_Graph.hxx>
+#include <Interface_InterfaceModel.hxx>
+#include <StepBasic_DerivedUnit.hxx>
+#include <StepBasic_DerivedUnitElement.hxx>
+#include <StepBasic_MeasureValueMember.hxx>
+#include <StepBasic_MeasureWithUnit.hxx>
+#include <StepBasic_ProductDefinition.hxx>
+#include <StepBasic_SiPrefix.hxx>
+#include <StepBasic_SiUnit.hxx>
+#include <StepBasic_SiUnitName.hxx>
+#include <StepRepr_CharacterizedDefinition.hxx>
+#include <StepRepr_DescriptiveRepresentationItem.hxx>
+#include <StepRepr_MeasureRepresentationItem.hxx>
+#include <StepRepr_PropertyDefinition.hxx>
+#include <StepRepr_PropertyDefinitionRepresentation.hxx>
+#include <StepRepr_Representation.hxx>
+#include <TransferBRep.hxx>
+#include <Transfer_Binder.hxx>
+#include <Transfer_TransientProcess.hxx>
+#include <XSControl_TransferReader.hxx>
+#include <XSControl_WorkSession.hxx>
 #include <TDF_Tool.hxx>
+#include <TDataStd_NamedData.hxx>
+#include <TDataStd_TreeNode.hxx>
+#include <XCAFDoc.hxx>
+#include <XCAFDoc_Area.hxx>
+#include <XCAFDoc_MaterialTool.hxx>
+#include <XCAFDoc_Volume.hxx>
+#include <TCollection_HAsciiString.hxx>
 #include <TDataStd_Name.hxx>
 #include <TDocStd_Document.hxx>
 #include <TopExp_Explorer.hxx>
@@ -80,6 +109,7 @@
 #include <TopoDS_Wire.hxx>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <exception>
 #include <map>
@@ -102,6 +132,8 @@ struct Part
   int                        solids = 0, faces = 0;
   std::vector<double>        xyz;  // 9 per triunghi, metri
   std::vector<unsigned char> rgba; // 4 per triunghi
+  // proprietati citite din fisier: {grup, nume, valoare} (material, volum / masa, atribute utilizator)
+  std::vector<std::array<std::string, 3>> props;
 };
 } // namespace
 
@@ -280,11 +312,133 @@ void mesh_document(const Handle(TDocStd_Document)& doc, double rel_defl, double 
   }
 }
 
+std::string num_str(double v)
+{
+  char b[48];
+  snprintf(b, sizeof b, "%.6g", v);
+  return b;
+}
+
+void add_prop(Part& p, const char* group, const std::string& name, const std::string& value)
+{
+  if (!name.empty() && !value.empty())
+    p.props.push_back({group, name, value});
+}
+
+// materialul atribuit unei etichete (XCAFDoc_MaterialTool::SetMaterial pastreaza legatura intr-un TreeNode)
+TDF_Label material_label_of(const TDF_Label& l)
+{
+  Handle(TDataStd_TreeNode) node;
+  if (!l.IsNull() && l.FindAttribute(XCAFDoc::MaterialRefGUID(), node) && node->HasFather())
+    return node->Father()->Label();
+  return TDF_Label();
+}
+
+// atributele utilizator (TDataStd_NamedData, puse de cititorul STEP: proprietati de produs si "property definitions")
+void add_named_data(Part& p, const TDF_Label& l)
+{
+  Handle(TDataStd_NamedData) nd;
+  if (l.IsNull() || !l.FindAttribute(TDataStd_NamedData::GetID(), nd))
+    return;
+  auto group_of = [](const std::string& n) {
+    return (n == "ProductID" || n == "ProductName" || n == "Description" || n == "ProductDefinition") ? "STEP product" : "STEP attributes";
+  };
+  for (NCollection_DataMap<TCollection_ExtendedString, TCollection_ExtendedString>::Iterator it(nd->GetStringsContainer()); it.More(); it.Next())
+    add_prop(p, group_of(utf8(it.Key())), utf8(it.Key()), utf8(it.Value()));
+  for (NCollection_DataMap<TCollection_ExtendedString, double>::Iterator it(nd->GetRealsContainer()); it.More(); it.Next())
+    add_prop(p, "STEP attributes", utf8(it.Key()), num_str(it.Value()));
+  for (NCollection_DataMap<TCollection_ExtendedString, int>::Iterator it(nd->GetIntegersContainer()); it.More(); it.Next())
+    add_prop(p, "STEP attributes", utf8(it.Key()), std::to_string(it.Value()));
+}
+
+// volum (m3) si arie (m2) ale unei piese: valoarea din fisier (proprietati de validare STEP), altfel calculata din forma
+struct Quant
+{
+  double volume = 0, area = 0;
+};
+
+Quant quantities_of(const TDF_Label& ref, const TopoDS_Shape& shape, int solids, double scale, std::map<std::string, Quant>& cache)
+{
+  TCollection_AsciiString key;
+  TDF_Tool::Entry(ref, key);
+  auto hit = cache.find(key.ToCString());
+  if (hit != cache.end())
+    return hit->second;
+  Quant q;
+  try
+  {
+    double v = 0, a = 0;
+    if (XCAFDoc_Volume::Get(ref, v) && v > 0)
+      q.volume = v;
+    else if (solids > 0)
+    {
+      GProp_GProps g;
+      BRepGProp::VolumeProperties(shape, g);
+      q.volume = std::fabs(g.Mass());
+    }
+    if (XCAFDoc_Area::Get(ref, a) && a > 0)
+      q.area = a;
+    else
+    {
+      GProp_GProps g;
+      BRepGProp::SurfaceProperties(shape, g);
+      q.area = std::fabs(g.Mass());
+    }
+  }
+  catch (...)
+  {
+  }
+  // unitatile documentului: mm -> m
+  q.volume *= scale * scale * scale;
+  q.area *= scale * scale;
+  cache[key.ToCString()] = q;
+  return q;
+}
+
+// material, cantitati si atribute ale unei piese
+void add_properties(Part& p, const XCAFPrs_DocumentNode& node, const TopoDS_Shape& shape, double scale, std::map<std::string, Quant>& cache)
+{
+  double density = 0; // kg/m3
+  for (const TDF_Label& l : {node.RefLabel, node.Label})
+  {
+    TDF_Label mat = material_label_of(l);
+    if (mat.IsNull())
+      continue;
+    Handle(TCollection_HAsciiString) name, desc, dn, dt;
+    double                           d = 0;
+    if (XCAFDoc_MaterialTool::GetMaterial(mat, name, desc, d, dn, dt))
+    {
+      add_prop(p, "Material", "Material", name.IsNull() ? std::string() : std::string(name->ToCString()));
+      add_prop(p, "Material", "Description", desc.IsNull() ? std::string() : std::string(desc->ToCString()));
+      if (d > 0)
+      {
+        density = d * 1000.0; // OCCT: g/cm3 -> kg/m3
+        add_prop(p, "Material", "Density", num_str(density) + " kg/m\xC2\xB3");
+      }
+      break;
+    }
+  }
+  if (p.solids > 0 || p.faces > 0)
+  {
+    Quant q = quantities_of(node.RefLabel, shape, p.solids, scale, cache);
+    if (q.volume > 0)
+      add_prop(p, "Quantities", "Volume", num_str(q.volume) + " m\xC2\xB3");
+    if (q.area > 0)
+      add_prop(p, "Quantities", "Surface area", num_str(q.area) + " m\xC2\xB2");
+    if (q.volume > 0 && density > 0)
+      add_prop(p, "Quantities", "Mass", num_str(q.volume * density) + " kg");
+  }
+  add_named_data(p, node.RefLabel);
+  if (node.Label != node.RefLabel)
+    add_named_data(p, node.Label);
+}
+
 // Frunzele documentului -> piese ManageBIM (pozitie globala, stil mostenit din ansamblu)
 void collect_parts(const Handle(TDocStd_Document)& doc, double scale, const Progress& prog, MboModel& m)
 {
   prog(0.92, "Collecting parts");
   int no_mesh = 0;
+  std::map<std::string, Quant> quant_cache;
   XCAFPrs_Style def;
   def.SetColorSurf(Quantity_ColorRGBA(Quantity_Color(0.75, 0.75, 0.75, Quantity_TOC_sRGB), 1.0f));
   for (XCAFPrs_DocumentExplorer ex(doc, XCAFPrs_DocumentExplorerFlags_OnlyLeafNodes, def); ex.More(); ex.Next())
@@ -317,6 +471,7 @@ void collect_parts(const Handle(TDocStd_Document)& doc, double scale, const Prog
     p.shape_type = shape_type_name(shape);
     p.solids     = count_of(shape, TopAbs_SOLID);
     p.faces      = count_of(shape, TopAbs_FACE);
+    add_properties(p, node, shape, scale, quant_cache);
 
     unsigned char base[4];
     rgba_of(node.Style.IsSetColorSurf() ? node.Style.GetColorSurfRGBA() : def.GetColorSurfRGBA(), base);
@@ -354,6 +509,175 @@ void collect_parts(const Handle(TDocStd_Document)& doc, double scale, const Prog
   }
   if (no_mesh > 0)
     m.warnings.push_back(std::to_string(no_mesh) + " items without surfaces (curves / points) skipped.");
+}
+
+// ---- materialele din STEP --------------------------------------------------------------------------------------
+// OCCT (ReadMaterials) ia ORICE proprietate descriptiva / masurata a produsului drept material: o piesa cu atribute
+// utilizator ("Furnizor", "Lot") ajunge cu materialul "Furnizor", iar un real oarecare devine densitate. Aici citim
+// doar proprietatile al caror nume spune "material" (cum scriu CAD-urile: 'material property' / 'material name' /
+// 'density') si calculam densitatea cu unitatile fisierului.
+
+double si_prefix(StepBasic_SiPrefix p)
+{
+  switch (p)
+  {
+    case StepBasic_spExa:   return 1e18;
+    case StepBasic_spPeta:  return 1e15;
+    case StepBasic_spTera:  return 1e12;
+    case StepBasic_spGiga:  return 1e9;
+    case StepBasic_spMega:  return 1e6;
+    case StepBasic_spKilo:  return 1e3;
+    case StepBasic_spHecto: return 1e2;
+    case StepBasic_spDeca:  return 1e1;
+    case StepBasic_spDeci:  return 1e-1;
+    case StepBasic_spCenti: return 1e-2;
+    case StepBasic_spMilli: return 1e-3;
+    case StepBasic_spMicro: return 1e-6;
+    case StepBasic_spNano:  return 1e-9;
+    case StepBasic_spPico:  return 1e-12;
+    case StepBasic_spFemto: return 1e-15;
+    case StepBasic_spAtto:  return 1e-18;
+  }
+  return 1.0;
+}
+
+// densitatea (kg/m3) dintr-o masura cu unitate derivata; 0 = necunoscuta.
+// Unitate scrisa corect (masa^1 x lungime^-3): valoarea * factorii SI. Unitate scrisa ca de scriitorul OCCT
+// (masa^3 x lungime^2, exponentii nu sunt cei ai densitatii): valoarea e in g/cm3 daca lungimea e cm (la fel
+// citeste si OCCT), deci kg/m3 = valoare * 1000 / (lungimea in mm)^3 * 1e6.
+double density_kg_m3(double value, const Handle(StepBasic_DerivedUnit)& du)
+{
+  if (du.IsNull() || value <= 0)
+    return 0;
+  double scale = 1, mass_exp = 0, len_exp = 0, len_mm = 1;
+  bool   has_mass = false, has_len = false;
+  for (int i = 1; i <= du->NbElements(); ++i)
+  {
+    Handle(StepBasic_DerivedUnitElement) e = du->ElementsValue(i);
+    if (e.IsNull())
+      continue;
+    Handle(StepBasic_SiUnit) si = occ::down_cast<StepBasic_SiUnit>(e->Unit());
+    if (si.IsNull())
+      return 0; // unitati bazate pe conversie (inch, pound): nu ghicim
+    double f = si->HasPrefix() ? si_prefix(si->Prefix()) : 1.0;
+    if (si->Name() == StepBasic_sunGram)
+    {
+      f *= 1e-3; // gram -> kg
+      mass_exp = e->Exponent();
+      has_mass = true;
+    }
+    else if (si->Name() == StepBasic_sunMetre)
+    {
+      len_exp = e->Exponent();
+      len_mm  = f * 1000.0;
+      has_len = true;
+    }
+    else
+      return 0;
+    scale *= std::pow(f, e->Exponent());
+  }
+  if (!has_mass || !has_len)
+    return 0;
+  auto plausible = [](double d) { return d >= 50.0 && d <= 30000.0; };
+  if (mass_exp == 1.0 && len_exp == -3.0)
+  {
+    double d = value * scale;
+    if (plausible(d))
+      return d;
+  }
+  double legacy = value * 1000.0 / (len_mm * len_mm * len_mm) * 1000.0; // g/cm3 -> kg/m3
+  return plausible(legacy) ? legacy : 0;
+}
+
+void read_step_materials(const STEPCAFControl_Reader& r, const Handle(TDocStd_Document)& doc)
+{
+  Handle(XSControl_WorkSession) ws = r.Reader().WS();
+  if (ws.IsNull())
+    return;
+  Handle(Interface_InterfaceModel)  model = ws->Model();
+  Handle(Transfer_TransientProcess) tp    = ws->TransferReader()->TransientProcess();
+  Handle(XCAFDoc_MaterialTool)      mt    = XCAFDoc_DocumentTool::MaterialTool(doc->Main());
+  Handle(XCAFDoc_ShapeTool)         st    = XCAFDoc_DocumentTool::ShapeTool(doc->Main());
+  if (model.IsNull() || tp.IsNull() || mt.IsNull() || st.IsNull())
+    return;
+  const Interface_Graph& graph = tp->Graph();
+  auto lower = [](const char* s) {
+    std::string t = s ? s : "";
+    std::transform(t.begin(), t.end(), t.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+    return t;
+  };
+  struct Mat
+  {
+    Handle(StepBasic_ProductDefinition) def;
+    std::string                         name, desc;
+    double                              density = 0;
+  };
+  std::vector<Mat> mats;
+  for (int i = 1; i <= model->NbEntities(); ++i)
+  {
+    Handle(StepRepr_PropertyDefinition) pd = occ::down_cast<StepRepr_PropertyDefinition>(model->Value(i));
+    if (pd.IsNull() || pd->Name().IsNull() || lower(pd->Name()->ToCString()).find("material") == std::string::npos)
+      continue;
+    Handle(StepBasic_ProductDefinition) def = pd->Definition().ProductDefinition();
+    if (def.IsNull())
+      continue;
+    Mat* m = nullptr;
+    for (Mat& x : mats)
+      if (x.def == def)
+        m = &x;
+    if (!m)
+    {
+      mats.push_back(Mat());
+      m      = &mats.back();
+      m->def = def;
+    }
+    for (Interface_EntityIterator it = graph.Sharings(pd); it.More(); it.Next())
+    {
+      Handle(StepRepr_PropertyDefinitionRepresentation) pdr = occ::down_cast<StepRepr_PropertyDefinitionRepresentation>(it.Value());
+      if (pdr.IsNull() || pdr->UsedRepresentation().IsNull())
+        continue;
+      Handle(StepRepr_Representation) rep = pdr->UsedRepresentation();
+      for (int k = 1; k <= rep->NbItems(); ++k)
+      {
+        Handle(StepRepr_RepresentationItem) item = rep->ItemsValue(k);
+        if (item.IsNull())
+          continue;
+        if (Handle(StepRepr_DescriptiveRepresentationItem) d = occ::down_cast<StepRepr_DescriptiveRepresentationItem>(item); !d.IsNull())
+        {
+          if (!d->Name().IsNull() && d->Name()->Length() > 0 && m->name.empty())
+            m->name = d->Name()->ToCString();
+          if (!d->Description().IsNull() && d->Description()->Length() > 0 && m->desc.empty())
+            m->desc = d->Description()->ToCString();
+        }
+        else if (Handle(StepRepr_MeasureRepresentationItem) ms = occ::down_cast<StepRepr_MeasureRepresentationItem>(item); !ms.IsNull())
+        {
+          bool is_density = lower(ms->Name().IsNull() ? "" : ms->Name()->ToCString()).find("dens") != std::string::npos ||
+                            lower(pd->Description().IsNull() ? "" : pd->Description()->ToCString()).find("dens") != std::string::npos;
+          if (is_density && !ms->Measure().IsNull() && !ms->Measure()->UnitComponent().IsNull())
+          {
+            double d = density_kg_m3(ms->Measure()->ValueComponent(), ms->Measure()->UnitComponent().DerivedUnit());
+            if (d > 0)
+              m->density = d;
+          }
+        }
+      }
+    }
+  }
+  for (const Mat& m : mats)
+  {
+    if (m.name.empty())
+      continue;
+    Handle(Transfer_Binder) b = tp->Find(m.def);
+    if (b.IsNull())
+      continue;
+    TopoDS_Shape s = TransferBRep::ShapeResult(tp, b);
+    TDF_Label    l;
+    if (s.IsNull() || (!st->FindShape(s, l) && !st->Search(s, l, true, true, true)))
+      continue;
+    // XCAFDoc: densitate in g/cm3
+    mt->SetMaterial(l, new TCollection_HAsciiString(m.name.c_str()), new TCollection_HAsciiString(m.desc.c_str()), m.density / 1000.0,
+                    new TCollection_HAsciiString("density"), new TCollection_HAsciiString("mass density"));
+  }
 }
 
 Handle(TDocStd_Document) new_doc()
@@ -688,9 +1012,11 @@ MBO_API MboModel* mbo_load(const char* path, int kind, double rel_defl, double a
       r.SetColorMode(true);
       r.SetNameMode(true);
       r.SetLayerMode(false);
-      r.SetPropsMode(false);
+      r.SetPropsMode(true);        // volum / arie declarate in fisier
       r.SetGDTMode(false);
-      r.SetMatMode(false);
+      r.SetMatMode(false);         // materialele: read_step_materials (OCCT ia orice atribut drept material)
+      r.SetMetaMode(true);         // atribute utilizator ("property definitions")
+      r.SetProductMetaMode(true);  // cod / nume / descriere produs
       r.SetViewMode(false);
       if (r.ReadFile(path) != IFSelect_RetDone)
       {
@@ -716,6 +1042,14 @@ MBO_API MboModel* mbo_load(const char* path, int kind, double rel_defl, double a
         m->error = "The STEP file contains no transferable geometry.";
         close_doc(doc);
         return m;
+      }
+      try
+      {
+        read_step_materials(r, doc);
+      }
+      catch (...)
+      {
+        m->warnings.push_back("The materials of the STEP file could not be read.");
       }
       m->info.push_back({"Format", "STEP (ISO 10303-21)"});
     }
@@ -1322,6 +1656,21 @@ MBO_API int mbo_part_int(const MboModel* m, int i, int field)
   if (!m || i < 0 || i >= (int)m->parts.size())
     return 0;
   return field == 0 ? m->parts[i].solids : m->parts[i].faces;
+}
+
+// proprietatile citite din fisier ale piesei: numar, apoi (k, field) cu field 0 grup, 1 nume, 2 valoare
+MBO_API int mbo_part_prop_count(const MboModel* m, int i)
+{
+  if (!m || i < 0 || i >= (int)m->parts.size())
+    return 0;
+  return (int)m->parts[i].props.size();
+}
+
+MBO_API const char* mbo_part_prop(const MboModel* m, int i, int k, int field)
+{
+  if (!m || i < 0 || i >= (int)m->parts.size() || k < 0 || k >= (int)m->parts[i].props.size() || field < 0 || field > 2)
+    return "";
+  return m->parts[i].props[k][field].c_str();
 }
 
 MBO_API int mbo_part_tri_count(const MboModel* m, int i)

@@ -323,6 +323,7 @@ impl App {
                             "rule": self.check_rules.get(i).map(|x| x.name.clone()).unwrap_or_default(),
                             "checked": r.checked,
                             "failed": r.failed.len(),
+                            "specification": r.note,
                             "failures": r.failed.iter().take(limit).map(|(id, why)| json!({
                                 "id": fmt_id(*id),
                                 "element": self.elem(*id).map(|(_, e)| e.name.clone()).unwrap_or_default(),
