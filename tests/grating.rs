@@ -4,7 +4,7 @@ use glam::DVec3;
 
 fn grating(tris: Vec<[DVec3; 3]>) -> RawModel {
     let n = tris.len();
-    RawModel {
+    RawModel { lines: None,
         elements: vec![RawElement { name: "G".into(), ifc_type: "StructureGrating".into(), guid: "g".into(), storey: String::new(), props: vec![Prop { group: "Item".into(), name: "x".into(), value: "y".into() }], tris, colors: vec![[0, 120, 160, 255]; n], default_hidden: false }],
         info: vec![],
         warnings: vec![],

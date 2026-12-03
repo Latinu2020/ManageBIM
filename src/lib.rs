@@ -34,6 +34,8 @@ pub mod pro_materials;
 pub mod hdri;
 pub mod materialx;
 pub mod dashboard;
+pub mod cad2d;
+pub mod cad3d;
 pub mod cloud2d;
 pub mod health;
 pub mod review;

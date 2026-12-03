@@ -188,7 +188,7 @@ pub fn load_gltf_bytes(bytes: &[u8], path: &str, progress: &dyn Fn(f32, &str), b
     if let Some(gen) = g.document.as_json().asset.generator.as_ref() {
         info.push(("Generator".into(), gen.to_string()));
     }
-    Ok(RawModel { elements, info, warnings })
+    Ok(RawModel { lines: None, elements, info, warnings })
 }
 
 /// `extras` (JSON object) -> (key, text value) pairs. Nested objects become "group|key".

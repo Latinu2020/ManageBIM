@@ -22,6 +22,8 @@ pub enum Upload {
     Remove { slot: u32 },
     /// the points of a cloud (E57); None = the slot has no cloud
     Points { slot: u32, cloud: Option<std::sync::Arc<crate::model::PointCloud>> },
+    /// the lines of a drawing (DWG / DXF); None = the slot has none
+    Lines { slot: u32, lines: Option<std::sync::Arc<crate::model::LineSet>> },
     /// all texture layers (TEX_SIZE x TEX_SIZE RGBA each)
     Textures(Vec<Vec<u8>>),
 }
@@ -33,6 +35,8 @@ pub struct DrawList {
     pub transp: Vec<(i32, i32)>,
     /// point ranges (point cloud): the visible scans, the first N% of each
     pub points: Vec<(i32, i32)>,
+    /// segment ranges (drawing lines): the visible elements
+    pub lines: Vec<(i32, i32)>,
 }
 
 /// What the last frame actually drew, after the frustum / section / LOD culling. Exposed through
@@ -67,6 +71,9 @@ pub struct Renderer {
     meshes: HashMap<u32, GpuMesh>,
     pprog: Option<glow::Program>,
     points: HashMap<u32, GpuPoints>,
+    /// drawing lines: the program and the buffers per model (count = vertices, 2 per segment)
+    lprog: Option<glow::Program>,
+    lines: HashMap<u32, GpuPoints>,
     pub pending: Vec<Upload>,
     pub error: Option<String>,
     /// off-screen render request (Render tab) and its result
@@ -175,6 +182,34 @@ pub struct FrameParams {
     pub night: bool,
     pub scene: Vec4,
 }
+
+const VS_L: &str = r#"
+layout(location=0) in vec3 a_pos;
+layout(location=1) in vec4 a_col;
+uniform mat4 u_vp;
+out vec3 v_pos;
+out vec4 v_col;
+void main() {
+    v_pos = a_pos;
+    v_col = a_col;
+    gl_Position = u_vp * vec4(a_pos, 1.0);
+}
+"#;
+
+const FS_L: &str = r#"
+in vec3 v_pos;
+in vec4 v_col;
+uniform vec4 u_planes[6];
+uniform int u_nplanes;
+out vec4 o_col;
+void main() {
+    for (int i = 0; i < 6; i++) {
+        if (i >= u_nplanes) break;
+        if (dot(u_planes[i].xyz, v_pos) > u_planes[i].w) discard;
+    }
+    o_col = vec4(v_col.rgb, 1.0);
+}
+"#;
 
 const VS_P: &str = r#"
 layout(location=0) in vec3 a_pos;
@@ -547,7 +582,7 @@ impl Default for Renderer {
 
 impl Renderer {
     pub fn new() -> Renderer {
-        Renderer { lists: None, prog: None, meshes: HashMap::new(), pprog: None, points: HashMap::new(), aoprog: None, ao_targets: Vec::new(), ao_vao: None, ao_failed: false, sprog: None, shadow_fbo: None, shadow_state: None, shadow_failed: false, pending: Vec::new(), error: None, capture: None, captured: None, fbo: None, tex: None, tex_n: 0, tex_depth: 0, pt_live: None, gpu_live: Default::default(), pt_job: None, gpu_off: Default::default() }
+        Renderer { lists: None, prog: None, meshes: HashMap::new(), pprog: None, points: HashMap::new(), lprog: None, lines: HashMap::new(), aoprog: None, ao_targets: Vec::new(), ao_vao: None, ao_failed: false, sprog: None, shadow_fbo: None, shadow_state: None, shadow_failed: false, pending: Vec::new(), error: None, capture: None, captured: None, fbo: None, tex: None, tex_n: 0, tex_depth: 0, pt_live: None, gpu_live: Default::default(), pt_job: None, gpu_off: Default::default() }
     }
 
     unsafe fn init(&mut self, gl: &glow::Context) {
@@ -601,6 +636,8 @@ impl Renderer {
         self.prog = Some(prog);
         // the program for point clouds; if it fails, the models still show (just without points)
         self.pprog = compile_program(gl, header, VS_P, FS_P).ok();
+        // the program for drawing lines; if it fails, the rest still shows
+        self.lprog = compile_program(gl, header, VS_L, FS_L).ok();
         // SSAO: without it, drawing stays the usual one
         let hdr_ao = if gl.version().is_embedded { "#version 300 es\nprecision highp float;\nprecision highp sampler2D;\n" } else { header };
         self.aoprog = compile_program(gl, hdr_ao, VS_AO, FS_AO).ok();
@@ -713,6 +750,35 @@ impl Renderer {
                     if let Some(old) = self.points.remove(&slot) {
                         delete_points(gl, old);
                     }
+                    if let Some(old) = self.lines.remove(&slot) {
+                        delete_points(gl, old);
+                    }
+                }
+                Upload::Lines { slot, lines } => {
+                    if let Some(old) = self.lines.remove(&slot) {
+                        delete_points(gl, old);
+                    }
+                    let Some(l) = lines else { continue };
+                    if l.pos.len() < 2 {
+                        continue;
+                    }
+                    // one colour per segment -> per vertex
+                    let col: Vec<[u8; 4]> = l.col.iter().flat_map(|c| [*c, *c]).collect();
+                    let (Ok(vao), Ok(vbo_pos), Ok(vbo_col)) = (gl.create_vertex_array(), gl.create_buffer(), gl.create_buffer()) else { continue };
+                    gl.bind_vertex_array(Some(vao));
+                    gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo_pos));
+                    let pb: &[u8] = std::slice::from_raw_parts(l.pos.as_ptr() as *const u8, l.pos.len() * 12);
+                    gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, pb, glow::STATIC_DRAW);
+                    gl.enable_vertex_attrib_array(0);
+                    gl.vertex_attrib_pointer_f32(0, 3, glow::FLOAT, false, 12, 0);
+                    gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo_col));
+                    let cb: &[u8] = std::slice::from_raw_parts(col.as_ptr() as *const u8, col.len() * 4);
+                    gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, cb, glow::STATIC_DRAW);
+                    gl.enable_vertex_attrib_array(1);
+                    gl.vertex_attrib_pointer_f32(1, 4, glow::UNSIGNED_BYTE, true, 4, 0);
+                    gl.bind_vertex_array(None);
+                    gl.bind_buffer(glow::ARRAY_BUFFER, None);
+                    self.lines.insert(slot, GpuPoints { vao, vbo_pos, vbo_col, count: l.pos.len().min(col.len()) as i32 });
                 }
                 Upload::Points { slot, cloud } => {
                     if let Some(old) = self.points.remove(&slot) {
@@ -869,6 +935,29 @@ impl Renderer {
                                 continue;
                             }
                             gl.draw_arrays(glow::POINTS, first, n.min(g.count - first));
+                        }
+                    }
+                }
+            }
+            gl.use_program(Some(prog));
+        }
+        // the lines of drawings (DWG / DXF), with their own program: depth-tested like the surfaces
+        if let (Some(lp), false) = (self.lprog, self.lines.is_empty()) {
+            gl.use_program(Some(lp));
+            gl.uniform_matrix_4_f32_slice(gl.get_uniform_location(lp, "u_vp").as_ref(), false, &p.view_proj.to_cols_array());
+            gl.uniform_4_f32_slice(gl.get_uniform_location(lp, "u_planes").as_ref(), &pl);
+            gl.uniform_1_i32(gl.get_uniform_location(lp, "u_nplanes").as_ref(), p.nplanes);
+            for (slot, g) in &self.lines {
+                gl.bind_vertex_array(Some(g.vao));
+                match lists.and_then(|l| l.get(slot)) {
+                    None => gl.draw_arrays(glow::LINES, 0, g.count),
+                    Some(d) => {
+                        for &(first, n) in &d.lines {
+                            let (f, k) = (first * 2, n * 2);
+                            if f < 0 || k <= 0 || f >= g.count {
+                                continue;
+                            }
+                            gl.draw_arrays(glow::LINES, f, k.min(g.count - f));
                         }
                     }
                 }

@@ -49,6 +49,7 @@ mod nav_bar;
 mod view_cube;
 mod start_page;
 mod docking;
+mod cad2d;
 mod ifc_mapping;
 pub use prop_editor::PropEditor;
 
@@ -440,6 +441,7 @@ impl eframe::App for App {
         self.script_window(ctx);
         self.settings_window(ctx);
         self.ifc_mapping_window(ctx);
+        self.cad2d_window(ctx);
         self.clash_focus_window(ctx);
         self.tools_window(ctx);
         self.sync_ui_prefs();

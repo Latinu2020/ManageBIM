@@ -42,6 +42,8 @@
 param(
     [switch]$RequireSign,
     [switch]$SkipBuild,
+    # no portable .zip: a local test installer does not need it (make-setup.ps1 packs target/release itself)
+    [switch]$NoZip,
     [switch]$SignPayload
 )
 
@@ -204,7 +206,7 @@ if (Test-Path $samples) { Copy-Item $samples (Join-Path $pkg 'examples') -Recurs
 
 $zip = "$dist.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
-Compress-Archive -Path $pkg -DestinationPath $zip
+if (-not $NoZip) { Compress-Archive -Path $pkg -DestinationPath $zip }
 
 Step 'Done'
 Get-ChildItem $pkg -Recurse -Filter *.exe | ForEach-Object {
@@ -212,4 +214,4 @@ Get-ChildItem $pkg -Recurse -Filter *.exe | ForEach-Object {
     $who = if ($s.SignerCertificate) { $s.SignerCertificate.Subject } else { '-' }
     '{0,-30} {1,-10} {2}' -f $_.Name, $s.Status, $who
 }
-Write-Host "`nPackage: $pkg`nZip:     $zip"
+Write-Host "`nPackage: $pkg"; if (-not $NoZip) { Write-Host "Zip:     $zip" }

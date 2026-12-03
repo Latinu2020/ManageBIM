@@ -283,5 +283,5 @@ pub fn load_fcstd(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, 
         ("Objects shown".to_string(), elements.len().to_string()),
     ];
     progress(1.0, "Done");
-    Ok(RawModel { elements, info, warnings })
+    Ok(RawModel { lines: None, elements, info, warnings })
 }

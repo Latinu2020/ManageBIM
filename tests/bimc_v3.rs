@@ -48,7 +48,7 @@ fn shared_geometry_keeps_props_colors_and_exact_geometry() {
         }
     }
     els.push(big);
-    let raw = RawModel { elements: els, info: vec![("k".into(), "v".into())], warnings: vec![] };
+    let raw = RawModel { lines: None, elements: els, info: vec![("k".into(), "v".into())], warnings: vec![] };
     let v3 = bimc::encode(&raw);
     assert_eq!(u16::from_le_bytes([v3[4], v3[5]]), 3);
     let a = bimc::decode(&v3).unwrap();

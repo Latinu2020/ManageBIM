@@ -233,7 +233,7 @@ pub fn load_3mf(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, St
     }
     let mut info = vec![("Format".to_string(), "3MF".to_string()), ("Units".into(), format!("{unit} m"))];
     info.extend(model_meta.iter().filter(|(n, _)| ["Title", "Designer", "Application", "CreationDate"].contains(&n.as_str())).cloned());
-    Ok(RawModel { elements, info, warnings: Vec::new() })
+    Ok(RawModel { lines: None, elements, info, warnings: Vec::new() })
 }
 
 // ====================================================================== polygons
@@ -563,7 +563,7 @@ pub fn load_cityjson(doc: &serde_json::Value, path: &str, progress: &dyn Fn(f32,
     if els.is_empty() {
         return Err(format!("{}: no city objects with geometry.", crate::file_name(path)));
     }
-    Ok(RawModel { elements: els, info: city_info(doc, "CityJSON"), warnings: Vec::new() })
+    Ok(RawModel { lines: None, elements: els, info: city_info(doc, "CityJSON"), warnings: Vec::new() })
 }
 
 /// CityJSONSeq (JSON Lines): the first line = the header (transform, metadata), then one CityJSONFeature per line,
@@ -598,7 +598,7 @@ pub fn load_cityjson_seq(bytes: &[u8], path: &str, progress: &dyn Fn(f32, &str))
         return Err(format!("{}: no city objects with geometry.", crate::file_name(path)));
     }
     warnings.truncate(20);
-    Ok(RawModel { elements: els, info: city_info(&head, "CityJSONSeq"), warnings })
+    Ok(RawModel { lines: None, elements: els, info: city_info(&head, "CityJSONSeq"), warnings })
 }
 
 // ====================================================================== 3D Tiles
@@ -814,7 +814,7 @@ pub fn load_3dtiles(path: &str, ts: &serde_json::Value, progress: &dyn Fn(f32, &
     ctx.warnings.sort();
     ctx.warnings.dedup();
     ctx.warnings.truncate(30);
-    Ok(RawModel { elements: ctx.elements, info, warnings: ctx.warnings })
+    Ok(RawModel { lines: None, elements: ctx.elements, info, warnings: ctx.warnings })
 }
 
 /// ifcJSON (completed below)
@@ -831,5 +831,5 @@ pub fn load_tile_file(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawMod
     if ctx.elements.is_empty() {
         return Err(format!("{label}: no geometry. {}", ctx.warnings.join(" ")));
     }
-    Ok(RawModel { elements: ctx.elements, info: vec![("Format".into(), "3D Tiles content".into())], warnings: ctx.warnings })
+    Ok(RawModel { lines: None, elements: ctx.elements, info: vec![("Format".into(), "3D Tiles content".into())], warnings: ctx.warnings })
 }

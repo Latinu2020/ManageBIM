@@ -35,7 +35,7 @@ fn cube(c: DVec3, s: f64) -> Vec<[DVec3; 3]> {
 }
 
 fn raw(name: &str, c: DVec3, s: f64) -> RawModel {
-    RawModel {
+    RawModel { lines: None,
         elements: vec![RawElement {
             name: name.into(),
             ifc_type: "IfcWall".into(),

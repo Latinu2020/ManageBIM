@@ -59,7 +59,7 @@ fn main() {
             default_hidden: false,
         });
     }
-    let raw = RawModel {
+    let raw = RawModel { lines: None,
         elements,
         info: vec![],
         warnings: vec![],

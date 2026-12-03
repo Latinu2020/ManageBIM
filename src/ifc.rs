@@ -312,7 +312,7 @@ pub fn load_ifc_bytes(data: Vec<u8>, progress: &dyn Fn(f32, &str)) -> Result<Raw
     if elements.is_empty() {
         return Err("The IFC file contains no geometry that ManageBIM can display.".into());
     }
-    Ok(RawModel { elements, info, warnings: c.warn.into_iter().collect() })
+    Ok(RawModel { lines: None, elements, info, warnings: c.warn.into_iter().collect() })
 }
 
 

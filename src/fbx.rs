@@ -103,5 +103,5 @@ pub fn load_fbx(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, St
         info.push(("Created with".into(), app));
     }
     progress(1.0, "Done");
-    Ok(RawModel { elements, info, warnings: Vec::new() })
+    Ok(RawModel { lines: None, elements, info, warnings: Vec::new() })
 }

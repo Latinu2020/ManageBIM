@@ -713,7 +713,7 @@ pub fn load_usda(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, S
     }
     w.warnings.sort();
     w.warnings.dedup();
-    Ok(RawModel { elements: w.out, info, warnings: w.warnings })
+    Ok(RawModel { lines: None, elements: w.out, info, warnings: w.warnings })
 }
 
 #[cfg(test)]

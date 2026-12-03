@@ -17,7 +17,7 @@ fn el(name: &str, ty: &str, props: &[(&str, &str, &str)]) -> Element {
 }
 
 fn model(elements: Vec<Element>) -> Model {
-    Model { name: "m.ifc".into(), path: String::new(), elements, pos: Vec::new(), tri_color: Vec::new(), aabb: bimrust::model::Aabb::EMPTY, info: Vec::new(), warnings: Vec::new(), cloud: None }
+    Model { lines: None, name: "m.ifc".into(), path: String::new(), elements, pos: Vec::new(), tri_color: Vec::new(), aabb: bimrust::model::Aabb::EMPTY, info: Vec::new(), warnings: Vec::new(), cloud: None }
 }
 
 #[test]
@@ -1026,8 +1026,8 @@ fn compare_geometric_deviation_heatmap() {
         let n = tris.len();
         RawElement { name: g.into(), ifc_type: "IfcWall".into(), guid: g.into(), storey: "L1".into(), props: Vec::new(), tris, colors: vec![[200, 200, 200, 255]; n], default_hidden: false }
     };
-    let a = RawModel { elements: vec![el("wall", boxed(DVec3::ZERO, DVec3::new(4.0, 0.2, 3.0))), el("slab", boxed(DVec3::new(0.0, 2.0, 3.0), DVec3::new(5.0, 5.0, 0.25)))], info: Vec::new(), warnings: Vec::new() };
-    let b = RawModel { elements: vec![el("wall", boxed(DVec3::new(0.3, 0.0, 0.0), DVec3::new(4.0, 0.2, 3.0))), el("slab", boxed(DVec3::new(0.0, 2.0, 2.9), DVec3::new(5.0, 5.0, 0.25)))], info: Vec::new(), warnings: Vec::new() };
+    let a = RawModel { lines: None, elements: vec![el("wall", boxed(DVec3::ZERO, DVec3::new(4.0, 0.2, 3.0))), el("slab", boxed(DVec3::new(0.0, 2.0, 3.0), DVec3::new(5.0, 5.0, 0.25)))], info: Vec::new(), warnings: Vec::new() };
+    let b = RawModel { lines: None, elements: vec![el("wall", boxed(DVec3::new(0.3, 0.0, 0.0), DVec3::new(4.0, 0.2, 3.0))), el("slab", boxed(DVec3::new(0.0, 2.0, 2.9), DVec3::new(5.0, 5.0, 0.25)))], info: Vec::new(), warnings: Vec::new() };
     let ma = Model::from_raw(a, "A".into(), String::new(), DVec3::ZERO);
     let mb = Model::from_raw(b, "B".into(), String::new(), DVec3::ZERO);
     let r = bimrust::compare::compare(&ma, 0, &mb, 1, 5.0);

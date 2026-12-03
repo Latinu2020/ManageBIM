@@ -429,7 +429,8 @@ pub fn is_line_structure(class: &str) -> bool {
 }
 
 /// The drawing unit in meters ($INSUNITS); None if not specified.
-fn unit_m(insunits: i16) -> Option<f64> {
+/// Metres per drawing unit ($INSUNITS: inch, foot, mm, cm, m); None when the drawing does not say
+pub(crate) fn unit_m(insunits: i16) -> Option<f64> {
     match insunits {
         1 => Some(0.0254),
         2 => Some(0.3048),

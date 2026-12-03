@@ -177,7 +177,7 @@ fn awkward() -> Model {
             default_hidden: false,
         }
     };
-    let raw = RawModel {
+    let raw = RawModel { lines: None,
         elements: vec![
             mk("Perete 'exterior' \"A\"", "IfcWall", "Parter", 0.0, vec![("Pset_WallCommon", "FireRating", "EI60"), ("Pset_WallCommon", "IsExternal", "TRUE"), ("Dimensiuni", "Grosime", "0.25"), ("Dimensiuni", "Notă ăâîșț", "țeavă \\ back'slash")]),
             mk("Ușă", "IfcDoor", "Parter", 3.0, vec![("Pset_DoorCommon", "FireRating", ""), ("Custom", "Text lung", &"x".repeat(900))]),
@@ -478,7 +478,7 @@ fn a_set_gives_its_elements_a_class_a_name_and_properties() {
     assert!(orphans.is_empty(), "{orphans:?}");
     // a property of the rule beats the element's own with the same name
     let own = RawElement { name: "X".into(), ifc_type: "IfcWall".into(), guid: String::new(), storey: "L".into(), props: vec![model::Prop { group: "Pset_WallCommon".into(), name: "FireRating".into(), value: "EI30".into() }], colors: vec![[1, 2, 3, 255]; 12], tris: items_cube(), default_hidden: false };
-    let raw = RawModel { elements: vec![own], info: vec![], warnings: vec![] };
+    let raw = RawModel { elements: vec![own], info: vec![], warnings: vec![], lines: None };
     let o = raw.center();
     let m2 = build_model(raw, "x.ifc", o);
     let it2: Vec<(&Model, &Element)> = m2.elements.iter().map(|e| (&m2, e)).collect();

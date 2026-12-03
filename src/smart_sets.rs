@@ -282,7 +282,7 @@ mod tests {
     }
 
     fn model() -> Vec<Option<Arc<Model>>> {
-        let raw = RawModel {
+        let raw = RawModel { lines: None,
             elements: vec![
                 el("D1", "IfcDuctSegment", "Level 2", &[("Pset", "System", "Supply Air")]),
                 el("D2", "IfcDuctSegment", "Level 2", &[("Pset", "System", "Supply Air")]),

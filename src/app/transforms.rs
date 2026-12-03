@@ -30,6 +30,7 @@ impl App {
             let mut r = self.renderer.lock().unwrap_or_else(|e| e.into_inner());
             r.pending.push(Upload::Mesh { slot: slot as u32, pos, nrm, col });
             r.pending.push(Upload::Points { slot: slot as u32, cloud: m.cloud.clone() });
+            r.pending.push(Upload::Lines { slot: slot as u32, lines: m.lines.clone() });
         }
         // the new buffer on the GPU has default colors -> on the next rebuild_colors we send everything
         self.looks.remove(&slot);

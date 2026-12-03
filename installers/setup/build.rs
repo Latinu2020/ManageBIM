@@ -64,14 +64,31 @@ fn main() {
     } else {
         println!("cargo:warning=MB_PACKAGE_DIR ({}) has no install.ps1 - building an empty installer (run tools\\make-setup.ps1)", pkg.display());
     }
+    // the files are compressed in parallel (one thread per core) and written in their order: the same payload as
+    // before, several times faster. Images and archives are already compressed: level 1 (deflate gains nothing there)
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let results: Vec<std::sync::Mutex<Option<(u64, Vec<u8>)>>> = files.iter().map(|_| std::sync::Mutex::new(None)).collect();
+    std::thread::scope(|sc| {
+        for _ in 0..threads {
+            sc.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some((rel, p)) = files.get(i) else { break };
+                let data = std::fs::read(p).unwrap();
+                let ext = rel.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+                let level = if matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "zip" | "gz" | "7z" | "mp4" | "webp" | "ktx2") { 1 } else { 9 };
+                let comp = miniz_oxide::deflate::compress_to_vec(&data, level);
+                *results[i].lock().unwrap() = Some((data.len() as u64, comp));
+            });
+        }
+    });
     let mut blob = b"MBPK1".to_vec();
     blob.extend_from_slice(&(files.len() as u32).to_le_bytes());
-    for (rel, p) in &files {
-        let data = std::fs::read(p).unwrap();
-        let comp = miniz_oxide::deflate::compress_to_vec(&data, 9);
+    for ((rel, _), r) in files.iter().zip(results) {
+        let (len, comp) = r.into_inner().unwrap().expect("compressed");
         blob.extend_from_slice(&(rel.len() as u16).to_le_bytes());
         blob.extend_from_slice(rel.as_bytes());
-        blob.extend_from_slice(&(data.len() as u64).to_le_bytes());
+        blob.extend_from_slice(&len.to_le_bytes());
         blob.extend_from_slice(&(comp.len() as u64).to_le_bytes());
         blob.extend_from_slice(&comp);
     }

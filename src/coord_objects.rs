@@ -206,7 +206,7 @@ pub fn to_raw(objs: &[CoordObject], origin: DVec3) -> RawModel {
             default_hidden: !o.visible,
         });
     }
-    RawModel { elements, info: vec![("Source".into(), "ManageBIM coordination objects".into())], warnings: Vec::new() }
+    RawModel { lines: None, elements, info: vec![("Source".into(), "ManageBIM coordination objects".into())], warnings: Vec::new() }
 }
 
 /// The box of a proposed void at the intersection of a service (its box) with a wall / slab (the host box),

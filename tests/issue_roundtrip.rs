@@ -53,7 +53,7 @@ fn el(guid: &str, at: DVec3, mark: &str) -> RawElement {
 
 fn model(els: Vec<RawElement>) -> bimrust::model::Model {
     bimrust::build_model(
-        RawModel {
+        RawModel { lines: None,
             elements: els,
             info: vec![],
             warnings: vec![],

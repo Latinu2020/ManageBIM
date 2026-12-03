@@ -4,7 +4,7 @@
 //! polyface / polygon meshes, MESH, extruded lines and polylines, blocks).
 //! STEP / IGES / BREP: built-in OpenCascade reader (`crate::occt`, DLLs in `occt\` next to the exe).
 //! FreeCAD .FCStd: built-in reader (`crate::fcstd`, ZIP + BREP through OpenCascade) - FreeCAD is not needed.
-//! Converted through free tools when installed: DWG (ODA File Converter -> DXF, optional).
+//! DWG / DXF are read by the built-in reader (acadrust); NWD / NWC / RVT through the installed Navisworks.
 //! (OBJ comments `#@...` carry element metadata written by ManageBIM exporters.)
 use crate::model::{Prop, RawElement, RawModel};
 use glam::{DMat4, DVec3};
@@ -12,27 +12,27 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
-type Tri = ([DVec3; 3], [u8; 4]);
+pub(crate) type Tri = ([DVec3; 3], [u8; 4]);
 
 fn stem(path: &str) -> String {
     Path::new(path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "Model".into())
 }
 
-fn elem(name: String, ty: &str, level: &str, props: Vec<Prop>, tris: Vec<Tri>) -> RawElement {
+pub(crate) fn elem(name: String, ty: &str, level: &str, props: Vec<Prop>, tris: Vec<Tri>) -> RawElement {
     let (t, c): (Vec<[DVec3; 3]>, Vec<[u8; 4]>) = tris.into_iter().unzip();
     RawElement { name, ifc_type: ty.to_string(), guid: String::new(), storey: level.to_string(), props, tris: t, colors: c, default_hidden: false }
 }
 
-fn prop(g: &str, n: &str, v: impl Into<String>) -> Prop {
+pub(crate) fn prop(g: &str, n: &str, v: impl Into<String>) -> Prop {
     Prop { group: g.into(), name: n.into(), value: v.into() }
 }
 
-fn valid(t: &[DVec3; 3]) -> bool {
+pub(crate) fn valid(t: &[DVec3; 3]) -> bool {
     t.iter().all(|p| p.is_finite()) && (t[1] - t[0]).cross(t[2] - t[0]).length_squared() > 1e-18
 }
 
 /// Scale guess for unitless meshes: very large extents are almost always millimetres.
-fn unit_guess(tris: &[[DVec3; 3]], warnings: &mut Vec<String>) -> f64 {
+pub(crate) fn unit_guess(tris: &[[DVec3; 3]], warnings: &mut Vec<String>) -> f64 {
     let mut mn = DVec3::splat(f64::INFINITY);
     let mut mx = DVec3::splat(f64::NEG_INFINITY);
     for t in tris {
@@ -50,13 +50,13 @@ fn unit_guess(tris: &[[DVec3; 3]], warnings: &mut Vec<String>) -> f64 {
     }
 }
 
-fn finish(path: &str, mut elements: Vec<RawElement>, mut info: Vec<(String, String)>, warnings: Vec<String>, format: &str) -> Result<RawModel, String> {
+pub(crate) fn finish(path: &str, mut elements: Vec<RawElement>, mut info: Vec<(String, String)>, warnings: Vec<String>, format: &str) -> Result<RawModel, String> {
     elements.retain(|e| !e.tris.is_empty());
     if elements.is_empty() {
         return Err(format!("{}: no 3D geometry found (only 2D or unsupported objects?).", crate::file_name(path)));
     }
     info.insert(0, ("Format".into(), format.into()));
-    Ok(RawModel { elements, info, warnings })
+    Ok(RawModel { lines: None, elements, info, warnings })
 }
 
 // ====================================================================== OBJ
@@ -561,7 +561,7 @@ impl Ent {
 }
 
 /// AutoCAD Color Index -> RGB (standard palette, approximated for 10..249).
-fn aci(i: i64) -> [u8; 4] {
+pub(crate) fn aci(i: i64) -> [u8; 4] {
     let c: [u8; 3] = match i {
         1 => [230, 50, 50],
         2 => [235, 220, 60],
@@ -600,7 +600,7 @@ fn aci(i: i64) -> [u8; 4] {
 }
 
 /// The object coordinate system (OCS) for normal `n` - the AutoCAD "arbitrary axis" algorithm.
-fn ocs_matrix(n: DVec3) -> DMat4 {
+pub(crate) fn ocs_matrix(n: DVec3) -> DMat4 {
     let n = n.normalize_or(DVec3::Z);
     if n.abs_diff_eq(DVec3::Z, 1e-12) {
         return DMat4::IDENTITY;
@@ -608,219 +608,6 @@ fn ocs_matrix(n: DVec3) -> DMat4 {
     let ax = if n.x.abs() < 1.0 / 64.0 && n.y.abs() < 1.0 / 64.0 { DVec3::Y.cross(n) } else { DVec3::Z.cross(n) }.normalize();
     let ay = n.cross(ax).normalize();
     DMat4::from_cols(ax.extend(0.0), ay.extend(0.0), n.extend(0.0), glam::DVec4::W)
-}
-
-struct DxfCtx {
-    blocks: HashMap<String, (DVec3, Vec<Ent>)>,
-    layer_col: HashMap<String, [u8; 4]>,
-    unsupported: HashMap<String, usize>,
-    /// triangulated ACIS solids (crate::acis), by entity handle
-    acis: crate::acis::AcisMeshes,
-}
-
-impl DxfCtx {
-    fn color(&self, e: &Ent, layer: &str, inherited: [u8; 4], on_layer0_in_block: bool) -> [u8; 4] {
-        if let Some(tc) = e.i(420) {
-            return [((tc >> 16) & 255) as u8, ((tc >> 8) & 255) as u8, (tc & 255) as u8, 255];
-        }
-        match e.i(62) {
-            Some(0) => inherited,
-            // layer "0" inside a block takes the properties of the insert (AutoCAD rule)
-            Some(256) | None if on_layer0_in_block => inherited,
-            Some(256) | None => self.layer_col.get(layer).copied().unwrap_or(inherited),
-            Some(c) => aci(c.abs()),
-        }
-    }
-
-    fn tris(&mut self, e: &Ent, xf: &DMat4, inh_col: [u8; 4], inh_layer: &str, depth: u32, out: &mut Vec<Tri>) {
-        let mut layer = e.s(8).unwrap_or("0").to_string();
-        let l0 = layer == "0" && depth > 0;
-        if l0 {
-            layer = inh_layer.to_string();
-        }
-        let col = self.color(e, &layer, inh_col, l0);
-        let mut push = |a: DVec3, b: DVec3, c: DVec3, out: &mut Vec<Tri>| {
-            let t = [xf.transform_point3(a), xf.transform_point3(b), xf.transform_point3(c)];
-            if valid(&t) {
-                out.push((t, col));
-            }
-        };
-        let thick = e.f(39).unwrap_or(0.0);
-        let ext = DVec3::new(e.f(210).unwrap_or(0.0), e.f(220).unwrap_or(0.0), e.f(230).unwrap_or(1.0)).normalize_or(DVec3::Z);
-        type PushTri<'a> = dyn FnMut(DVec3, DVec3, DVec3, &mut Vec<Tri>) + 'a;
-        let wall = |a: DVec3, b: DVec3, out: &mut Vec<Tri>, push: &mut PushTri<'_>| {
-            let up = ext * thick;
-            push(a, b, b + up, out);
-            push(a, b + up, a + up, out);
-        };
-        match e.ty.as_str() {
-            "3DFACE" => {
-                let (a, b, c, d) = (e.p(10), e.p(11), e.p(12), e.p(13));
-                push(a, b, c, out);
-                if (d - c).length_squared() > 1e-12 {
-                    push(a, c, d, out);
-                }
-            }
-            "SOLID" | "TRACE" => {
-                let z = e.f(30).unwrap_or(0.0);
-                let q = |c: i32| DVec3::new(e.f(c).unwrap_or(0.0), e.f(c + 10).unwrap_or(0.0), z);
-                let (a, b, c, d) = (q(10), q(11), q(12), q(13));
-                push(a, b, c, out);
-                push(b, d, c, out);
-            }
-            "LINE" if thick.abs() > 1e-9 => wall(e.p(10), e.p(11), out, &mut push),
-            "LWPOLYLINE" if thick.abs() > 1e-9 => {
-                let z = e.f(38).unwrap_or(0.0);
-                let xs = e.all_f(10);
-                let ys = e.all_f(20);
-                let pts: Vec<DVec3> = xs.iter().zip(ys.iter()).map(|(x, y)| DVec3::new(*x, *y, z)).collect();
-                let closed = e.i(70).unwrap_or(0) & 1 == 1;
-                let n = pts.len();
-                for i in 0..n.saturating_sub(if closed { 0 } else { 1 }) {
-                    wall(pts[i], pts[(i + 1) % n], out, &mut push);
-                }
-            }
-            "CIRCLE" if thick.abs() > 1e-9 => {
-                let (c, r) = (e.p(10), e.f(40).unwrap_or(0.0));
-                let n = 24;
-                for i in 0..n {
-                    let a0 = std::f64::consts::TAU * i as f64 / n as f64;
-                    let a1 = std::f64::consts::TAU * (i + 1) as f64 / n as f64;
-                    wall(c + DVec3::new(r * a0.cos(), r * a0.sin(), 0.0), c + DVec3::new(r * a1.cos(), r * a1.sin(), 0.0), out, &mut push);
-                }
-            }
-            "POLYLINE" => {
-                let flag = e.i(70).unwrap_or(0);
-                if flag & 64 != 0 {
-                    // polyface mesh
-                    let vs: Vec<DVec3> = e.children.iter().filter(|v| v.i(70).unwrap_or(0) & 64 != 0).map(|v| v.p(10)).collect();
-                    for f in e.children.iter().filter(|v| v.i(70).unwrap_or(0) & 128 != 0 && v.i(70).unwrap_or(0) & 64 == 0) {
-                        let idx: Vec<usize> = [71, 72, 73, 74].iter().filter_map(|c| f.i(*c)).filter(|i| *i != 0).map(|i| i.unsigned_abs() as usize - 1).filter(|i| *i < vs.len()).collect();
-                        for k in 1..idx.len().saturating_sub(1) {
-                            push(vs[idx[0]], vs[idx[k]], vs[idx[k + 1]], out);
-                        }
-                    }
-                } else if flag & 16 != 0 {
-                    // polygon M x N mesh
-                    let (m, n) = (e.i(71).unwrap_or(0) as usize, e.i(72).unwrap_or(0) as usize);
-                    let vs: Vec<DVec3> = e.children.iter().map(|v| v.p(10)).collect();
-                    if m * n <= vs.len() {
-                        for i in 0..m.saturating_sub(1) {
-                            for j in 0..n.saturating_sub(1) {
-                                let (a, b, c, d) = (vs[i * n + j], vs[i * n + j + 1], vs[(i + 1) * n + j + 1], vs[(i + 1) * n + j]);
-                                push(a, b, c, out);
-                                push(a, c, d, out);
-                            }
-                        }
-                    }
-                } else if thick.abs() > 1e-9 {
-                    let vs: Vec<DVec3> = e.children.iter().map(|v| v.p(10)).collect();
-                    let closed = flag & 1 == 1;
-                    let n = vs.len();
-                    for i in 0..n.saturating_sub(if closed { 0 } else { 1 }) {
-                        wall(vs[i], vs[(i + 1) % n], out, &mut push);
-                    }
-                }
-            }
-            "MESH" => {
-                let xs = e.all_f(10);
-                let ys = e.all_f(20);
-                let zs = e.all_f(30);
-                let vs: Vec<DVec3> = (0..xs.len().min(ys.len()).min(zs.len())).map(|i| DVec3::new(xs[i], ys[i], zs[i])).collect();
-                let list: Vec<i64> = e.codes.iter().filter(|x| x.0 == 90).filter_map(|x| x.1.trim().parse().ok()).collect();
-                // the first 90 values are counts of other lists in some files - faces follow code 93
-                let start = e.codes.iter().position(|x| x.0 == 93).map(|p| e.codes[..p].iter().filter(|x| x.0 == 90).count()).unwrap_or(0);
-                let mut i = start;
-                while i < list.len() {
-                    let n = list[i] as usize;
-                    if n < 3 || i + n > list.len() {
-                        break;
-                    }
-                    let f: Vec<usize> = list[i + 1..(i + 1 + n).min(list.len())].iter().map(|v| *v as usize).filter(|v| *v < vs.len()).collect();
-                    for k in 1..f.len().saturating_sub(1) {
-                        push(vs[f[0]], vs[f[k]], vs[f[k + 1]], out);
-                    }
-                    i += n + 1;
-                }
-            }
-            "INSERT" => {
-                if depth > 16 {
-                    return;
-                }
-                let name = e.s(2).unwrap_or("").to_string();
-                let Some((base, ents)) = self.blocks.get(&name).cloned() else { return };
-                let s = DVec3::new(e.f(41).unwrap_or(1.0), e.f(42).unwrap_or(1.0), e.f(43).unwrap_or(1.0));
-                let rot = e.f(50).unwrap_or(0.0).to_radians();
-                // the insertion point is in the OCS of the normal (210/220/230) - e.g. lying Plant 3D nozzles
-                let m = *xf * ocs_matrix(ext) * DMat4::from_translation(e.p(10)) * DMat4::from_rotation_z(rot) * DMat4::from_scale(s) * DMat4::from_translation(-base);
-                for c in &ents {
-                    self.tris(c, &m, col, &layer, depth + 1, out);
-                }
-            }
-            t if crate::acis::DXF_TYPES.contains(&t) => {
-                let h = e.s(5).unwrap_or("").trim().to_uppercase();
-                match self.acis.meshes.get(&h) {
-                    Some(m) => {
-                        // mirrored insert: we keep the normals pointing outwards
-                        let flip = xf.determinant() < 0.0;
-                        for t in &m.tris {
-                            if flip {
-                                push(t[0], t[2], t[1], out);
-                            } else {
-                                push(t[0], t[1], t[2], out);
-                            }
-                        }
-                    }
-                    None => *self.unsupported.entry(e.ty.clone()).or_default() += 1,
-                }
-            }
-            _ => {}
-        }
-    }
-}
-
-/// XDATA (extended data of other applications): group "XData <application>", values in order; those of
-/// the form "Name=Value" / "Name: Value" become named properties.
-fn xdata_props(e: &Ent) -> Vec<Prop> {
-    let mut out = Vec::new();
-    let mut app: Option<String> = None;
-    let mut k = 0;
-    let mut i = 0;
-    while i < e.codes.len() {
-        let (c, v) = (e.codes[i].0, e.codes[i].1.trim());
-        match c {
-            1001 => {
-                app = Some(v.to_string());
-                k = 0;
-            }
-            _ if app.is_none() => {}
-            1002 => {} // { } lists - ignored as structure, the values inside them are kept
-            1000 | 1003 | 1005 | 1040 | 1041 | 1042 | 1070 | 1071 => {
-                if !v.is_empty() && out.len() < 200 {
-                    let g = format!("XData {}", app.as_deref().unwrap_or(""));
-                    if c == 1000 {
-                        if let Some((n, val)) = v.split_once('=').or_else(|| v.split_once(": ")).filter(|(n, _)| !n.trim().is_empty() && n.len() <= 40) {
-                            out.push(prop(&g, n.trim(), val.trim().to_string()));
-                            i += 1;
-                            continue;
-                        }
-                    }
-                    k += 1;
-                    out.push(prop(&g, &format!("Value {k}"), v.to_string()));
-                }
-            }
-            1010..=1013 => {
-                // point: 10xx / 10xx+10 / 10xx+20
-                let y = e.codes.get(i + 1).filter(|x| x.0 == c + 10).map(|x| x.1.trim().to_string()).unwrap_or_default();
-                let z = e.codes.get(i + 2).filter(|x| x.0 == c + 20).map(|x| x.1.trim().to_string()).unwrap_or_default();
-                k += 1;
-                out.push(prop(&format!("XData {}", app.as_deref().unwrap_or("")), &format!("Point {k}"), format!("{v}, {y}, {z}")));
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    out
 }
 
 fn dxf_entities(pairs: &[(i32, String)], start: usize) -> (Vec<Ent>, usize) {
@@ -883,301 +670,39 @@ pub fn read_cut_plane_meta(path: &str) -> Option<(usize, f32, bool, glam::DVec3)
 }
 
 pub fn load_dxf(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
-    load_dxf_with(path, progress, None, Vec::new())
+    // the same reader as DWG (acadrust): blocks, attributes, XDATA, ACIS, Plant 3D, without parsing text here
+    progress(0.05, "Reading DXF");
+    match acadrust::DxfReader::from_file(path).and_then(|r| r.read()) {
+        Ok(doc) => {
+            let acis = crate::acis::mesh_document(&doc, &|f, s| progress(0.1 + f * 0.3, s));
+            let plant = crate::plant3d::collect(&doc);
+            crate::cad3d::to_model(&doc, &crate::file_name(path), progress, acis, plant).map(|mut m| {
+                if let Some(f) = m.info.iter_mut().find(|(k, _)| k == "Format") {
+                    f.1 = "DXF".into();
+                }
+                m
+            })
+        }
+        Err(e) => Err(format!("{}: this DXF cannot be read ({e}). Save it again from AutoCAD (ASCII DXF 2000 or newer) or as DWG.", crate::file_name(path))),
+    }
 }
 
-/// `acis`: the already triangulated ACIS solids (DWG). Without them, if the DXF has ACIS entities, we read them
-/// with acadrust (SAT in groups 1 / 3 or SAB in the ACDSDATA section) and translate them here.
-/// `plant`: the Plant 3D objects / custom entities from the DWG (`crate::plant3d`), one element each.
-fn load_dxf_with(path: &str, progress: &dyn Fn(f32, &str), acis: Option<crate::acis::AcisMeshes>, plant: Vec<crate::plant3d::PlantObject>) -> Result<RawModel, String> {
-    progress(0.05, "Reading DXF");
-    let d = std::fs::read(path).map_err(|e| format!("Cannot read the file: {e}"))?;
-    if d.starts_with(b"AutoCAD Binary DXF") {
-        return Err("Binary DXF is not supported - save as ASCII DXF.".into());
-    }
-    let text = String::from_utf8_lossy(&d);
-    let lines: Vec<&str> = text.lines().collect();
-    let mut pairs: Vec<(i32, String)> = Vec::with_capacity(lines.len() / 2);
-    for k in (0..lines.len().saturating_sub(1)).step_by(2) {
-        if let Ok(c) = lines[k].trim().parse::<i32>() {
-            pairs.push((c, lines[k + 1].trim_end().to_string()));
+/// The group-code / value pairs of an ASCII DXF, in one pass over the bytes (lines end with LF or CRLF; a line that
+/// is not a number where a code is expected skips its pair).
+fn dxf_pairs(d: &[u8]) -> Vec<(i32, String)> {
+    let mut pairs: Vec<(i32, String)> = Vec::with_capacity(d.len() / 24);
+    let mut lines = d.split(|b| *b == b'\n').map(|l| l.strip_suffix(b"\r").unwrap_or(l));
+    while let (Some(code), Some(value)) = (lines.next(), lines.next()) {
+        if let Some(c) = std::str::from_utf8(code).ok().and_then(|c| c.trim().parse::<i32>().ok()) {
+            pairs.push((c, String::from_utf8_lossy(value).trim_end().to_string()));
         }
     }
-    progress(0.3, "Reading DXF sections");
-    let has_acis = acis.is_none() && pairs.iter().any(|(c, v)| *c == 0 && crate::acis::DXF_TYPES.contains(&v.as_str()));
-    let mut ctx = DxfCtx { blocks: HashMap::new(), layer_col: HashMap::new(), unsupported: HashMap::new(), acis: acis.unwrap_or_default() };
-    if has_acis {
-        progress(0.1, "Reading ACIS solids");
-        match acadrust::DxfReader::from_file(path).and_then(|r| r.read()) {
-            Ok(doc) => ctx.acis = crate::acis::mesh_document(&doc, &|f, s| progress(0.1 + f * 0.2, s)),
-            Err(e) => {
-                ctx.acis.failed.insert(format!("DXF could not be read for ACIS data: {e}"), 1);
-            }
-        }
-    }
-    let mut insunits = 0i64;
-    let mut entities: Vec<Ent> = Vec::new();
-    let mut block_by_handle: HashMap<String, String> = HashMap::new();
-    let mut i = 0;
-    while i < pairs.len() {
-        if pairs[i] == (0, "SECTION".to_string()) && i + 1 < pairs.len() {
-            let name = pairs[i + 1].1.clone();
-            i += 2;
-            match name.as_str() {
-                "HEADER" => {
-                    while i < pairs.len() && pairs[i] != (0, "ENDSEC".to_string()) {
-                        if pairs[i] == (9, "$INSUNITS".to_string()) && i + 1 < pairs.len() {
-                            insunits = pairs[i + 1].1.trim().parse().unwrap_or(0);
-                        }
-                        i += 1;
-                    }
-                }
-                "TABLES" => {
-                    let (ents, j) = dxf_entities(&pairs, i);
-                    for e in ents.iter().filter(|e| e.ty == "LAYER") {
-                        if let Some(n) = e.s(2) {
-                            ctx.layer_col.insert(n.to_string(), e.i(420).map(|tc| [((tc >> 16) & 255) as u8, ((tc >> 8) & 255) as u8, (tc & 255) as u8, 255]).unwrap_or_else(|| aci(e.i(62).unwrap_or(7).abs())));
-                        }
-                    }
-                    i = j;
-                }
-                "BLOCKS" => {
-                    while i < pairs.len() && pairs[i] != (0, "ENDSEC".to_string()) {
-                        if pairs[i] == (0, "BLOCK".to_string()) {
-                            let mut hdr = Ent::default();
-                            i += 1;
-                            while i < pairs.len() && pairs[i].0 != 0 {
-                                hdr.codes.push(pairs[i].clone());
-                                i += 1;
-                            }
-                            let (ents, j) = dxf_entities(&pairs, i);
-                            i = j;
-                            if let Some(n) = hdr.s(2) {
-                                // BLOCK: 330 = the owner BLOCK_RECORD (referenced by Plant 3D objects)
-                                if let Some(h) = hdr.s(330) {
-                                    block_by_handle.insert(h.trim().to_uppercase(), n.to_string());
-                                }
-                                ctx.blocks.insert(n.to_string(), (hdr.p(10), ents));
-                            }
-                        }
-                        i += 1;
-                    }
-                }
-                "ENTITIES" => {
-                    let (ents, j) = dxf_entities(&pairs, i);
-                    entities = ents;
-                    i = j;
-                }
-                _ => {}
-            }
-        }
-        i += 1;
-    }
-    progress(0.5, "Generating DXF geometry");
-    let scale = match insunits {
-        1 => 0.0254,
-        2 => 0.3048,
-        4 => 0.001,
-        5 => 0.01,
-        6 => 1.0,
-        _ => 0.0,
-    };
-    let xf = DMat4::IDENTITY;
-    let mut layers: HashMap<String, Vec<Tri>> = HashMap::new();
-    let mut elements: Vec<RawElement> = Vec::new();
-    let n = entities.len().max(1);
-    for (k, e) in entities.iter().enumerate() {
-        if k % 5000 == 0 {
-            progress(0.5 + 0.45 * k as f32 / n as f32, "Generating DXF geometry");
-        }
-        let layer = e.s(8).unwrap_or("0").to_string();
-        let mut out = Vec::new();
-        ctx.tris(e, &xf, [215, 215, 215, 255], &layer, 0, &mut out);
-        if out.is_empty() {
-            continue;
-        }
-        if e.ty == "INSERT" {
-            let bn = e.s(2).unwrap_or("").to_string();
-            let p = e.p(10);
-            let mut props = vec![
-                prop("Element", "Name", bn.clone()),
-                prop("Element", "Block", bn.clone()),
-                prop("Element", "Layer", layer.clone()),
-                prop("Element", "Handle", e.s(5).unwrap_or("").to_string()),
-                prop("Element", "Insertion point", format!("{:.3}, {:.3}, {:.3}", p.x, p.y, p.z)),
-                prop("Element", "Rotation", format!("{}°", e.f(50).unwrap_or(0.0))),
-            ];
-            // block attributes (ATTRIB after INSERT, until SEQEND): tag = value
-            let mut title: Option<String> = None;
-            for a in entities[k + 1..].iter().take_while(|a| a.ty == "ATTRIB") {
-                let (Some(tag), Some(val)) = (a.s(2), a.s(1)) else { continue };
-                let (tag, val) = (tag.trim(), val.trim());
-                if tag.is_empty() {
-                    continue;
-                }
-                if title.is_none() && !val.is_empty() && ["NAME", "TAG", "NUME", "ID", "MARK", "NUMBER"].contains(&tag.to_ascii_uppercase().as_str()) {
-                    title = Some(val.to_string());
-                }
-                props.push(prop("Attributes", tag, val.to_string()));
-            }
-            props.extend(xdata_props(e));
-            let label = title.map(|t| format!("{bn} {t}")).unwrap_or_else(|| bn.clone());
-            let mut el = elem(label, "Block", &layer, props, out);
-            el.guid = e.s(5).unwrap_or("").to_string();
-            elements.push(el);
-        } else if crate::acis::DXF_TYPES.contains(&e.ty.as_str()) {
-            // one element per ACIS solid: storey = the layer, the entity colour
-            let h = e.s(5).unwrap_or("").trim().to_uppercase();
-            let kind = match e.ty.as_str() {
-                "3DSOLID" => "3D Solid",
-                "REGION" => "Region",
-                "BODY" => "Body",
-                _ => "Surface",
-            };
-            let name = format!("{kind} {h}");
-            let mut props = vec![
-                prop("Element", "Name", name.clone()),
-                prop("Element", "Layer", layer.clone()),
-                prop("Element", "Handle", h.clone()),
-                prop("Element", "Entity", e.ty.clone()),
-            ];
-            props.extend(xdata_props(e));
-            if let Some(m) = ctx.acis.meshes.get(&h) {
-                props.push(prop("ACIS", "Faces", m.faces.to_string()));
-                props.push(prop("ACIS", "Closed solids", m.solids.to_string()));
-                if m.faces_failed > 0 {
-                    props.push(prop("ACIS", "Faces not translated", m.faces_failed.to_string()));
-                }
-            }
-            let mut el = elem(name, kind, &layer, props, out);
-            el.guid = h;
-            elements.push(el);
-        } else {
-            layers.entry(layer).or_default().extend(out);
-        }
-    }
-    // Plant 3D objects: the catalog blocks (Plant3DCatalogItem_* / *U*) placed with the transforms
-    // from the proxy graphics + the proxy faces (pipe, beams); one element per object
-    let (mut plant_shown, mut plant_missing, mut plant_unplaced) = (0usize, 0usize, 0usize);
-    let plant_total = plant.len();
-    for o in plant {
-        let mut e = Ent { ty: "PLANT3D".into(), ..Default::default() };
-        e.codes.push((8, o.layer.clone()));
-        e.codes.push((5, o.handle.clone()));
-        match o.color {
-            acadrust::types::Color::Index(i) => e.codes.push((62, i.to_string())),
-            acadrust::types::Color::ByBlock => e.codes.push((62, "0".into())),
-            acadrust::types::Color::Rgb { r, g, b } => e.codes.push((420, ((r as i64) << 16 | (g as i64) << 8 | b as i64).to_string())),
-            _ => {}
-        }
-        let col = ctx.color(&e, &o.layer, [215, 215, 215, 255], false);
-        let mut out: Vec<Tri> = Vec::new();
-        let mut names: Vec<String> = Vec::new();
-        for pb in &o.blocks {
-            // by handle (the *U* names can change when the DXF is written), then by name
-            let bn = block_by_handle.get(&pb.record).unwrap_or(&pb.name);
-            let Some((base, ents)) = ctx.blocks.get(bn).cloned() else {
-                plant_missing += 1;
-                continue;
-            };
-            let m = pb.xf * DMat4::from_translation(-base);
-            for c in &ents {
-                ctx.tris(c, &m, col, &o.layer, 1, &mut out);
-            }
-            if !names.contains(&pb.name) {
-                names.push(pb.name.clone());
-            }
-        }
-        out.extend(o.tris.iter().filter(|t| valid(t)).map(|t| (*t, col)));
-        plant_unplaced += o.unplaced;
-        if out.is_empty() {
-            continue;
-        }
-        plant_shown += 1;
-        let label = crate::plant3d::class_label(&o.class);
-        let name = format!("{label} {}", o.handle);
-        let mut props = vec![
-            prop("Element", "Name", name.clone()),
-            prop("Element", "Layer", o.layer.clone()),
-            prop("Element", "Handle", o.handle.clone()),
-            prop("Element", "Entity", o.class.clone()),
-        ];
-        if o.blocks.is_empty() && crate::plant3d::is_line_structure(&o.class) {
-            props.push(prop("Plant 3D", "Geometry", "Approximated: tubes along the proxy-graphics lines".to_string()));
-        }
-        if !names.is_empty() {
-            props.push(prop("Plant 3D", "Catalog blocks", names.join(", ")));
-            props.push(prop("Plant 3D", "Placed parts", o.blocks.len().to_string()));
-        }
-        let mut el = elem(name, &label, &o.layer, props, out);
-        el.guid = o.handle;
-        elements.push(el);
-    }
-    let mut lk: Vec<String> = layers.keys().cloned().collect();
-    lk.sort();
-    for l in lk {
-        let Some(t) = layers.remove(&l) else { continue };
-        elements.push(elem(format!("Layer {l}"), "Layer geometry", &l, vec![prop("Element", "Name", format!("Layer {l}")), prop("Element", "Layer", l.clone())], t));
-    }
-    let mut warnings = Vec::new();
-    // only the solids that really could not be translated (translated ones no longer generate warnings)
-    let mut skipped: Vec<(&String, &usize)> = ctx.unsupported.iter().collect();
-    skipped.sort_by(|a, b| a.0.cmp(b.0));
-    let why = ctx.acis.failure_summary();
-    for (t, c) in skipped {
-        warnings.push(format!(
-            "{c} × {t} (ACIS) could not be translated{} - in AutoCAD use EXPORT to IFC or convert them to meshes (MESHSMOOTH).",
-            if why.is_empty() { String::new() } else { format!(": {why}") }
-        ));
-    }
-    if ctx.acis.partial > 0 {
-        let types: Vec<&str> = ctx.acis.unsupported.keys().map(|s| s.as_str()).collect();
-        warnings.push(format!(
-            "{} ACIS solid(s) shown partially: {} face(s) not translated{}.",
-            ctx.acis.partial,
-            ctx.acis.faces_failed,
-            if types.is_empty() { String::new() } else { format!(" ({})", types.join(", ")) }
-        ));
-    }
-    let s = if scale > 0.0 {
-        scale
-    } else {
-        let all: Vec<[DVec3; 3]> = elements.iter().flat_map(|e| e.tris.iter().copied()).collect();
-        unit_guess(&all, &mut warnings)
-    };
-    if s != 1.0 {
-        for e in elements.iter_mut() {
-            for t in e.tris.iter_mut() {
-                *t = t.map(|p| p * s);
-            }
-        }
-    }
-    let mut info = vec![("Units".into(), format!("{s} m")), ("Blocks".into(), ctx.blocks.len().to_string()), ("Layers".into(), ctx.layer_col.len().to_string())];
-    if ctx.acis.total > 0 {
-        info.push(("ACIS solids".into(), format!("{} of {} translated (built-in reader, OpenCascade)", ctx.acis.translated_count(), ctx.acis.total)));
-    }
-    if plant_total > 0 {
-        info.push(("Plant 3D objects".into(), format!("{plant_shown} shown (catalog blocks placed from proxy graphics)")));
-    }
-    if plant_missing + plant_unplaced > 0 {
-        warnings.push(format!("{} Plant 3D part(s) could not be placed (catalog block missing or without a transform).", plant_missing + plant_unplaced));
-    }
-    let r = finish(path, elements, info, warnings, "DXF");
-    match r {
-        Err(_) if !ctx.unsupported.is_empty() => Err(format!(
-            "The drawing only contains ACIS solids ({}) that could not be translated{}. Export to IFC from AutoCAD / Civil 3D, or convert them to meshes.",
-            ctx.unsupported.keys().cloned().collect::<Vec<_>>().join(", "),
-            if why.is_empty() { String::new() } else { format!(" ({why})") }
-        )),
-        o => o,
-    }
+    pairs
 }
 
 // ====================================================================== external converters
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Tools {
-    #[serde(default)]
-    pub oda: String,
     /// nwd2bimc.exe (ManageBIM for Navisworks): opens NWD / NWC / NWF / RVT through the installed Navisworks
     #[serde(default)]
     pub navisworks: String,
@@ -1196,46 +721,8 @@ fn tools() -> Tools {
     TOOLS.read().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default()
 }
 
-fn on_path(names: &[&str]) -> Option<String> {
-    let path = std::env::var_os("PATH")?;
-    for dir in std::env::split_paths(&path) {
-        for n in names {
-            let p = dir.join(n);
-            if p.is_file() {
-                return Some(p.to_string_lossy().to_string());
-            }
-        }
-    }
-    None
-}
-
-/// Newest match of `<root>\<dir prefix>*\<sub>`
-fn find_in(roots: &[PathBuf], prefix: &str, sub: &[&str]) -> Option<String> {
-    let mut found: Vec<PathBuf> = Vec::new();
-    for r in roots {
-        if let Ok(rd) = std::fs::read_dir(r) {
-            for e in rd.flatten() {
-                let n = e.file_name().to_string_lossy().to_lowercase();
-                if n.starts_with(&prefix.to_lowercase()) {
-                    for s in sub {
-                        let p = e.path().join(s);
-                        if p.is_file() {
-                            found.push(p);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    found.sort();
-    found.pop().map(|p| p.to_string_lossy().to_string())
-}
-
 pub fn detect_tools() -> Tools {
-    let pf: Vec<PathBuf> = ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)", "LOCALAPPDATA"].iter().filter_map(|v| std::env::var_os(v).map(PathBuf::from)).collect();
-    let pf_oda: Vec<PathBuf> = pf.iter().map(|p| p.join("ODA")).collect();
     Tools {
-        oda: find_in(&pf_oda, "ODAFileConverter", &["ODAFileConverter.exe"]).or_else(|| on_path(&["ODAFileConverter", "ODAFileConverter.exe"])).unwrap_or_default(),
         navisworks: find_nwd2bimc().unwrap_or_default(),
         navis_year: 0,
     }
@@ -1428,15 +915,6 @@ pub fn ext_of(path: &str) -> String {
     Path::new(path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
 }
 
-fn run(mut c: std::process::Command, what: &str) -> Result<String, String> {
-    let out = c.output().map_err(|e| format!("{what} could not be started: {e}"))?;
-    let log = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    if let Some(l) = log.lines().find(|l| l.contains("BIMRUST_ERROR")) {
-        return Err(format!("{what}: {}", l.replace("BIMRUST_ERROR", "").trim()));
-    }
-    Ok(log)
-}
-
 fn file_name_of(path: &str) -> String {
     Path::new(path).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string())
 }
@@ -1484,11 +962,6 @@ pub fn convert_dwg(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel,
             }
         }
     }
-    if !t.oda.is_empty() && Path::new(&t.oda).is_file() {
-        if let Ok(m) = convert_dwg_oda(&t.oda, path, progress) {
-            return Ok(with_note(m, &notes));
-        }
-    }
     native
 }
 
@@ -1497,21 +970,26 @@ pub fn convert_dwg(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel,
 /// are translated to OpenCascade B-rep and triangulated (`crate::acis`); only those that fail are reported.
 /// Autodesk Plant 3D objects (custom entities, "UNKNOWN" in acadrust) are placed from their proxy graphics
 /// and from the references to the catalog blocks (`crate::plant3d`).
-pub fn convert_dwg_native(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
+/// Opens a DWG with the built-in reader. Damaged / unknown records (e.g. some large Plant 3D DWGs): read again in
+/// recovery mode, which skips what cannot be decoded instead of giving up the whole file - the second value is then
+/// the reason.
+pub fn open_dwg(path: &str) -> Result<(acadrust::CadDocument, Option<String>), String> {
     use acadrust::DwgReader;
-    progress(0.05, "Reading DWG (built-in reader)");
     let mut reader = DwgReader::from_mmap(path).map_err(|e| format!("Cannot open the DWG: {e}"))?;
-    let (doc, recovered) = match reader.read() {
-        Ok(d) => (d, None),
-        // corrupt / unknown records (e.g. some large Plant 3D DWGs): we re-read in recovery mode,
-        // which skips the objects that cannot be decoded instead of abandoning the whole file
+    match reader.read() {
+        Ok(d) => Ok((d, None)),
         Err(e) => {
-            progress(0.1, "Reading DWG (recovery mode)");
             let mut r = DwgReader::from_mmap(path).map_err(|e| format!("Cannot open the DWG: {e}"))?;
             r.options.failsafe = true;
-            (r.read().map_err(|e2| format!("Cannot read the DWG: {e} (recovery: {e2})"))?, Some(e.to_string()))
+            let d = r.read().map_err(|e2| format!("Cannot read the DWG: {e} (recovery: {e2})"))?;
+            Ok((d, Some(e.to_string())))
         }
-    };
+    }
+}
+
+pub fn convert_dwg_native(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
+    progress(0.05, "Reading DWG (built-in reader)");
+    let (doc, recovered) = open_dwg(path)?;
     let mut m = convert_dwg_doc(doc, &file_name_of(path), progress)?;
     attach_plant_db(&mut m, Path::new(path), progress);
     if let Some(e) = recovered {
@@ -1550,20 +1028,14 @@ fn custom_not_shown(doc: &acadrust::CadDocument, shown: &std::collections::HashS
 /// Like `convert_dwg_native`, for an acadrust document already read (or built in memory, in tests).
 /// `name` = the file name, used in messages.
 pub fn convert_dwg_doc(doc: acadrust::CadDocument, name: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
-    use acadrust::DxfWriter;
     let acis = crate::acis::mesh_document(&doc, &|f, s| progress(0.2 + f * 0.2, s));
     let plant = crate::plant3d::collect(&doc);
     let shown: std::collections::HashSet<String> = plant.iter().map(|o| o.handle.clone()).collect();
     let (hidden, hidden_by) = custom_not_shown(&doc, &shown);
-    progress(0.4, "Converting DWG geometry");
-    let dxf = DxfWriter::new(&doc).write_to_vec().map_err(|e| format!("Cannot convert the DWG: {e}"))?;
+    progress(0.4, "Building the 3D model");
+    // straight from the document: no converter, no DXF text in between
+    let r = crate::cad3d::to_model(&doc, "model.dxf", &|f, s| progress(0.45 + f * 0.5, s), acis, plant);
     drop(doc);
-    let dir = temp_dir("dwgnative")?;
-    let tmp = dir.join("model.dxf");
-    std::fs::write(&tmp, &dxf).map_err(|e| e.to_string())?;
-    drop(dxf);
-    let r = load_dxf_with(&tmp.to_string_lossy(), &|f, s| progress(0.45 + f * 0.5, s), Some(acis), plant);
-    let _ = std::fs::remove_dir_all(&dir);
     // the DXF loader messages refer to the temporary file: we put them under the DWG name
     let mut m = r.map_err(|e| {
         let e = e.replace("model.dxf", name);
@@ -1582,35 +1054,10 @@ pub fn convert_dwg_doc(doc: acadrust::CadDocument, name: &str, progress: &dyn Fn
     Ok(m)
 }
 
-fn convert_dwg_oda(oda: &str, path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
-    let t = Tools { oda: oda.to_string(), ..Default::default() };
-    progress(0.1, "Converting DWG with ODA File Converter");
-    let dir = temp_dir("dwg")?;
-    let (ind, outd) = (dir.join("in"), dir.join("out"));
-    std::fs::create_dir_all(&ind).map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&outd).map_err(|e| e.to_string())?;
-    let name = Path::new(path).file_name().ok_or("bad path")?;
-    std::fs::copy(path, ind.join(name)).map_err(|e| format!("Cannot copy the DWG: {e}"))?;
-    let mut c = cmd(&t.oda);
-    c.arg(&ind).arg(&outd).arg("ACAD2018").arg("DXF").arg("0").arg("1").arg("*.DWG");
-    run(c, "ODA File Converter")?;
-    let dxf = std::fs::read_dir(&outd).ok().and_then(|rd| rd.flatten().map(|e| e.path()).find(|p| ext_of(&p.to_string_lossy()) == "dxf")).ok_or("ODA File Converter did not produce a DXF.")?;
-    let r = load_dxf(&dxf.to_string_lossy(), &|f, s| progress(0.3 + f * 0.65, s));
-    let _ = std::fs::remove_dir_all(&dir);
-    r.map(|mut m| {
-        m.info.insert(0, ("Converted from".into(), "DWG (ODA File Converter)".into()));
-        m
-    })
-}
-
-/// DXF -> DWG with ODA File Converter (free, installed separately). Returns the DWG path.
-/// DXF -> DWG. By default with the built-in DWG writer (acadrust, AutoCAD 2018 / AC1032), no other programs;
-/// ODA File Converter (if installed) remains only as a fallback. The written DWG is re-read as a check.
+/// DXF -> DWG with the built-in DWG writer (acadrust, AutoCAD 2018 / AC1032), no other program. Returns the DWG
+/// path; the written DWG is re-read as a check.
 pub fn dxf_to_dwg(dxf: &str) -> Result<String, String> {
-    match dxf_to_dwg_native(dxf) {
-        Ok(p) => Ok(p),
-        Err(native) => dxf_to_dwg_oda(dxf).map_err(|oda| format!("{native}; {oda}")),
-    }
+    dxf_to_dwg_native(dxf)
 }
 
 /// the built-in DWG writer; checks the result by re-reading it (the same number of entities)
@@ -1628,41 +1075,6 @@ pub fn dxf_to_dwg_native(dxf: &str) -> Result<String, String> {
     Ok(out.to_string_lossy().to_string())
 }
 
-fn dxf_to_dwg_oda(dxf: &str) -> Result<String, String> {
-    let oda = tools().oda;
-    if oda.is_empty() || !Path::new(&oda).is_file() {
-        return Err("ODA File Converter is not installed".into());
-    }
-    let src = Path::new(dxf);
-    let dir = src.parent().ok_or("bad path")?;
-    let tmp_in = std::env::temp_dir().join(format!("mb_dxf_in_{}", std::process::id()));
-    let tmp_out = std::env::temp_dir().join(format!("mb_dxf_out_{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&tmp_in);
-    let _ = std::fs::remove_dir_all(&tmp_out);
-    std::fs::create_dir_all(&tmp_in).map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&tmp_out).map_err(|e| e.to_string())?;
-    let name = src.file_name().ok_or("bad path")?;
-    std::fs::copy(src, tmp_in.join(name)).map_err(|e| e.to_string())?;
-    let mut c = std::process::Command::new(&oda);
-    c.arg(&tmp_in).arg(&tmp_out).args(["ACAD2018", "DWG", "0", "1", "*.DXF"]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000);
-    }
-    let st = c.status().map_err(|e| format!("ODA File Converter could not start: {e}"))?;
-    let out = tmp_out.join(Path::new(name).with_extension("dwg"));
-    let res = if st.success() && out.is_file() {
-        let dst = dir.join(Path::new(name).with_extension("dwg"));
-        std::fs::copy(&out, &dst).map_err(|e| e.to_string()).map(|_| dst.to_string_lossy().to_string())
-    } else {
-        Err("ODA File Converter did not produce a DWG.".into())
-    };
-    let _ = std::fs::remove_dir_all(&tmp_in);
-    let _ = std::fs::remove_dir_all(&tmp_out);
-    res
-}
-
 // ====================================================================== grids from DWG / DXF
 /// Grids found in a drawing: (label, end 1, end 2) in metres, plus the layers with lines (to choose from).
 pub struct CadGrids {
@@ -1675,17 +1087,8 @@ pub struct CadGrids {
 
 fn dxf_text_of(path: &str) -> Result<String, String> {
     if path.to_lowercase().ends_with(".dwg") {
-        use acadrust::{DwgReader, DxfWriter};
-        let mut reader = DwgReader::from_mmap(path).map_err(|e| format!("Cannot open the DWG: {e}"))?;
-        let doc = match reader.read() {
-            Ok(d) => d,
-            Err(_) => {
-                let mut r = DwgReader::from_mmap(path).map_err(|e| format!("Cannot open the DWG: {e}"))?;
-                r.options.failsafe = true;
-                r.read().map_err(|e| format!("Cannot read the DWG: {e}"))?
-            }
-        };
-        let v = DxfWriter::new(&doc).write_to_vec().map_err(|e| format!("Cannot convert the DWG: {e}"))?;
+        let (doc, _) = open_dwg(path)?;
+        let v = acadrust::DxfWriter::new(&doc).write_to_vec().map_err(|e| format!("Cannot convert the DWG: {e}"))?;
         Ok(String::from_utf8_lossy(&v).into_owned())
     } else {
         let d = std::fs::read(path).map_err(|e| format!("Cannot read the file: {e}"))?;
@@ -1694,32 +1097,6 @@ fn dxf_text_of(path: &str) -> Result<String, String> {
         }
         Ok(String::from_utf8_lossy(&d).into_owned())
     }
-}
-
-/// The MTEXT text without formatting codes (\P, {\f...;}, \A1; ...).
-fn mtext_plain(s: &str) -> String {
-    let mut out = String::new();
-    let mut it = s.chars().peekable();
-    while let Some(c) = it.next() {
-        match c {
-            '{' | '}' => {}
-            '\\' => match it.next() {
-                Some('P') | Some('~') => out.push(' '),
-                Some('\\') => out.push('\\'),
-                Some(_) => {
-                    // code with a parameter up to ';'
-                    for d in it.by_ref() {
-                        if d == ';' {
-                            break;
-                        }
-                    }
-                }
-                None => {}
-            },
-            _ => out.push(c),
-        }
-    }
-    out.trim().to_string()
 }
 
 /// Reads the grids from a DWG / DXF: the lines of the grid layer (guessed by name, or `layer`) and the label at
@@ -1749,7 +1126,7 @@ pub fn grids_from_cad(path: &str, layer: Option<&str>) -> Result<CadGrids, Strin
             }
             "MTEXT" => {
                 let raw: String = e.codes.iter().filter(|c| c.0 == 3 || c.0 == 1).map(|c| c.1.as_str()).collect();
-                let t = mtext_plain(&raw);
+                let t = crate::cad2d::clean_mtext(&raw).replace('\n', " ").trim().to_string();
                 if !t.is_empty() {
                     tags.push((t, e.p(10).truncate()));
                 }
@@ -1801,13 +1178,9 @@ pub fn grids_from_cad(path: &str, layer: Option<&str>) -> Result<CadGrids, Strin
             None => return Ok(CadGrids { grids: Vec::new(), layer: String::new(), layers, scale: 1.0 }),
         },
     };
-    let scale = match insunits {
-        1 => 0.0254,
-        2 => 0.3048,
-        4 => 0.001,
-        5 => 0.01,
-        6 => 1.0,
-        _ => {
+    let scale = match crate::plant3d::unit_m(insunits as i16) {
+        Some(u) => u,
+        None => {
             // unknown: architectural drawings are usually in mm
             let ext = segs.iter().map(|s| (s.2 - s.1).length()).fold(0.0, f64::max);
             if ext > 1000.0 { 0.001 } else { 1.0 }
@@ -1936,13 +1309,7 @@ type DxfDoc = (i64, Vec<Ent>, HashMap<String, (DVec3, Vec<Ent>)>);
 /// Reads a DXF (or a converted DWG): the units ($INSUNITS), the entities and the blocks.
 fn dxf_doc(path: &str) -> Result<DxfDoc, String> {
     let text = dxf_text_of(path)?;
-    let lines: Vec<&str> = text.lines().collect();
-    let mut pairs: Vec<(i32, String)> = Vec::with_capacity(lines.len() / 2);
-    for k in (0..lines.len().saturating_sub(1)).step_by(2) {
-        if let Ok(c) = lines[k].trim().parse::<i32>() {
-            pairs.push((c, lines[k + 1].trim_end().to_string()));
-        }
-    }
+    let pairs = dxf_pairs(text.as_bytes());
     let mut insunits = 0i64;
     let mut entities: Vec<Ent> = Vec::new();
     let mut blocks: HashMap<String, (DVec3, Vec<Ent>)> = HashMap::new();
@@ -2081,13 +1448,9 @@ pub fn cad_lines(path: &str) -> Result<(crate::model::CadSegs, f64), String> {
         }
     }
     emit(&entities, &blocks, &|p| p, None, &mut out, 0);
-    let scale = match insunits {
-        1 => 0.0254,
-        2 => 0.3048,
-        4 => 0.001,
-        5 => 0.01,
-        6 => 1.0,
-        _ => {
+    let scale = match crate::plant3d::unit_m(insunits as i16) {
+        Some(u) => u,
+        None => {
             let ext = out.iter().map(|s| (s.1[0] - s.1[2]).abs().max((s.1[1] - s.1[3]).abs())).fold(0.0, f64::max);
             if ext > 1000.0 { 0.001 } else { 1.0 }
         }

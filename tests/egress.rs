@@ -16,7 +16,7 @@ fn boxel(min: [f64; 3], max: [f64; 3], ty: &str, name: &str) -> RawElement {
 fn run(elements: Vec<RawElement>) -> (Vec<Option<Arc<bimrust::model::Model>>>, Vec<ElemId>, Vec<String>) {
     let names: Vec<String> = elements.iter().map(|e| e.name.clone()).collect();
     let n = elements.len();
-    let m = bimrust::build_model(RawModel { elements, info: Vec::new(), warnings: Vec::new() }, "test.ifc", DVec3::ZERO);
+    let m = bimrust::build_model(RawModel { lines: None, elements, info: Vec::new(), warnings: Vec::new() }, "test.ifc", DVec3::ZERO);
     let ids = (0..n as u32).map(|e| ElemId { m: 0, e }).collect();
     (vec![Some(Arc::new(m))], ids, names)
 }

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 fn grid(raw: &RawModel, n: usize, dx: f64, dy: f64) -> RawModel {
-    let mut out = RawModel { elements: Vec::with_capacity(raw.elements.len() * n * n), info: raw.info.clone(), warnings: Vec::new() };
+    let mut out = RawModel { lines: None, elements: Vec::with_capacity(raw.elements.len() * n * n), info: raw.info.clone(), warnings: Vec::new() };
     for i in 0..n {
         for j in 0..n {
             let off = DVec3::new(i as f64 * dx, j as f64 * dy, 0.0);

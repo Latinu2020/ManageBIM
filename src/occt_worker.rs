@@ -154,7 +154,7 @@ pub fn encode_raw(m: &RawModel) -> Vec<u8> {
 
 pub fn decode_raw(b: &[u8]) -> Result<RawModel, String> {
     let mut r = Rd { b, p: 0 };
-    let mut m = RawModel { elements: Vec::new(), info: Vec::new(), warnings: Vec::new() };
+    let mut m = RawModel { lines: None, elements: Vec::new(), info: Vec::new(), warnings: Vec::new() };
     for _ in 0..r.count(8)? {
         let (k, v) = (r.str()?, r.str()?);
         m.info.push((k, v));
@@ -476,6 +476,10 @@ struct Pool {
 static POOL: Mutex<Pool> = Mutex::new(Pool { idle: Vec::new(), total: 0 });
 static FREE: Condvar = Condvar::new();
 
+/// A solid that takes longer than this is given up (a damaged solid can keep OpenCascade busy for minutes; the normal
+/// ones take milliseconds). `MANAGEBIM_OCCT_TIMEOUT_SECS` changes it.
+const SOLID_SECS: u64 = 10;
+
 /// Meshes a solid described by `ints` / `reals` in a worker of the pool. A crash or a timeout is an error for this
 /// solid only: its worker is killed, the next solid gets a new one.
 pub fn brep_from_desc(ints: &[i32], reals: &[f64], q: MeshQuality) -> Result<BrepMesh, String> {
@@ -505,11 +509,11 @@ pub fn brep_from_desc(ints: &[i32], reals: &[f64], q: MeshQuality) -> Result<Bre
     let res: Result<BrepMesh, (String, bool)> = (|| {
         w.send(REQ_BREP, &encode_brep_req(ints, reals, q)).map_err(|e| (e, false))?;
         loop {
-            match w.rx.recv_timeout(limit(300)) {
+            match w.rx.recv_timeout(limit(SOLID_SECS)) {
                 Ok((RES_BREP, p)) => return decode_brep_res(&p).map_err(|e| (e, false)),
                 Ok((RES_ERR, p)) => return Err((String::from_utf8_lossy(&p).into_owned(), true)),
                 Ok(_) => {}
-                Err(RecvTimeoutError::Timeout) => return Err((format!("OpenCascade did not answer on a solid for {} s and was stopped", limit(300).as_secs()), false)),
+                Err(RecvTimeoutError::Timeout) => return Err((format!("OpenCascade did not answer on a solid for {} s and was stopped", limit(SOLID_SECS).as_secs()), false)),
                 Err(RecvTimeoutError::Disconnected) => return Err((w.died("a 3D solid of the drawing"), false)),
             }
         }
@@ -559,7 +563,7 @@ mod tests {
             colors: vec![[1, 2, 3, 255]],
             default_hidden: n == "hidden",
         };
-        RawModel { elements: vec![e("a"), e("hidden")], info: vec![("Converted from".into(), "STEP".into())], warnings: vec!["one warning".into()] }
+        RawModel { lines: None, elements: vec![e("a"), e("hidden")], info: vec![("Converted from".into(), "STEP".into())], warnings: vec!["one warning".into()] }
     }
 
     #[test]

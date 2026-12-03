@@ -490,7 +490,89 @@ impl App {
         if let Some(hit) = self.pick_cloud(o, d, best.as_ref().map_or(f32::INFINITY, |b| b.1), &accept) {
             best = Some(hit);
         }
+        // the lines and texts of drawings (DWG / DXF): the nearest within a few pixels of the ray; a surface right
+        // behind a line does not hide it
+        if let Some(hit) = self.pick_drawing(o, d, best.as_ref().map_or(f32::INFINITY, |b| b.1 * 1.002), &accept) {
+            best = Some(hit);
+        }
         best
+    }
+
+    /// The line or text of a drawing nearest to the ray (within ~6 px). A text counts as its baseline, as long as the
+    /// text is long. The returned triangle is degenerate (the hit point), like for a point cloud.
+    fn pick_drawing(&self, o: Vec3, d: Vec3, tmax: f32, accept: &(dyn Fn(Vec3) -> bool + Sync)) -> Option<(ElemId, f32, Vec3, [Vec3; 3])> {
+        let len = d.length();
+        if len < 1e-9 || !(self.show_lines || self.show_text) {
+            return None;
+        }
+        let u = d / len;
+        let vp_h = self.vp_rect[3].max(100.0);
+        let px = (self.cam.fov() * 0.5).tan() * 2.0 / vp_h;
+        let tol = 6.0 * px;
+        let (ortho, focus) = (self.cam.ortho, self.cam.focus);
+        let tmax_w = if tmax.is_finite() { tmax * len } else { f32::INFINITY };
+        // the closest point of the segment a-b to the ray: (distance along the ray, distance to the ray, the point)
+        let near = |a: Vec3, b: Vec3| -> Option<(f32, f32, Vec3)> {
+            let v = b - a;
+            let w0 = o - a;
+            let (bb, cc, dd, ee) = (u.dot(v), v.dot(v), u.dot(w0), v.dot(w0));
+            let den = cc - bb * bb;
+            let tc = if cc < 1e-12 { 0.0 } else if den.abs() < 1e-9 * cc.max(1.0) { (ee / cc).clamp(0.0, 1.0) } else { ((ee - bb * dd) / den).clamp(0.0, 1.0) };
+            let q = a + v * tc;
+            let s = (q - o).dot(u);
+            if s <= 0.0 {
+                return None;
+            }
+            let dist = (q - (o + u * s)).length();
+            Some((s, dist, q))
+        };
+        let mut best: Option<(ElemId, f32, Vec3)> = None;
+        let mut consider = |id: ElemId, a: Vec3, b: Vec3| {
+            if let Some((s, dist, q)) = near(a, b) {
+                let r = tol * if ortho { focus } else { s };
+                if dist <= r && s < best.as_ref().map_or(tmax_w, |x| x.1) && accept(q) {
+                    best = Some((id, s, q));
+                }
+            }
+        };
+        for (mi, m) in self.loaded_models() {
+            let Some(ls) = &m.lines else { continue };
+            if self.show_lines {
+                for &(ei, first, n) in &ls.groups {
+                    let id = ElemId { m: mi as u32, e: ei };
+                    if !self.is_visible(id) {
+                        continue;
+                    }
+                    // the box of the element first (a layer group has thousands of segments)
+                    if let Some(e) = m.elements.get(ei as usize) {
+                        let inv = Vec3::new(1.0 / u.x, 1.0 / u.y, 1.0 / u.z);
+                        let grow = Vec3::splat(tol * if ortho { focus } else { e.aabb.center().distance(o) } * 1.5 + 1e-4);
+                        if e.aabb.is_valid() && !(Aabb { min: e.aabb.min - grow, max: e.aabb.max + grow }).ray(o, inv, tmax_w) {
+                            continue;
+                        }
+                    }
+                    for k in first as usize..(first + n) as usize {
+                        if let (Some(a), Some(b)) = (ls.pos.get(k * 2), ls.pos.get(k * 2 + 1)) {
+                            consider(id, *a, *b);
+                        }
+                    }
+                }
+            }
+            if self.show_text {
+                for t in &ls.texts {
+                    let id = ElemId { m: mi as u32, e: t.elem };
+                    if !self.is_visible(id) {
+                        continue;
+                    }
+                    let w = t.height * 0.6 * t.text.chars().count().max(1) as f32;
+                    let dir = Vec3::new(t.rot.cos(), t.rot.sin(), 0.0);
+                    // the baseline, lifted by half the height: where the letters are
+                    let base = t.pos + Vec3::new(-dir.y, dir.x, 0.0) * (t.height * 0.5);
+                    consider(id, base, base + dir * w);
+                }
+            }
+        }
+        best.map(|(id, s, q)| (id, s / len, q, [q, q, q]))
     }
 
     /// (colour mode, min elevation, max elevation, round) for the point cloud shader
@@ -708,7 +790,26 @@ impl App {
                     }
                 }
             }
-            out.insert(slot as u32, crate::render::DrawList { all, transp, points });
+            // the lines of a drawing: the visible elements (Display > Lines turns them all off)
+            let mut lines = Vec::new();
+            if let (Some(ls), true) = (&model.lines, self.show_lines) {
+                for &(ei, first, n) in &ls.groups {
+                    if looks.and_then(|l| l.get(ei as usize)).map(|l| l.hidden).unwrap_or(false) {
+                        continue;
+                    }
+                    if let Some(e) = model.elements.get(ei as usize) {
+                        if e.aabb.is_valid() && (!inside(&e.aabb) || section_box.as_ref().is_some_and(|sb| !e.aabb.overlaps(sb, 0.0))) {
+                            continue;
+                        }
+                    }
+                    match lines.last_mut() {
+                        // neighbouring runs are drawn in one call
+                        Some((f, k)) if *f + *k == first as i32 => *k += n as i32,
+                        _ => lines.push((first as i32, n as i32)),
+                    }
+                }
+            }
+            out.insert(slot as u32, crate::render::DrawList { all, transp, points, lines });
         }
         self.perf = st;
         out

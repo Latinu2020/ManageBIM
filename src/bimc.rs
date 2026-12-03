@@ -546,7 +546,7 @@ fn decode_v2(mut b: &[u8], budget: Option<usize>) -> Result<RawModel, String> {
              Names, properties and positions are unchanged and the file on disk is untouched. MANAGEBIM_TRI_BUDGET=<millions of triangles> changes the limit."
         ));
     }
-    Ok(RawModel { elements, info, warnings })
+    Ok(RawModel { lines: None, elements, info, warnings })
 }
 
 /// Pass 1: the triangle count of every element (the chunks are decoded but no geometry is built), then the cap per
@@ -933,7 +933,7 @@ pub fn decode_budget(data: &[u8], budget: Option<usize>) -> Result<RawModel, Str
             elements.push(read_element(&mut r, &strs, lim, &mut verts)?);
         }
     }
-    Ok(RawModel { elements, info, warnings })
+    Ok(RawModel { lines: None, elements, info, warnings })
 }
 
 /// Same payload, DEFLATE-compressed (flags = 1). Used to test the .NET writer format.
@@ -988,7 +988,114 @@ pub fn triangle_budget() -> usize {
 
 /// Cache path next to a source model: `model.ifc` -> `model.ifc.bimc`
 pub fn cache_path(src: &str) -> String {
-    format!("{src}.bimc")
+    // drawings: a cache of their own name (the old ones, written before the lines were kept, are not used) and the
+    // lines / texts next to it (`write_lines`)
+    let low = src.to_ascii_lowercase();
+    if low.ends_with(".dwg") || low.ends_with(".dxf") {
+        format!("{src}.v2.bimc")
+    } else {
+        format!("{src}.bimc")
+    }
+}
+
+/// The lines and texts of a drawing next to its cache (`<cache>.lines`): the .bimc format has no place for them.
+/// Format: "MBLN1", then counts and the values little-endian (f64 coordinates, u8 colours, u32 groups, UTF-8 texts).
+pub fn write_lines(l: &crate::model::RawLines, cache: &str) -> Result<(), String> {
+    let mut b: Vec<u8> = b"MBLN1".to_vec();
+    let u32le = |b: &mut Vec<u8>, v: u32| b.extend_from_slice(&v.to_le_bytes());
+    let f64le = |b: &mut Vec<u8>, v: f64| b.extend_from_slice(&v.to_le_bytes());
+    u32le(&mut b, l.segs.len() as u32);
+    for (s, c) in l.segs.iter().zip(l.col.iter().chain(std::iter::repeat(&[200, 200, 200, 255]))) {
+        for p in s {
+            f64le(&mut b, p.x);
+            f64le(&mut b, p.y);
+            f64le(&mut b, p.z);
+        }
+        b.extend_from_slice(c);
+    }
+    u32le(&mut b, l.groups.len() as u32);
+    for g in &l.groups {
+        u32le(&mut b, g.0);
+        u32le(&mut b, g.1);
+        u32le(&mut b, g.2);
+    }
+    u32le(&mut b, l.texts.len() as u32);
+    for t in &l.texts {
+        f64le(&mut b, t.pos.x);
+        f64le(&mut b, t.pos.y);
+        f64le(&mut b, t.pos.z);
+        f64le(&mut b, t.height);
+        f64le(&mut b, t.rot);
+        u32le(&mut b, t.elem);
+        b.extend_from_slice(&t.col);
+        u32le(&mut b, t.text.len() as u32);
+        b.extend_from_slice(t.text.as_bytes());
+    }
+    let path = format!("{cache}.lines");
+    let tmp = format!("{path}.tmp");
+    std::fs::write(&tmp, &b).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+}
+
+/// The lines written by `write_lines`; None when there are none or the file is damaged.
+pub fn read_lines(cache: &str) -> Option<crate::model::RawLines> {
+    struct Cur<'a>(&'a [u8], usize);
+    impl Cur<'_> {
+        fn take(&mut self, n: usize) -> Option<&[u8]> {
+            let s = self.0.get(self.1..self.1 + n)?;
+            self.1 += n;
+            Some(s)
+        }
+        fn u32(&mut self) -> Option<u32> {
+            Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
+        }
+        fn f64(&mut self) -> Option<f64> {
+            Some(f64::from_le_bytes(self.take(8)?.try_into().ok()?))
+        }
+        fn p(&mut self) -> Option<DVec3> {
+            Some(DVec3::new(self.f64()?, self.f64()?, self.f64()?))
+        }
+        fn rgba(&mut self) -> Option<[u8; 4]> {
+            let c = self.take(4)?;
+            Some([c[0], c[1], c[2], c[3]])
+        }
+    }
+    let b = std::fs::read(format!("{cache}.lines")).ok()?;
+    if !b.starts_with(b"MBLN1") {
+        return None;
+    }
+    let mut c = Cur(&b, 5);
+    let mut l = crate::model::RawLines::default();
+    // a damaged count cannot ask for more than the file holds
+    let n = c.u32()? as usize;
+    if n > b.len() / 52 + 1 {
+        return None;
+    }
+    for _ in 0..n {
+        l.segs.push([c.p()?, c.p()?]);
+        l.col.push(c.rgba()?);
+    }
+    let g = c.u32()? as usize;
+    if g > b.len() / 12 + 1 {
+        return None;
+    }
+    for _ in 0..g {
+        l.groups.push((c.u32()?, c.u32()?, c.u32()?));
+    }
+    let t = c.u32()? as usize;
+    if t > b.len() / 48 + 1 {
+        return None;
+    }
+    for _ in 0..t {
+        let pos = c.p()?;
+        let (height, rot) = (c.f64()?, c.f64()?);
+        let elem = c.u32()?;
+        let col = c.rgba()?;
+        let len = c.u32()? as usize;
+        let text = String::from_utf8_lossy(c.take(len)?).into_owned();
+        l.texts.push(crate::model::RawText3 { pos, height, rot, text, elem, col });
+    }
+    Some(l)
 }
 
 /// Returns the cache path if it exists and is newer than the source file.
@@ -1024,7 +1131,7 @@ pub fn from_model(m: &Model, origin: DVec3) -> RawModel {
             }
         })
         .collect();
-    RawModel { elements, info: m.info.clone(), warnings: m.warnings.clone() }
+    RawModel { lines: None, elements, info: m.info.clone(), warnings: m.warnings.clone() }
 }
 
 #[cfg(test)]
@@ -1096,7 +1203,7 @@ mod budget_tests {
         for i in 0..200 {
             elements.push(el(&format!("small{i}"), sphere(40, 0.02, DVec3::new(i as f64 * 0.1, 3.0, 0.0)), 30));
         }
-        RawModel { elements, info: vec![], warnings: vec![] }
+        RawModel { lines: None, elements, info: vec![], warnings: vec![] }
     }
 
     fn total(m: &RawModel) -> usize {

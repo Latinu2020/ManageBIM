@@ -29,7 +29,7 @@ fn el(name: &str, ty: &str, level: &str, tris: Vec<[DVec3; 3]>) -> RawElement {
 
 #[test]
 fn geometric_quantities_of_a_box_are_exact() {
-    let raw = RawModel { elements: vec![el("B", "IfcSlab", "L1", boxx(0.0, 3.0, 2.0, 4.0))], info: Vec::new(), warnings: Vec::new() };
+    let raw = RawModel { lines: None, elements: vec![el("B", "IfcSlab", "L1", boxx(0.0, 3.0, 2.0, 4.0))], info: Vec::new(), warnings: Vec::new() };
     let o = raw.center();
     let m = build_model(raw, "box.obj", o);
     let q = geo_qty(&m, &m.elements[0]);
@@ -43,7 +43,7 @@ fn geometric_quantities_of_a_box_are_exact() {
 #[test]
 fn grouping_totals_scope_and_excel() {
     // 3 boxes: two on L1 (IfcWall, IfcSlab), one on L2 (IfcWall)
-    let raw = RawModel {
+    let raw = RawModel { lines: None,
         elements: vec![
             el("W1", "IfcWall", "L1", boxx(0.0, 1.0, 1.0, 1.0)),
             el("S1", "IfcSlab", "L1", boxx(5.0, 2.0, 1.0, 1.0)),

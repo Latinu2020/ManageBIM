@@ -196,7 +196,7 @@ pub struct Settings {
     /// recently opened projects / models
     #[serde(default)]
     pub recent: Vec<String>,
-    /// optional external converters (ODA File Converter, Navisworks)
+    /// optional external converter (Navisworks, for NWD / NWC / RVT)
     #[serde(default)]
     pub tools: crate::formats::Tools,
     /// panel arrangement (docked / floating windows)

@@ -419,6 +419,6 @@ pub fn load_inprocess(path: &str, kind: CadKind, q: MeshQuality, progress: &dyn 
             return Err(format!("{file}: no 3D surfaces could be read."));
         }
         progress(1.0, "Done");
-        Ok(RawModel { elements, info, warnings })
+        Ok(RawModel { lines: None, elements, info, warnings })
     }
 }

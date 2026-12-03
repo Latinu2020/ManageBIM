@@ -601,13 +601,11 @@ impl App {
         let mut t = self.settings.tools.clone();
         let mut save = false;
         egui::Window::new("External converters").open(&mut open).collapsible(false).default_width(640.0).show(ctx, |ui| {
-            ui.label("Optional - ManageBIM uses these programs only if they are installed:");
+            ui.label("Optional - ManageBIM uses this program only if it is installed:");
             ui.add_space(4.0);
             egui::Grid::new("tools").num_columns(4).spacing([8.0, 6.0]).show(ui, |ui| {
-                for (name, formats, url, path) in [
-                    ("ODA File Converter", ".dwg (alternative reader)", "https://www.opendesign.com/guestfiles/oda_file_converter", &mut t.oda),
-                    ("Navisworks (nwd2bimc.exe)", ".nwd .nwc .nwf .rvt - needs Navisworks Manage / Simulate", "https://www.autodesk.com/products/navisworks", &mut t.navisworks),
-                ] {
+                {
+                    let (name, formats, url, path) = ("Navisworks (nwd2bimc.exe)", ".nwd .nwc .nwf .rvt - needs Navisworks Manage / Simulate", "https://www.autodesk.com/products/navisworks", &mut t.navisworks);
                     let ok = !path.is_empty() && std::path::Path::new(path.as_str()).exists();
                     ui.label(RichText::new(if ok { "✔" } else { "✖" }).color(if ok { Color32::from_rgb(60, 170, 80) } else { Color32::from_rgb(210, 70, 60) }));
                     ui.vertical(|ui| {
@@ -655,10 +653,8 @@ impl App {
             ui.horizontal(|ui| {
                 if ui.button("Detect automatically").clicked() {
                     let d = crate::formats::detect_tools();
-                    for (cur, new) in [(&mut t.oda, d.oda), (&mut t.navisworks, d.navisworks)] {
-                        if !new.is_empty() {
-                            *cur = new;
-                        }
+                    if !d.navisworks.is_empty() {
+                        t.navisworks = d.navisworks;
                     }
                 }
                 if ui.button(RichText::new("Save").strong()).clicked() {

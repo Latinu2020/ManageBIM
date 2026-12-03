@@ -521,7 +521,7 @@ fn point_cloud_contour_dots_in_the_2d_view() {
     }
     let n = pos.len() as u32;
     let col = vec![[200u8, 200, 200, 255]; pos.len()];
-    let raw = RawModel {
+    let raw = RawModel { lines: None,
         elements: vec![RawElement { name: "Points".into(), ifc_type: "PointCloudScan".into(), guid: String::new(), storey: String::new(), props: vec![], tris: vec![], colors: vec![], default_hidden: false }],
         info: vec![],
         warnings: vec![],

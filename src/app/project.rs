@@ -76,6 +76,8 @@ impl App {
             // .bimc cache for everything that is not already .bimc (the DWG / STEP / Navisworks conversions are slow)
             // point clouds have no .bimc cache (the points do not fit in the cache format)
             let is_e57 = lower.ends_with(".e57") || lower.ends_with(".las") || lower.ends_with(".laz");
+            // DWG / DXF too: their lines and texts are kept next to the cache (`bimc::write_lines`)
+            let is_drawing = lower.ends_with(".dwg") || lower.ends_with(".dxf");
             let is_ifc = !lower.ends_with(".bimc") && !is_e57;
             let mut note = None;
             let mut loaded = None;
@@ -86,6 +88,9 @@ impl App {
                     prog(0.1, "Reading cache (.bimc)");
                     match crate::bimc::read(&c) {
                         Ok(mut raw) => {
+                            if is_drawing {
+                                raw.lines = crate::bimc::read_lines(&c);
+                            }
                             raw.info.push(("Loaded from".into(), crate::file_name(&c)));
                             note = Some(format!("{}: opened from cache {}", crate::file_name(&p2), crate::file_name(&c)));
                             loaded = Some(Ok(raw));
@@ -114,6 +119,9 @@ impl App {
                 if auto_cache && is_ifc && note.is_none() && !simplified && !crate::bimc::fresh_cache(&p2).is_some_and(|c| std::fs::metadata(&c).map(|m| m.len() > 0).unwrap_or(false)) {
                     prog(0.95, "Writing cache (.bimc)");
                     let cp = crate::bimc::cache_path(&p2);
+                    if let Some(l) = raw.lines.as_ref() {
+                        let _ = crate::bimc::write_lines(l, &cp);
+                    }
                     note = Some(match crate::bimc::write(&raw, &cp) {
                         Ok(n) => {
                             let src = std::fs::metadata(&p2).map(|m| m.len()).unwrap_or(0);
@@ -1064,8 +1072,10 @@ impl App {
                 continue;
             }
             let stem: String = std::path::Path::new(&m.path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| format!("model{slot}")).chars().map(|c| if "\\/:*?\"<>|".contains(c) { '_' } else { c }).collect();
-            let (name, data) = if m.cloud.is_some() {
-                // point cloud: the original file (E57 / LAS)
+            // a drawing keeps its lines and texts only in its own file: the original DWG / DXF goes in, like a cloud
+            let is_drawing = m.lines.is_some() && std::fs::metadata(&m.path).is_ok();
+            let (name, data) = if m.cloud.is_some() || is_drawing {
+                // point cloud / drawing: the original file (E57 / LAS, DWG / DXF)
                 let ext = std::path::Path::new(&m.path).extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_else(|| "e57".into());
                 (format!("models/{slot}_{stem}.{ext}"), std::fs::read(&m.path).map_err(|e| format!("{}: {e}", m.name))?)
             } else {

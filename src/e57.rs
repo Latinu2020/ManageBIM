@@ -372,7 +372,7 @@ pub fn parse(data: Vec<u8>, progress: &dyn Fn(f32, &str)) -> Result<(RawModel, R
     // over the limit: we keep one point out of `stride`
     let stride = ((total as f64 / point_budget() as f64).ceil() as usize).max(1);
     let mut cloud = RawCloud { base: DVec3::ZERO, pos: Vec::new(), col: Vec::new(), scans: Vec::new() };
-    let mut raw = RawModel { elements: Vec::new(), info: Vec::new(), warnings: Vec::new() };
+    let mut raw = RawModel { lines: None, elements: Vec::new(), info: Vec::new(), warnings: Vec::new() };
     let mut base_set = false;
     let mut done: u64 = 0;
     for (si, s) in scans_xml.iter().enumerate() {
@@ -962,7 +962,7 @@ fn parse_las_core(h: &[u8], file_len: usize, compressed: bool, src: &mut dyn Rec
     }
     cloud.pos = order.iter().map(|&k| cloud.pos[k]).collect();
     cloud.col = order.iter().map(|&k| cloud.col[k]).collect();
-    let mut raw = RawModel { elements: Vec::new(), info: Vec::new(), warnings: Vec::new() };
+    let mut raw = RawModel { lines: None, elements: Vec::new(), info: Vec::new(), warnings: Vec::new() };
     let pc = |n: &str, v: String| Prop { group: "Point cloud".into(), name: n.into(), value: v };
     for (gi, (cls, first, cnt)) in groups.iter().enumerate() {
         let st = stats.get(cls).cloned().unwrap_or_default();
@@ -1395,7 +1395,7 @@ mod las_tests {
         let n2 = pos.len() - n1;
         let mut cloud = RawCloud { base: DVec3::ZERO, pos, col, scans: vec![(0, 0, n1 as u32), (1, n1 as u32, n2 as u32)] };
         let el = |n: &str| RawElement { name: n.into(), ifc_type: "PointCloudScan".into(), guid: String::new(), storey: String::new(), props: vec![Prop { group: "Point cloud".into(), name: "Points".into(), value: "0".into() }], tris: Vec::new(), colors: Vec::new(), default_hidden: false };
-        let mut raw = RawModel { elements: vec![el("Scan A"), el("Scan B")], info: Vec::new(), warnings: Vec::new() };
+        let mut raw = RawModel { lines: None, elements: vec![el("Scan A"), el("Scan B")], info: Vec::new(), warnings: Vec::new() };
         classify_scans(&mut raw, &mut cloud, true);
         let names: Vec<(String, String)> = raw.elements.iter().map(|e| (e.storey.clone(), e.name.clone())).collect();
         assert!(names.contains(&("Scan A".into(), "Ground".into())), "{names:?}");

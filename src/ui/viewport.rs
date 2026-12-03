@@ -1255,6 +1255,76 @@ impl App {
         });
     }
 
+    fn drawing_selection(&self, painter: &egui::Painter, rect: Rect, vp: &Mat4) {
+        let stroke = Stroke::new(3.0_f32, Color32::from_rgb(255, 200, 0));
+        let mut n = 0;
+        for (mi, m) in self.loaded_models() {
+            let Some(ls) = &m.lines else { continue };
+            for &(ei, first, cnt) in &ls.groups {
+                if !self.selected.contains(&ElemId { m: mi as u32, e: ei }) {
+                    continue;
+                }
+                for k in first as usize..(first + cnt) as usize {
+                    if let (Some(a), Some(b)) = (ls.pos.get(k * 2), ls.pos.get(k * 2 + 1)) {
+                        if let (Some(sa), Some(sb)) = (to_screen(vp, rect, *a), to_screen(vp, rect, *b)) {
+                            painter.line_segment([sa, sb], stroke);
+                        }
+                    }
+                    n += 1;
+                    if n > 20_000 {
+                        return;
+                    }
+                }
+            }
+            // a selected text: a box around it
+            for t in ls.texts.iter().filter(|t| self.selected.contains(&ElemId { m: mi as u32, e: t.elem })) {
+                let w = t.height * 0.6 * t.text.chars().count().max(1) as f32;
+                let (dir, up) = (Vec3::new(t.rot.cos(), t.rot.sin(), 0.0), Vec3::new(-t.rot.sin(), t.rot.cos(), 0.0));
+                let c = [t.pos, t.pos + dir * w, t.pos + dir * w + up * t.height, t.pos + up * t.height];
+                for i in 0..4 {
+                    if let (Some(sa), Some(sb)) = (to_screen(vp, rect, c[i]), to_screen(vp, rect, c[(i + 1) % 4])) {
+                        painter.line_segment([sa, sb], stroke);
+                    }
+                }
+            }
+        }
+    }
+
+    fn drawing_texts(&self, painter: &egui::Painter, rect: Rect, vp: &Mat4) {
+        const MAX: usize = 4000;
+        let mut n = 0;
+        for (mi, m) in self.loaded_models() {
+            let Some(ls) = &m.lines else { continue };
+            for t in &ls.texts {
+                if !self.is_visible(ElemId { m: mi as u32, e: t.elem }) {
+                    continue;
+                }
+                let Some(p) = to_screen(vp, rect, t.pos) else { continue };
+                if !rect.expand(300.0).contains(p) {
+                    continue;
+                }
+                // the size and the direction on screen: two more points along the text
+                let (dir, up) = (Vec3::new(t.rot.cos(), t.rot.sin(), 0.0), Vec3::new(-t.rot.sin(), t.rot.cos(), 0.0));
+                let (Some(px), Some(py)) = (to_screen(vp, rect, t.pos + dir * t.height), to_screen(vp, rect, t.pos + up * t.height)) else { continue };
+                let size = p.distance(py);
+                if !(6.0..=400.0).contains(&size) {
+                    continue;
+                }
+                let col = Color32::from_rgb(t.col[0], t.col[1], t.col[2]);
+                let text = t.text.lines().next().unwrap_or("").to_string();
+                let galley = painter.layout_no_wrap(text, FontId::proportional(size), col);
+                let angle = (px.y - p.y).atan2(px.x - p.x);
+                // the insertion point is the bottom-left corner of the text: the galley is placed by its top-left
+                let lift = egui::vec2(angle.sin() * galley.size().y, -angle.cos() * galley.size().y);
+                painter.add(egui::epaint::TextShape::new(p + lift, galley, col).with_angle(angle));
+                n += 1;
+                if n >= MAX {
+                    return;
+                }
+            }
+        }
+    }
+
     /// The 2D overlays drawn over the 3D view: section planes and box, grids and levels, axes being picked,
     /// measurements, walk paths, clash focus, the small axis tripod, redlines, load progress and the tool hints.
     #[allow(clippy::too_many_arguments)]
@@ -1267,6 +1337,15 @@ impl App {
                 painter.line_segment([sa, sb], Stroke::new(w, col));
             }
         };
+        // the texts of DWG / DXF drawings (Display > Text): in their place, at their size on screen, turned like in
+        // the drawing; the hidden elements' texts and those too small to read are left out
+        if self.show_text && self.report_job.is_none() {
+            self.drawing_texts(painter, rect, &vp);
+        }
+        // the selected lines (they have no surface to colour): drawn thick in the selection colour
+        if !self.selected.is_empty() && self.show_lines && self.report_job.is_none() {
+            self.drawing_selection(painter, rect, &vp);
+        }
         // section planes: transparent green surfaces, as large as the scene
         if self.section.enabled && self.section.mode == SectionMode::Planes && self.sec.show_plane && self.report_job.is_none() {
             let bb = self.scene_aabb();

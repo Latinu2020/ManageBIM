@@ -919,12 +919,14 @@ pub fn quick_checks(models: &[(usize, &Model)]) -> Vec<QuickCheck> {
         let mut by_guid: HashMap<&str, Vec<u32>> = HashMap::new();
         // the duplicate key: type + triangle count + aabb rounded to mm
         let mut by_shape: HashMap<(String, u32, [i64; 6]), Vec<u32>> = HashMap::new();
+        // the lines / texts of a drawing (DWG / DXF) are annotation, not building elements
+        let drawing: std::collections::HashSet<u32> = m.lines.as_ref().map(|l| l.groups.iter().map(|g| g.0).chain(l.texts.iter().map(|t| t.elem)).collect()).unwrap_or_default();
         for (ei, e) in m.elements.iter().enumerate() {
             let id = ElemId { m: *mi as u32, e: ei as u32 };
             if !e.guid.is_empty() {
                 by_guid.entry(e.guid.as_str()).or_default().push(ei as u32);
             }
-            if is_spatial(&e.ifc_type) {
+            if is_spatial(&e.ifc_type) || (e.tri_count == 0 && drawing.contains(&(ei as u32))) {
                 continue;
             }
             let has = |f: &dyn Fn(&crate::model::Prop) -> bool| e.props.iter().any(|p| f(p) && !p.value.trim().is_empty());

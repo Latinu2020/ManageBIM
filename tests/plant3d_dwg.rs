@@ -420,7 +420,7 @@ fn plant3d_project_database_properties() {
         props, tris: Vec::new(), colors: Vec::new(), default_hidden: false,
     };
     let prop = |g: &str, n: &str, v: &str| bimrust::model::Prop { group: g.into(), name: n.into(), value: v.into() };
-    let mut sent = bimrust::model::RawModel {
+    let mut sent = bimrust::model::RawModel { lines: None,
         elements: vec![mk(&h_valve, vec![prop("Plant 3D", "Class", "Valve")]), mk(&h_pipe, vec![])],
         info: vec![("Source application".into(), "Autodesk AutoCAD 25.0".into()), ("Drawing".into(), dwg.to_string_lossy().to_string())],
         warnings: Vec::new(),

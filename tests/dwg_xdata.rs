@@ -11,7 +11,7 @@ use bimrust::*;
 fn drawing(name: &str) -> RawModel {
     if !occt::available() {
         eprintln!("OpenCascade not available - skipped");
-        return RawModel {
+        return RawModel { lines: None,
             elements: vec![],
             info: vec![],
             warnings: vec![],

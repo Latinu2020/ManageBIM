@@ -257,6 +257,9 @@ impl App {
             if rbtn(ui, "📂", "Open", "Open a model (replaces the scene)  Ctrl+O", false, true).clicked() {
                 self.request_path(Purpose::OpenModel { append: false });
             }
+            if rbtn(ui, "📐", "2D preview", "Preview a DWG or DXF drawing in its own window before bringing it into the 3D view (layers, zoom, pan)", self.cad2d.open, true).clicked() {
+                self.cad2d.open = !self.cad2d.open;
+            }
             if rbtn(ui, "➕", "Append", "Append a model to the federated scene", false, true).clicked() {
                 self.request_path(Purpose::OpenModel { append: true });
             }
@@ -332,6 +335,15 @@ impl App {
             self.panel_btn(ui, Panel::PropTree, "🔎", "Prop Tree", "Browse all properties of all models");
             self.panel_btn(ui, Panel::Properties, "ℹ", "Properties", "Properties of the selected element");
             self.panel_btn(ui, Panel::Profiler, "🎨", "Profiler", "Appearance Profiler: colour the model by any property");
+            // the lines and texts of DWG / DXF drawings, like Display > Lines / Text in Navisworks
+            let has_lines = self.loaded_models().any(|(_, m)| m.lines.is_some());
+            if rbtn(ui, "📏", "Lines", "Show / hide the lines of DWG / DXF drawings (lines, arcs, polylines, hatches, dimensions)", self.show_lines, has_lines).clicked() {
+                self.show_lines = !self.show_lines;
+            }
+            let has_text = self.loaded_models().any(|(_, m)| m.lines.as_ref().is_some_and(|l| !l.texts.is_empty()));
+            if rbtn(ui, "🔤", "Text", "Show / hide the texts of DWG / DXF drawings", self.show_text, has_text).clicked() {
+                self.show_text = !self.show_text;
+            }
         });
     }
 

@@ -1214,7 +1214,7 @@ impl App {
         }
     }
 
-    /// DXF export; if the extension is .dwg, the DXF is converted to DWG (built-in writer, ODA only as a fallback).
+    /// DXF export; if the extension is .dwg, the DXF is converted to DWG (built-in writer).
     pub fn export_grids(&mut self, path: &str) {
         let grids = self.grids_world();
         if grids.is_empty() {

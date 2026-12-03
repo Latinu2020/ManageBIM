@@ -51,7 +51,7 @@ fn element(name: &str, ty: &str, level: &str, x: f64, props: &[(&str, &str, &str
 
 /// W1, W2, W3 walls, D1 a door, S1 a slab, C1..C2 nothing else
 fn model() -> Model {
-    let raw = RawModel {
+    let raw = RawModel { lines: None,
         elements: vec![
             element(
                 "W1",

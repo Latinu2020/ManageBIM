@@ -82,6 +82,49 @@ pub struct RawModel {
     pub elements: Vec<RawElement>,
     pub info: Vec<(String, String)>,
     pub warnings: Vec<String>,
+    /// the lines and texts of a drawing (DWG / DXF), shown in the 3D view like Navisworks shows them
+    pub lines: Option<RawLines>,
+}
+
+/// Lines and texts of a drawing in world coordinates (f64), each run belonging to an element of the model.
+#[derive(Clone, Debug, Default)]
+pub struct RawLines {
+    /// two points per segment
+    pub segs: Vec<[DVec3; 2]>,
+    /// one colour per segment
+    pub col: Vec<[u8; 4]>,
+    /// (element index, first segment, number of segments)
+    pub groups: Vec<(u32, u32, u32)>,
+    pub texts: Vec<RawText3>,
+}
+
+#[derive(Clone, Debug)]
+pub struct RawText3 {
+    pub pos: DVec3,
+    /// height in model units, rotation in radians (around Z)
+    pub height: f64,
+    pub rot: f64,
+    pub text: String,
+    pub elem: u32,
+    pub col: [u8; 4],
+}
+
+/// The lines and texts of a drawing, in local coordinates (like the triangles).
+pub struct LineSet {
+    pub pos: Vec<Vec3>,
+    pub col: Vec<[u8; 4]>,
+    pub groups: Vec<(u32, u32, u32)>,
+    pub texts: Vec<Text3>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Text3 {
+    pub pos: Vec3,
+    pub height: f32,
+    pub rot: f32,
+    pub text: String,
+    pub elem: u32,
+    pub col: [u8; 4],
 }
 
 /// A model whose centre is farther than this from the project origin cannot share its 32-bit frame: a float resolves 2 mm
@@ -199,6 +242,13 @@ impl RawModel {
                     mn = mn.min(*p);
                     mx = mx.max(*p);
                 }
+            }
+        }
+        // a drawing with only lines: their centre
+        for s in self.lines.iter().flat_map(|l| l.segs.iter()) {
+            for p in s {
+                mn = mn.min(*p);
+                mx = mx.max(*p);
             }
         }
         if mn.x > mx.x {
@@ -374,6 +424,8 @@ pub struct Model {
     pub warnings: Vec<String>,
     /// point cloud (E57): the points of the scans, in local coordinates
     pub cloud: Option<std::sync::Arc<PointCloud>>,
+    /// the lines and texts of a drawing (DWG / DXF), in local coordinates
+    pub lines: Option<std::sync::Arc<LineSet>>,
 }
 
 /// The points of a cloud, randomly shuffled within each scan (density = the first N% of the scan).
@@ -387,7 +439,7 @@ pub struct PointCloud {
 impl Model {
     /// Full copy (geometry included) - only when the model is also used elsewhere and must be modified.
     pub fn clone_model(&self) -> Model {
-        Model { name: self.name.clone(), path: self.path.clone(), elements: self.elements.clone(), pos: self.pos.clone(), tri_color: self.tri_color.clone(), aabb: self.aabb, info: self.info.clone(), warnings: self.warnings.clone(), cloud: self.cloud.clone() }
+        Model { name: self.name.clone(), path: self.path.clone(), elements: self.elements.clone(), pos: self.pos.clone(), tri_color: self.tri_color.clone(), aabb: self.aabb, info: self.info.clone(), warnings: self.warnings.clone(), cloud: self.cloud.clone(), lines: self.lines.clone() }
     }
 }
 
@@ -442,7 +494,28 @@ impl Model {
                 bvh,
             });
         }
-        Model { name, path, elements, pos, tri_color, aabb, info: raw.info, warnings: raw.warnings, cloud: None }
+        // the lines and texts of a drawing: local coordinates, and the boxes of the elements they belong to
+        let lines = raw.lines.map(|l| {
+            let pos: Vec<Vec3> = l.segs.iter().flat_map(|s| [(s[0] - origin).as_vec3(), (s[1] - origin).as_vec3()]).collect();
+            for &(ei, first, n) in &l.groups {
+                let mut bb = Aabb::EMPTY;
+                for p in pos.get(first as usize * 2..(first + n) as usize * 2).unwrap_or(&[]) {
+                    bb.grow(*p);
+                }
+                if let (Some(e), true) = (elements.get_mut(ei as usize), bb.is_valid()) {
+                    let e: &mut Element = e;
+                    if e.aabb.is_valid() {
+                        e.aabb.union(&bb);
+                    } else {
+                        e.aabb = bb;
+                    }
+                    aabb.union(&bb);
+                }
+            }
+            let texts = l.texts.into_iter().map(|t| Text3 { pos: (t.pos - origin).as_vec3(), height: t.height as f32, rot: t.rot as f32, text: t.text, elem: t.elem, col: t.col }).collect();
+            std::sync::Arc::new(LineSet { pos, col: l.col, groups: l.groups, texts })
+        });
+        Model { name, path, elements, pos, tri_color, aabb, info: raw.info, warnings: raw.warnings, cloud: None, lines }
     }
 
     /// Attaches the points of a read cloud (E57): local coordinates relative to `origin`, the boxes of the scans and of the model.
@@ -553,7 +626,19 @@ impl Model {
             }
             std::sync::Arc::new(PointCloud { pos, col: c.col.clone(), scans: c.scans.clone() })
         });
-        Model { name: self.name.clone(), path: self.path.clone(), elements, pos, tri_color: self.tri_color.clone(), aabb, info: self.info.clone(), warnings: self.warnings.clone(), cloud }
+        // the lines and texts of a drawing move with the model (and with their element's offset)
+        let lines = self.lines.as_ref().map(|l| {
+            let mut pos = l.pos.clone();
+            for &(ei, first, n) in &l.groups {
+                let off = offsets.get(&ei).copied().unwrap_or(Vec3::ZERO);
+                for p in pos.get_mut(first as usize * 2..(first + n) as usize * 2).unwrap_or(&mut []) {
+                    *p = m.transform_point3(*p) + off;
+                }
+            }
+            let texts = l.texts.iter().map(|t| Text3 { pos: m.transform_point3(t.pos) + offsets.get(&t.elem).copied().unwrap_or(Vec3::ZERO), ..t.clone() }).collect();
+            std::sync::Arc::new(LineSet { pos, col: l.col.clone(), groups: l.groups.clone(), texts })
+        });
+        Model { lines, name: self.name.clone(), path: self.path.clone(), elements, pos, tri_color: self.tri_color.clone(), aabb, info: self.info.clone(), warnings: self.warnings.clone(), cloud }
     }
 
     pub fn tri_total(&self) -> usize {

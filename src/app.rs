@@ -668,6 +668,11 @@ pub struct App {
     pub rt: RtState,
     /// the IFC Mapping window (BIM › Map classes)
     pub ifc_map_open: bool,
+    /// the 2D CAD window (DWG / DXF drawings)
+    pub cad2d: crate::cad2d::State,
+    /// Display > Lines / Text: the lines and texts of drawings in the 3D view (as in Navisworks)
+    pub show_lines: bool,
+    pub show_text: bool,
     pub still_path: Option<String>,
     /// (width, height, capture the live Ray Trace view instead of rendering again)
     pub pending_capture: Option<(u32, u32, bool)>,
@@ -1076,6 +1081,9 @@ impl App {
             test_window: std::env::var("MANAGEBIM_TEST_WINDOW").unwrap_or_default(),
             rt: RtState::default(),
             ifc_map_open: false,
+            cad2d: Default::default(),
+            show_lines: true,
+            show_text: true,
             still_path: None,
             pending_capture: None,
             still_restore: None,
@@ -1215,14 +1223,8 @@ impl App {
         }
         // external converters: detected at the first start (or when they are missing)
         let t = &app.settings.tools;
-        if t.oda.is_empty() || t.navisworks.is_empty() {
-            let d = crate::formats::detect_tools();
-            let t = &mut app.settings.tools;
-            for (cur, new) in [(&mut t.oda, d.oda), (&mut t.navisworks, d.navisworks)] {
-                if cur.is_empty() || !std::path::Path::new(cur.as_str()).exists() {
-                    *cur = new;
-                }
-            }
+        if t.navisworks.is_empty() || !std::path::Path::new(&t.navisworks).exists() {
+            app.settings.tools.navisworks = crate::formats::detect_tools().navisworks;
             app.settings.save();
         }
         crate::formats::set_tools(app.settings.tools.clone());

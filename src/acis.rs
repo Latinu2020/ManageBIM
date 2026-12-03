@@ -1,4 +1,4 @@
-//! ACIS solids from DWG / DXF (3DSOLID, REGION, BODY, surfaces) -> triangles, without ODA / Navisworks.
+//! ACIS solids from DWG / DXF (3DSOLID, REGION, BODY, surfaces) -> triangles, with the built-in reader (no external program).
 //!
 //! acadrust (MPL-2.0) parses the ACIS data (text SAT and binary SAB) into typed records. Here
 //! we walk the topology (face -> loop -> coedge -> edge -> vertex) and the geometry (planar surfaces,
