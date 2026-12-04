@@ -488,7 +488,7 @@ mod tests {
         let pos = vec![a, b, c, a, c, d];
         let bb = Aabb { min: Vec3::ZERO, max: Vec3::new(2.0, 0.0, 1.0) };
         let e = Element { name: String::new(), ifc_type: "IfcWall".into(), guid: String::new(), storey: String::new(), props: Vec::new(), tri_start: 0, tri_count: 2, aabb: bb, default_hidden: false, bvh: Bvh::default() };
-        let m = Arc::new(Model { lines: None, name: "m".into(), path: String::new(), elements: vec![e], pos, tri_color: vec![[255, 0, 0, 255]; 2], aabb: bb, info: Vec::new(), warnings: Vec::new(), cloud: None });
+        let m = Arc::new(Model { lines: None, name: "m".into(), path: String::new(), elements: vec![e], pos, tri_color: vec![[255, 0, 0, 255]; 2], aabb: bb, info: Vec::new(), warnings: Vec::new(), cloud: None, placement_offset: None });
         let o = ortho_elevation(std::slice::from_ref(&m), &HashSet::new(), &[0], OrthoDir::Front, &bb, 100);
         assert_eq!((o.w, o.h), (100, 50));
         let filled = o.rgba.chunks(4).filter(|p| p[3] == 255).count();

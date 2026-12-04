@@ -29,6 +29,79 @@ use std::time::Duration;
 const MARK: [u8; 8] = *b"MBOCCT\x01\x7f";
 const MAX_FRAME: usize = 3 << 30;
 
+/// The workers are put in a Windows job that kills them when ManageBIM closes the handle - including a crash, where
+/// no Rust code (Drop) runs. Without this, a worker busy with a damaged file outlives the application.
+#[cfg(windows)]
+mod job {
+    use std::sync::OnceLock;
+
+    #[repr(C)]
+    struct BasicLimitInformation {
+        per_process_user_time_limit: i64,
+        per_job_user_time_limit: i64,
+        limit_flags: u32,
+        minimum_working_set_size: usize,
+        maximum_working_set_size: usize,
+        active_process_limit: u32,
+        affinity: usize,
+        priority_class: u32,
+        scheduling_class: u32,
+    }
+
+    #[repr(C)]
+    struct IoCounters {
+        read_operation_count: u64,
+        write_operation_count: u64,
+        other_operation_count: u64,
+        read_transfer_count: u64,
+        write_transfer_count: u64,
+        other_transfer_count: u64,
+    }
+
+    #[repr(C)]
+    struct ExtendedLimitInformation {
+        basic: BasicLimitInformation,
+        io: IoCounters,
+        process_memory_limit: usize,
+        job_memory_limit: usize,
+        peak_process_memory_used: usize,
+        peak_job_memory_used: usize,
+    }
+
+    extern "system" {
+        fn CreateJobObjectW(attributes: *mut core::ffi::c_void, name: *const u16) -> *mut core::ffi::c_void;
+        fn SetInformationJobObject(job: *mut core::ffi::c_void, class: i32, info: *const core::ffi::c_void, len: u32) -> i32;
+        fn AssignProcessToJobObject(job: *mut core::ffi::c_void, process: *mut core::ffi::c_void) -> i32;
+    }
+
+    const KILL_ON_JOB_CLOSE: u32 = 0x2000;
+    const EXTENDED_LIMIT_INFORMATION: i32 = 9;
+
+    /// Created once and kept for the life of the process; the handle closing (normal exit or crash) ends the workers.
+    fn handle() -> Option<usize> {
+        static JOB: OnceLock<Option<usize>> = OnceLock::new();
+        *JOB.get_or_init(|| unsafe {
+            let job = CreateJobObjectW(std::ptr::null_mut(), std::ptr::null());
+            if job.is_null() {
+                return None;
+            }
+            let mut info: ExtendedLimitInformation = std::mem::zeroed();
+            info.basic.limit_flags = KILL_ON_JOB_CLOSE;
+            if SetInformationJobObject(job, EXTENDED_LIMIT_INFORMATION, &info as *const _ as *const _, std::mem::size_of::<ExtendedLimitInformation>() as u32) == 0 {
+                return None;
+            }
+            Some(job as usize)
+        })
+    }
+
+    pub fn assign(child: &std::process::Child) {
+        use std::os::windows::io::AsRawHandle;
+        if let Some(job) = handle() {
+            unsafe { AssignProcessToJobObject(job as *mut core::ffi::c_void, child.as_raw_handle() as *mut core::ffi::c_void); }
+        }
+    }
+}
+
 const REQ_LOAD: u8 = 1;
 const REQ_BREP: u8 = 2;
 const RES_PROGRESS: u8 = 10;
@@ -406,6 +479,8 @@ impl Worker {
             c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         }
         let mut child = c.spawn().map_err(|e| format!("the OpenCascade worker could not be started: {e}"))?;
+        #[cfg(windows)]
+        job::assign(&child);
         let stdin = child.stdin.take();
         let mut out = child.stdout.take().ok_or("the OpenCascade worker has no output")?;
         let (tx, rx) = channel();

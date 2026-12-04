@@ -210,6 +210,29 @@ namespace ManageBIM
             }
         }
 
+        /// <summary>
+        /// A comment for the issue (empty = none).
+        /// </summary>
+        public static string AskComment(string title)
+        {
+            using (var form = new Form { Text = title, Width = 520, Height = 230, StartPosition = FormStartPosition.CenterScreen, MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false })
+            {
+                var info = new Label { Dock = DockStyle.Top, Height = 34, Padding = new Padding(8, 8, 8, 0), Text = "A comment for ManageBIM (optional) - it is added to the issue's comments:" };
+                var box = new TextBox { Dock = DockStyle.Fill, Multiline = true, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true };
+                var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 40, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(6) };
+                var ok = new Button { Text = "Send", DialogResult = DialogResult.OK, Width = 100 };
+                var skip = new Button { Text = "Skip", DialogResult = DialogResult.Cancel, Width = 80 };
+                bar.Controls.Add(ok);
+                bar.Controls.Add(skip);
+                form.Controls.Add(box);
+                form.Controls.Add(bar);
+                form.Controls.Add(info);
+                form.AcceptButton = ok;
+                form.CancelButton = skip;
+                return form.ShowDialog() == DialogResult.OK ? box.Text.Trim() : "";
+            }
+        }
+
         /// <summary>The Navisworks camera rotation (looks toward -Z, up +Y) as a quaternion (a, b, c, d) = (x, y, z, w).</summary>
         public static double[] Quaternion(double[] fwd, double[] up)
         {

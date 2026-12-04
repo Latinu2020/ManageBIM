@@ -228,7 +228,7 @@ impl StepFile {
     pub fn args(&self, id: u32) -> Vec<V> {
         let Some(e) = self.ents.get(&id) else { return Vec::new() };
         let s = &self.data[e.start as usize..e.end as usize];
-        let mut p = Parser { s, i: 0 };
+        let mut p = Parser { s, i: 0, depth: 0 };
         p.ws();
         if p.peek() == Some(b'(') {
             match p.value() {
@@ -248,6 +248,7 @@ fn find(d: &[u8], pat: &[u8]) -> Option<usize> {
 struct Parser<'a> {
     s: &'a [u8],
     i: usize,
+    depth: u32,
 }
 
 impl<'a> Parser<'a> {
@@ -264,6 +265,17 @@ impl<'a> Parser<'a> {
         }
     }
     fn value(&mut self) -> V {
+        // a damaged file must not overflow the stack with `((((...`; the outer list loop takes over from here
+        if self.depth >= 64 {
+            self.i += 1;
+            return V::Null;
+        }
+        self.depth += 1;
+        let v = self.value_inner();
+        self.depth -= 1;
+        v
+    }
+    fn value_inner(&mut self) -> V {
         self.ws();
         let Some(c) = self.peek() else { return V::Null };
         match c {
@@ -456,4 +468,28 @@ pub fn decode_string(raw: &[u8]) -> String {
     }
     flush(&mut buf, &mut out);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deeply_nested_values_do_not_overflow_the_stack() {
+        let s = vec![b'('; 20_000];
+        let mut p = Parser { s: &s, i: 0, depth: 0 };
+        assert!(matches!(p.value(), V::List(_)));
+    }
+
+    #[test]
+    fn normal_values_are_parsed() {
+        let s = b"(1,'a',#5,(2,3))";
+        let mut p = Parser { s, i: 0, depth: 0 };
+        let V::List(l) = p.value() else { panic!("not a list") };
+        assert_eq!(l.len(), 4);
+        assert_eq!(l[0].as_i64(), Some(1));
+        assert_eq!(l[1].as_str(), Some("a"));
+        assert_eq!(l[2].as_ref(), Some(5));
+        assert_eq!(l[3].as_list().len(), 2);
+    }
 }

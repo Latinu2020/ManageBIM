@@ -863,10 +863,10 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
             Color32::from_rgb(f(c.r()), f(c.g()), f(c.b()))
         };
         let pf = v.panel_fill;
-        // hover without an outline: only the background lights up
+        // hover without an outline: only the background lights up (a touch stronger - clearer feedback)
         v.widgets.hovered.bg_stroke = Stroke::NONE;
-        v.widgets.hovered.weak_bg_fill = tone(pf, 16);
-        v.widgets.hovered.bg_fill = tone(pf, 18);
+        v.widgets.hovered.weak_bg_fill = tone(pf, 18);
+        v.widgets.hovered.bg_fill = tone(pf, 22);
         for w in [&mut v.widgets.inactive, &mut v.widgets.active, &mut v.widgets.open] {
             w.bg_stroke = Stroke::NONE;
         }

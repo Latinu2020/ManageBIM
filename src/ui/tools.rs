@@ -254,6 +254,7 @@ impl App {
         let mut reload = None;
         let mut export = None;
         let mut coords = None;
+        let mut place = None;
         ui.columns(3, |cols| {
             // ---- project + models
             let ui = &mut cols[0];
@@ -410,6 +411,9 @@ impl App {
                     if ui.small_button("📐 Edit coordinates").clicked() {
                         coords = Some(i);
                     }
+                    if m.placement_offset.is_some() && ui.small_button("↩ File coordinates").on_hover_text("This model was placed at the project origin (another coordinate system): put it back where its file says, to line up with the other models").clicked() {
+                        place = Some(i);
+                    }
                     if ui.small_button("📦 Export .bimc…").clicked() {
                         export = Some(i);
                     }
@@ -436,6 +440,9 @@ impl App {
         if let Some(i) = coords {
             self.proj_sel = Some(i);
             self.open_panel(Panel::Coords);
+        }
+        if let Some(i) = place {
+            self.place_at_file_coordinates(i);
         }
         if let Some(i) = export {
             self.request_path(Purpose::ExportCache(i));

@@ -426,6 +426,8 @@ pub struct Model {
     pub cloud: Option<std::sync::Arc<PointCloud>>,
     /// the lines and texts of a drawing (DWG / DXF), in local coordinates
     pub lines: Option<std::sync::Arc<LineSet>>,
+    /// where the model's centre was in its file when it was placed at the project origin (another coordinate system)
+    pub placement_offset: Option<DVec3>,
 }
 
 /// The points of a cloud, randomly shuffled within each scan (density = the first N% of the scan).
@@ -439,7 +441,15 @@ pub struct PointCloud {
 impl Model {
     /// Full copy (geometry included) - only when the model is also used elsewhere and must be modified.
     pub fn clone_model(&self) -> Model {
-        Model { name: self.name.clone(), path: self.path.clone(), elements: self.elements.clone(), pos: self.pos.clone(), tri_color: self.tri_color.clone(), aabb: self.aabb, info: self.info.clone(), warnings: self.warnings.clone(), cloud: self.cloud.clone(), lines: self.lines.clone() }
+        Model { name: self.name.clone(), path: self.path.clone(), elements: self.elements.clone(), pos: self.pos.clone(), tri_color: self.tri_color.clone(), aabb: self.aabb, info: self.info.clone(), warnings: self.warnings.clone(), cloud: self.cloud.clone(), lines: self.lines.clone(), placement_offset: self.placement_offset }
+    }
+
+    /// A few elements far from the rest of the model (stray geometry that stretches the whole model): fewer than a
+    /// quarter of them, farther than 1 km and 10x the 75th percentile distance from the median centre.
+    /// Returns (how many, the farthest in metres).
+    pub fn stray_elements(&self) -> Option<(usize, f64)> {
+        let centres: Vec<Vec3> = self.elements.iter().filter(|e| e.tri_count > 0).map(|e| e.aabb.center()).collect();
+        stray_from_centres(&centres)
     }
 }
 
@@ -515,7 +525,7 @@ impl Model {
             let texts = l.texts.into_iter().map(|t| Text3 { pos: (t.pos - origin).as_vec3(), height: t.height as f32, rot: t.rot as f32, text: t.text, elem: t.elem, col: t.col }).collect();
             std::sync::Arc::new(LineSet { pos, col: l.col, groups: l.groups, texts })
         });
-        Model { name, path, elements, pos, tri_color, aabb, info: raw.info, warnings: raw.warnings, cloud: None, lines }
+        Model { name, path, elements, pos, tri_color, aabb, info: raw.info, warnings: raw.warnings, cloud: None, lines, placement_offset: None }
     }
 
     /// Attaches the points of a read cloud (E57): local coordinates relative to `origin`, the boxes of the scans and of the model.
@@ -638,7 +648,7 @@ impl Model {
             let texts = l.texts.iter().map(|t| Text3 { pos: m.transform_point3(t.pos) + offsets.get(&t.elem).copied().unwrap_or(Vec3::ZERO), ..t.clone() }).collect();
             std::sync::Arc::new(LineSet { pos, col: l.col.clone(), groups: l.groups.clone(), texts })
         });
-        Model { lines, name: self.name.clone(), path: self.path.clone(), elements, pos, tri_color: self.tri_color.clone(), aabb, info: self.info.clone(), warnings: self.warnings.clone(), cloud }
+        Model { lines, name: self.name.clone(), path: self.path.clone(), elements, pos, tri_color: self.tri_color.clone(), aabb, info: self.info.clone(), warnings: self.warnings.clone(), cloud, placement_offset: self.placement_offset }
     }
 
     pub fn tri_total(&self) -> usize {
@@ -874,6 +884,29 @@ pub fn dedupe_props(props: &mut Vec<Prop>) {
     *props = out;
 }
 
+/// See `Model::stray_elements`; separate for the test (no Model needed).
+fn stray_from_centres(c: &[Vec3]) -> Option<(usize, f64)> {
+    if c.len() < 8 {
+        return None;
+    }
+    let median = |axis: fn(Vec3) -> f32| {
+        let mut v: Vec<f32> = c.iter().map(|p| axis(*p)).collect();
+        let mid = v.len() / 2;
+        *v.select_nth_unstable_by(mid, f32::total_cmp).1
+    };
+    let med = Vec3::new(median(|p| p.x), median(|p| p.y), median(|p| p.z));
+    let mut d: Vec<f32> = c.iter().map(|p| p.distance(med)).collect();
+    let n = d.len();
+    let i75 = ((n as f32 * 0.75) as usize).min(n - 1);
+    let p75 = *d.select_nth_unstable_by(i75, f32::total_cmp).1;
+    let limit = 1000.0f32.max(p75 * 10.0);
+    let far: Vec<f32> = d.iter().copied().filter(|x| *x > limit).collect();
+    if far.is_empty() || far.len() * 4 >= n {
+        return None;
+    }
+    Some((far.len(), *far.iter().max_by(|a, b| a.total_cmp(b)).unwrap() as f64))
+}
+
 #[cfg(test)]
 mod dedupe_tests {
     use super::*;
@@ -884,5 +917,30 @@ mod dedupe_tests {
         dedupe_props(&mut v);
         let names: Vec<String> = v.iter().map(|x| format!("{}|{}={}", x.group, x.name, x.value)).collect();
         assert_eq!(names, vec!["Plant 3D|Actuator Height=15", "Plant 3D|Actuator Width=8", "Other|ActuatorHeight=15", "Plant 3D|actuator_height=16"]);
+    }
+}
+
+#[cfg(test)]
+mod stray_tests {
+    use super::*;
+
+    #[test]
+    fn a_few_elements_far_from_the_building_are_stray() {
+        // a 100 m building (spread on both axes) with 31 elements 2 km away
+        let mut c: Vec<Vec3> = (0..200).map(|i| Vec3::new((i % 20) as f32 * 5.0, (i / 20) as f32 * 5.0, 0.0)).collect();
+        c.extend((0..31).map(|i| Vec3::new(2000.0 + i as f32, 2000.0, 0.0)));
+        let (n, far) = stray_from_centres(&c).expect("stray elements found");
+        assert_eq!(n, 31);
+        assert!(far > 2000.0);
+    }
+
+    #[test]
+    fn a_long_site_is_not_stray() {
+        // 3 km of buildings: the 75th percentile is large, so nothing counts as stray
+        let c: Vec<Vec3> = (0..200).map(|i| Vec3::new(i as f32 * 15.0, 0.0, 0.0)).collect();
+        assert_eq!(stray_from_centres(&c), None);
+        // a clean model too
+        let c: Vec<Vec3> = (0..50).map(|i| Vec3::new(i as f32, 0.0, 0.0)).collect();
+        assert_eq!(stray_from_centres(&c), None);
     }
 }

@@ -102,10 +102,12 @@ impl App {
         let text = std::fs::read_to_string(&taken).unwrap_or_default();
         let _ = std::fs::remove_file(&taken);
         let updates = parse_issue_updates(&text);
-        let n = updates.iter().filter(|u| self.apply_issue_update(u)).count();
+        let applied: Vec<IssueUpdate> = updates.iter().filter(|u| self.apply_issue_update(u)).cloned().collect();
+        let n = applied.len();
         if n > 0 {
             let src = updates.first().map(|u| u.source.clone()).unwrap_or_default();
             self.toast(format!("{n} issue update{} from {}", if n == 1 { "" } else { "s" }, if src.is_empty() { "the add-in".to_string() } else { src }));
+            self.recent_issue_updates = applied;
             self.outbox_sig = 0;
         }
     }

@@ -1373,6 +1373,7 @@ impl App {
                 Purpose::ExportVpHtml => "Viewpoints report (HTML)",
                 Purpose::ExportVpXlsx => "Viewpoints report (Excel .xlsx)",
                 Purpose::ExportHealthXlsx => "Model health (Excel .xlsx)",
+                Purpose::HealthCompareProject => "Compare health with another project",
                 Purpose::ExportVpPdf => "Sheets (PDF)",
                 Purpose::ExportBatch => "Batch export folder (PDF, HTML, Excel, BCF)",
                 Purpose::ExportSettingsProfile => "Export settings profile (.mbprofile)",

@@ -99,6 +99,30 @@ impl App {
             "Resolved" => Color32::from_rgb(34, 197, 94),
             _ => Color32::GRAY,
         };
+        if !self.recent_issue_updates.is_empty() {
+            let ups = self.recent_issue_updates.clone();
+            let mut clear = false;
+            egui::CollapsingHeader::new(format!("{} ({})", crate::i18n::tr("Changed in the last update"), ups.len())).default_open(true).show(ui, |ui| {
+                for u in &ups {
+                    let name = self.viewpoints.iter().find(|v| v.issue.guid == u.guid).map(|v| v.name.clone()).unwrap_or_else(|| u.guid.clone());
+                    let src = if u.source.is_empty() { crate::i18n::tr("the add-in") } else { &u.source };
+                    if u.status.is_empty() {
+                        ui.label(RichText::new(format!("{name}  [{src}]")).small());
+                    } else {
+                        ui.label(RichText::new(format!("{name} → {}  [{src}]", u.status)).small());
+                    }
+                    if !u.text.is_empty() {
+                        ui.label(RichText::new(&u.text).small().weak());
+                    }
+                }
+                if ui.small_button(crate::i18n::tr("Clear list")).clicked() {
+                    clear = true;
+                }
+            });
+            if clear {
+                self.recent_issue_updates.clear();
+            }
+        }
         egui::ScrollArea::vertical().id_salt("vp_list").auto_shrink([false, false]).show(ui, |ui| {
             // ---- a viewpoint row (can be dragged)
             let item = |ui: &mut egui::Ui, i: usize, depth: usize, this: &mut App, restore: &mut Option<usize>, move_to: &mut Option<(usize, String)>, rename_vp: &mut Option<usize>| {

@@ -17,7 +17,7 @@ fn el(name: &str, ty: &str, props: &[(&str, &str, &str)]) -> Element {
 }
 
 fn model(elements: Vec<Element>) -> Model {
-    Model { lines: None, name: "m.ifc".into(), path: String::new(), elements, pos: Vec::new(), tri_color: Vec::new(), aabb: bimrust::model::Aabb::EMPTY, info: Vec::new(), warnings: Vec::new(), cloud: None }
+    Model { lines: None, name: "m.ifc".into(), path: String::new(), elements, pos: Vec::new(), tri_color: Vec::new(), aabb: bimrust::model::Aabb::EMPTY, info: Vec::new(), warnings: Vec::new(), cloud: None, placement_offset: None }
 }
 
 #[test]

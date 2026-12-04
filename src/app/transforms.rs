@@ -49,6 +49,23 @@ impl App {
         self.apply_transform(slot);
     }
 
+    /// Puts a model that was placed at the project origin (another coordinate system) back at the position it has in
+    /// its file, so it lines up with the other models. The 3D view is 32-bit, so far from the origin it is coarse.
+    pub fn place_at_file_coordinates(&mut self, slot: usize) {
+        let Some(d) = self.models.get(slot).and_then(|m| m.as_ref()).and_then(|m| m.placement_offset) else {
+            return self.toast("This model is already at its file coordinates.");
+        };
+        let mut xf = self.model_xf.get(slot).copied().unwrap_or_default();
+        xf.translate = [d.x, d.y, d.z];
+        self.set_model_xf(slot, xf);
+        let res_mm = d.length() as f32 * 1.2e-7 * 1000.0;
+        if res_mm > 10.0 {
+            self.toast(format!("Placed at its file coordinates ({:.0} km from the project origin). The 3D view is 32-bit there: about {:.0} cm resolution - use Edit coordinates to move it back.", d.length() / 1000.0, res_mm / 10.0));
+        } else {
+            self.toast(format!("Placed at its file coordinates ({:.0} m from the project origin).", d.length()));
+        }
+    }
+
     pub fn move_selected(&mut self, d: Vec3) {
         let mut slots = BTreeSet::new();
         for id in self.selected.clone() {
@@ -239,6 +256,7 @@ impl App {
                 }
             }
             Purpose::ExportVpPdf => self.start_report(3, &path),
+            Purpose::HealthCompareProject => self.compare_health_project(&path),
             Purpose::ExportBatch => {
                 let dir = std::path::PathBuf::from(&path);
                 let stem = "ManageBIM-export";
@@ -781,6 +799,7 @@ Purpose::ExportPathTrace => d.set_title("Export path trace").add_filter("PNG ima
                 Purpose::ExportVpHtml => d.set_title("Viewpoints report (HTML)").add_filter("HTML report", &["html"]).set_file_name("viewpoints_report.html").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportVpXlsx => d.set_title("Viewpoints report (Excel)").add_filter("Excel workbook", &["xlsx"]).set_file_name("viewpoints_report.xlsx").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportHealthXlsx => d.set_title("Model health (Excel)").add_filter("Excel workbook", &["xlsx"]).set_file_name("model_health.xlsx").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
+                Purpose::HealthCompareProject => d.set_title("Compare health with another project").add_filter("ManageBIM project", &["bimr", "json"]).pick_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportVpPdf => d.set_title("Sheets (PDF)").add_filter("PDF", &["pdf"]).set_file_name("sheets.pdf").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportBatch => d.set_title("Batch export folder (PDF, HTML, Excel, BCF)").pick_folder().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportSettingsProfile => d.set_title("Export settings profile (.mbprofile)").add_filter("ManageBIM profile", &["mbprofile"]).set_file_name("settings.mbprofile").save_file().map(|p| vec![p.to_string_lossy().to_string()]),

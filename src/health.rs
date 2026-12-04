@@ -93,11 +93,17 @@ pub fn grade(score: u32) -> &'static str {
 
 /// The health of every model (point clouds have no elements to check and are left out).
 pub fn compute(models: &[(usize, &Model)]) -> Vec<HealthRow> {
+    compute_with(models, &[])
+}
+
+/// The same, plus the project's own rules (Model Checker / IDS): each rule is a check, weight 5 by default, so a
+/// model that does not meet the project's requirements loses points.
+pub fn compute_with(models: &[(usize, &Model)], rules: &[crate::check::Rule]) -> Vec<HealthRow> {
     models
         .iter()
         .filter(|(_, m)| m.cloud.is_none() && !m.elements.is_empty())
         .map(|(slot, m)| {
-            let checks: Vec<CheckRow> = crate::check::quick_checks(&[(*slot, m)])
+            let mut checks: Vec<CheckRow> = crate::check::quick_checks(&[(*slot, m)])
                 .into_iter()
                 .map(|q| CheckRow {
                     name: q.name.to_string(),
@@ -106,6 +112,16 @@ pub fn compute(models: &[(usize, &Model)]) -> Vec<HealthRow> {
                     failed: q.result.failed.len(),
                 })
                 .collect();
+            for r in rules.iter().filter(|r| r.enabled) {
+                if let Some(q) = crate::check::run(std::slice::from_ref(r), &[(*slot, m)]).first() {
+                    checks.push(CheckRow {
+                        name: format!("Rule: {}", r.name),
+                        about: if r.description.is_empty() { "The project's own requirement (Model Checker)".into() } else { r.description.clone() },
+                        checked: q.checked,
+                        failed: q.failed.len(),
+                    });
+                }
+            }
             HealthRow {
                 model: m.name.clone(),
                 slot: *slot,

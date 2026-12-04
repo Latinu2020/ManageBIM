@@ -143,6 +143,7 @@ impl App {
                 // a model in another coordinate system (far from the project origin) is placed at the origin: 32-bit
                 // coordinates millions of metres away would be half a metre coarse
                 let mut o = o;
+                let mut placed = None;
                 if existed {
                     let centre = match &cloud_raw {
                         Some(c) => c.base,
@@ -150,12 +151,17 @@ impl App {
                     };
                     if let (ob, Some(d)) = crate::model::placement_origin(centre, o) {
                         o = ob;
+                        placed = Some(d);
                         raw.info.push(("Placed at the project origin".into(), format!("its file coordinates are {:.0} m ({:.0}, {:.0}, {:.0}) from the first model", d.length(), d.x, d.y, d.z)));
                         raw.warnings.push(format!("{} lies {:.1} km from the first model (another coordinate system?): it was placed at the project origin; its coordinates in ManageBIM are relative to its own centre.", crate::file_name(&p2), d.length() / 1000.0));
                     }
                 }
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     let mut m = crate::build_model(raw, &p2, o);
+                    m.placement_offset = placed;
+                    if let Some((n, far)) = m.stray_elements() {
+                        m.warnings.push(format!("{n} elements lie up to {:.1} km from the rest of the model (stray elements?): they stretch the whole view and the clash tests - check them before coordinating.", far / 1000.0));
+                    }
                     if let Some(c) = cloud_raw.take() {
                         m.attach_cloud(c, o);
                     }
@@ -433,6 +439,8 @@ impl App {
         *self.origin.lock().unwrap_or_else(|e| e.into_inner()) = None;
         self.health_history.clear();
         self.health_cache = None;
+        self.health_compare = None;
+        self.recent_issue_updates.clear();
         self.workflow = Default::default();
         self.wf_results.clear();
         self.selected.clear();
@@ -1155,10 +1163,7 @@ impl App {
             let txt = zip.text("project.bimr").ok_or("project.bimr missing in the .bimd file")?;
             let mut pf: ProjectFile = serde_json::from_str(&txt).map_err(|e| format!("Invalid project in the .bimd file: {e}"))?;
             for m in pf.models.iter_mut().filter(|m| !m.is_empty()) {
-                if m.contains("..") {
-                    return Err(format!("invalid path in the .bimd file: {m}"));
-                }
-                let out = dir.join(m.replace('/', "\\"));
+                let out = dir.join(packed_rel(m)?);
                 // unpacked only once (the same .bimd = the same folder)
                 if !out.is_file() {
                     let data = zip.read(m).ok_or_else(|| format!("{m} missing in the .bimd file"))?;
@@ -1171,10 +1176,7 @@ impl App {
                 if !(p.starts_with("overlays/") || p.starts_with("textures/")) {
                     return Ok(());
                 }
-                if p.contains("..") {
-                    return Err(format!("invalid path in the .bimd file: {p}"));
-                }
-                let out = dir.join(p.replace('/', "\\"));
+                let out = dir.join(packed_rel(p)?);
                 if !out.is_file() {
                     if let Some(parent) = out.parent() {
                         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -1360,6 +1362,40 @@ mod memory_tests {
         assert_eq!(super::estimated_memory("a.IFC", 100), 400);
         assert_eq!(super::estimated_memory("a.bimc", 100), 200);
         assert_eq!(super::estimated_memory("a.dwg", 100), 600);
+    }
+}
+
+/// A path stored inside a .bimd (`models/0.bimc`, `textures/wall.png`): relative, with no `..` and no drive /
+/// UNC prefix, so unpacking it can never write outside the extraction folder.
+fn packed_rel(p: &str) -> Result<std::path::PathBuf, String> {
+    use std::path::{Component, Path};
+    let mut out = std::path::PathBuf::new();
+    for c in Path::new(p).components() {
+        match c {
+            Component::Normal(s) => out.push(s),
+            Component::CurDir => {}
+            _ => return Err(format!("invalid path in the .bimd file: {p}")),
+        }
+    }
+    if out.as_os_str().is_empty() {
+        return Err(format!("invalid path in the .bimd file: {p}"));
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod bimd_path_tests {
+    #[test]
+    fn packed_paths_stay_inside_the_folder() {
+        assert_eq!(super::packed_rel("models/0.bimc").unwrap(), std::path::Path::new("models/0.bimc"));
+        assert!(super::packed_rel("../evil.bimc").is_err());
+        assert!(super::packed_rel("models/../../evil.bimc").is_err());
+        assert!(super::packed_rel("/etc/passwd").is_err());
+        #[cfg(windows)]
+        {
+            assert!(super::packed_rel("C:\\Windows\\Temp\\evil.bimc").is_err());
+            assert!(super::packed_rel("\\\\server\\share\\evil.bimc").is_err());
+        }
     }
 }
 

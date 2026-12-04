@@ -250,6 +250,7 @@ pub enum Purpose {
     ExportVpHtml,
     ExportVpXlsx,
     ExportHealthXlsx,
+    HealthCompareProject,
     ExportVpPdf,
     /// Batch export: destination folder, 3 reports (PDF / HTML / Excel) + STATUS
     ExportBatch,
@@ -747,6 +748,10 @@ pub struct App {
     pub health_history: Vec<crate::health::HealthSnapshot>,
     pub health_pending: Option<String>,
     pub health_cache: Option<(u64, Vec<crate::health::HealthRow>)>,
+    /// another project's last health snapshot, for the comparison in the health window
+    pub health_compare: Option<(String, Vec<crate::health::SnapRow>)>,
+    /// the issue updates applied at the last read from an add-in (the Viewpoints panel lists them)
+    pub recent_issue_updates: Vec<IssueUpdate>,
     pub dash_view: Option<(crate::dashboard::Filter, crate::dashboard::Summary)>,
     pub dash_opts: Option<crate::dashboard::FilterOptions>,
     pub tex_failed: HashSet<String>,
@@ -1134,6 +1139,8 @@ impl App {
             health_history: Vec::new(),
             health_pending: None,
             health_cache: None,
+            health_compare: None,
+            recent_issue_updates: Vec::new(),
             dash_view: None,
             dash_opts: None,
             tex_failed: HashSet::new(),

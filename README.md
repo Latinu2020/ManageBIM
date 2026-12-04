@@ -13,7 +13,7 @@ Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open cit
 [![All releases](https://img.shields.io/badge/Linux%20%C2%B7%20FreeBSD-all%20releases-334155?style=for-the-badge&logo=github)](https://github.com/Latinu2020/ManageBIM/releases)
 
 [![Build](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml/badge.svg)](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/version-0.30.23-2563eb)
+![Version](https://img.shields.io/badge/version-0.30.24-2563eb)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20FreeBSD-0078d4)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 ![License](https://img.shields.io/badge/license-MIT-16a34a)
@@ -58,12 +58,12 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 | Platform | Download | Notes |
 |---|---|---|
-| **Windows 10 / 11** (x64) | [Windows installer 0.30.23](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.23/ManageBIM-Setup-0.30.23.exe) | Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, the OpenCascade runtime, Intel Open Image Denoise, a software OpenGL fallback and the scanned PBR material library. Per-user install, no administrator rights. |
-| **Windows portable** (x64) | [Portable package 0.30.23](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.23/ManageBIM-0.30.23-windows-x64-portable.zip) | The application only, no installation: unzip and run (no add-ins). |
-| **Linux** (x86-64) | [AppImage 0.30.23](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.23/ManageBIM-0.30.23-x86_64.AppImage) | A single file: make it executable and run. |
-| **FreeBSD** (x86-64) | [FreeBSD package 0.30.23](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.23/ManageBIM-0.30.23-freebsd-x86_64.tar.gz) | Unpack and run; requires the `mesa-libs` and `libxkbcommon` packages. |
+| **Windows 10 / 11** (x64) | [Windows installer 0.30.24](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.24/ManageBIM-Setup-0.30.24.exe) | Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, the OpenCascade runtime, Intel Open Image Denoise, a software OpenGL fallback and the scanned PBR material library. Per-user install, no administrator rights. |
+| **Windows portable** (x64) | [Portable package 0.30.24](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.24/ManageBIM-0.30.24-windows-x64-portable.zip) | The application only, no installation: unzip and run (no add-ins). |
+| **Linux** (x86-64) | [AppImage 0.30.24](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.24/ManageBIM-0.30.24-x86_64.AppImage) | A single file: make it executable and run. |
+| **FreeBSD** (x86-64) | [FreeBSD package 0.30.24](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.24/ManageBIM-0.30.24-freebsd-x86_64.tar.gz) | Unpack and run; requires the `mesa-libs` and `libxkbcommon` packages. |
 
-All versions, with their release notes, are on the [Releases page](https://github.com/Latinu2020/ManageBIM/releases). The links above point to version 0.30.23.
+All versions, with their release notes, are on the [Releases page](https://github.com/Latinu2020/ManageBIM/releases). The links above point to version 0.30.24.
 
 **Windows notes**
 
@@ -80,6 +80,24 @@ All versions, with their release notes, are on the [Releases page](https://githu
 ---
 
 ## What's new
+
+### 0.30.24
+
+**Coordinates far from the origin**
+- **Stray elements warning** - a model with a few elements far from the rest (a survey point, a 2 km box) is flagged when it opens, with how many and how far.
+- **File coordinates** - a model placed at the project origin can go back to the position it has in its file, and the 32-bit precision at that distance is shown.
+- **64-bit readers** - glTF and FBX apply their node transforms in 64-bit, and glTF / FBX write 32-bit only in the local coordinates every model is stored in.
+
+**Coordination**
+- **Revit: comments and Return all issues** - the status and a comment typed in Revit come back to ManageBIM, and one status and comment can be sent for every issue at once (the coordination meeting).
+- **Changed in the last update** - the Viewpoints / Issues panel lists every issue the add-ins updated since the last read.
+
+**Model health**
+- **The project's own rules count** - every enabled Model Checker / IDS rule is a health check (weight 5), and the Excel report lists the rule checks.
+- **History chart and project comparison** - the score over time is drawn as a chart, and *Compare with project...* reads the last snapshot of another `.bimr`.
+
+**Reliability**
+- **Safety fixes from the audit** - a crafted `.bimd` can no longer write outside its folder, the OpenCascade workers end with the application (also after a crash), a cancelled Navisworks conversion no longer leaves Navisworks running, and a STEP / IFC file with deeply nested values is stopped instead of overflowing the stack.
 
 ### 0.30.23
 

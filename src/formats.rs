@@ -838,7 +838,9 @@ fn run_nwd2bimc(exe: &str, path: &str, year: Option<u32>, progress: &dyn Fn(f32,
         c.arg("--year").arg(y.to_string());
     }
     c.arg(path).arg(&out).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
-    let mut child = c.spawn().map_err(|e| format!("Navisworks converter could not be started: {e}"))?;
+    // Cancel or a read error unwinds past this point: Drop ends the hidden Navisworks that would otherwise keep running.
+    let mut guard = KillOnDrop(c.spawn().map_err(|e| format!("Navisworks converter could not be started: {e}"))?);
+    let child = &mut guard.0;
     // errors on a separate thread (otherwise a full stderr buffer can block the process)
     let err_pipe = child.stderr.take();
     let err_thread = std::thread::spawn(move || {
@@ -884,6 +886,16 @@ fn run_nwd2bimc(exe: &str, path: &str, year: Option<u32>, progress: &dyn Fn(f32,
         m.info.insert(0, ("Converted from".into(), format!("{ext} (Autodesk Navisworks)")));
         m
     })
+}
+
+/// The hidden Navisworks converter: killed and reaped when the load is cancelled or fails.
+struct KillOnDrop(std::process::Child);
+
+impl Drop for KillOnDrop {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
 }
 
 fn cmd(exe: &str) -> std::process::Command {

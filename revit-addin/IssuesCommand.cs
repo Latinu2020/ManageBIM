@@ -108,8 +108,11 @@ namespace ManageBIM.Revit
             td.CommonButtons = TaskDialogCommonButtons.Close;
             TaskDialogResult res = td.Show();
             string status = res == TaskDialogResult.CommandLink2 ? "In Progress" : res == TaskDialogResult.CommandLink3 ? "Resolved" : res == TaskDialogResult.CommandLink4 ? "Closed" : null;
-            if (status != null && !string.IsNullOrEmpty(it.Guid))
-                IssueReturn.Write("Revit", new[] { new[] { it.Guid, status, Environment.UserName, DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture), "" } });
+            // a comment typed here goes back too, with or without a change of status; closing the dialog with X sends nothing
+            bool answered = res == TaskDialogResult.CommandLink1 || res == TaskDialogResult.CommandLink2 || res == TaskDialogResult.CommandLink3 || res == TaskDialogResult.CommandLink4;
+            string comment = answered && !string.IsNullOrEmpty(it.Guid) ? ManageBimIssues.AskComment("ManageBIM comment - " + it.Name) : "";
+            if (!string.IsNullOrEmpty(it.Guid) && (status != null || !string.IsNullOrEmpty(comment)))
+                IssueReturn.Write("Revit", new[] { new[] { it.Guid, status ?? "", Environment.UserName, DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture), comment } });
             return Result.Succeeded;
         }
 

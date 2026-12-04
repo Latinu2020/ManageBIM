@@ -24,13 +24,18 @@ impl App {
         for (i, m) in self.loaded_models() {
             (i, &m.name, m.elements.len(), m.tri_total()).hash(&mut h);
         }
+        // the project's own rules count in the score: a new rule changes the health
+        if let Ok(j) = serde_json::to_string(&self.check_rules) {
+            j.hash(&mut h);
+        }
         let key = h.finish();
         if self.health_cache.as_ref().is_none_or(|c| c.0 != key) {
-            let rows = health::compute(
+            let rows = health::compute_with(
                 &self
                     .loaded_models()
                     .map(|(i, m)| (i, &**m))
                     .collect::<Vec<_>>(),
+                &self.check_rules,
             );
             self.health_cache = Some((key, rows));
         }
@@ -61,9 +66,12 @@ impl App {
             return;
         }
         let rows = self.health_rows();
+        let rows_now = rows.clone();
         let mut open = true;
         let mut snap = false;
         let mut export = false;
+        let mut compare = false;
+        let mut close_compare = false;
         egui::Window::new(crate::theme::icon_job(P::HEARTBEAT, crate::i18n::tr("Model health"), 15.0, ctx.style().visuals.strong_text_color()))
             .open(&mut open)
             .default_size([620.0, 520.0])
@@ -116,8 +124,22 @@ impl App {
                 });
                 if self.health_history.len() > 1 {
                     ui.add_space(6.0);
-                    let t: Vec<String> = self.health_history.iter().filter_map(|h| h.row(&r.model)).map(|x| x.score.to_string()).collect();
-                    ui.label(RichText::new(format!("{}: {}", crate::i18n::tr("Score over time"), t.join(" → "))).weak());
+                    let scores: Vec<u32> = self.health_history.iter().filter_map(|h| h.row(&r.model)).map(|x| x.score).collect();
+                    ui.label(RichText::new(format!("{}: {}", crate::i18n::tr("Score over time"), scores.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(" → "))).weak());
+                    if scores.len() > 1 {
+                        let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width().min(420.0), 52.0), egui::Sense::hover());
+                        let p = ui.painter_at(rect);
+                        p.rect_filled(rect, 4.0, ui.visuals().faint_bg_color);
+                        let y = |v: f32| rect.bottom() - v / 100.0 * rect.height();
+                        for g in [0.0f32, 50.0, 100.0] {
+                            p.line_segment([egui::pos2(rect.left(), y(g)), egui::pos2(rect.right(), y(g))], egui::Stroke::new(1.0_f32, ui.visuals().weak_text_color().gamma_multiply(0.4)));
+                        }
+                        let pts: Vec<egui::Pos2> = scores.iter().enumerate().map(|(k, s)| egui::pos2(rect.left() + k as f32 / (scores.len() - 1) as f32 * rect.width(), y(*s as f32))).collect();
+                        p.add(egui::Shape::line(pts.clone(), egui::Stroke::new(2.0_f32, health_color(*scores.last().unwrap()))));
+                        for (k, pt) in pts.iter().enumerate() {
+                            p.circle_filled(*pt, 2.5, health_color(scores[k]));
+                        }
+                    }
                 }
                 ui.add_space(6.0);
                 egui::CollapsingHeader::new(crate::i18n::tr("How the score is calculated")).show(ui, |ui| {
@@ -130,11 +152,49 @@ impl App {
                     if ui.button(crate::i18n::tr("Export to Excel")).on_hover_text(crate::i18n::tr("Models, checks, history and the method in an Excel workbook")).clicked() {
                         export = true;
                     }
+                    if ui.button(crate::i18n::tr("Compare with project…")).on_hover_text(crate::i18n::tr("Compare this project's health with the last saved snapshot of another project (.bimr)")).clicked() {
+                        compare = true;
+                    }
                     ui.add(egui::TextEdit::singleline(&mut self.health_label).hint_text(crate::i18n::tr("Label (optional)")).desired_width(180.0));
                     if ui.button(crate::i18n::tr("Save snapshot")).on_hover_text(crate::i18n::tr("Keep the health of the models in the project, to compare the next version with it")).clicked() {
                         snap = true;
                     }
                 });
+                if let Some((name, rows)) = &self.health_compare {
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(format!("{}: {name}", crate::i18n::tr("Compared with"))).strong());
+                        if ui.small_button(crate::i18n::tr("Close")).clicked() {
+                            close_compare = true;
+                        }
+                    });
+                    egui::Grid::new("health_compare").striped(true).num_columns(4).spacing([14.0, 4.0]).show(ui, |ui| {
+                        for h in ["Model", "This project", "Other project", "Difference"] {
+                            ui.label(RichText::new(crate::i18n::tr(h)).strong());
+                        }
+                        ui.end_row();
+                        let mut names: Vec<&str> = rows.iter().map(|r| r.model.as_str()).collect();
+                        for r in rows_now.iter() {
+                            if !names.contains(&r.model.as_str()) {
+                                names.push(&r.model);
+                            }
+                        }
+                        for name in names {
+                            let now = rows_now.iter().find(|x| x.model == name).map(|x| x.score as i32);
+                            let other = rows.iter().find(|x| x.model == name).map(|x| x.score as i32);
+                            let diff = now.zip(other).map(|(n, o)| n - o);
+                            ui.label(name);
+                            ui.label(now.map(|n| format!("{n} {}", health::grade(n as u32))).unwrap_or_else(|| "-".into()));
+                            ui.label(other.map(|o| format!("{o} {}", health::grade(o as u32))).unwrap_or_else(|| "-".into()));
+                            match diff {
+                                Some(d) if d != 0 => ui.label(RichText::new(format!("{d:+}")).color(if d > 0 { health_color(100) } else { health_color(0) })),
+                                Some(_) => ui.label("0"),
+                                None => ui.label("-"),
+                            };
+                            ui.end_row();
+                        }
+                    });
+                }
                 ui.label(RichText::new(format!("{} {}", self.health_history.len(), crate::i18n::tr("snapshots in the project - they are saved with the project file (Save project), not separately"))).small().weak());
                 ui.label(RichText::new(crate::i18n::tr("A snapshot is also kept automatically when a model is reloaded with a new version.")).small().weak());
             });
@@ -154,8 +214,32 @@ impl App {
         if export {
             self.request_path(Purpose::ExportHealthXlsx);
         }
+        if compare {
+            self.request_path(Purpose::HealthCompareProject);
+        }
+        if close_compare {
+            self.health_compare = None;
+        }
         if !open {
             self.health_open = false;
+        }
+    }
+
+    /// Reads the last health snapshot of another project (.bimr) and keeps it for the comparison table.
+    pub(crate) fn compare_health_project(&mut self, path: &str) {
+        let r = std::fs::read_to_string(path)
+            .map_err(|e| e.to_string())
+            .and_then(|t| serde_json::from_str::<ProjectFile>(&t).map_err(|e| e.to_string()));
+        match r {
+            Ok(pf) => match pf.health_history.last() {
+                Some(s) => {
+                    let label = format!("{} ({})", crate::file_name(path), if s.label.is_empty() { s.date.clone() } else { format!("{}, {}", s.label, s.date) });
+                    self.health_compare = Some((label.clone(), s.rows.clone()));
+                    self.toast(format!("Compared with {label}"));
+                }
+                None => self.error(format!("{} has no health snapshots yet (open it and press Save snapshot).", crate::file_name(path))),
+            },
+            Err(e) => self.error(format!("Cannot read {path}: {e}")),
         }
     }
 }
