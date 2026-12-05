@@ -3,7 +3,7 @@
 //! Run: cargo run --release --bin export_icon -- docs/images/managebim-icon.png
 use std::path::PathBuf;
 
-include!("../../tools/icon_gen.rs");
+include!("../../tools/util/icon_gen.rs");
 
 fn main() {
     let path = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "docs/images/managebim-icon.png".into()));

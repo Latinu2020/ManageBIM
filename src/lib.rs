@@ -61,6 +61,7 @@ pub mod occt_worker;
 pub mod oidn;
 pub mod pathtrace;
 pub mod gpu_pt;
+pub mod grid_info;
 pub mod softgl;
 pub mod plant3d;
 pub mod plant3d_db;

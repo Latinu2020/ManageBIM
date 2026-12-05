@@ -320,6 +320,27 @@ pub struct LoadJob {
     pub cancel: Arc<std::sync::atomic::AtomicBool>,
 }
 
+/// Background .bimd operations (publish / open)
+enum BimdMsg {
+    Progress(f32, String),
+    Done(Result<String, String>), // success message or error
+}
+
+pub struct BimdJob {
+    pub kind: BimdKind,
+    pub path: String,
+    pub progress: f32,
+    pub stage: String,
+    rx: Receiver<BimdMsg>,
+    pub cancel: Arc<std::sync::atomic::AtomicBool>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum BimdKind {
+    Publish,
+    Open,
+}
+
 pub struct ClashJob {
     pub test: usize,
     pub prog: Arc<clash::Progress>,
@@ -438,6 +459,7 @@ pub struct App {
     pub tasks: Vec<Task>,
     pub cur_task: Option<usize>,
     pub loads: Vec<LoadJob>,
+    pub bimd_jobs: Vec<BimdJob>,
     pub toasts: Vec<(String, Instant, bool)>,
     pub log: Vec<String>,
     pub project_path: Option<String>,
@@ -940,6 +962,7 @@ impl App {
             tasks: Vec::new(),
             cur_task: None,
             loads: Vec::new(),
+            bimd_jobs: Vec::new(),
             toasts: Vec::new(),
             log: Vec::new(),
             project_path: None,
@@ -1241,11 +1264,12 @@ impl App {
             app.open_path(&f, true);
         }
         crate::i18n::set_romanian(app.settings.romanian);
-        // tests: open a panel at startup for the screenshots (MANAGEBIM_TEST_OPEN=levels|grids|workflow)
+        // tests: open a panel at startup for the screenshots (MANAGEBIM_TEST_OPEN=levels|grids|workflow|models)
         match std::env::var("MANAGEBIM_TEST_OPEN").as_deref() {
             Ok("levels") => app.level.show_editor = true,
             Ok("grids") => app.show_grids_editor = true,
             Ok("workflow") => app.wf_open = true,
+            Ok("models") => app.open_panel(crate::layout::Panel::Project),
             _ => {}
         }
         app

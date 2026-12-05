@@ -347,6 +347,8 @@ impl Rng {
 
 /// Reads an .e57 file: the model (one element per scan, with properties) + the points.
 pub fn read(path: &str, progress: &dyn Fn(f32, &str)) -> Result<(RawModel, RawCloud), String> {
+    // TODO: Implement streaming read (incremental) instead of full file in memory.
+    // Currently reads entire file into memory with std::fs::read - future improvement.
     let data = std::fs::read(path).map_err(|e| format!("Cannot read the file: {e}"))?;
     parse(data, progress)
 }

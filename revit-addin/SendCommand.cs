@@ -77,6 +77,7 @@ namespace ManageBIM.Revit
                     new KeyValuePair<string, string>("Exporter", "ManageBIM Revit Exporter 0.10 (Send)"),
                     new KeyValuePair<string, string>("Exported", DateTime.Now.ToString("yyyy-MM-dd HH:mm")),
                 };
+                ModelLevels.Add(info, doc);
                 BimcWriter.Write(tmp, info, context.Warnings, context.Elements);
                 ManageBimLink.Commit(tmp, path);
                 return context.Elements.Count;

@@ -252,6 +252,7 @@ impl App {
     pub(super) fn models_ui(&mut self, ui: &mut egui::Ui) {
         let mut remove = None;
         let mut reload = None;
+        let mut rebuild = None;
         let mut export = None;
         let mut coords = None;
         let mut place = None;
@@ -317,15 +318,15 @@ impl App {
             let sel = self.proj_sel.filter(|i| self.models.get(*i).is_some_and(|m| m.is_some())).or(rows.first().map(|r| r.0));
             if let Some((i, m)) = sel.and_then(|i| self.models.get(i).cloned().flatten().map(|m| (i, m))) {
                 let meta = std::fs::metadata(&m.path).ok();
-                let cache = crate::bimc::cache_path(&m.path);
+                let cache = crate::bimc::cache_status(&m.path);
                 let cache_state = if m.path.to_lowercase().ends_with(".bimc") {
                     "this is a cache file".to_string()
-                } else if crate::bimc::fresh_cache(&m.path).is_some() {
-                    format!("up to date ({})", crate::file_name(&cache))
-                } else if std::path::Path::new(&cache).exists() {
-                    "outdated (re-created on next open)".into()
+                } else if cache.fresh {
+                    format!("up to date (reader v{}, {})", cache.reader.unwrap_or(crate::bimc::READER_VERSION), crate::file_name(&cache.path))
+                } else if cache.exists {
+                    format!("{} - {}", cache.reason.unwrap_or_else(|| "outdated".into()), crate::file_name(&cache.path))
                 } else {
-                    "none".into()
+                    "none (written on the next open)".into()
                 };
                 let o = self.origin_f64();
                 let bmin = self.world(m.aabb.min);
@@ -391,19 +392,7 @@ impl App {
                 if !m.warnings.is_empty() {
                     rows.push(("Warnings", m.warnings.iter().map(|w| ("⚠".to_string(), w.clone())).collect()));
                 }
-                egui::ScrollArea::vertical().id_salt("mprops").auto_shrink([false, false]).max_height(ui.available_height() - 34.0).show(ui, |ui| {
-                    for (gi, (g, r)) in rows.iter().enumerate() {
-                        egui::CollapsingHeader::new(RichText::new(*g).strong()).id_salt(("mp", gi)).default_open(true).show(ui, |ui| {
-                            egui::Grid::new(("mpg", gi)).num_columns(2).striped(true).spacing([10.0, 3.0]).show(ui, |ui| {
-                                for (k, v) in r {
-                                    ui.label(RichText::new(k).weak());
-                                    ui.add(egui::Label::new(v).wrap());
-                                    ui.end_row();
-                                }
-                            });
-                        });
-                    }
-                });
+                // actions first: they stay visible when the panel is short (the properties scroll below)
                 ui.horizontal_wrapped(|ui| {
                     if cfg!(windows) && ui.small_button("📁 Show in folder").clicked() {
                         Self::open_folder(&m.path);
@@ -417,11 +406,33 @@ impl App {
                     if ui.small_button("📦 Export .bimc…").clicked() {
                         export = Some(i);
                     }
+                    if !m.path.to_lowercase().ends_with(".bimc")
+                        && ui
+                            .small_button("🔄 Rebuild cache")
+                            .on_hover_text("Read the model from the source again and write a new .bimc cache next to it (the old one is deleted first). Use it when the model changed on disk or the cache was written by an older release.")
+                            .clicked()
+                    {
+                        rebuild = Some(i);
+                    }
                     if ui.small_button("Reload").clicked() {
                         reload = Some(i);
                     }
                     if ui.small_button("Remove").clicked() {
                         remove = Some(i);
+                    }
+                });
+                ui.add_space(2.0);
+                egui::ScrollArea::vertical().id_salt("mprops").auto_shrink([false, false]).max_height(ui.available_height() - 34.0).show(ui, |ui| {
+                    for (gi, (g, r)) in rows.iter().enumerate() {
+                        egui::CollapsingHeader::new(RichText::new(*g).strong()).id_salt(("mp", gi)).default_open(true).show(ui, |ui| {
+                            egui::Grid::new(("mpg", gi)).num_columns(2).striped(true).spacing([10.0, 3.0]).show(ui, |ui| {
+                                for (k, v) in r {
+                                    ui.label(RichText::new(k).weak());
+                                    ui.add(egui::Label::new(v).wrap());
+                                    ui.end_row();
+                                }
+                            });
+                        });
                     }
                 });
             } else {

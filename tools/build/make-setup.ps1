@@ -12,7 +12,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Out | Out-Null
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $rel = Join-Path $root 'target\release'
 $pkg = Join-Path $root 'target\setup-package'
 if (-not (Test-Path (Join-Path $rel 'ManageBIM.exe'))) { throw 'Build first: cargo build --release' }

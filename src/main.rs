@@ -1,8 +1,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 use eframe::egui;
 
-// the same drawing as the exe / installer icon (tools/icon_gen.rs)
-include!("../tools/icon_gen.rs");
+// the same drawing as the exe / installer icon (tools/util/icon_gen.rs)
+include!("../tools/util/icon_gen.rs");
 
 fn icon() -> egui::IconData {
     let n = 128u32;

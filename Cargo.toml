@@ -1,6 +1,6 @@
 [package]
 name = "bimrust"
-version = "0.30.25"
+version = "0.30.26"
 edition = "2021"
 # as_chunks / as_chunks_mut (used in the mesh and pixel loops) need Rust 1.88
 rust-version = "1.88"
@@ -43,6 +43,9 @@ egui-phosphor = "0.7.3"
 # motorul de scripturi pentru consola Script (Rhai, MIT/Apache-2.0)
 rhai = { version = "1.20", default-features = false, features = ["std", "no_module", "no_custom_syntax"] }
 laz = "0.9"
+# SHA-256 for updater installer verification
+sha2 = "0.10"
+hex = "0.4"
 
 # dialogurile de fisiere: Windows nativ; Linux / FreeBSD prin xdg-desktop-portal
 [target.'cfg(any(windows, unix))'.dependencies]

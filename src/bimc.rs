@@ -4,6 +4,8 @@
 //!   flags 0: LZ4 block, size-prepended (written by ManageBIM)
 //!   flags 1: u32 LE uncompressed size + raw DEFLATE (RFC 1951) - easy to write from .NET
 //!            (System.IO.Compression.DeflateStream), used by the Revit add-in.
+//! Next to a cache written by ManageBIM sits `<cache>.meta` (see `cache_status`): the reader version and the source
+//! file's size and date, so an old cache is never opened just because its date is newer than the source's.
 //! Payload (all integers LEB128 varints, signed values zig-zag encoded):
 //!   string table (every name / type / property group / property name / value stored once)
 //!   model info + warnings (string indices)
@@ -22,6 +24,10 @@ pub const VERSION: u16 = 3;
 ///   "BIMC" u16 2 u16 2, then chunks: u8 type | u32 uncompressed size | u32 compressed size | DEFLATE
 ///   type 1 new strings, 2 elements (v1 encoding), 3 info + warnings, 0 end
 pub const MAX_READ_VERSION: u16 = 3;
+/// Bumped whenever the same source file would read differently: a new reader, a new fallback path, other units or
+/// element types. A cache stamped with another version is not opened - it is rebuilt from the source instead.
+/// 1 = first stamped reader (0.30.25): the reader version and the source file's size and date next to the cache.
+pub const READER_VERSION: u32 = 1;
 /// quantisation: 1 unit = 0.1 mm
 const Q: f64 = 10_000.0;
 
@@ -951,10 +957,21 @@ pub fn encode_deflate(raw: &RawModel) -> Vec<u8> {
 }
 
 pub fn write(raw: &RawModel, path: &str) -> Result<usize, String> {
+    // a cache that sits next to its source is stamped from the source as it is now (`cache_status` checks it)
+    let stamp = source_of_cache(path).and_then(|src| source_stamp(&src));
+    write_stamped(raw, path, stamp)
+}
+
+/// Writes the cache and keeps `stamp` (the source's size and date before it was read): a source changed while the
+/// model was loading then does not match the cache, so the next open reads the new file instead of the old cache.
+pub fn write_stamped(raw: &RawModel, path: &str, stamp: Option<(u64, u64)>) -> Result<usize, String> {
     let bytes = encode(raw);
     let tmp = format!("{path}.tmp");
     std::fs::write(&tmp, &bytes).map_err(|e| format!("Cannot write {path}: {e}"))?;
     std::fs::rename(&tmp, path).map_err(|e| format!("Cannot write {path}: {e}"))?;
+    if let Some((size, mtime)) = stamp {
+        let _ = write_meta_stamp(path, size, mtime);
+    }
     Ok(bytes.len())
 }
 
@@ -1099,16 +1116,144 @@ pub fn read_lines(cache: &str) -> Option<crate::model::RawLines> {
     Some(l)
 }
 
-/// Returns the cache path if it exists and is newer than the source file.
-pub fn fresh_cache(src: &str) -> Option<String> {
-    let c = cache_path(src);
-    let ms = std::fs::metadata(src).ok()?.modified().ok()?;
-    let mc = std::fs::metadata(&c).ok()?.modified().ok()?;
-    if mc >= ms {
-        Some(c)
-    } else {
-        None
+// ------------------------------------------------------------------ cache stamp
+
+/// The stamp written next to a cache (`<cache>.meta`): which reader wrote it and the source it was made from.
+const META_MAGIC: &[u8; 4] = b"MBMC";
+const META_VERSION: u8 = 1;
+const META_LEN: usize = 28;
+
+#[derive(Debug, Clone, Copy)]
+struct CacheMeta {
+    reader: u32,
+    size: u64,
+    mtime: u64,
+}
+
+/// Size and modification time of a file, in nanoseconds since 1970 (the same pair is kept in the stamp).
+pub(crate) fn source_stamp(path: &str) -> Option<(u64, u64)> {
+    let m = std::fs::metadata(path).ok()?;
+    let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos() as u64;
+    Some((m.len(), t))
+}
+
+/// Writes the stamp next to a cache: the reader version and the source file's size and date at the time of writing.
+pub fn write_meta(cache: &str, src: &str) -> Result<(), String> {
+    let (size, mtime) = source_stamp(src).ok_or_else(|| format!("Cannot read {src}"))?;
+    write_meta_stamp(cache, size, mtime)
+}
+
+fn write_meta_stamp(cache: &str, size: u64, mtime: u64) -> Result<(), String> {
+    let mut b = Vec::with_capacity(META_LEN);
+    b.extend_from_slice(META_MAGIC);
+    b.push(META_VERSION);
+    b.extend_from_slice(&[0, 0, 0]); // reserved (flags + spare)
+    b.extend_from_slice(&READER_VERSION.to_le_bytes());
+    b.extend_from_slice(&size.to_le_bytes());
+    b.extend_from_slice(&mtime.to_le_bytes());
+    let path = format!("{cache}.meta");
+    let tmp = format!("{path}.tmp");
+    std::fs::write(&tmp, &b).map_err(|e| format!("Cannot write {path}: {e}"))?;
+    std::fs::rename(&tmp, &path).map_err(|e| format!("Cannot write {path}: {e}"))
+}
+
+/// The stamp next to a cache; None when there is none or it is damaged (the cache is then rebuilt).
+fn read_meta(cache: &str) -> Option<CacheMeta> {
+    let b = std::fs::read(format!("{cache}.meta")).ok()?;
+    if b.len() < META_LEN || &b[0..4] != META_MAGIC || b[4] != META_VERSION {
+        return None;
     }
+    Some(CacheMeta {
+        reader: u32::from_le_bytes(b[8..12].try_into().ok()?),
+        size: u64::from_le_bytes(b[12..20].try_into().ok()?),
+        mtime: u64::from_le_bytes(b[20..28].try_into().ok()?),
+    })
+}
+
+/// The source a cache sits next to: `model.ifc.bimc` -> `model.ifc`, `plan.dwg.v2.bimc` -> `plan.dwg`. None when
+/// the source is not there (a cache exported and copied to another folder).
+pub fn source_of_cache(cache: &str) -> Option<String> {
+    let low = cache.to_ascii_lowercase();
+    let cut = if low.ends_with(".v2.bimc") {
+        8
+    } else if low.ends_with(".bimc") {
+        5
+    } else {
+        return None;
+    };
+    let src = &cache[..cache.len() - cut];
+    std::path::Path::new(src).is_file().then(|| src.to_string())
+}
+
+/// The state of the cache next to a source file - what `fresh_cache` decides from, and what the Models panel shows.
+#[derive(Debug, Clone)]
+pub struct CacheStatus {
+    /// `<source>.bimc` (`.v2.bimc` for drawings and Revit)
+    pub path: String,
+    pub exists: bool,
+    /// the cache can be opened instead of the source
+    pub fresh: bool,
+    /// why an existing cache is not used (None when fresh)
+    pub reason: Option<String>,
+    /// the reader version stamped next to the cache (None = no stamp)
+    pub reader: Option<u32>,
+}
+
+/// Checks the cache next to a source: it is used only when it exists, is not empty, was written by this reader
+/// (`READER_VERSION`) and was made from exactly this source (same size and date). The date alone is not enough: a
+/// cache left behind by an older reader is often newer than the source, and opening it showed a stale model.
+pub fn cache_status(src: &str) -> CacheStatus {
+    let path = cache_path(src);
+    let mut st = CacheStatus { path: path.clone(), exists: false, fresh: false, reason: Some("no cache yet".into()), reader: None };
+    let Ok(cm) = std::fs::metadata(&path) else {
+        return st;
+    };
+    st.exists = true;
+    if cm.len() == 0 {
+        st.reason = Some("empty (the write was interrupted)".into());
+        return st;
+    }
+    let Some((size, mtime)) = source_stamp(src) else {
+        st.reason = Some("the source file cannot be read".into());
+        return st;
+    };
+    let Some(meta) = read_meta(&path) else {
+        st.reason = Some("outdated (no reader stamp: written by an older release)".into());
+        return st;
+    };
+    st.reader = Some(meta.reader);
+    if meta.reader != READER_VERSION {
+        st.reason = Some(format!("outdated (written by reader v{}, this release reads with v{READER_VERSION})", meta.reader));
+    } else if meta.size != size {
+        st.reason = Some(format!("outdated (the model changed: {} -> {} bytes)", meta.size, size));
+    } else if meta.mtime != mtime {
+        st.reason = Some("outdated (the model changed since the cache was written)".into());
+    } else {
+        st.fresh = true;
+        st.reason = None;
+    }
+    st
+}
+
+/// Returns the cache path if it exists and can be opened instead of the source (see `cache_status`).
+pub fn fresh_cache(src: &str) -> Option<String> {
+    let st = cache_status(src);
+    st.fresh.then_some(st.path)
+}
+
+/// Deletes the cache, its stamp and the drawing lines next to a source, so the next load rebuilds them. Returns
+/// whether anything was deleted.
+pub fn remove_cache(src: &str) -> Result<bool, String> {
+    let c = cache_path(src);
+    let mut any = false;
+    for p in [c.clone(), format!("{c}.meta"), format!("{c}.lines")] {
+        match std::fs::remove_file(&p) {
+            Ok(()) => any = true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("Cannot delete {p}: {e}")),
+        }
+    }
+    Ok(any)
 }
 
 /// Rebuild an exportable model from a loaded one (world coordinates).

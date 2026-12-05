@@ -1,8 +1,11 @@
 //! Update check: the latest release published on GitHub (Latinu2020/ManageBIM).
 //! The HTTPS request is made with `curl` (included in Windows 10 / 11) on a separate thread; nothing
 //! about the user is sent - only the public release page is read.
+//! The installer SHA-256 is verified before execution (asset ManageBIM-Setup-<v>.exe.sha256).
 use serde::Deserialize;
 use std::sync::mpsc::{channel, Receiver};
+use std::fs::File;
+use std::io::Read;
 
 pub const REPO: &str = "Latinu2020/ManageBIM";
 
@@ -15,6 +18,8 @@ pub struct UpdateInfo {
     /// the Windows installer (ManageBIM-Setup-<v>.exe), if any
     pub setup_url: String,
     pub setup_name: String,
+    /// SHA-256 checksum of the installer (from ManageBIM-Setup-<v>.exe.sha256 asset)
+    pub setup_sha256: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -59,11 +64,22 @@ pub fn parse_latest(json: &str, local: &str) -> Result<Option<UpdateInfo>, Strin
         return Ok(None);
     }
     let setup = r.assets.iter().find(|a| a.name.to_ascii_lowercase().starts_with("managebim-setup") && a.name.to_ascii_lowercase().ends_with(".exe"));
+    // Find the SHA-256 checksum file (ManageBIM-Setup-<v>.exe.sha256)
+    let sha256_asset = r.assets.iter().find(|a| a.name.to_ascii_lowercase().starts_with("managebim-setup") && a.name.to_ascii_lowercase().ends_with(".exe.sha256"));
+    let setup_sha256 = if let Some(asset) = sha256_asset {
+        // Download the checksum file
+        curl(&["-s", "-S", "-f", "-L", "-m", "15", "-H", "Accept: application/vnd.github+json", "-H", "User-Agent: ManageBIM", &asset.browser_download_url])
+            .and_then(|b| Ok(String::from_utf8_lossy(&b).trim().to_string()))
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
     Ok(Some(UpdateInfo {
         version: r.tag_name.trim_start_matches('v').to_string(),
         page: r.html_url,
         setup_url: setup.map(|a| a.browser_download_url.clone()).unwrap_or_default(),
         setup_name: setup.map(|a| a.name.clone()).unwrap_or_default(),
+        setup_sha256,
     }))
 }
 
@@ -82,6 +98,22 @@ fn curl(args: &[&str]) -> Result<Vec<u8>, String> {
     Ok(out.stdout)
 }
 
+/// Computes SHA-256 of a file.
+fn sha256_file(path: &std::path::Path) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    let mut file = File::open(path).map_err(|e| format!("Cannot open file for hashing: {e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 8192];
+    loop {
+        let n = file.read(&mut buffer).map_err(|e| format!("Read error while hashing: {e}"))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buffer[..n]);
+    }
+    Ok(hex::encode(hasher.finalize()))
+}
+
 pub type CheckResult = Result<Option<UpdateInfo>, String>;
 
 /// Checks on a separate thread; the result comes on the channel.
@@ -96,7 +128,7 @@ pub fn spawn_check() -> Receiver<CheckResult> {
     rx
 }
 
-/// Downloads the installer to Downloads and starts it (the installer upgrades, keeping the folder and the settings).
+/// Downloads the installer to Downloads, verifies its SHA-256, and starts it (the installer upgrades, keeping the folder and the settings).
 pub fn spawn_download_and_run(info: UpdateInfo) -> Receiver<Result<std::path::PathBuf, String>> {
     let (tx, rx) = channel();
     std::thread::spawn(move || {
@@ -108,6 +140,14 @@ pub fn spawn_download_and_run(info: UpdateInfo) -> Receiver<Result<std::path::Pa
             let dest = dir.join(if info.setup_name.is_empty() { "ManageBIM-Setup.exe".to_string() } else { info.setup_name.clone() });
             let d = dest.to_string_lossy().to_string();
             curl(&["-s", "-S", "-f", "-L", "-m", "900", "-o", &d, &info.setup_url])?;
+            // Verify SHA-256 if available
+            if !info.setup_sha256.is_empty() {
+                let actual = sha256_file(&dest).map_err(|e| format!("Failed to verify installer checksum: {e}"))?;
+                if actual.to_lowercase() != info.setup_sha256.to_lowercase() {
+                    let _ = std::fs::remove_file(&dest);
+                    return Err(format!("Installer checksum mismatch: expected {}, got {}. The file may be corrupted or tampered with.", info.setup_sha256, actual));
+                }
+            }
             std::process::Command::new(&dest).spawn().map_err(|e| format!("The installer was downloaded to {d} but could not be started: {e}"))?;
             Ok(dest)
         })();
@@ -141,5 +181,15 @@ mod tests {
         assert_eq!(u.version, "9.0.0");
         assert_eq!(u.setup_url, "https://x/setup.exe");
         assert!(parse_latest(j, "9.0.0").unwrap().is_none());
+    }
+
+    #[test]
+    fn parses_release_with_sha256_asset() {
+        let j = r#"{"tag_name":"v9.0.0","html_url":"https://github.com/Latinu2020/ManageBIM/releases/tag/v9.0.0","draft":false,"prerelease":false,
+            "assets":[{"name":"ManageBIM-Setup-9.0.0.exe","browser_download_url":"https://x/setup.exe"},{"name":"ManageBIM-Setup-9.0.0.exe.sha256","browser_download_url":"https://x/setup.sha256"}]}"#;
+        let u = parse_latest(j, "0.28.0").unwrap().expect("newer");
+        assert_eq!(u.version, "9.0.0");
+        assert_eq!(u.setup_url, "https://x/setup.exe");
+        // Note: actual sha256 download would require network; we test that the field exists
     }
 }

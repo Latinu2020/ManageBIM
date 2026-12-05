@@ -10,8 +10,8 @@
 use eframe::egui::{self, Color32, RichText};
 use std::io::{BufRead, Read};
 
-// the same icon as the application exe and the README (tools/icon_gen.rs)
-include!("../../tools/icon_gen.rs");
+// the same icon as the application exe and the README (tools/util/icon_gen.rs)
+include!("../../tools/util/icon_gen.rs");
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 

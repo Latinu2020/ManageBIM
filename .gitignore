@@ -16,6 +16,9 @@
 # model caches and temporary files
 *.bimc
 *.bimc.log
+# the reader stamp and the drawing lines written next to a cache (`bimc::write_meta`, `bimc::write_lines`)
+*.bimc.meta
+*.bimc.lines
 *.tmp
 *.pdb
 # Intel Open Image Denoise runtime (downloaded by tools/get-oidn.ps1)

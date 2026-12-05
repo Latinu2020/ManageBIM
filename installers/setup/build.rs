@@ -4,7 +4,7 @@
 //! u64 marime originala, u64 marime comprimata, datele.
 use std::path::{Path, PathBuf};
 
-include!("../../tools/icon_gen.rs");
+include!("../../tools/util/icon_gen.rs");
 
 fn walk(dir: &Path, base: &Path, out: &mut Vec<(String, PathBuf)>) {
     let mut entries: Vec<PathBuf> = std::fs::read_dir(dir).expect("package dir").flatten().map(|e| e.path()).collect();

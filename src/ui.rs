@@ -151,6 +151,7 @@ impl eframe::App for App {
         crate::app::set_unit(crate::app::Unit::from_code(&self.settings.unit_system));
         crate::app::set_precision(self.settings.unit_precision);
         self.poll_jobs();
+        self.poll_bimd_jobs();
         self.mcp_step(ctx);
         self.check_file_changes();
         if self.loaded_models().next().is_some() {
@@ -779,10 +780,7 @@ impl App {
     fn save_now(&mut self) {
         // project opened from a .bimd: it is published there again (like NWD)
         if let Some(p) = self.bimd_path.clone() {
-            match self.publish_bimd(&p) {
-                Ok(m) => self.toast(m),
-                Err(e) => self.error(e),
-            }
+            self.publish_bimd_bg(&p);
             return;
         }
         match self.project_path.clone() {

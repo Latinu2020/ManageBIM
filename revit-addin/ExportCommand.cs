@@ -70,6 +70,7 @@ namespace ManageBIM.Revit
                     new KeyValuePair<string, string>("Exporter", "ManageBIM Revit Exporter 0.9"),
                     new KeyValuePair<string, string>("Exported", DateTime.Now.ToString("yyyy-MM-dd HH:mm")),
                 };
+                ModelLevels.Add(info, doc);
                 long bytes = BimcWriter.Write(path, info, context.Warnings, context.Elements);
                 sw.Stop();
 

@@ -8,11 +8,11 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-include!("tools/icon_gen.rs");
+include!("tools/util/icon_gen.rs");
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed=tools/icon_gen.rs");
+    println!("cargo:rerun-if-changed=tools/util/icon_gen.rs");
     // build date (shown in About)
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     let z = secs.div_euclid(86400) + 719468;

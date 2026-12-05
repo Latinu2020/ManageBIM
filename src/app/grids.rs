@@ -21,13 +21,13 @@ impl App {
         let loc = |p: [f64; 3]| xf.transform_point3((DVec3::from_array(p) - o).as_vec3());
         let mut g = GridData::default();
         if let Some((_, v)) = m.info.iter().find(|(k, _)| k == "~grids") {
-            if let Ok(list) = serde_json::from_str::<Vec<(String, [f64; 3], [f64; 3])>>(v) {
-                g.grids = list.into_iter().map(|(t, a, b)| (t, loc(a), loc(b))).collect();
+            for (t, a, b) in crate::grid_info::parse_grids(v) {
+                g.grids.push((t, loc(a), loc(b)));
             }
         }
         if let Some((_, v)) = m.info.iter().find(|(k, _)| k == "~levels") {
-            if let Ok(list) = serde_json::from_str::<Vec<(String, f64)>>(v) {
-                g.levels = list.into_iter().map(|(n, z)| (n, loc([o.x, o.y, z]).z)).collect();
+            for (n, z) in crate::grid_info::parse_levels(v) {
+                g.levels.push((n, loc([o.x, o.y, z]).z));
             }
         }
         if g.levels.is_empty() {

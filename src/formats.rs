@@ -825,6 +825,9 @@ pub fn order_years(found: &[u32], preferred: u32, good: Option<u32>) -> Vec<u32>
 /// the latest Navisworks version for which the ManageBIM add-in exists
 pub const LAST_SUPPORTED_NAVIS: u32 = 2026;
 
+/// Timeout for nwd2bimc (seconds). Large models can take a long time; this is a safety net.
+const NWD2BIMC_TIMEOUT_SECS: u64 = 3600; // 1 hour
+
 fn run_nwd2bimc(exe: &str, path: &str, year: Option<u32>, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
     let ext = ext_of(path).to_uppercase();
     progress(0.02, &match year {
@@ -852,22 +855,81 @@ fn run_nwd2bimc(exe: &str, path: &str, year: Option<u32>, progress: &dyn Fn(f32,
         s
     });
     // real progress: "PROGRESS <0..1>\t<text>" from nwd2bimc (read from the Navisworks add-in)
+    let (tx, rx) = std::sync::mpsc::channel();
+    let stdout_pipe = child.stdout.take();
+    let stdout_thread = std::thread::spawn(move || {
+        if let Some(o) = stdout_pipe {
+            use std::io::BufRead;
+            for line in std::io::BufReader::new(o).lines().map_while(Result::ok) {
+                if tx.send(line).is_err() {
+                    break;
+                }
+            }
+        }
+    });
+
     let mut log = String::new();
-    if let Some(o) = child.stdout.take() {
-        use std::io::BufRead;
-        for line in std::io::BufReader::new(o).lines().map_while(Result::ok) {
-            if let Some(rest) = line.strip_prefix("PROGRESS ") {
-                let (f, msg) = rest.split_once('\t').unwrap_or((rest, ""));
-                let f: f32 = f.trim().parse().unwrap_or(0.0);
-                let msg = if msg.is_empty() { "Converting in Navisworks".to_string() } else { format!("Navisworks: {msg}") };
-                progress(0.05 + 0.8 * f.clamp(0.0, 1.0), &msg);
-            } else {
-                log.push_str(&line);
-                log.push('\n');
+    let start_wait = std::time::Instant::now();
+    let timeout = std::time::Duration::from_secs(NWD2BIMC_TIMEOUT_SECS);
+
+    loop {
+        if start_wait.elapsed() >= timeout {
+            let _ = guard.0.kill();
+            let _ = guard.0.wait();
+            let _ = stdout_thread.join();
+            let _ = err_thread.join();
+            let _ = std::fs::remove_dir_all(&dir);
+            return Err(format!("Navisworks converter timed out after {} seconds", NWD2BIMC_TIMEOUT_SECS));
+        }
+
+        match rx.recv_timeout(std::time::Duration::from_millis(200)) {
+            Ok(line) => {
+                if let Some(rest) = line.strip_prefix("PROGRESS ") {
+                    let (f, msg) = rest.split_once('\t').unwrap_or((rest, ""));
+                    let f: f32 = f.trim().parse().unwrap_or(0.0);
+                    let msg = if msg.is_empty() { "Converting in Navisworks".to_string() } else { format!("Navisworks: {msg}") };
+                    progress(0.05 + 0.8 * f.clamp(0.0, 1.0), &msg);
+                } else {
+                    log.push_str(&line);
+                    log.push('\n');
+                }
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                // Check if process has exited
+                if let Ok(Some(_)) = guard.0.try_wait() {
+                    break;
+                }
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                // stdout closed, wait for process exit
+                break;
             }
         }
     }
-    let status = child.wait().map_err(|e| e.to_string())?;
+    let _ = stdout_thread.join();
+
+    // Wait with timeout using try_wait loop
+    let status: std::process::ExitStatus;
+    loop {
+        match guard.0.try_wait() {
+            Ok(Some(s)) => {
+                status = s;
+                break;
+            }
+            Ok(None) => { // still running
+                if start_wait.elapsed() >= timeout {
+                    // Timeout: kill
+                    let _ = guard.0.kill();
+                    let _ = guard.0.wait();
+                    let _ = err_thread.join();
+                    let _ = std::fs::remove_dir_all(&dir);
+                    return Err(format!("Navisworks converter timed out after {} seconds", NWD2BIMC_TIMEOUT_SECS));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            Err(e) => return Err(format!("Navisworks converter wait error: {e}")),
+        }
+    }
     log.push_str(&err_thread.join().unwrap_or_default());
     if !out.is_file() || !status.success() {
         let _ = std::fs::remove_dir_all(&dir);
@@ -880,6 +942,7 @@ fn run_nwd2bimc(exe: &str, path: &str, year: Option<u32>, progress: &dyn Fn(f32,
     // again - 35 minutes for a 1.3 GB NWD). A huge model is simplified in memory while it is read, never on disk.
     let cache = crate::bimc::cache_path(path);
     let _ = std::fs::copy(&out, &cache);
+    let _ = crate::bimc::write_meta(&cache, path);
     let r = crate::bimc::read(&out.to_string_lossy());
     let _ = std::fs::remove_dir_all(&dir);
     r.map(|mut m| {
