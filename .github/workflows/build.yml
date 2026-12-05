@@ -145,7 +145,7 @@ jobs:
           powershell -ExecutionPolicy Bypass -File navis-addin\build.ps1
       - name: Build the OpenCascade runtime (STEP / IGES / BREP)
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File tools\build-occt.ps1
+        run: powershell -ExecutionPolicy Bypass -File tools\build\build-occt.ps1
       - name: Build the application and the add-in installers
         run: cargo build --release --features addins --bin ManageBIM --bin bimc-convert --bin ManageBIM-Revit-AddIn --bin ManageBIM-AutoCAD-AddIn --bin ManageBIM-Navisworks-AddIn
       - name: Download the default PBR material library (28 ambientCG CC0 materials)
@@ -153,11 +153,11 @@ jobs:
       - name: Download Intel Open Image Denoise (render denoiser) and Mesa (software OpenGL fallback)
         shell: pwsh
         run: |
-          powershell -ExecutionPolicy Bypass -File tools\get-oidn.ps1
-          powershell -ExecutionPolicy Bypass -File tools\get-mesa.ps1
+          powershell -ExecutionPolicy Bypass -File tools\deps\get-oidn.ps1
+          powershell -ExecutionPolicy Bypass -File tools\deps\get-mesa.ps1
       - name: Package the setup wizard
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File tools\make-setup.ps1 -Out dist
+        run: powershell -ExecutionPolicy Bypass -File tools\build\make-setup.ps1 -Out dist
       - uses: actions/upload-artifact@v4
         with:
           name: setup
