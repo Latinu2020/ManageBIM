@@ -20,12 +20,12 @@ fn kind_color(k: Kind) -> Color32 {
     match k {
         Kind::Pick => Color32::from_rgb(214, 150, 20),
         Kind::Find => Color32::from_rgb(59, 130, 246),
-        Kind::Filter => Color32::from_rgb(20, 150, 140),
-        Kind::SetProperty => Color32::from_rgb(220, 130, 40),
-        Kind::Select => Color32::from_rgb(120, 100, 220),
-        Kind::Hide => Color32::from_rgb(110, 118, 130),
+        Kind::Filter | Kind::Limit | Kind::Sort | Kind::ExpandType => Color32::from_rgb(20, 150, 140),
+        Kind::SetProperty | Kind::Color | Kind::ClearColor => Color32::from_rgb(220, 130, 40),
+        Kind::Select | Kind::Zoom | Kind::Section | Kind::Viewpoint => Color32::from_rgb(120, 100, 220),
+        Kind::Hide | Kind::ShowAll => Color32::from_rgb(110, 118, 130),
         Kind::Issue => Color32::from_rgb(210, 70, 70),
-        Kind::Report => Color32::from_rgb(34, 160, 90),
+        Kind::Report | Kind::Count | Kind::ExportCsv => Color32::from_rgb(34, 160, 90),
     }
 }
 
@@ -47,6 +47,7 @@ impl App {
         let mut clear = false;
         let mut save_library = false;
         let mut save_as = false;
+        let mut export_rhai = false;
         let mut open_file = false;
         let mut load: Option<std::path::PathBuf> = None;
         let mut zoom: Option<f32> = None;
@@ -80,6 +81,9 @@ impl App {
                     }
                     if ui.button(crate::i18n::tr("Save as…")).on_hover_text(crate::i18n::tr("Saves it in a file, in any folder")).clicked() {
                         save_as = true;
+                    }
+                    if ui.button("Rhai").on_hover_text(crate::i18n::tr("Exports the workflow as a .rhai script: Script › Run does the same as Run here")).clicked() {
+                        export_rhai = true;
                     }
                     ui.menu_button(crate::theme::icon_job(P::BOOKS, crate::i18n::tr("Library"), 13.0, ui.visuals().text_color()), |ui| {
                         let lib = self.workflow_library();
@@ -158,6 +162,9 @@ impl App {
         }
         if save_as {
             self.request_path(Purpose::SaveWorkflow);
+        }
+        if export_rhai {
+            self.request_path(Purpose::ExportWorkflowRhai);
         }
         if open_file {
             self.request_path(Purpose::OpenWorkflow);
@@ -464,6 +471,7 @@ impl App {
         let title = match pick {
             PickFrom::Types => crate::i18n::tr("Choose the types"),
             PickFrom::Levels => crate::i18n::tr("Choose the levels"),
+            PickFrom::Props => crate::i18n::tr("Choose the property"),
             _ => crate::i18n::tr("Property rule"),
         };
         // in front of the canvas of nodes (a layer of the Workflow window)
@@ -498,6 +506,19 @@ impl App {
                     if ui.small_button(crate::i18n::tr("Clear")).clicked() {
                         new_text = Some(String::new());
                     }
+                }
+                PickFrom::Props => {
+                    let mut items: Vec<(String, usize)> = ["Name", "Type", "Level", "GUID"].iter().map(|s| (s.to_string(), 0)).collect();
+                    items.extend(scan.props.iter().cloned());
+                    ui.label(RichText::new(crate::i18n::tr("The property to use - click one")).small().weak());
+                    egui::ScrollArea::vertical().max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
+                        for (p, n) in items.iter().filter(|(p, _)| f.is_empty() || p.to_lowercase().contains(&f)).take(600) {
+                            let label = if *n > 0 { format!("{p}   ({n})") } else { p.clone() };
+                            if ui.selectable_label(param.eq_ignore_ascii_case(p), label).clicked() {
+                                new_text = Some(p.clone());
+                            }
+                        }
+                    });
                 }
                 _ => {
                     // the rule: the property, the operator, the values

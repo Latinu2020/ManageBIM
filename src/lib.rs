@@ -15,6 +15,7 @@ pub mod fcstd;
 pub mod formats;
 pub mod i18n;
 pub mod keybind;
+pub mod landxml;
 pub mod script_builder;
 pub mod script_guide;
 pub mod materials;
@@ -30,6 +31,7 @@ pub mod update;
 pub mod coord_objects;
 pub mod cost;
 pub mod routing;
+pub mod rvt_import;
 pub mod pro_materials;
 pub mod hdri;
 pub mod materialx;
@@ -122,7 +124,13 @@ fn load_by_ext(path: &str, ext: &str, progress: &dyn Fn(f32, &str)) -> Result<Ra
         "obj" => formats::load_obj(path, progress),
         "stl" => formats::load_stl(path, progress),
         "ply" => formats::load_ply(path, progress),
+        "landxml" | "xml" => landxml::load_landxml(path, progress),
         "dxf" => formats::load_dxf(path, progress),
+        // Revit: the built-in pure-Rust reader first; if it cannot read the file, the installed Navisworks
+        "rvt" => rvt_import::load_rvt(path, progress).or_else(|e| {
+            progress(0.05, "Trying Navisworks");
+            formats::convert_navisworks(path, progress).map_err(|n| format!("{e}.\n\nThrough Navisworks: {n}"))
+        }),
         "dwg" => formats::convert_dwg(path, progress),
         "step" | "stp" | "iges" | "igs" | "brep" | "brp" => formats::load_cad(path, progress),
         "fcstd" => fcstd::load_fcstd(path, progress),
@@ -165,8 +173,8 @@ fn load_ifczip(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, Str
 
 /// Every extension ManageBIM can open (natively or through a converter).
 /// The models are the first `SUPPORTED_MODELS` entries (the filter in the Open dialog); .bimr / .csv at the end.
-pub const SUPPORTED: [&str; 36] = ["ifc", "ifczip", "ifcxml", "bimc", "glb", "gltf", "fbx", "obj", "stl", "ply", "3mf", "dxf", "dwg", "fcstd", "step", "stp", "iges", "igs", "brep", "brp", "nwd", "nwc", "nwf", "rvt", "e57", "las", "laz", "json", "jsonl", "usda", "usd", "b3dm", "cmpt", "bimd", "bimr", "csv"];
-pub const SUPPORTED_MODELS: usize = 33;
+pub const SUPPORTED: [&str; 38] = ["ifc", "ifczip", "ifcxml", "bimc", "glb", "gltf", "fbx", "obj", "stl", "ply", "3mf", "landxml", "xml", "dxf", "dwg", "fcstd", "step", "stp", "iges", "igs", "brep", "brp", "nwd", "nwc", "nwf", "rvt", "e57", "las", "laz", "json", "jsonl", "usda", "usd", "b3dm", "cmpt", "bimd", "bimr", "csv"];
+pub const SUPPORTED_MODELS: usize = 35;
 
 pub fn file_name(path: &str) -> String {
     std::path::Path::new(path).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string())

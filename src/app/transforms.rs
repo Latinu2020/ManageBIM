@@ -191,6 +191,7 @@ impl App {
             Purpose::ExportWeb => self.export_web(&path),
             Purpose::SaveWorkflow => self.workflow_save_to(&path),
             Purpose::OpenWorkflow => self.workflow_open(&path),
+            Purpose::ExportWorkflowRhai => self.workflow_export_rhai(&path),
             Purpose::ImportSiteNotes => {
                 let text = std::fs::read_to_string(&path).unwrap_or_default();
                 match crate::web::parse_notes(&text) {
@@ -703,10 +704,12 @@ impl App {
                 Purpose::OpenModel { .. } => d.set_title("Open Model").add_filter("ManageBIM models (BIMC, BIMD)", &["bimc", "bimd"])
                     .add_filter("ManageBIM project (BIMR)", &["bimr"])
                     .add_filter("All supported models", &crate::SUPPORTED[..crate::SUPPORTED_MODELS])
+                    .add_filter("Revit model (built-in reader)", &["rvt"])
                     .add_filter("Navisworks / Revit (through Navisworks)", &crate::formats::NAVIS_EXT)
                     .add_filter("IFC / ManageBIM (IFC, ifcZIP, ifcXML, ifcJSON, BIMC)", &["ifc", "ifczip", "ifcxml", "json", "bimc"])
                     .add_filter("Open formats (3MF, CityJSON / CityJSONSeq, 3D Tiles, USD)", &["3mf", "json", "jsonl", "b3dm", "cmpt", "usda", "usd"])
                     .add_filter("CAD (DWG, DXF, STEP, IGES, BREP, FCStd)", &["dwg", "dxf", "step", "stp", "iges", "igs", "brep", "brp", "fcstd"])
+                    .add_filter("LandXML (Civil 3D, OpenRoads)", &["landxml", "xml"])
                     .add_filter("3D meshes - Blender / Rhino / SketchUp exports (glTF, FBX, OBJ, STL, PLY)", &["glb", "gltf", "fbx", "obj", "stl", "ply"])
                     .add_filter("Point clouds (E57, LAS, LAZ)", &["e57", "las", "laz"])
                     .add_filter("All files", &["*"]).pick_files().map(|v| v.into_iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>()),
@@ -734,6 +737,11 @@ impl App {
                 Purpose::OpenWorkflow => {
                     let lib = self.workflow_library_dir();
                     d.set_title("Open a workflow").set_directory(&lib).add_filter("ManageBIM workflow", &["mbflow"]).pick_file().map(|p| vec![p.to_string_lossy().to_string()])
+                }
+                Purpose::ExportWorkflowRhai => {
+                    let lib = self.workflow_library_dir();
+                    let _ = std::fs::create_dir_all(&lib);
+                    d.set_title("Export the workflow as a .rhai script").set_directory(&lib).add_filter("Rhai script", &["rhai"]).set_file_name(format!("{}.rhai", self.workflow_file_name())).save_file().map(|p| vec![p.to_string_lossy().to_string()])
                 }
                 Purpose::ImportSiteNotes => d.set_title("Import site notes (from the web viewer)").add_filter("Notes", &["json"]).pick_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportWeb => d.set_title("Web viewer (HTML)").add_filter("Web page", &["html"]).set_file_name("model.html").save_file().map(|p| vec![p.to_string_lossy().to_string()]),

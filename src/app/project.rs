@@ -77,7 +77,7 @@ impl App {
             // point clouds have no .bimc cache (the points do not fit in the cache format)
             let is_e57 = lower.ends_with(".e57") || lower.ends_with(".las") || lower.ends_with(".laz");
             // DWG / DXF too: their lines and texts are kept next to the cache (`bimc::write_lines`)
-            let is_drawing = lower.ends_with(".dwg") || lower.ends_with(".dxf");
+            let is_drawing = lower.ends_with(".dwg") || lower.ends_with(".dxf") || lower.ends_with(".landxml") || lower.ends_with(".xml");
             let is_ifc = !lower.ends_with(".bimc") && !is_e57;
             let mut note = None;
             let mut loaded = None;
@@ -1303,7 +1303,7 @@ pub const CANCELLED: &str = "cancelled by the user";
 pub fn estimated_memory(path: &str, size: u64) -> u64 {
     let ext = std::path::Path::new(path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let factor = match ext.as_str() {
-        "bimc" | "e57" | "las" | "laz" | "glb" => 2,
+        "bimc" | "e57" | "las" | "laz" | "glb" | "landxml" | "xml" => 2,
         "ifc" | "ifczip" | "dxf" | "obj" | "fbx" | "stl" | "ply" => 4,
         // DWG / STEP / Navisworks: external conversion, the resulting geometry is much larger than the file
         _ => 6,

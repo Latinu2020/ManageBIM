@@ -217,6 +217,8 @@ pub enum Purpose {
     ImportSiteNotes,
     SaveWorkflow,
     OpenWorkflow,
+    /// the workflow as a .rhai script (runs from Script › Run, does the same as Run here)
+    ExportWorkflowRhai,
     ExportAsBuilt,
     ExportSectionCad,
     ExportSectionPdf,
@@ -1239,6 +1241,13 @@ impl App {
             app.open_path(&f, true);
         }
         crate::i18n::set_romanian(app.settings.romanian);
+        // tests: open a panel at startup for the screenshots (MANAGEBIM_TEST_OPEN=levels|grids|workflow)
+        match std::env::var("MANAGEBIM_TEST_OPEN").as_deref() {
+            Ok("levels") => app.level.show_editor = true,
+            Ok("grids") => app.show_grids_editor = true,
+            Ok("workflow") => app.wf_open = true,
+            _ => {}
+        }
         app
     }
 

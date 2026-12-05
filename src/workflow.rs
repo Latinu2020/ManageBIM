@@ -21,10 +21,52 @@ pub enum Kind {
     Hide,
     Issue,
     Report,
+    /// counts the elements, grouped by a property (no change to the model)
+    Count,
+    /// keeps only the first N elements
+    Limit,
+    /// orders the elements by a property
+    Sort,
+    /// adds every element of the same types as the input (the whole category, not only the input)
+    ExpandType,
+    /// frames the elements in the 3D view
+    Zoom,
+    /// paints the elements with an override colour
+    Color,
+    /// removes the override colours
+    ClearColor,
+    /// a section box around the elements
+    Section,
+    /// saves a viewpoint on the elements
+    Viewpoint,
+    /// writes a CSV schedule of the elements
+    ExportCsv,
+    /// shows every hidden element again
+    ShowAll,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 8] = [Kind::Pick, Kind::Find, Kind::Filter, Kind::SetProperty, Kind::Select, Kind::Hide, Kind::Issue, Kind::Report];
+    pub const ALL: [Kind; 19] = [
+        Kind::Pick,
+        Kind::Find,
+        Kind::Filter,
+        Kind::Limit,
+        Kind::Sort,
+        Kind::ExpandType,
+        Kind::Count,
+        Kind::Report,
+        Kind::SetProperty,
+        Kind::Select,
+        Kind::Hide,
+        Kind::Zoom,
+        Kind::Color,
+        Kind::ClearColor,
+        Kind::Section,
+        Kind::Viewpoint,
+        Kind::ShowAll,
+        Kind::Issue,
+        Kind::ExportCsv,
+    ];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -36,6 +78,28 @@ impl Kind {
             Kind::Hide => "Hide / Isolate",
             Kind::Issue => "Create issue",
             Kind::Report => "Report",
+            Kind::Count => "Count / group",
+            Kind::Limit => "Keep first N",
+            Kind::Sort => "Sort",
+            Kind::ExpandType => "Expand to type",
+            Kind::Zoom => "Zoom to them",
+            Kind::Color => "Colour",
+            Kind::ClearColor => "Clear colour",
+            Kind::Section => "Section box",
+            Kind::Viewpoint => "Save viewpoint",
+            Kind::ExportCsv => "Export CSV",
+            Kind::ShowAll => "Show all",
+        }
+    }
+
+    /// the group in the Add node menu
+    pub fn category(self) -> &'static str {
+        match self {
+            Kind::Pick | Kind::Find => "Input",
+            Kind::Filter | Kind::Limit | Kind::Sort | Kind::ExpandType => "Filter & order",
+            Kind::Count | Kind::Report => "Inspect",
+            Kind::SetProperty | Kind::Select | Kind::Hide | Kind::Zoom | Kind::Color | Kind::ClearColor | Kind::Section | Kind::Viewpoint | Kind::ShowAll => "Act on the model",
+            Kind::Issue | Kind::ExportCsv => "Output",
         }
     }
 
@@ -49,19 +113,37 @@ impl Kind {
             Kind::Hide => "Hides the elements, or isolates them, or shows them",
             Kind::Issue => "Creates an issue (a viewpoint) on the elements",
             Kind::Report => "Counts the elements and lists the first ones in the node",
+            Kind::Count => "Counts the elements, grouped by a property - a quick schedule without changing the model",
+            Kind::Limit => "Keeps only the first N elements (after a sort, the first N of the list)",
+            Kind::Sort => "Orders the elements by a property, so Keep first N and Report show the right ones",
+            Kind::ExpandType => "Adds every element of the same types as the input - e.g. all doors of the model, not only the ones found",
+            Kind::Zoom => "Frames the elements in the 3D view",
+            Kind::Color => "Paints the elements with an override colour (the model file is not changed)",
+            Kind::ClearColor => "Removes the override colours from the elements",
+            Kind::Section => "Cuts a section box around the elements, with a margin",
+            Kind::Viewpoint => "Selects the elements and saves a viewpoint with that name",
+            Kind::ExportCsv => "Writes a CSV schedule of the elements (columns separated by ;)",
+            Kind::ShowAll => "Shows every hidden element again",
         }
     }
 
     /// the parameters of the node
     pub fn params(self) -> &'static [Param] {
         match self {
-            Kind::Pick | Kind::Report => &[],
+            Kind::Pick | Kind::Report | Kind::ExpandType | Kind::Zoom | Kind::ClearColor | Kind::ShowAll => &[],
             Kind::Find => &FIND,
             Kind::Filter => &FILTER,
             Kind::SetProperty => &SET_PROPERTY,
             Kind::Select => &SELECT,
             Kind::Hide => &HIDE,
             Kind::Issue => &ISSUE,
+            Kind::Count => &COUNT,
+            Kind::Limit => &LIMIT,
+            Kind::Sort => &SORT,
+            Kind::Color => &COLOR,
+            Kind::Section => &SECTION,
+            Kind::Viewpoint => &VIEWPOINT,
+            Kind::ExportCsv => &EXPORT_CSV,
         }
     }
 
@@ -77,7 +159,10 @@ impl Kind {
 
     /// does the node change the model when it is run?
     pub fn acts(self) -> bool {
-        matches!(self, Kind::SetProperty | Kind::Select | Kind::Hide | Kind::Issue)
+        matches!(
+            self,
+            Kind::SetProperty | Kind::Select | Kind::Hide | Kind::Issue | Kind::Zoom | Kind::Color | Kind::ClearColor | Kind::Section | Kind::Viewpoint | Kind::ExportCsv | Kind::ShowAll
+        )
     }
 
     pub fn default_params(self) -> Vec<String> {
@@ -88,6 +173,17 @@ impl Kind {
         // a new issue is Normal, not the first (lowest) priority of the list
         if self == Kind::Issue {
             v[1] = "Normal".into();
+        }
+        // useful starting values for the free-text parameters
+        match self {
+            Kind::Limit => v[0] = "20".into(),
+            Kind::Sort => {
+                v[0] = "Name".into();
+                v[1] = "ascending".into();
+            }
+            Kind::Section => v[0] = "0.5".into(),
+            Kind::ExportCsv => v[1] = "Name; Type; Level".into(),
+            _ => {}
         }
         v
     }
@@ -101,6 +197,8 @@ pub enum PickFrom {
     Types,
     /// the levels of the model
     Levels,
+    /// a property name (no operator)
+    Props,
     /// a property rule: the properties of the model, then their values
     Rule,
 }
@@ -123,6 +221,13 @@ const SET_PROPERTY: [Param; 2] = [param("Property", "Comments", &[], PickFrom::N
 const SELECT: [Param; 1] = [param("Zoom to them", "", &["yes", "no"], PickFrom::None)];
 const HIDE: [Param; 1] = [param("Action", "", &["hide", "isolate", "show"], PickFrom::None)];
 const ISSUE: [Param; 2] = [param("Title", "Walls without a level", &[], PickFrom::None), param("Priority", "", &["Low", "Normal", "High", "Critical"], PickFrom::None)];
+const COUNT: [Param; 1] = [param("Group by", "Type", &[], PickFrom::Props)];
+const LIMIT: [Param; 1] = [param("Keep first", "20", &[], PickFrom::None)];
+const SORT: [Param; 2] = [param("Property", "Name", &[], PickFrom::Props), param("Order", "", &["ascending", "descending"], PickFrom::None)];
+const COLOR: [Param; 2] = [param("Colour", "", &["Red", "Orange", "Yellow", "Green", "Cyan", "Blue", "Violet", "Grey"], PickFrom::None), param("Transparency %", "0", &[], PickFrom::None)];
+const SECTION: [Param; 1] = [param("Margin (m)", "0.5", &[], PickFrom::None)];
+const VIEWPOINT: [Param; 1] = [param("Name", "Clash check", &[], PickFrom::None)];
+const EXPORT_CSV: [Param; 2] = [param("File", "elements.csv", &[], PickFrom::None), param("Columns", "Name; Type; Level", &[], PickFrom::None)];
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Node {
@@ -182,6 +287,26 @@ impl Graph {
         self.links.iter().find(|l| l.1 == id).map(|l| l.0)
     }
 
+    /// The node ids in the order they must run: a node after the node it takes its elements from.
+    pub fn topo(&self) -> Vec<u32> {
+        let mut order: Vec<u32> = Vec::new();
+        let mut left: Vec<u32> = self.nodes.iter().map(|n| n.id).collect();
+        while !left.is_empty() {
+            let before = left.len();
+            left.retain(|&id| {
+                let ready = self.input_of(id).is_none_or(|p| order.contains(&p));
+                if ready {
+                    order.push(id);
+                }
+                !ready
+            });
+            if left.len() == before {
+                break;
+            }
+        }
+        order
+    }
+
     /// does `a` lead to `b` through the links?
     fn reaches(&self, a: u32, b: u32) -> bool {
         let mut stack = vec![a];
@@ -207,11 +332,14 @@ impl Graph {
         g.node_mut(f).params[0] = "IfcWall".into();
         let fl = g.add(Kind::Filter, [310.0, 30.0]);
         g.node_mut(fl).params[0] = "Level = Level 2".into();
-        let s = g.add(Kind::Select, [600.0, 10.0]);
-        let i = g.add(Kind::Issue, [600.0, 150.0]);
+        let so = g.add(Kind::Sort, [600.0, 30.0]);
+        let li = g.add(Kind::Limit, [890.0, 30.0]);
+        let s = g.add(Kind::Select, [1180.0, 10.0]);
+        let i = g.add(Kind::Issue, [1180.0, 150.0]);
         g.node_mut(i).params[0] = "Walls of Level 2 to check".into();
-        let r = g.add(Kind::Report, [890.0, 30.0]);
-        for (a, b) in [(f, fl), (fl, s), (fl, i), (fl, r)] {
+        let c = g.add(Kind::Count, [1180.0, 300.0]);
+        let r = g.add(Kind::Report, [1470.0, 30.0]);
+        for (a, b) in [(f, fl), (fl, so), (so, li), (li, s), (li, i), (li, c), (li, r)] {
             g.connect(a, b);
         }
         g
@@ -334,6 +462,168 @@ pub fn from_file(text: &str) -> Result<Graph, String> {
     Ok(g)
 }
 
+// ---------------------------------------------------------------- exporting a workflow as a .rhai script
+
+/// A string literal for the generated Rhai (quotes and backslashes escaped).
+fn rhai_str(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            _ => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn op_text(op: &Op) -> &'static str {
+    match op {
+        Op::Eq => "=",
+        Op::Ne => "!=",
+        Op::Contains => "~",
+    }
+}
+
+/// The workflow as a `.rhai` script: every node becomes the call of the function with the same meaning, in the
+/// order of the graph. The script runs in Script › Run and does the same thing as Run in the Workflow window.
+pub fn to_rhai(g: &Graph) -> String {
+    let mut s = String::new();
+    let name = if g.name.trim().is_empty() { "workflow" } else { g.name.trim() };
+    s.push_str(&format!("// ManageBIM workflow: {name}\n"));
+    s.push_str("// Generated from the Workflow window. Run it with Script > Run (or from another .rhai script).\n");
+    s.push_str("// Finding and filtering read the model; the actions below change it when the script runs.\n\n");
+    let mut var: HashMap<u32, String> = HashMap::new();
+    for (i, id) in g.topo().iter().enumerate() {
+        let Some(n) = g.node(*id) else { continue };
+        let p = |k: usize| n.params.get(k).map(|s| s.trim()).unwrap_or("");
+        let inp = g.input_of(*id).and_then(|x| var.get(&x).cloned());
+        let v = format!("n{i}");
+        let line: String;
+        match n.kind {
+            Kind::Pick => {
+                line = format!("let {v} = ids({});", rhai_str(p(0)));
+                var.insert(*id, v.clone());
+            }
+            Kind::Find => {
+                let mut expr = format!("find({}, {}, {})", rhai_str(p(0)), rhai_str(p(1)), rhai_str(p(2)));
+                if !p(3).is_empty() {
+                    if let Some(r) = parse_rule(p(3)) {
+                        expr = format!("filter_rule({expr}, {}, {}, {})", rhai_str(&r.prop), rhai_str(op_text(&r.op)), rhai_str(&r.value));
+                    }
+                }
+                line = format!("let {v} = {expr};");
+                var.insert(*id, v.clone());
+            }
+            Kind::Filter => {
+                let Some(inp) = inp else { continue };
+                if let Some(r) = parse_rule(p(0)) {
+                    let f = if p(1) == "not matching" { "filter_not" } else { "filter_rule" };
+                    line = format!("let {v} = {f}({inp}, {}, {}, {});", rhai_str(&r.prop), rhai_str(op_text(&r.op)), rhai_str(&r.value));
+                    var.insert(*id, v.clone());
+                } else {
+                    line = format!("let {v} = {inp}; // Filter without a rule");
+                    var.insert(*id, v.clone());
+                }
+            }
+            Kind::Limit => {
+                let Some(inp) = inp else { continue };
+                let n: usize = p(0).parse().unwrap_or(0);
+                line = format!("let {v} = limit_ids({inp}, {n});");
+                var.insert(*id, v.clone());
+            }
+            Kind::Sort => {
+                let Some(inp) = inp else { continue };
+                line = format!("let {v} = sort_ids({inp}, {}, {});", rhai_str(p(0)), p(1) == "descending");
+                var.insert(*id, v.clone());
+            }
+            Kind::ExpandType => {
+                let Some(inp) = inp else { continue };
+                line = format!("let {v} = expand_type({inp});");
+                var.insert(*id, v.clone());
+            }
+            Kind::Count => {
+                let Some(inp) = inp else { continue };
+                line = format!("log(count_by({inp}, {}));", rhai_str(p(0)));
+                var.insert(*id, inp);
+            }
+            Kind::Report => {
+                let Some(inp) = inp else { continue };
+                line = format!("log(len({inp})); // Report: the elements found");
+                var.insert(*id, inp);
+            }
+            Kind::SetProperty => {
+                let Some(inp) = inp else { continue };
+                line = format!("set_prop_ids({inp}, {}, {});", rhai_str(p(0)), rhai_str(p(1)));
+                var.insert(*id, inp);
+            }
+            Kind::Select => {
+                let Some(inp) = inp else { continue };
+                line = format!("select_ids({inp});{}", if p(0) == "no" { String::new() } else { format!(" zoom_to_ids({inp});") });
+                var.insert(*id, inp);
+            }
+            Kind::Hide => {
+                let Some(inp) = inp else { continue };
+                let f = match p(0) {
+                    "isolate" => "isolate_ids",
+                    "show" => "show_ids",
+                    _ => "hide_ids",
+                };
+                line = format!("{f}({inp});");
+                var.insert(*id, inp);
+            }
+            Kind::Zoom => {
+                let Some(inp) = inp else { continue };
+                line = format!("zoom_to_ids({inp});");
+                var.insert(*id, inp);
+            }
+            Kind::Color => {
+                let Some(inp) = inp else { continue };
+                let c = palette_rgba(p(0), p(1).parse::<f32>().unwrap_or(0.0));
+                line = format!("color_ids({inp}, {}, {}, {}, {});", c[0], c[1], c[2], c[3]);
+                var.insert(*id, inp);
+            }
+            Kind::ClearColor => {
+                let Some(inp) = inp else { continue };
+                line = format!("clear_color_ids({inp});");
+                var.insert(*id, inp);
+            }
+            Kind::Section => {
+                let Some(inp) = inp else { continue };
+                let m = p(0).parse::<f64>().unwrap_or(0.5);
+                line = format!("section_ids({inp}, {m});");
+                var.insert(*id, inp);
+            }
+            Kind::Viewpoint => {
+                let Some(inp) = inp else { continue };
+                line = format!("viewpoint_ids({inp}, {});", rhai_str(p(0)));
+                var.insert(*id, inp);
+            }
+            Kind::ExportCsv => {
+                let Some(inp) = inp else { continue };
+                line = format!("export_csv_ids({inp}, {}, {});", rhai_str(p(0)), rhai_str(p(1)));
+                var.insert(*id, inp);
+            }
+            Kind::ShowAll => {
+                line = "show_all();".to_string();
+            }
+            Kind::Issue => {
+                let Some(inp) = inp else { continue };
+                line = format!("create_issue_ids({inp}, {}, {});", rhai_str(p(0)), rhai_str(if p(1).is_empty() { "Normal" } else { p(1) }));
+                var.insert(*id, inp);
+            }
+        }
+        s.push_str(&line);
+        s.push('\n');
+    }
+    s
+}
+
 // ---------------------------------------------------------------- rules: "Property = value"
 
 #[derive(Clone, Debug, PartialEq)]
@@ -401,6 +691,26 @@ pub trait Host {
     fn select(&mut self, ids: &[ElemId], zoom: bool);
     fn visibility(&mut self, ids: &[ElemId], action: &str) -> Result<(), String>;
     fn create_issue(&mut self, title: &str, priority: &str, ids: &[ElemId]) -> Result<(), String>;
+
+    // The actions added with the wider node library. They have defaults, so a host that only needs the
+    // finding and the filtering (the tests) keeps working; the application overrides all of them.
+    fn zoom(&mut self, _ids: &[ElemId]) {}
+    fn override_color(&mut self, _ids: &[ElemId], _rgba: [u8; 4]) -> Result<(), String> {
+        Err("colour overrides are not supported here".into())
+    }
+    fn clear_color(&mut self, _ids: &[ElemId]) -> Result<(), String> {
+        Err("colour overrides are not supported here".into())
+    }
+    fn section_box(&mut self, _ids: &[ElemId], _margin: f64) -> Result<(), String> {
+        Err("the section box is not supported here".into())
+    }
+    fn viewpoint(&mut self, _ids: &[ElemId], _name: &str) -> Result<(), String> {
+        Err("viewpoints are not supported here".into())
+    }
+    fn export_csv(&mut self, _ids: &[ElemId], _path: &str, _columns: &str) -> Result<usize, String> {
+        Err("CSV export is not supported here".into())
+    }
+    fn show_all(&mut self) {}
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -416,21 +726,7 @@ pub struct NodeResult {
 pub fn run(g: &Graph, host: &mut dyn Host, apply: bool) -> HashMap<u32, NodeResult> {
     let mut out: HashMap<u32, (Vec<ElemId>, NodeResult)> = HashMap::new();
     // the order: a node after the node it takes its elements from
-    let mut order: Vec<u32> = Vec::new();
-    let mut left: Vec<u32> = g.nodes.iter().map(|n| n.id).collect();
-    while !left.is_empty() {
-        let before = left.len();
-        left.retain(|&id| {
-            let ready = g.input_of(id).is_none_or(|p| order.contains(&p));
-            if ready {
-                order.push(id);
-            }
-            !ready
-        });
-        if left.len() == before {
-            break;
-        }
-    }
+    let order = g.topo();
     for id in order {
         let Some(n) = g.node(id) else { continue };
         let input: Option<Vec<ElemId>> = g.input_of(id).and_then(|p| out.get(&p).map(|o| o.0.clone()));
@@ -545,7 +841,165 @@ fn exec(n: &Node, input: Vec<ElemId>, host: &mut dyn Host, apply: bool) -> (Vec<
             let t = format!("{}{more}", names.join("\n"));
             ok(input, t)
         }
+        Kind::Count => {
+            let prop = p(0);
+            if prop.is_empty() {
+                let t = format!("{} elements", input.len());
+                return ok(input, t);
+            }
+            let mut groups: HashMap<String, usize> = HashMap::new();
+            for id in &input {
+                let v = host.value(*id, prop).unwrap_or_default();
+                let v = if v.trim().is_empty() { "(no value)".to_string() } else { v };
+                *groups.entry(v).or_default() += 1;
+            }
+            let mut v: Vec<(String, usize)> = groups.into_iter().collect();
+            v.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase())));
+            let text = v.iter().take(8).map(|(k, n)| format!("{k}: {n}")).collect::<Vec<_>>().join("\n");
+            ok(input, text)
+        }
+        Kind::Limit => {
+            let Some(n) = p(0).parse::<usize>().ok().filter(|n| *n > 0) else {
+                return (Vec::new(), err("write how many elements to keep (a number above 0)"));
+            };
+            let ids: Vec<ElemId> = input.into_iter().take(n).collect();
+            ok(ids, String::new())
+        }
+        Kind::Sort => {
+            let prop = p(0);
+            if prop.is_empty() {
+                return (Vec::new(), err("write the property to sort by"));
+            }
+            let desc = p(1) == "descending";
+            let mut keyed: Vec<(String, ElemId)> = input.into_iter().map(|id| (host.value(id, prop).unwrap_or_default().to_lowercase(), id)).collect();
+            keyed.sort_by(|a, b| if desc { b.0.cmp(&a.0) } else { a.0.cmp(&b.0) });
+            let ids: Vec<ElemId> = keyed.into_iter().map(|(_, id)| id).collect();
+            ok(ids, String::new())
+        }
+        Kind::ExpandType => {
+            let mut types: Vec<String> = Vec::new();
+            for id in &input {
+                if let Some(t) = host.value(*id, "Type") {
+                    let t = t.trim().to_string();
+                    if !t.is_empty() && !types.iter().any(|x| x.eq_ignore_ascii_case(&t)) {
+                        types.push(t);
+                    }
+                }
+            }
+            if types.is_empty() {
+                return ok(input, "no types to expand".into());
+            }
+            let mut out: Vec<ElemId> = Vec::new();
+            for t in &types {
+                for id in host.find(t, "", "", None) {
+                    if !out.contains(&id) {
+                        out.push(id);
+                    }
+                }
+            }
+            let text = format!("{} type(s)", types.len());
+            ok(out, text)
+        }
+        Kind::Zoom => {
+            if !apply {
+                let t = format!("would zoom to {} elements", input.len());
+                return ok(input, t);
+            }
+            host.zoom(&input);
+            let t = format!("zoomed to {} elements", input.len());
+            ok(input, t)
+        }
+        Kind::Color => {
+            let rgba = palette_rgba(p(0), p(1).parse::<f32>().unwrap_or(0.0));
+            if !apply {
+                let t = format!("would colour {} elements {}", input.len(), p(0));
+                return ok(input, t);
+            }
+            match host.override_color(&input, rgba) {
+                Ok(()) => {
+                    let t = format!("coloured {} elements", input.len());
+                    ok(input, t)
+                }
+                Err(e) => (Vec::new(), err(&e)),
+            }
+        }
+        Kind::ClearColor => {
+            if !apply {
+                let t = format!("would clear the colour of {} elements", input.len());
+                return ok(input, t);
+            }
+            match host.clear_color(&input) {
+                Ok(()) => {
+                    let t = format!("colour cleared on {} elements", input.len());
+                    ok(input, t)
+                }
+                Err(e) => (Vec::new(), err(&e)),
+            }
+        }
+        Kind::Section => {
+            let margin = p(0).parse::<f64>().unwrap_or(0.5).max(0.0);
+            if !apply {
+                let t = format!("would cut a section box around {} elements", input.len());
+                return ok(input, t);
+            }
+            match host.section_box(&input, margin) {
+                Ok(()) => {
+                    let t = format!("section box around {} elements", input.len());
+                    ok(input, t)
+                }
+                Err(e) => (Vec::new(), err(&e)),
+            }
+        }
+        Kind::Viewpoint => {
+            let name = if p(0).is_empty() { "Workflow viewpoint" } else { p(0) };
+            if !apply {
+                let t = format!("would save the viewpoint \"{name}\" on {} elements", input.len());
+                return ok(input, t);
+            }
+            match host.viewpoint(&input, name) {
+                Ok(()) => ok(input, format!("viewpoint \"{name}\" saved")),
+                Err(e) => (Vec::new(), err(&e)),
+            }
+        }
+        Kind::ExportCsv => {
+            let path = p(0);
+            if path.is_empty() {
+                return (Vec::new(), err("write the file to export to"));
+            }
+            if !apply {
+                let t = format!("would export {} elements to {path}", input.len());
+                return ok(input, t);
+            }
+            match host.export_csv(&input, path, p(1)) {
+                Ok(n) => ok(input, format!("{n} rows written to {path}")),
+                Err(e) => (Vec::new(), err(&e)),
+            }
+        }
+        Kind::ShowAll => {
+            if !apply {
+                return ok(input, "would show every hidden element".into());
+            }
+            host.show_all();
+            ok(input, "all elements shown".into())
+        }
     }
+}
+
+/// The colour of a Colour node: a name and a transparency (0..90 %) -> RGBA for the override.
+pub fn palette_rgba(name: &str, transparency: f32) -> [u8; 4] {
+    let (r, g, b) = match name.trim().to_lowercase().as_str() {
+        "red" => (220, 60, 60),
+        "orange" => (230, 140, 50),
+        "yellow" => (230, 200, 60),
+        "green" => (60, 170, 90),
+        "cyan" => (50, 180, 190),
+        "blue" => (60, 110, 220),
+        "violet" => (140, 90, 210),
+        "grey" | "gray" => (140, 145, 155),
+        _ => (220, 60, 60),
+    };
+    let a = ((100.0 - transparency.clamp(0.0, 90.0)) / 100.0 * 255.0) as u8;
+    [r, g, b, a]
 }
 
 #[cfg(test)]

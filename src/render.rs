@@ -451,8 +451,23 @@ void main() {
     int pt = int(v_mat.x * 255.0 + 0.5);
     // styles without materials: the colors from the file (shaded) or almost white, matte (concept)
     if (u_style == 1 || u_style == 3 || u_style == 4) pt = 0;
-    if (u_style == 2) { pt = 0; base = mix(base, vec3(0.94, 0.94, 0.92), 0.78); }
-    if (u_style == 4) { base = vec3(0.86, 0.88, 0.91); }
+    if (u_style == 2) {
+        // Concept: a physical clay model - one warm neutral material for the whole model, only a hint of the
+        // object's own colour, so the shape reads and the styles differ clearly when materials are assigned
+        pt = 0;
+        base = mix(vec3(0.93, 0.92, 0.89), base, 0.12);
+    }
+    if (u_style == 4) {
+        // Hidden line: paper-white surfaces (the ink edges come from the AO pass)
+        pt = 0;
+        base = vec3(0.97, 0.975, 0.98);
+    }
+    if (u_style == 1) {
+        // Shaded: the material colour (the average of the material), flat and matte, a little more saturated
+        // than Realistic so the categories read at a glance
+        float lum = dot(base, vec3(0.299, 0.587, 0.114));
+        base = clamp(mix(vec3(lum), base, 1.16), 0.0, 1.0);
+    }
     float pbr_rough = -1.0;
     float pbr_metal = 0.0;
     vec3 an = abs(n);
@@ -536,10 +551,16 @@ void main() {
     // the roughness map (0 = mirror) is the inverse of gloss; the metalness map replaces the global value
     float gloss = pbr_rough >= 0.0 ? clamp(1.0 - pbr_rough, 0.03, 1.0) : (u_style == 0 ? max(v_mat.y, 0.07) : ((u_style == 2 || u_style == 4) ? 0.0 : 0.07));
     float metal = u_style == 0 ? (pbr_rough >= 0.0 ? pbr_metal : v_mat.z) : 0.0;
-    if (u_style == 2 || u_style == 4) {
-        // concept / hidden-line: soft light, no reflections
-        // the lamps show here too (colored light spot), at night the background is dark
-        vec3 cc = (base * (0.62 + 0.30 * head + 0.10 * sky + 0.08 * sun) * mix(0.12, 1.0, dayf) + base * klamp * 0.6) * u_light.x;
+    if (u_style == 2) {
+        // Concept: soft studio light on the clay model - broad ambient, a gentle sun, no reflections.
+        // The lamps show too (coloured light spot); at night the background is dark.
+        vec3 cc = (base * (0.72 + 0.20 * head + 0.10 * sky + 0.06 * sun) * mix(0.12, 1.0, dayf) + base * klamp * 0.6) * u_light.x;
+        o_col = vec4(min(cc, vec3(1.0)) * a, a);
+        return;
+    }
+    if (u_style == 4) {
+        // Hidden line: almost flat paper shading - the ink edges carry the shape
+        vec3 cc = (base * (0.88 + 0.07 * head + 0.04 * sky + 0.03 * sun) * mix(0.30, 1.0, dayf) + base * klamp * 0.35) * u_light.x;
         o_col = vec4(min(cc, vec3(1.0)) * a, a);
         return;
     }
@@ -1279,9 +1300,9 @@ void main() {
         // tint by orientation (volumes read clearly), all edges of the shape in black ink.
         float ink = clamp(edge * 1.6, 0.0, 1.0);
         vec3 paper = vec3(0.985, 0.988, 0.992);
-        // brightness of the Concept shading (depends on face orientation), brought into a narrow gray band
+        // brightness of the shading (depends on face orientation), brought into a narrow gray band
         float lum = dot(c.rgb / max(c.a, 1e-3), vec3(0.299, 0.587, 0.114));
-        float tone = mix(0.80, 1.0, smoothstep(0.25, 0.85, lum));
+        float tone = mix(0.72, 1.0, smoothstep(0.55, 0.96, lum));
         vec3 shade = paper * tone * mix(1.0, 0.86, clamp(1.0 - ao, 0.0, 1.0) * 2.0);
         vec3 col = mix(shade, vec3(0.08, 0.09, 0.11), ink);
         o_col = vec4(col, c.a);

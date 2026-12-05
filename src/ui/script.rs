@@ -197,6 +197,81 @@ impl App {
                 ScriptAction::ExportBcf(p) | ScriptAction::ExportExcel(p) => {
                     self.toast(format!("Script asked for export to {p} — use the Export menu to save the file."));
                 }
+                ScriptAction::Hide(idx) => {
+                    let ids = self.script_ids(&idx);
+                    self.apply(crate::app::Action::Hide(ids));
+                }
+                ScriptAction::Isolate(idx) => {
+                    let ids = self.script_ids(&idx);
+                    self.apply(crate::app::Action::Isolate(ids));
+                }
+                ScriptAction::Show(idx) => {
+                    let ids = self.script_ids(&idx);
+                    self.apply(crate::app::Action::Show(ids));
+                }
+                ScriptAction::ShowAll => self.apply(crate::app::Action::ShowAll),
+                ScriptAction::ZoomIds(idx) => {
+                    let ids = self.script_ids(&idx);
+                    if !ids.is_empty() {
+                        self.apply(crate::app::Action::Focus(ids));
+                    }
+                }
+                ScriptAction::SetPropIds(idx, name, value) => {
+                    let ids = self.script_ids(&idx);
+                    let changed = self.set_user_param(&ids, &name, &value);
+                    self.toast(format!("Set {name} on {changed} elements."));
+                }
+                ScriptAction::CreateIssue(idx, title, priority) => {
+                    let ids = self.script_ids(&idx);
+                    let elements: Vec<String> = ids.iter().take(500).map(|i| format!("{}:{}", i.m, i.e)).collect();
+                    let r = self.mcp_tool(
+                        "create_issue",
+                        &serde_json::json!({ "title": title, "elements": elements, "priority": priority, "source": "script", "description": format!("Created by a script on {} elements.", ids.len()) }),
+                    );
+                    if let Err(e) = r {
+                        self.error(format!("Issue not created: {e}"));
+                    }
+                }
+                ScriptAction::OverrideColor(idx, c) => {
+                    for id in self.script_ids(&idx) {
+                        self.overrides.insert(id, c);
+                    }
+                    self.colors_dirty = true;
+                }
+                ScriptAction::ClearColor(idx) => {
+                    for id in self.script_ids(&idx) {
+                        self.overrides.remove(&id);
+                    }
+                    self.colors_dirty = true;
+                }
+                ScriptAction::Section(idx, margin) => {
+                    let ids = self.script_ids(&idx);
+                    let bb = self.ids_aabb(&ids);
+                    if bb.is_valid() {
+                        let m = margin.max(0.0) as f32;
+                        self.section.enabled = true;
+                        self.section.mode = crate::app::SectionMode::Box;
+                        self.section.bmin = [bb.min.x - m, bb.min.y - m, bb.min.z - m];
+                        self.section.bmax = [bb.max.x + m, bb.max.y + m, bb.max.z + m];
+                    } else {
+                        self.toast("No geometry to cut a section box around.");
+                    }
+                }
+                ScriptAction::Viewpoint(idx, name) => {
+                    self.selected = self.script_ids(&idx).into_iter().collect();
+                    self.colors_dirty = true;
+                    self.save_viewpoint();
+                    if let Some(v) = self.viewpoints.last_mut() {
+                        v.name = if name.trim().is_empty() { "Script viewpoint".into() } else { name };
+                    }
+                }
+                ScriptAction::ExportCsv(idx, path, columns) => {
+                    let ids = self.script_ids(&idx);
+                    match self.export_elements_csv(&ids, &path, &columns) {
+                        Ok(n) => self.toast(format!("{n} rows written to {path}")),
+                        Err(e) => self.error(format!("CSV export: {e}")),
+                    }
+                }
             }
         }
         self.toast(format!("Script finished: {n} action(s)."));

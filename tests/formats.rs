@@ -248,6 +248,53 @@ fn ifczip_opens() {
 }
 
 #[test]
+fn landxml_surfaces_alignments_parcels_pipes_cogo() {
+    let m = load("test.landxml");
+    let find = |t: &str| m.elements.iter().find(|e| e.ifc_type == t).unwrap_or_else(|| panic!("{t}"));
+    let has = |e: &model::RawElement, g: &str, n: &str| e.props.iter().any(|p| p.group == g && p.name == n);
+
+    let surf = find("LandXML Surface");
+    assert_eq!(surf.tris.len(), 2);
+    assert!((size(surf).z - 1.0).abs() < 1e-9, "elevation kept");
+    assert!(has(surf, "LandXML", "Points"));
+
+    let align = find("LandXML Alignment");
+    assert!(align.tris.is_empty(), "alignments are lines");
+    assert!(has(align, "LandXML", "Start station"));
+    assert_eq!(m.lines.as_ref().unwrap().groups.len() >= 3, true);
+
+    let parcel = find("LandXML Parcel");
+    let area = parcel.props.iter().find(|p| p.name == "Area").unwrap();
+    assert_eq!(area.value, "100.000 m²", "{:?}", parcel.props);
+
+    assert_eq!(find("LandXML Plan Feature").ifc_type, "LandXML Plan Feature");
+    assert_eq!(find("LandXML Pipe").tris.len(), 16 * 4, "circular pipe");
+    let mh1 = m.elements.iter().find(|e| e.name == "MH1").expect("MH1");
+    assert_eq!(mh1.ifc_type, "LandXML Pipe Structure");
+    assert_eq!(mh1.tris.len(), 16 * 4, "circular structure");
+    let mh2 = m.elements.iter().find(|e| e.name == "MH2").expect("MH2");
+    assert_eq!(mh2.tris.len(), 12, "box structure");
+    assert_eq!(find("LandXML COGO points").ifc_type, "LandXML COGO points");
+
+    let info = |k: &str| m.info.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+    assert_eq!(info("Format"), Some("LandXML"));
+    assert_eq!(info("Version"), Some("1.2"));
+    assert!(info("Surfaces").unwrap().contains("2 triangles"), "{:?}", m.info);
+}
+
+#[test]
+fn landxml_rejects_other_xml() {
+    let p = std::env::temp_dir().join(format!("mb_test_{}.xml", std::process::id()));
+    std::fs::write(&p, "<?xml version=\"1.0\"?><notlandxml/>").unwrap();
+    let e = match load_any(&p.to_string_lossy(), &|_, _| {}) {
+        Err(e) => e,
+        Ok(_) => panic!("a non-LandXML .xml should fail"),
+    };
+    assert!(e.contains("not a LandXML"), "{e}");
+    let _ = std::fs::remove_file(&p);
+}
+
+#[test]
 fn closed_formats_explain() {
     for f in ["x.dgn", "x.rvt", "x.blend", "x.skp"] {
         let e = match load_any(f, &|_, _| {}) { Err(e) => e, Ok(_) => panic!("{f} should fail") };

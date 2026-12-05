@@ -49,8 +49,9 @@ impl App {
     /// Grids and levels of all models (levels with the same name only once, identical grids once).
     pub fn scene_grids(&self) -> GridData {
         let mut all = GridData::default();
-        let custom = self.level.custom && !self.level.user.is_empty();
-        let my_grids = self.use_user_grids && !self.user_grids.is_empty();
+        // "Use my levels / grids" wins even when the list is empty: an empty list means the user removed them all
+        let custom = self.level.custom;
+        let my_grids = self.use_user_grids;
         if my_grids {
             let o = self.origin_f64();
             all.grids = self.user_grids.iter().map(|g| (g.name.clone(), Vec3::new((g.a[0] - o.x) as f32, (g.a[1] - o.y) as f32, 0.0), Vec3::new((g.b[0] - o.x) as f32, (g.b[1] - o.y) as f32, 0.0))).collect();
@@ -100,7 +101,7 @@ impl App {
 
     /// Grids in use now (yours or from the models), in real coordinates - for the editor / export.
     pub fn grids_world(&self) -> Vec<UserGrid> {
-        if self.use_user_grids && !self.user_grids.is_empty() {
+        if self.use_user_grids {
             return self.user_grids.clone();
         }
         let o = self.origin_f64();

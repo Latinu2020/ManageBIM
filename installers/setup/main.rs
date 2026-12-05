@@ -414,17 +414,18 @@ impl Wizard {
                     None => ("Welcome to ManageBIM".to_string(), format!("This wizard installs ManageBIM {VERSION} for {}.", std::env::var("USERNAME").unwrap_or_else(|_| "you".into()))),
                 };
                 title(ui, &t, &sub);
-                // banner cu degrade
-                let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 74.0), egui::Sense::hover());
-                let mut mesh = egui::Mesh::default();
-                for (p, c) in [(r.left_top(), Color32::from_rgb(30, 64, 175)), (r.right_top(), Color32::from_rgb(14, 116, 144)), (r.right_bottom(), Color32::from_rgb(13, 82, 104)), (r.left_bottom(), Color32::from_rgb(23, 45, 120))] {
-                    mesh.colored_vertex(p, c);
-                }
-                mesh.add_triangle(0, 1, 2);
-                mesh.add_triangle(0, 2, 3);
-                ui.painter().add(egui::Shape::mesh(mesh));
-                ui.painter().text(r.left_top() + egui::vec2(16.0, 14.0), egui::Align2::LEFT_TOP, "Review, coordinate and present BIM models", egui::FontId::proportional(16.0), Color32::WHITE);
-                ui.painter().text(r.left_top() + egui::vec2(16.0, 40.0), egui::Align2::LEFT_TOP, "IFC · Revit · Navisworks · DWG · STEP · point clouds - in one fast 3D view", egui::FontId::proportional(12.0), Color32::from_rgb(200, 225, 255));
+                // banner: a rounded card in the accent colour (no gradient band)
+                let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 78.0), egui::Sense::hover());
+                let p = ui.painter();
+                p.rect_filled(r, egui::Rounding::same(12.0), Color32::from_rgb(23, 46, 92));
+                p.circle_filled(egui::pos2(r.right() - 34.0, r.center().y), 52.0, Color32::from_rgba_unmultiplied(59, 130, 246, 30));
+                p.rect_filled(
+                    egui::Rect::from_min_max(egui::pos2(r.left() + 1.0, r.top() + 16.0), egui::pos2(r.left() + 4.0, r.bottom() - 16.0)),
+                    1.5,
+                    NORD_CYAN,
+                );
+                p.text(r.left_top() + egui::vec2(18.0, 15.0), egui::Align2::LEFT_TOP, "Review, coordinate and present BIM models", egui::FontId::proportional(17.0), Color32::WHITE);
+                p.text(r.left_top() + egui::vec2(18.0, 44.0), egui::Align2::LEFT_TOP, "IFC · Revit · Navisworks · DWG · STEP · point clouds - in one fast 3D view", egui::FontId::proportional(12.0), Color32::from_rgb(190, 215, 250));
                 ui.add_space(14.0);
                 let feats = [
                     ("⚠", "Clash Detective", "Hard & clearance tests, voids, BCF issues", NORD_RED),
@@ -443,7 +444,9 @@ impl Wizard {
                                     ui.set_width(w - 26.0);
                                     ui.set_height(38.0);
                                     ui.horizontal(|ui| {
-                                        ui.label(RichText::new(*icon).size(18.0).color(*col));
+                                        let (ir, _) = ui.allocate_exact_size(egui::vec2(26.0, 26.0), egui::Sense::hover());
+                                        ui.painter().circle_filled(ir.center(), 13.0, col.gamma_multiply(0.16));
+                                        ui.painter().text(ir.center(), egui::Align2::CENTER_CENTER, *icon, egui::FontId::proportional(14.0), *col);
                                         ui.vertical(|ui| {
                                             ui.label(RichText::new(*name).strong().size(13.0).color(NORD_TEXT));
                                             ui.label(RichText::new(*desc).size(11.0).color(NORD_MUTED));
@@ -632,6 +635,18 @@ impl eframe::App for Wizard {
                 self.page = Page::Installing;
             }
         }
+        egui::TopBottomPanel::top("title")
+            .show_separator_line(true)
+            .frame(egui::Frame::none().fill(NORD_PANEL).inner_margin(egui::Margin::symmetric(18.0, 7.0)))
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("ManageBIM").strong().size(13.5).color(NORD_TEXT));
+                    ui.label(RichText::new("Setup").size(12.0).color(NORD_MUTED));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(RichText::new(format!("Version {VERSION}")).size(11.0).color(NORD_MUTED));
+                    });
+                });
+            });
         egui::TopBottomPanel::bottom("buttons")
             .frame(egui::Frame::none().fill(NORD_PANEL).inner_margin(egui::Margin::symmetric(18.0, 12.0)).stroke(egui::Stroke::new(1.0_f32, NORD_LINE)))
             .show(ctx, |ui| {
@@ -727,7 +742,7 @@ fn main() {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(format!("ManageBIM {VERSION} Setup"))
-            .with_inner_size([820.0, 600.0])
+            .with_inner_size([860.0, 620.0])
             .with_resizable(false)
             .with_maximize_button(false)
             .with_icon(icon()),

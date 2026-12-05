@@ -13,7 +13,7 @@ Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open cit
 [![All releases](https://img.shields.io/badge/Linux%20%C2%B7%20FreeBSD-all%20releases-334155?style=for-the-badge&logo=github)](https://github.com/Latinu2020/ManageBIM/releases)
 
 [![Build](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml/badge.svg)](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/version-0.30.24-2563eb)
+![Version](https://img.shields.io/badge/version-0.30.25-2563eb)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20FreeBSD-0078d4)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 ![License](https://img.shields.io/badge/license-MIT-16a34a)
@@ -58,12 +58,12 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 | Platform | Download | Notes |
 |---|---|---|
-| **Windows 10 / 11** (x64) | [Windows installer 0.30.24](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.24/ManageBIM-Setup-0.30.24.exe) | Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, the OpenCascade runtime, Intel Open Image Denoise, a software OpenGL fallback and the scanned PBR material library. Per-user install, no administrator rights. |
-| **Windows portable** (x64) | [Portable package 0.30.24](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.24/ManageBIM-0.30.24-windows-x64-portable.zip) | The application only, no installation: unzip and run (no add-ins). |
-| **Linux** (x86-64) | [AppImage 0.30.24](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.24/ManageBIM-0.30.24-x86_64.AppImage) | A single file: make it executable and run. |
-| **FreeBSD** (x86-64) | [FreeBSD package 0.30.24](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.24/ManageBIM-0.30.24-freebsd-x86_64.tar.gz) | Unpack and run; requires the `mesa-libs` and `libxkbcommon` packages. |
+| **Windows 10 / 11** (x64) | [Windows installer 0.30.25](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.25/ManageBIM-Setup-0.30.25.exe) | Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, the OpenCascade runtime, Intel Open Image Denoise, a software OpenGL fallback and the scanned PBR material library. Per-user install, no administrator rights. |
+| **Windows portable** (x64) | [Portable package 0.30.25](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.25/ManageBIM-0.30.25-windows-x64-portable.zip) | The application only, no installation: unzip and run (no add-ins). |
+| **Linux** (x86-64) | [AppImage 0.30.25](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.25/ManageBIM-0.30.25-x86_64.AppImage) | A single file: make it executable and run. |
+| **FreeBSD** (x86-64) | [FreeBSD package 0.30.25](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.25/ManageBIM-0.30.25-freebsd-x86_64.tar.gz) | Unpack and run; requires the `mesa-libs` and `libxkbcommon` packages. |
 
-All versions, with their release notes, are on the [Releases page](https://github.com/Latinu2020/ManageBIM/releases). The links above point to version 0.30.24.
+All versions, with their release notes, are on the [Releases page](https://github.com/Latinu2020/ManageBIM/releases). The links above point to version 0.30.25.
 
 **Windows notes**
 
@@ -80,6 +80,31 @@ All versions, with their release notes, are on the [Releases page](https://githu
 ---
 
 ## What's new
+
+### 0.30.25
+
+**Interface**
+- A new application bar with the ManageBIM mark, the open project as a chip and the actions grouped on the right.
+- The ribbon marks the active tab with a rounded accent underline and a hairline under the tab strip; the status bar is drawn as its own surface.
+- The setup wizard has a title strip, a rounded banner and clearer component cards.
+
+**Revit models, directly**
+- `.rvt` files open with a built-in reader (the pure-Rust `rvt` library), no Revit installation needed: element types, names, levels and properties come from the project's IFC export, with a glTF fallback and Navisworks as the last resort.
+
+**Levels and grids you can edit**
+- The levels and grids received with a model (including Revit / IFC) can be renamed, moved, added and deleted: *Edit the model's levels / grids* takes a copy, *Remove all* hides them. The model itself is never changed, and an empty list no longer falls back to the model's own levels.
+
+**Workflow**
+- 19 nodes (count, limit, sort, expand type, zoom, colour, clear colour, section, viewpoint, CSV export, show all, and the original ones), a topological run order and a *Rhai* button that exports the graph as a `.rhai` script.
+
+**Visual styles**
+- Realistic, Shaded, Concept, Hidden and Wireframe are clearly different also with materials assigned: saturated flat materials for Shaded, warm clay for Concept and near-white ink lines for Hidden.
+
+**LandXML**
+- Parcels, alignment profiles, plan features / feature lines, pipe networks and pipe structures open next to TIN surfaces and COGO points.
+
+**Start**
+- The Start button moved from the ribbon into the application bar, above the ribbon.
 
 ### 0.30.24
 
@@ -229,8 +254,10 @@ Complete history: [Changelog](CHANGELOG.md) · Planned work: [Roadmap](ROADMAP.m
 | Format | Import | Export | Notes |
 |---|:---:|:---:|---|
 | IFC 2x3 / IFC4 (`.ifc`, `.ifczip`, ifcXML, ifcJSON) | ● | ● | Openings, systems, classifications, georeference; export with MVD selection |
-| Revit / Navisworks | ● | | Through the add-ins (`.bimc`); `.nwd` / `.nwc` / `.nwf` through Navisworks |
+| Revit (`.rvt`) | ● | | Built-in reader (IFC export, no Revit needed); the add-in sends `.bimc` |
+| Navisworks (`.nwd`, `.nwc`, `.nwf`) | ● | | Through Navisworks; the add-in sends `.bimc` |
 | DWG / DXF (AutoCAD, Plant 3D) | ● | ● | Plant 3D properties, block attributes, XDATA; 2D drawings and sheets on export |
+| LandXML (`.landxml`, `.xml`) | ● | | Civil 3D / OpenRoads: TIN surfaces, alignments with profiles, parcels, plan features / feature lines, pipe networks (pipes and structures), COGO points |
 | STEP / IGES / BREP / FCStd | ● | | OpenCascade runtime (Windows) |
 | glTF / GLB | ● | ● | `EXT_structural_metadata` |
 | FBX, OBJ, STL, PLY | ● | | |

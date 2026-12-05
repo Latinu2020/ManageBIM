@@ -53,7 +53,10 @@ if (-not (Test-Path (Join-Path $src 'CMakeLists.txt'))) {
         Invoke-WebRequest "https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/V$Version.tar.gz" -OutFile $tgz
     }
     Step 'Extracting'
-    & tar -xzf $tgz -C $Work
+    # Windows tar (bsdtar): a GNU tar from Git in PATH reads "C:\..." as a remote host
+    $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
+    if (-not (Test-Path $tar)) { $tar = 'tar' }
+    & $tar -xzf $tgz -C $Work
     if (-not (Test-Path (Join-Path $src 'CMakeLists.txt'))) { throw "Unexpected archive layout (no $src)" }
 }
 

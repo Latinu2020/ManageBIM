@@ -296,6 +296,25 @@ impl eframe::App for App {
                 _ => {}
             }
         }
+        // test-only: MANAGEBIM_TEST_MATERIALS=1 assigns the IFC-type materials; MANAGEBIM_TEST_STYLE=shaded|concept|
+        // hidden|realistic sets the display style (screenshots of the four styles with materials)
+        if std::env::var_os("MANAGEBIM_TEST_MATERIALS").is_some() && !self.materials_on {
+            self.auto_materials();
+        }
+        if let Ok(s) = std::env::var("MANAGEBIM_TEST_STYLE") {
+            use crate::render::VisualStyle as V;
+            let style = match s.to_lowercase().as_str() {
+                "shaded" => Some(V::Shaded),
+                "concept" => Some(V::Concept),
+                "wireframe" => Some(V::Wireframe),
+                "hidden" | "hidden-line" => Some(V::Hidden),
+                "realistic" => Some(V::Realistic),
+                _ => None,
+            };
+            if let Some(style) = style {
+                self.apply_style_only(style);
+            }
+        }
         // refresh the clash suggestion cache once per frame (not per draw, not 60x)
         self.update_hint_cache();
 
@@ -954,51 +973,88 @@ impl App {
     fn app_bar(&mut self, ctx: &egui::Context) {
         use crate::theme::RibbonMode;
         let mode = self.settings.ribbon_mode;
+        let surface = card_fill(&ctx.style().visuals);
         egui::TopBottomPanel::top("appbar")
-            .show_separator_line(false)
-            .frame(egui::Frame::none().fill(ctx.style().visuals.panel_fill).inner_margin(egui::Margin::symmetric(8.0, 3.0)))
+            .show_separator_line(true)
+            .frame(egui::Frame::none().fill(ctx.style().visuals.panel_fill).inner_margin(egui::Margin::symmetric(10.0, 4.0)))
             .show(ctx, |ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    let next = mode.next();
-                    let ic = match mode {
-                        RibbonMode::Full => "⏶",
-                        RibbonMode::Compact => "⏶",
-                        RibbonMode::Mini => "⏷",
-                    };
-                    if ui.add(egui::Button::new(RichText::new(ic).size(13.0)).frame(false)).on_hover_text(format!("Ribbon: {} - click for {} (Full = icons + labels, Compact = icons only, Mini = tabs only)", mode.label(), next.label())).clicked() {
-                        self.settings.ribbon_mode = next;
-                        self.settings.save();
-                    }
-                    if ui.add(egui::Button::new(RichText::new("⛶ Model focus").size(11.5).color(ui.visuals().text_color())).fill(ui.visuals().window_fill).stroke(Stroke::NONE).rounding(7.0).min_size(EV::new(108.0, 22.0))).on_hover_text("Hide the ribbon and panels, keep Properties floating - maximum space for the model (Esc to exit)").clicked() {
-                        self.toggle_immersive();
-                    }
-                    let nt = self.settings.theme.next();
-                    let chip = egui::Button::new(RichText::new(self.settings.theme.label()).size(11.5).color(ui.visuals().text_color())).fill(ui.visuals().window_fill).stroke(Stroke::NONE).rounding(7.0).min_size(EV::new(78.0, 22.0));
-                    if ui.add(chip).on_hover_text(format!("Theme: {} - click for {}", self.settings.theme.label(), nt.label())).clicked() {
-                        self.set_theme(nt);
-                    }
-                    // the top-bar Light button was removed: the Lighting panel in the View ribbon
-                    // has the same controls (brightness, ambient, sun, shadows, lamps)
-                    if ui.add(egui::Button::new("⚙ Settings").frame(false)).on_hover_text("Application settings: fonts / DPI, export, navigation, files").clicked() {
-                        self.settings_open = true;
-                    }
-                    let sb = egui::Button::new(crate::theme::icon_job("🔍", "Search or Ctrl+K", 12.0, ui.visuals().weak_text_color())).fill(ui.visuals().extreme_bg_color).stroke(Stroke::NONE).rounding(7.0).min_size(EV::new(190.0, 22.0));
-                    if ui.add(sb).on_hover_text("Command palette: type a command or an element name").clicked() {
-                        self.palette_open = true;
-                    }
-                    // right-to-left: this lands just left of the search box
-                    self.groups_menu_button(ui);
-                    // right-to-left: the spacer pushes the title block to the left edge of the bar
-                    let spare = (ui.available_width() - if self.project_path.is_some() { 320.0 } else { 180.0 }).max(0.0);
-                    ui.add_space(spare);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    // brand mark: the same blue tile as the application icon
+                    let (r, _) = ui.allocate_exact_size(EV::new(22.0, 22.0), Sense::hover());
+                    ui.painter().rect_filled(r, egui::Rounding::same(7.0), accent());
+                    ui.painter().text(r.center(), Align2::CENTER_CENTER, "M", FontId::proportional(13.0), Color32::WHITE);
+                    ui.add_space(2.0);
+                    ui.label(RichText::new("ManageBIM").strong().size(14.5).color(ui.visuals().strong_text_color()));
+                    ui.label(RichText::new(format!("v{}", env!("CARGO_PKG_VERSION"))).size(10.0).weak());
+                    // divider between the brand and the open project
+                    ui.add_space(5.0);
+                    let (d, _) = ui.allocate_exact_size(EV::new(1.0, 16.0), Sense::hover());
+                    ui.painter().rect_filled(d, 0.0, crate::theme::border().gamma_multiply(0.75));
+                    ui.add_space(5.0);
                     if let Some(p) = &self.project_path {
-                        ui.label(RichText::new(crate::file_name(p)).weak().size(11.5));
-                        ui.add_space(10.0);
+                        let name = crate::file_name(p);
+                        egui::Frame::none().fill(surface).rounding(crate::theme::RADIUS_SM).inner_margin(egui::Margin::symmetric(8.0, 2.0)).show(ui, |ui| {
+                            ui.set_max_width(280.0);
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 5.0;
+                                ui.label(RichText::new("📁").size(11.0));
+                                ui.add(egui::Label::new(RichText::new(name).size(11.5)).truncate()).on_hover_text(p);
+                            });
+                        });
+                    } else {
+                        ui.label(RichText::new("No project").size(11.0).weak());
                     }
-                    ui.label(RichText::new(format!("v{}", env!("CARGO_PKG_VERSION"))).small().weak());
-                    ui.add_space(6.0);
-                    ui.label(RichText::new("ManageBIM").strong().size(17.0).color(accent()));
+                    // Start page <-> back to the model: here in the application bar, not in the ribbon, where the
+                    // button sat between the tabs and was often mistaken for one of them.
+                    {
+                        use egui_phosphor::regular::{ARROW_LEFT, HOUSE};
+                        let on_start = self.show_start;
+                        let (icon, label, tip) = if on_start {
+                            (ARROW_LEFT, crate::i18n::tr("Back"), "Back to your model (Esc)")
+                        } else {
+                            (HOUSE, crate::i18n::tr("Start"), "Start page: recent files, Open, New - the project stays open, the button brings you back")
+                        };
+                        let col = if on_start { Color32::WHITE } else { ui.visuals().text_color() };
+                        let fill = if on_start { accent() } else { surface };
+                        let b = egui::Button::new(crate::theme::icon_job(icon, label, 11.5, col)).fill(fill).stroke(Stroke::NONE).rounding(7.0).min_size(EV::new(88.0, 24.0));
+                        if ui.add(b).on_hover_text(tip).clicked() {
+                            self.show_start = !on_start;
+                        }
+                    }
+                    // actions: right aligned, one consistent row of chips
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        let next = mode.next();
+                        let ic = match mode {
+                            RibbonMode::Full => "⏶",
+                            RibbonMode::Compact => "⏶",
+                            RibbonMode::Mini => "⏷",
+                        };
+                        if ui.add(egui::Button::new(RichText::new(ic).size(13.0)).frame(false)).on_hover_text(format!("Ribbon: {} - click for {} (Full = icons + labels, Compact = icons only, Mini = tabs only)", mode.label(), next.label())).clicked() {
+                            self.settings.ribbon_mode = next;
+                            self.settings.save();
+                        }
+                        if ui.add(egui::Button::new(RichText::new("⛶ Model focus").size(11.5).color(ui.visuals().text_color())).fill(surface).stroke(Stroke::NONE).rounding(7.0).min_size(EV::new(108.0, 24.0))).on_hover_text("Hide the ribbon and panels, keep Properties floating - maximum space for the model (Esc to exit)").clicked() {
+                            self.toggle_immersive();
+                        }
+                        let nt = self.settings.theme.next();
+                        let chip = egui::Button::new(RichText::new(self.settings.theme.label()).size(11.5).color(ui.visuals().text_color())).fill(surface).stroke(Stroke::NONE).rounding(7.0).min_size(EV::new(78.0, 24.0));
+                        if ui.add(chip).on_hover_text(format!("Theme: {} - click for {}", self.settings.theme.label(), nt.label())).clicked() {
+                            self.set_theme(nt);
+                        }
+                        // the top-bar Light button was removed: the Lighting panel in the View ribbon
+                        // has the same controls (brightness, ambient, sun, shadows, lamps)
+                        if ui.add(egui::Button::new("⚙ Settings").frame(false)).on_hover_text("Application settings: fonts / DPI, export, navigation, files").clicked() {
+                            self.settings_open = true;
+                        }
+                        let sb = egui::Button::new(crate::theme::icon_job("🔍", "Search or Ctrl+K", 12.0, ui.visuals().weak_text_color())).fill(ui.visuals().extreme_bg_color).stroke(Stroke::new(1.0_f32, crate::theme::border().gamma_multiply(0.6))).rounding(7.0).min_size(EV::new(210.0, 24.0));
+                        if ui.add(sb).on_hover_text("Command palette: type a command or an element name").clicked() {
+                            self.palette_open = true;
+                        }
+                        // right-to-left: this lands just left of the search box
+                        self.groups_menu_button(ui);
+                    });
                 });
             });
     }
@@ -1124,7 +1180,11 @@ impl App {
 
 
     fn status_bar(&mut self, ctx: &egui::Context) {
-        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
+        let surface = card_fill(&ctx.style().visuals);
+        egui::TopBottomPanel::bottom("status")
+            .show_separator_line(true)
+            .frame(egui::Frame::none().fill(surface).inner_margin(egui::Margin::symmetric(10.0, 3.0)))
+            .show(ctx, |ui| {
             let compact_id = egui::Id::new("status_compact");
             let status_compact = ui.data(|d| d.get_temp::<bool>(compact_id)).unwrap_or(false);
             ui.horizontal(|ui| {
@@ -1348,6 +1408,7 @@ impl App {
                 Purpose::ImportSiteNotes => "Import site notes (web viewer)",
                 Purpose::SaveWorkflow => "Save the workflow",
                 Purpose::OpenWorkflow => "Open a workflow",
+                Purpose::ExportWorkflowRhai => "Export the workflow as a .rhai script",
                 Purpose::ExportAsBuilt => "As-built report (Excel)",
                 Purpose::ExportSectionCad => "Section cut (DWG / DXF)",
                 Purpose::ExportSectionPdf => "Section cut on sheet (PDF)",
@@ -1531,7 +1592,10 @@ impl App {
             let mut open = true;
             let mut export = false;
             egui::Window::new("# Grids").open(&mut open).collapsible(false).default_width(470.0).show(ctx, |ui| {
-                ui.checkbox(&mut self.use_user_grids, "Use my grids (instead of the grids in the models)");
+                ui.checkbox(&mut self.use_user_grids, "Use my grids (instead of the grids in the models)").on_hover_text("An empty list means no grids: Remove all grids hides them without changing the models");
+                if !self.use_user_grids {
+                    ui.label(RichText::new("The grids come from the models - use Edit the model's grids below to change or delete them.").small().weak());
+                }
                 ui.add_space(4.0);
                 // generator: origin and rotation can be picked with a click in the model (snap to corners)
                 egui::CollapsingHeader::new(RichText::new("Generate a grid").strong()).default_open(self.user_grids.is_empty()).show(ui, |ui| {
@@ -1640,7 +1704,7 @@ impl App {
                             self.user_grids.push(g);
                             self.use_user_grids = true;
                         }
-                        if ui.button("⤓ Copy from models").clicked() {
+                        if ui.button("⤓ Edit the model's grids").on_hover_text("Start from the grids found in the loaded models (then change or delete them)").clicked() {
                             let saved = self.use_user_grids;
                             self.use_user_grids = false;
                             let g = self.grids_world();
@@ -1650,8 +1714,9 @@ impl App {
                                 self.use_user_grids = true;
                             }
                         }
-                        if ui.button("Clear").clicked() {
+                        if ui.button("🗑 Remove all grids").on_hover_text("Hides every grid in the view (the model itself is not changed)").clicked() {
                             self.user_grids.clear();
+                            self.use_user_grids = true;
                         }
                     });
                     // import from DWG / DXF (the architect's / structural engineer's grid plan)
@@ -2289,6 +2354,7 @@ fn file_badge(path: &str) -> (&'static str, Color32) {
         "nwd" | "nwc" | "nwf" => ("N", Color32::from_rgb(37, 99, 235)),
         "rvt" => ("R", Color32::from_rgb(30, 110, 200)),
         "dwg" | "dxf" => ("DWG", Color32::from_rgb(200, 60, 55)),
+        "landxml" | "xml" => ("XML", Color32::from_rgb(150, 120, 60)),
         "e57" => ("E57", Color32::from_rgb(150, 100, 210)),
         "bimc" => ("BIMC", Color32::from_rgb(90, 110, 140)),
         "step" | "stp" | "iges" | "igs" | "brep" | "brp" | "fcstd" => ("CAD", Color32::from_rgb(220, 130, 40)),

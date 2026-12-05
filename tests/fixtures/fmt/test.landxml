@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<LandXML version="1.2" date="2026-12-04" time="12:00:00" xmlns="http://www.landxml.org/schema/LandXML-1.2">
+  <Units>
+    <Metric linearUnit="meter" areaUnit="squareMeter" volumeUnit="cubicMeter" angularUnit="decimal degrees" directionUnit="decimal degrees"/>
+  </Units>
+  <Project name="Test LandXML" desc="ManageBIM test"/>
+  <Application name="ManageBIM" desc="Test" manufacturer="ManageBIM" version="1.0"/>
+  <Surfaces>
+    <Surface name="Existing Ground">
+      <Definition surfType="TIN">
+        <Pnts>
+          <P id="1">0 0 100</P>
+          <P id="2">0 10 100</P>
+          <P id="3">10 10 101</P>
+          <P id="4">10 0 101</P>
+        </Pnts>
+        <Faces>
+          <F>1 2 3</F>
+          <F>1 3 4</F>
+        </Faces>
+      </Definition>
+    </Surface>
+  </Surfaces>
+  <Alignments>
+    <Alignment name="Main Road" length="20" staStart="0">
+      <CoordGeom>
+        <Line>
+          <Start>0 0</Start>
+          <End>0 10</End>
+        </Line>
+        <Curve rot="ccw" radius="5">
+          <Start>0 10</Start>
+          <Center>5 10</Center>
+          <End>5 15</End>
+        </Curve>
+      </CoordGeom>
+      <Profile>
+        <ProfAlign name="Design">
+          <PVI>0 100</PVI>
+          <PVI>15 105</PVI>
+        </ProfAlign>
+      </Profile>
+    </Alignment>
+  </Alignments>
+  <Parcels>
+    <Parcel name="Lot 1">
+      <CoordGeom>
+        <Line><Start>0 0</Start><End>10 0</End></Line>
+        <Line><Start>10 0</Start><End>10 10</End></Line>
+        <Line><Start>10 10</Start><End>0 10</End></Line>
+        <Line><Start>0 10</Start><End>0 0</End></Line>
+      </CoordGeom>
+    </Parcel>
+  </Parcels>
+  <PlanFeatures>
+    <PlanFeature name="Fence" code="FENCE">
+      <CoordGeom>
+        <Line><Start>2 2</Start><End>8 2</End></Line>
+      </CoordGeom>
+    </PlanFeature>
+  </PlanFeatures>
+  <PipeNetworks>
+    <PipeNetwork name="Sanitary">
+      <Pipes>
+        <Pipe name="P-1" refStart="MH1" refEnd="MH2">
+          <CircPipe radius="0.3" material="PVC"/>
+          <Start>0 0 99</Start>
+          <End>0 10 98</End>
+        </Pipe>
+      </Pipes>
+      <Structs>
+        <Struct name="MH1" desc="Manhole 1">
+          <CircStruct radius="0.6"/>
+          <Center>0 0 99</Center>
+          <Rim>99.2</Rim>
+          <Sump>98.5</Sump>
+        </Struct>
+        <Struct name="MH2" desc="Inlet">
+          <BoxStruct width="1.2" length="1.2"/>
+          <Center>0 10 98</Center>
+          <Rim>98.2</Rim>
+          <Sump>97.5</Sump>
+        </Struct>
+      </Structs>
+    </PipeNetwork>
+  </PipeNetworks>
+  <CgPoints>
+    <CgPoint name="CP1">5 5 102</CgPoint>
+  </CgPoints>
+</LandXML>

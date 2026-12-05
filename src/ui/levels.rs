@@ -137,7 +137,7 @@ impl App {
         }
         let mut open = true;
         let oz = self.origin_f64().z;
-        egui::Window::new(format!("{} Level & Storey Manager", egui_phosphor::regular::STACK))
+        egui::Window::new("Level & Storey Manager")
             .open(&mut open)
             .collapsible(false)
             .default_size([980.0, 560.0])
@@ -172,6 +172,24 @@ impl App {
         self.level.show_editor = open;
     }
 
+    /// Takes the levels found in the loaded models as the user's levels: from now on they can be renamed, moved
+    /// and deleted. The model itself is not changed (the levels are labels and references, not geometry).
+    fn level_adopt_models(&mut self, oz: f64) {
+        let g = self.scene_grids_models();
+        self.level.user = g.levels.iter().map(|(n, z)| crate::app::UserLevel { name: n.clone(), elev: ((*z as f64 + oz - self.level.zero) * 1000.0).round() / 1000.0 }).collect();
+        self.level.custom = true;
+    }
+
+    /// Deletes one of the levels taken from the models (adopts the list first, then removes the row).
+    fn level_delete_model(&mut self, name: &str, elev: f64, oz: f64) {
+        self.level_adopt_models(oz);
+        if let Some(i) = self.level.user.iter().position(|l| l.name == name && (l.elev - elev).abs() < 0.0015) {
+            self.level.user.remove(i);
+        } else if let Some(i) = self.level.user.iter().position(|l| l.name == name) {
+            self.level.user.remove(i);
+        }
+    }
+
     /// The level schedule, top to bottom (as in Revit): name, elevation, storey height, real Z, actions.
     fn levels_schedule(&mut self, ui: &mut egui::Ui, oz: f64) {
         let custom = self.level.custom;
@@ -188,9 +206,15 @@ impl App {
             Above(usize),
             Below(usize),
             Sort,
+            Adopt,
+            DelModel(usize),
         }
         let mut op = None;
         egui::ScrollArea::vertical().max_height((ui.available_height() - 70.0).max(120.0)).auto_shrink([false, true]).show(ui, |ui| {
+            if !custom && !rows.is_empty() {
+                ui.label(RichText::new("These levels come from the models - change or delete them with Edit / ✖ on a row, or start from a copy with ⤓ Edit the model's levels.").small().weak());
+                ui.add_space(2.0);
+            }
             egui::Grid::new("lvl_schedule").num_columns(6).striped(true).spacing([8.0, 4.0]).show(ui, |ui| {
                 for h in ["Level", "Elevation", "Height", "Real Z", "", ""] {
                     ui.label(RichText::new(h).strong());
@@ -230,7 +254,14 @@ impl App {
                             }
                         });
                     } else {
-                        ui.label("");
+                        ui.horizontal(|ui| {
+                            if ui.small_button("Edit").on_hover_text("Edit the levels: a copy of the model's levels becomes yours (rename, move, delete)").clicked() {
+                                op = Some(Op::Adopt);
+                            }
+                            if ui.small_button("✖").on_hover_text("Delete this level from the view (the model itself is not changed)").clicked() {
+                                op = Some(Op::DelModel(i));
+                            }
+                        });
                     }
                     ui.end_row();
                 }
@@ -267,6 +298,12 @@ impl App {
                 self.level.user.sort_by(|a, b| a.elev.total_cmp(&b.elev));
             }
             Some(Op::Sort) => self.level.user.sort_by(|a, b| a.elev.total_cmp(&b.elev)),
+            Some(Op::Adopt) => self.level_adopt_models(oz),
+            Some(Op::DelModel(i)) => {
+                if let Some((name, elev)) = rows.get(i).cloned() {
+                    self.level_delete_model(&name, elev, oz);
+                }
+            }
             None => {}
         }
         ui.add_space(4.0);
@@ -278,9 +315,11 @@ impl App {
                 self.level.user.push(crate::app::UserLevel { name: if n == 0 { "Ground Floor".into() } else { format!("Level {n}") }, elev });
                 self.level.custom = true;
             }
-            if ui.button("⤓ Copy from models").on_hover_text("Start from the levels found in the loaded models (then edit them)").clicked() {
-                let g = self.scene_grids_models();
-                self.level.user = g.levels.iter().map(|(n, z)| crate::app::UserLevel { name: n.clone(), elev: ((*z as f64 + oz - self.level.zero) * 1000.0).round() / 1000.0 }).collect();
+            if ui.button("⤓ Edit the model's levels").on_hover_text("Start from the levels found in the loaded models (then rename, move or delete them)").clicked() {
+                self.level_adopt_models(oz);
+            }
+            if ui.button("🗑 Remove all levels").on_hover_text("Hides every level in the view (the model itself is not changed)").clicked() {
+                self.level.user.clear();
                 self.level.custom = true;
             }
         });

@@ -110,9 +110,92 @@ impl Host for AppHost<'_> {
             .mcp_tool("create_issue", &json!({ "title": title, "elements": elements, "priority": priority, "source": "workflow", "description": format!("Created by a workflow on {} elements.", ids.len()) }))
             .map(|_| ())
     }
+
+    fn zoom(&mut self, ids: &[ElemId]) {
+        if !ids.is_empty() {
+            self.0.apply(Action::Focus(ids.to_vec()));
+        }
+    }
+
+    fn override_color(&mut self, ids: &[ElemId], rgba: [u8; 4]) -> Result<(), String> {
+        for id in ids {
+            self.0.overrides.insert(*id, rgba);
+        }
+        self.0.colors_dirty = true;
+        Ok(())
+    }
+
+    fn clear_color(&mut self, ids: &[ElemId]) -> Result<(), String> {
+        for id in ids {
+            self.0.overrides.remove(id);
+        }
+        self.0.colors_dirty = true;
+        Ok(())
+    }
+
+    fn section_box(&mut self, ids: &[ElemId], margin: f64) -> Result<(), String> {
+        let bb = self.0.ids_aabb(ids);
+        if !bb.is_valid() {
+            return Err("the elements have no geometry to cut a section box around".into());
+        }
+        let m = margin.max(0.0) as f32;
+        self.0.section.enabled = true;
+        self.0.section.mode = crate::app::SectionMode::Box;
+        self.0.section.bmin = [bb.min.x - m, bb.min.y - m, bb.min.z - m];
+        self.0.section.bmax = [bb.max.x + m, bb.max.y + m, bb.max.z + m];
+        Ok(())
+    }
+
+    fn viewpoint(&mut self, ids: &[ElemId], name: &str) -> Result<(), String> {
+        self.0.selected = ids.iter().copied().collect();
+        self.0.colors_dirty = true;
+        self.0.save_viewpoint();
+        if let Some(v) = self.0.viewpoints.last_mut() {
+            v.name = if name.trim().is_empty() { "Workflow viewpoint".into() } else { name.trim().to_string() };
+        }
+        Ok(())
+    }
+
+    fn export_csv(&mut self, ids: &[ElemId], path: &str, columns: &str) -> Result<usize, String> {
+        self.0.export_elements_csv(ids, path, columns)
+    }
+
+    fn show_all(&mut self) {
+        self.0.apply(Action::ShowAll);
+    }
 }
 
 impl App {
+    /// Writes the elements as a CSV schedule (columns separated by `;`), as the Export CSV workflow node does.
+    pub(crate) fn export_elements_csv(&self, ids: &[ElemId], path: &str, columns: &str) -> Result<usize, String> {
+        let cols: Vec<&str> = columns.split(';').map(str::trim).filter(|c| !c.is_empty()).collect();
+        if cols.is_empty() {
+            return Err("write at least one column (Name; Type; Level)".into());
+        }
+        let esc = |s: &str| {
+            if s.contains(';') || s.contains('"') || s.contains('\n') || s.contains('\r') {
+                format!("\"{}\"", s.replace('"', "\"\""))
+            } else {
+                s.to_string()
+            }
+        };
+        let mut text = String::new();
+        text.push_str(&cols.iter().map(|c| esc(c)).collect::<Vec<_>>().join(";"));
+        text.push_str("\r\n");
+        for id in ids {
+            let row: Vec<String> = cols.iter().map(|c| esc(&value_of(self, *id, c).unwrap_or_default())).collect();
+            text.push_str(&row.join(";"));
+            text.push_str("\r\n");
+        }
+        if let Some(dir) = std::path::Path::new(path).parent() {
+            if !dir.as_os_str().is_empty() {
+                std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {dir:?}: {e}"))?;
+            }
+        }
+        std::fs::write(path, text).map_err(|e| format!("cannot write {path}: {e}"))?;
+        Ok(ids.len())
+    }
+
     /// The library of workflows: the `Workflows` folder inside the scripts folder (Settings sets the scripts folder).
     pub fn workflow_library_dir(&self) -> std::path::PathBuf {
         let s = self.settings.scripts_dir.trim();
@@ -161,6 +244,19 @@ impl App {
         match crate::formats::write_atomic(std::path::Path::new(&path), crate::workflow::to_file(&self.workflow).as_bytes(), false) {
             Ok(()) => self.toast(format!("Workflow saved: {path}")),
             Err(e) => self.error(format!("Cannot save the workflow: {e}")),
+        }
+    }
+
+    /// Writes the workflow as a `.rhai` script: Script › Run does the same thing as Run in the Workflow window.
+    pub fn workflow_export_rhai(&mut self, path: &str) {
+        if self.workflow.nodes.is_empty() {
+            return self.toast("The workflow is empty: nothing to export.");
+        }
+        let path = if path.to_lowercase().ends_with(".rhai") { path.to_string() } else { format!("{path}.rhai") };
+        let text = crate::workflow::to_rhai(&self.workflow);
+        match crate::formats::write_atomic(std::path::Path::new(&path), text.as_bytes(), false) {
+            Ok(()) => self.toast(format!("Script written: {path} - run it from Script › Run.")),
+            Err(e) => self.error(format!("Cannot write the script: {e}")),
         }
     }
 

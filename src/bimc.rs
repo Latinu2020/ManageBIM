@@ -989,9 +989,10 @@ pub fn triangle_budget() -> usize {
 /// Cache path next to a source model: `model.ifc` -> `model.ifc.bimc`
 pub fn cache_path(src: &str) -> String {
     // drawings: a cache of their own name (the old ones, written before the lines were kept, are not used) and the
-    // lines / texts next to it (`write_lines`)
+    // lines / texts next to it (`write_lines`); Revit: the built-in reader replaced the Navisworks conversion, and an
+    // old cache may hold the glTF fallback (no element types / levels), so it is written under a new name too
     let low = src.to_ascii_lowercase();
-    if low.ends_with(".dwg") || low.ends_with(".dxf") {
+    if low.ends_with(".dwg") || low.ends_with(".dxf") || low.ends_with(".rvt") {
         format!("{src}.v2.bimc")
     } else {
         format!("{src}.bimc")

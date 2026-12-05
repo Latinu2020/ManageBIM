@@ -35,23 +35,7 @@ impl App {
                 }
                 egui::popup_below_widget(ui, popup, &r, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| self.file_menu(ui));
                 ui.add_space(4.0);
-                // Start page <-> back to the model: one button (the place of the old Groups menu); the project stays open
-                if self.has_open_project() {
-                    use egui_phosphor::regular::{ARROW_LEFT, HOUSE};
-                    let on_start = self.show_start;
-                    let (icon, label, tip) = if on_start {
-                        (ARROW_LEFT, crate::i18n::tr("Back"), "Back to your model (Esc)")
-                    } else {
-                        (HOUSE, crate::i18n::tr("Start"), "Start page: recent files, Open, New - the project stays open, the button brings you back")
-                    };
-                    let col = if on_start { Color32::WHITE } else { ui.visuals().text_color() };
-                    let fill = if on_start { accent() } else { Color32::TRANSPARENT };
-                    let b = egui::Button::new(crate::theme::icon_job(icon, label, 12.5, col)).fill(fill).stroke(Stroke::NONE).rounding(crate::theme::RADIUS_LG).min_size(EV::new(72.0, 26.0));
-                    if ui.add(b).on_hover_text(tip).clicked() {
-                        self.show_start = !on_start;
-                    }
-                }
-                ui.add_space(4.0);
+                // The Start / Back button lives in the application bar above the ribbon (it looked like a tab here).
                 // The tabs now have the full width: the top bar is separate.
                 // Scrolling remains only for very narrow windows.
                 // narrow window: the tabs shrink (smaller minimum width, slightly smaller text) so that
@@ -75,14 +59,16 @@ impl App {
                     if let Some(sz) = tab_font {
                         txt = txt.size(sz);
                     }
-                    let b = egui::Button::new(txt).fill(if on { accent().gamma_multiply(0.16) } else { Color32::TRANSPARENT }).stroke(Stroke::NONE).rounding(crate::theme::RADIUS_LG).min_size(EV::new(tab_min, 24.0));
+                    let b = egui::Button::new(txt).fill(if on { accent().gamma_multiply(0.18) } else { Color32::TRANSPARENT }).stroke(Stroke::NONE).rounding(crate::theme::RADIUS_LG).min_size(EV::new(tab_min, 24.0));
                     let r = ui.add(b);
                     if on {
-                        // subtle underline of the active tab (as in Office / Navisworks 2024)
+                        // rounded underline of the active tab (as in Office / Navisworks 2024)
                         let rr = r.rect;
-                        ui.painter().line_segment(
-                            [Pos2::new(rr.min.x + 7.0, rr.max.y + 2.0), Pos2::new(rr.max.x - 7.0, rr.max.y + 2.0)],
-                            Stroke::new(2.0_f32, accent()),
+                        let y = rr.max.y + 2.0;
+                        ui.painter().rect_filled(
+                            Rect::from_min_max(Pos2::new(rr.min.x + 7.0, y), Pos2::new(rr.max.x - 7.0, y + 2.5)),
+                            1.5,
+                            accent(),
                         );
                     }
                     if r.double_clicked() {
@@ -103,6 +89,9 @@ impl App {
             if mode == RibbonMode::Mini {
                 return;
             }
+            // hairline between the tab strip and the group cards
+            let y = ui.cursor().top() + 1.0;
+            ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0_f32, crate::theme::border().gamma_multiply(0.55)));
             ui.add_space(4.0);
             // FIXED height on all tabs (no longer "jumps" when you change tab)
             let h = mode.height();
@@ -268,9 +257,6 @@ impl App {
             }
             if rbtn(ui, "📦", "Publish", "Publish .bimd: the project and all models in one file (like Navisworks NWD)", false, self.loaded_models().next().is_some()).clicked() {
                 self.request_path(Purpose::PublishBimd);
-            }
-            if rbtn(ui, "🏠", "Start", "Start page: recent files, Open, New (the project stays open - come back with the arrow)", false, true).clicked() {
-                self.show_start = true;
             }
             // Refresh: highlighted when one of the loaded files changed on disk
             let has_models = self.loaded_models().next().is_some();
