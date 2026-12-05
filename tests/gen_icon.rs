@@ -1,6 +1,6 @@
 //! Genereaza iconita PNG pentru pachetele Linux / FreeBSD (rulat manual: cargo test --test gen_icon -- --ignored).
 #![allow(dead_code)]
-include!("../tools/icon_gen.rs");
+include!("../tools/util/icon_gen.rs");
 
 #[test]
 #[ignore]

@@ -69,7 +69,7 @@ pub fn parse_latest(json: &str, local: &str) -> Result<Option<UpdateInfo>, Strin
     let setup_sha256 = if let Some(asset) = sha256_asset {
         // Download the checksum file
         curl(&["-s", "-S", "-f", "-L", "-m", "15", "-H", "Accept: application/vnd.github+json", "-H", "User-Agent: ManageBIM", &asset.browser_download_url])
-            .and_then(|b| Ok(String::from_utf8_lossy(&b).trim().to_string()))
+            .map(|b| String::from_utf8_lossy(&b).trim().to_string())
             .unwrap_or_default()
     } else {
         String::new()

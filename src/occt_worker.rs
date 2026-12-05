@@ -97,7 +97,7 @@ mod job {
     pub fn assign(child: &std::process::Child) {
         use std::os::windows::io::AsRawHandle;
         if let Some(job) = handle() {
-            unsafe { AssignProcessToJobObject(job as *mut core::ffi::c_void, child.as_raw_handle() as *mut core::ffi::c_void); }
+            unsafe { AssignProcessToJobObject(job as *mut core::ffi::c_void, child.as_raw_handle()); }
         }
     }
 }

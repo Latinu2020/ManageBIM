@@ -8,7 +8,6 @@ use std::sync::Arc;
 
 /// Minimal App state (not used directly, but kept for reference).
 /// Actual background operations use the main App state and thread channels.
-
 impl App {
     // ------------------------------------------------------------------ loading
     pub fn open_path(&mut self, path: &str, append: bool) {
@@ -1667,9 +1666,9 @@ OS: {} {}
         let mut total: u64 = 0;
         let mut n = 0;
         let model_count = models.len();
-        for slot in 0..model_count {
+        for (slot, m) in models.iter().enumerate() {
             progress(0.1 + 0.7 * (slot as f32 / model_count.max(1) as f32), &format!("Packing model {} of {}", slot + 1, model_count));
-            let Some(m) = models[slot].clone() else {
+            let Some(m) = m.clone() else {
                 if let Some(p) = pf.models.get_mut(slot) {
                     p.clear();
                 }

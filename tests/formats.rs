@@ -261,7 +261,7 @@ fn landxml_surfaces_alignments_parcels_pipes_cogo() {
     let align = find("LandXML Alignment");
     assert!(align.tris.is_empty(), "alignments are lines");
     assert!(has(align, "LandXML", "Start station"));
-    assert_eq!(m.lines.as_ref().unwrap().groups.len() >= 3, true);
+    assert!(m.lines.as_ref().unwrap().groups.len() >= 3);
 
     let parcel = find("LandXML Parcel");
     let area = parcel.props.iter().find(|p| p.name == "Area").unwrap();

@@ -4,7 +4,7 @@
 //!   cargo run --example icon_png -- <folder> [16 32 64 ...]
 //!
 //! -> <folder>/managebim16.png, managebim32.png, ...
-include!("../tools/icon_gen.rs");
+include!("../tools/util/icon_gen.rs");
 
 fn main() {
     let mut args = std::env::args().skip(1);
