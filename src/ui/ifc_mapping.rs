@@ -178,10 +178,44 @@ impl App {
                 }
                 ui.separator();
                 self.set_ifc_section(ui);
+                self.user_tab_map_section(ui);
             });
         if let Some(p) = io {
             self.request_path(p);
         }
         self.ifc_map_open = open;
+    }
+
+    /// User tabs → IFC PropertySets: map custom user data tabs to specific IFC PropertySet names on export.
+    fn user_tab_map_section(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(8.0);
+        egui::CollapsingHeader::new(RichText::new("User tabs → IFC PropertySets").strong()).default_open(false).show(ui, |ui| {
+            ui.label(RichText::new("Each custom tab (User data) is exported as an IfcPropertySet. Here you can rename the PropertySet on export (e.g. tab \"Fire Safety\" → pset \"Pset_FireRating\"). The tab name is the group in element properties.").small().weak());
+            let mut del: Option<usize> = None;
+            for (i, r) in self.settings.user_tab_map.iter_mut().enumerate() {
+                ui.group(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut r.enabled, "");
+                        ui.add(egui::TextEdit::singleline(&mut r.user_tab).hint_text("User tab name (e.g. Fire Safety)").desired_width(180.0));
+                        ui.label("→");
+                        ui.add(egui::TextEdit::singleline(&mut r.pset_name).hint_text("IFC PropertySet name (e.g. Pset_FireRating)").desired_width(180.0));
+                        if ui.small_button("✖").on_hover_text("Delete this rule").clicked() {
+                            del = Some(i);
+                        }
+                    });
+                });
+            }
+            if let Some(i) = del {
+                self.settings.user_tab_map.remove(i);
+                self.settings.save();
+            }
+            ui.horizontal(|ui| {
+                if ui.button("➕ Add rule").clicked() {
+                    self.settings.user_tab_map.push(crate::theme::UserTabMapRule { user_tab: String::new(), pset_name: String::new(), enabled: true });
+                    self.settings.save();
+                }
+                ui.label(RichText::new(format!("{} rules", self.settings.user_tab_map.len())).weak().small());
+            });
+        });
     }
 }

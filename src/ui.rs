@@ -141,6 +141,18 @@ impl eframe::App for App {
         // text height (0 = default); the themes read it when applied
         theme::set_font_base(self.settings.font_size);
         theme::set_annotation_scale(self.settings.annotation_scale);
+        theme::set_density(self.settings.density);
+        theme::set_reduced_motion(self.settings.reduced_motion);
+        theme::set_focus_ring(self.settings.focus_ring);
+        theme::set_screen_reader(self.settings.screen_reader);
+        // the "Auto" theme follows the operating system (cheap: the OS value is cached)
+        if self.settings.theme_auto {
+            let t = if theme::os_dark() { Theme::Dark } else { Theme::Light };
+            if self.settings.theme != t {
+                self.settings.theme = t;
+                self.theme_dirty = true;
+            }
+        }
         // a font change applies immediately (re-fonting is expensive, only on change)
         if self.font_family_cur != self.settings.font_family {
             self.font_family_cur = self.settings.font_family.clone();
@@ -462,6 +474,7 @@ impl eframe::App for App {
         self.settings_window(ctx);
         self.ifc_mapping_window(ctx);
         self.cad2d_window(ctx);
+        self.drawing_layer_dialog(ctx);
         self.clash_focus_window(ctx);
         self.tools_window(ctx);
         self.sync_ui_prefs();
@@ -507,8 +520,76 @@ impl App {
     fn set_theme(&mut self, t: Theme) {
         if self.settings.theme != t {
             self.settings.theme = t;
+            self.settings.theme_auto = false;
             self.settings.save();
             self.theme_dirty = true;
+        }
+    }
+
+    /// Follow the operating system light / dark setting (no restart needed).
+    fn set_theme_auto(&mut self) {
+        self.settings.theme_auto = true;
+        self.settings.theme = if theme::os_dark() { Theme::Dark } else { Theme::Light };
+        self.settings.save();
+        self.theme_dirty = true;
+    }
+
+    /// Layer selection dialog for DWG/DXF import
+    fn drawing_layer_dialog(&mut self, ctx: &egui::Context) {
+        if !self.show_drawing_layer_dialog {
+            return;
+        }
+        let mut open = true;
+        let mut selected: std::collections::HashSet<String> = self.pending_drawing_layers.take().unwrap_or_default().into_iter().collect();
+        let available = std::mem::take(&mut self.pending_drawing_available_layers);
+        egui::Window::new("📐 Select layers to import")
+            .open(&mut open)
+            .default_size([400.0, 500.0])
+            .resizable(true)
+            .show(ctx, |ui| {
+                ui.label(RichText::new(format!("Drawing: {}", self.pending_drawing_path.as_deref().unwrap_or(""))).strong());
+                ui.label("Choose which layers to import (uncheck to skip).");
+                ui.separator();
+                egui::ScrollArea::vertical().max_height(350.0).show(ui, |ui| {
+                    // Select All / None
+                    ui.horizontal(|ui| {
+                        if ui.button("All").clicked() {
+                            selected = available.iter().cloned().collect();
+                        }
+                        if ui.button("None").clicked() {
+                            selected.clear();
+                        }
+                    });
+                    ui.separator();
+                    for layer in &available {
+                        let mut is_sel = selected.contains(layer);
+                        if ui.checkbox(&mut is_sel, layer).changed() {
+                            if is_sel {
+                                selected.insert(layer.clone());
+                            } else {
+                                selected.remove(layer);
+                            }
+                        }
+                    }
+                });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    if ui.button("Import").clicked() {
+                        self.pending_drawing_layers = Some(selected.into_iter().collect());
+                        self.show_drawing_layer_dialog = false;
+                        // trigger the actual load on next frame
+                    }
+                    if ui.button("Cancel").clicked() {
+                        self.show_drawing_layer_dialog = false;
+                        self.pending_drawing_path = None;
+                        self.pending_drawing_available_layers.clear();
+                    }
+                });
+            });
+        if !open {
+            self.show_drawing_layer_dialog = false;
+            self.pending_drawing_path = None;
+            self.pending_drawing_available_layers.clear();
         }
     }
 
@@ -555,6 +636,10 @@ impl App {
         if ctx.input(|i| i.key_pressed(Key::F1)) {
             self.manual_page = Self::help_page_for_tab(self.ribbon_tab);
             self.manual_open = true;
+        }
+        // ? (Shift+/) = the keyboard cheat-sheet (the same list as F1's Help group)
+        if !typing && ctx.input(|i| i.key_pressed(Key::Slash) && i.modifiers.shift) {
+            self.keys_open = true;
         }
         // F5 = Refresh modified models, Ctrl+F5 = reload everything
         if ctx.input(|i| i.key_pressed(Key::F5)) {
@@ -2648,6 +2733,7 @@ fn commands() -> Vec<Cmd> {
         c!("Visual style: Wireframe", "View", "▦", "stil fir de sarma wireframe", |a| a.set_visual_style(crate::render::VisualStyle::Wireframe)),
         c!("Visual style: Hidden line", "View", "◫", "hidden line: suprafete neutre, muchiile ascunse nu se vad", |a| a.set_visual_style(crate::render::VisualStyle::Hidden)),
         c!("Theme: Studio", "View", "◆", "tema", |a| a.set_theme(Theme::Studio)),
+        c!("Theme: Auto (OS)", "View", "🖥", "tema auto operating system light dark", |a| a.set_theme_auto()),
         c!("Theme: Dark", "View", "🌙", "tema intunecata", |a| a.set_theme(Theme::Dark)),
         c!("Theme: Light", "View", "☀", "tema luminoasa", |a| a.set_theme(Theme::Light)),
         c!("Theme: Tokyo Night", "View", "🌃", "tema", |a| a.set_theme(Theme::TokyoNight)),

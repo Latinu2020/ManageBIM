@@ -153,7 +153,7 @@ fn load(path: &str) -> Model {
 
 fn export(m: &Model, map: &[ifc_map::MapRule]) -> (String, ifc_export::ExportStats) {
     let items: Vec<(&Model, &Element)> = m.elements.iter().filter(|e| e.tri_count > 0).map(|e| (m, e)).collect();
-    ifc_export::write_ifc_full(&items, DVec3::new(1000.0, 2000.0, 10.0), "Test project", "2026-12-03T10:00:00", ifc_mvd::Mvd::Reference, map)
+    ifc_export::write_ifc_full(&items, DVec3::new(1000.0, 2000.0, 10.0), "Test project", "2026-12-03T10:00:00", ifc_mvd::Mvd::Reference, map, &[])
 }
 
 /// a small model with awkward values: quotes, accents, backslashes, long text, numbers, empty values
@@ -422,7 +422,7 @@ fn every_view_definition_gives_a_valid_file() {
     let m = awkward();
     let items: Vec<(&Model, &Element)> = m.elements.iter().map(|e| (&m, e)).collect();
     for mvd in ifc_mvd::Mvd::ALL {
-        let (text, _) = ifc_export::write_ifc_full(&items, DVec3::ZERO, "P", "2026-12-03T10:00:00", mvd, &[]);
+        let (text, _) = ifc_export::write_ifc_full(&items, DVec3::ZERO, "P", "2026-12-03T10:00:00", mvd, &[], &[]);
         let inst = validate(&text, &format!("{mvd:?}"));
         check_structure(&inst, &format!("{mvd:?}"));
         check_guids(&inst, &format!("{mvd:?}"));
@@ -457,7 +457,7 @@ fn a_set_gives_its_elements_a_class_a_name_and_properties() {
     let over = build(&rules, &items, &ids, &members);
     assert_eq!(over.len(), items.len());
     assert!(over[2].is_some() && over[3].is_some());
-    let (text, st) = ifc_export::write_ifc_sets(&items, DVec3::ZERO, "P", "2026-12-03T10:00:00", ifc_mvd::Mvd::Reference, &[], &over);
+    let (text, st) = ifc_export::write_ifc_sets(&items, DVec3::ZERO, "P", "2026-12-03T10:00:00", ifc_mvd::Mvd::Reference, &[], &over, &[]);
     assert_eq!(st.elements, 4, "the dropped element is left out");
     let inst = validate(&text, "sets");
     check_structure(&inst, "sets");
@@ -484,7 +484,7 @@ fn a_set_gives_its_elements_a_class_a_name_and_properties() {
     let it2: Vec<(&Model, &Element)> = m2.elements.iter().map(|e| (&m2, e)).collect();
     let r2 = vec![SetRule { set: "S".into(), props: "Pset_WallCommon.FireRating = EI120".into(), ..Default::default() }];
     let over2 = build(&r2, &it2, &[ElemId { m: 0, e: 0 }], &|_| [ElemId { m: 0, e: 0 }].into_iter().collect());
-    let (t2, _) = ifc_export::write_ifc_sets(&it2, DVec3::ZERO, "P", "2026-12-03T10:00:00", ifc_mvd::Mvd::Reference, &[], &over2);
+    let (t2, _) = ifc_export::write_ifc_sets(&it2, DVec3::ZERO, "P", "2026-12-03T10:00:00", ifc_mvd::Mvd::Reference, &[], &over2, &[]);
     assert!(t2.contains("'FireRating',$,IFCLABEL('EI120')") || t2.contains("'FireRating',$,IFCTEXT('EI120')") || t2.contains("EI120"), "the set's value is written");
     assert!(!t2.contains("EI30"), "and the element's own value of the same property is not");
 }

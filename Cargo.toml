@@ -70,6 +70,15 @@ strip = "debuginfo"
 [profile.dev]
 opt-level = 1
 
+# testele (cargo test, fara --release) nu au nevoie de LTO: il scoatem ca sa
+# nu petrecem minute intregi linkand fiecare dintre cele 42 de binare de test.
+# cod optimizat (opt-level 1) ca testele de performanta sa ramane relevante.
+[profile.test]
+opt-level = 1
+lto = false
+codegen-units = 256
+strip = "debuginfo"
+
 [[bin]]
 name = "ManageBIM-Revit-AddIn"
 path = "src/bin/addin/revit.rs"

@@ -26,6 +26,17 @@ impl App {
             self.open_panel(Panel::TimeLiner);
             return;
         }
+        // DWG / DXF: show layer selection dialog before loading
+        let is_drawing = lower.ends_with(".dwg") || lower.ends_with(".dxf");
+        if is_drawing && !self.show_drawing_layer_dialog {
+            // read layer names from the file
+            if let Ok(layers) = crate::cad2d::get_layers(path) {
+                self.pending_drawing_path = Some(path.to_string());
+                self.pending_drawing_available_layers = layers;
+                self.show_drawing_layer_dialog = true;
+                return; // dialog will be shown in the next UI frame
+            }
+        }
         if !append {
             self.reset();
         }

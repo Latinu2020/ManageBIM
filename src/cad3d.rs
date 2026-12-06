@@ -388,6 +388,31 @@ impl Lines2d {
             out: RawLines::default(),
         }
     }
+
+    #[allow(dead_code)]
+    fn new_with_filter(doc: &CadDocument, name: &str, layer_filter: Option<&[String]>) -> Lines2d {
+        let d = crate::cad2d::from_document_3d_with_filter(doc, name, layer_filter);
+        let mut segs: Vec<(u32, u32)> = d
+            .owner
+            .iter()
+            .enumerate()
+            .map(|(i, o)| (*o, i as u32))
+            .collect();
+        segs.sort_unstable();
+        let mut texts: Vec<(u32, u32)> = d
+            .texts
+            .iter()
+            .enumerate()
+            .map(|(i, t)| (t.owner, i as u32))
+            .collect();
+        texts.sort_unstable();
+        Lines2d {
+            d,
+            segs,
+            texts,
+            out: RawLines::default(),
+        }
+    }
     fn range(v: &[(u32, u32)], owner: u32) -> &[(u32, u32)] {
         let a = v.partition_point(|x| x.0 < owner);
         let b = v.partition_point(|x| x.0 <= owner);

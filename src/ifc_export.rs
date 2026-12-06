@@ -133,18 +133,19 @@ pub fn write_ifc(items: &[(&Model, &Element)], origin: DVec3, project: &str, now
 
 /// Writes the IFC file according to a Model View Definition.
 pub fn write_ifc_mvd(items: &[(&Model, &Element)], origin: DVec3, project: &str, now: &str, mvd: crate::ifc_mvd::Mvd) -> (String, ExportStats) {
-    write_ifc_full(items, origin, project, now, mvd, &[])
+    write_ifc_full(items, origin, project, now, mvd, &[], &[])
 }
 
 /// Export with a category -> IFC class mapping.
-pub fn write_ifc_full(items: &[(&Model, &Element)], origin: DVec3, project: &str, now: &str, mvd: crate::ifc_mvd::Mvd, map: &[crate::ifc_map::MapRule]) -> (String, ExportStats) {
-    write_ifc_sets(items, origin, project, now, mvd, map, &[])
+pub fn write_ifc_full(items: &[(&Model, &Element)], origin: DVec3, project: &str, now: &str, mvd: crate::ifc_mvd::Mvd, map: &[crate::ifc_map::MapRule], user_tab_map: &[crate::theme::UserTabMapRule]) -> (String, ExportStats) {
+    write_ifc_sets(items, origin, project, now, mvd, map, &[], user_tab_map)
 }
 
 /// Export with a category -> IFC class mapping and, per item, what its set gives it (class, name, properties; see `ifc_sets`).
 /// `over[i]` belongs to `items[i]`; a shorter list (or none) means "no set rules".
+/// `user_tab_map` remaps user tab names to IFC PropertySet names (Settings › user_tab_map).
 #[allow(clippy::too_many_arguments)]
-pub fn write_ifc_sets(items: &[(&Model, &Element)], origin: DVec3, project: &str, now: &str, mvd: crate::ifc_mvd::Mvd, map: &[crate::ifc_map::MapRule], over: &[Option<crate::ifc_sets::ElemOverride>]) -> (String, ExportStats) {
+pub fn write_ifc_sets(items: &[(&Model, &Element)], origin: DVec3, project: &str, now: &str, mvd: crate::ifc_mvd::Mvd, map: &[crate::ifc_map::MapRule], over: &[Option<crate::ifc_sets::ElemOverride>], user_tab_map: &[crate::theme::UserTabMapRule]) -> (String, ExportStats) {
     let mut w = W { s: String::new(), n: 0 };
     let mut st = ExportStats { elements: 0, triangles: 0, properties: 0, closed: 0, instances: 0 };
     let person = w.add("IFCPERSON($,$,'',$,$,$,$,$)");
@@ -376,16 +377,20 @@ pub fn write_ifc_sets(items: &[(&Model, &Element)], origin: DVec3, project: &str
         }
 
         // properties: one IfcPropertySet per group (without those computed by ManageBIM for the tree)
-        let mut groups: BTreeMap<&str, Vec<(&str, &str)>> = BTreeMap::new();
+        let mut groups: BTreeMap<String, Vec<(&str, &str)>> = BTreeMap::new();
         for p in &e.props {
             if p.name.trim().is_empty() {
                 continue;
             }
-            let g = if p.group.trim().is_empty() { "Properties" } else { p.group.as_str() };
+            let mut g = if p.group.trim().is_empty() { "Properties" } else { p.group.as_str() };
+            // remap user tab name -> IFC PropertySet name (Settings.user_tab_map)
+            if let Some(rule) = user_tab_map.iter().find(|r| r.enabled && r.user_tab == g) {
+                g = &rule.pset_name;
+            }
             if !mvd.keep_prop(g, &p.name) {
                 continue;
             }
-            groups.entry(g).or_default().push((p.name.as_str(), p.value.as_str()));
+            groups.entry(g.to_string()).or_default().push((p.name.as_str(), p.value.as_str()));
         }
         // set properties: written before the element's own, so they win when a name is in both
         if let Some(o) = ov {
@@ -395,11 +400,11 @@ pub fn write_ifc_sets(items: &[(&Model, &Element)], origin: DVec3, project: &str
                 front.entry(g).or_default().push((n.as_str(), v.as_str()));
             }
             for (g, list) in front {
-                groups.entry(g).or_default().splice(0..0, list);
+                groups.entry(g.to_string()).or_default().splice(0..0, list);
             }
         }
         if new_name.is_some() && mvd != crate::ifc_mvd::Mvd::Site {
-            groups.entry("ManageBIM").or_default().push(("Source name", e.name.as_str()));
+            groups.entry("ManageBIM".to_string()).or_default().push(("Source name", e.name.as_str()));
         }
         if (mvd != crate::ifc_mvd::Mvd::Site) && (!e.ifc_type.is_empty() || !e.guid.is_empty()) {
             let g = "ManageBIM";
@@ -410,7 +415,7 @@ pub fn write_ifc_sets(items: &[(&Model, &Element)], origin: DVec3, project: &str
             ];
             let kept: Vec<_> = extra.into_iter().filter(|(n, _)| mvd.keep_prop(g, n)).collect();
             if !kept.is_empty() {
-                groups.entry(g).or_default().extend(kept);
+                groups.entry(g.to_string()).or_default().extend(kept);
             }
         }
         for (g, props) in groups {
@@ -421,7 +426,7 @@ pub fn write_ifc_sets(items: &[(&Model, &Element)], origin: DVec3, project: &str
                     continue;
                 }
                 // the standard sets (Pset_WallCommon...) with the correct type; the rest as text
-                let val = crate::ifc_psets::step_value(g, n, v, &step_str).unwrap_or_else(|| if v.chars().count() <= 255 { format!("IFCLABEL({})", step_str(v)) } else { format!("IFCTEXT({})", step_str(v)) });
+                let val = crate::ifc_psets::step_value(&g, n, v, &step_str).unwrap_or_else(|| if v.chars().count() <= 255 { format!("IFCLABEL({})", step_str(v)) } else { format!("IFCTEXT({})", step_str(v)) });
                 ids.push(w.add(&format!("IFCPROPERTYSINGLEVALUE({},$,{val},$)", step_str(n))));
                 st.properties += 1;
             }
@@ -429,7 +434,7 @@ pub fn write_ifc_sets(items: &[(&Model, &Element)], origin: DVec3, project: &str
                 continue;
             }
             let list = ids.iter().map(|i| format!("#{i}")).collect::<Vec<_>>().join(",");
-            let ps = w.add(&format!("IFCPROPERTYSET({},#{oh},{},$,({list}))", step_str(&guid_from(&format!("pset|{gid}|{g}"))), step_str(g)));
+            let ps = w.add(&format!("IFCPROPERTYSET({},#{oh},{},$,({list}))", step_str(&guid_from(&format!("pset|{gid}|{g}"))), step_str(&g)));
             w.add(&format!("IFCRELDEFINESBYPROPERTIES({},#{oh},$,$,(#{el}),#{ps})", step_str(&guid_from(&format!("rdp|{gid}|{g}")))));
         }
     }

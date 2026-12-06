@@ -723,6 +723,14 @@ pub struct App {
     pub tex_loaded_res: u32,
     /// recently imported PBR materials, waiting for an assignment choice
     pub pending_mat_assign: Vec<String>,
+    /// selected layers for the next DWG/DXF import (chosen in the layer dialog)
+    pub pending_drawing_layers: Option<Vec<String>>,
+    /// the path of the drawing waiting for layer selection
+    pub pending_drawing_path: Option<String>,
+    /// available layers for the layer selection dialog
+    pub pending_drawing_available_layers: Vec<String>,
+    /// show the layer selection dialog for DWG/DXF
+    pub show_drawing_layer_dialog: bool,
     /// the download of the ambientCG professional library (CC0) in progress
     pub pro_lib_job: Option<std::sync::Arc<std::sync::Mutex<crate::pro_materials::Progress>>>,
     /// the notification history (the bell in the status bar): (when, error, message) and how many were seen
@@ -1132,6 +1140,10 @@ impl App {
             pbr_layers: HashMap::new(),
             tex_loaded_res: crate::materials::tex_size(),
             pending_mat_assign: Vec::new(),
+            pending_drawing_layers: None,
+            pending_drawing_path: None,
+            pending_drawing_available_layers: Vec::new(),
+            show_drawing_layer_dialog: false,
             pro_lib_job: None,
             notes: Vec::new(),
             notes_seen: 0,

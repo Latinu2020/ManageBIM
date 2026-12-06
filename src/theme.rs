@@ -50,6 +50,87 @@ pub const RADIUS_SM: f32 = 6.0;  // badge, chip
 pub const RADIUS_MD: f32 = 9.0;  // buttons, ribbon cards
 pub const RADIUS_LG: f32 = 12.0; // panels, windows
 
+/// The interface density: Compact (more room for the model) or Comfortable (more air, easier to hit).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, Default)]
+pub enum Density {
+    #[default]
+    Compact,
+    Comfortable,
+}
+
+/// Mapping a user tab name (from custom properties) to an IFC PropertySet name on export.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UserTabMapRule {
+    pub user_tab: String,
+    pub pset_name: String,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+}
+
+impl Density {
+    pub fn label(self) -> &'static str {
+        match self {
+            Density::Compact => "Compact",
+            Density::Comfortable => "Comfortable",
+        }
+    }
+    pub fn next(self) -> Density {
+        match self {
+            Density::Compact => Density::Comfortable,
+            Density::Comfortable => Density::Compact,
+        }
+    }
+}
+
+/// The current density, read by `apply` (set from `update()`).
+static DENSITY_COMFORTABLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn set_density(d: Density) {
+    DENSITY_COMFORTABLE.store(d == Density::Comfortable, Ordering::Relaxed);
+}
+
+/// Accessibility: reduce or disable animations (set from `update()`).
+static REDUCED_MOTION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn set_reduced_motion(v: bool) {
+    REDUCED_MOTION.store(v, Ordering::Relaxed);
+}
+
+/// Accessibility: show visible focus ring for keyboard navigation (set from `update()`).
+static FOCUS_RING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+pub fn set_focus_ring(v: bool) {
+    FOCUS_RING.store(v, Ordering::Relaxed);
+}
+
+/// Accessibility: enable selectable labels for screen readers (set from `update()`).
+static SCREEN_READER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn set_screen_reader(v: bool) {
+    SCREEN_READER.store(v, Ordering::Relaxed);
+}
+
+/// Whether the operating system is in dark mode (Windows: the Personalize setting; others: dark).
+/// Read once and cached; used by the "Auto" theme.
+pub fn os_dark() -> bool {
+    static OS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OS.get_or_init(|| {
+        #[cfg(windows)]
+        {
+            if let Ok(o) = std::process::Command::new("reg")
+                .args(["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "/v", "AppsUseLightTheme"])
+                .output()
+            {
+                let s = String::from_utf8_lossy(&o.stdout);
+                if let Some(v) = s.lines().find(|l| l.contains("AppsUseLightTheme")) {
+                    return !v.contains("0x1");
+                }
+            }
+            true
+        }
+        #[cfg(not(windows))]
+        {
+            true
+        }
+    })
+}
+
 /// The accent colour of the current theme (active buttons, selection, progress) - set by `apply`.
 static ACCENT_RGB: AtomicU32 = AtomicU32::new(0x3b82f6);
 
@@ -189,6 +270,18 @@ impl Default for ClashUiPrefs {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Settings {
     pub theme: Theme,
+    /// follow the operating system light / dark setting (overrides `theme` when on)
+    #[serde(default)]
+    pub theme_auto: bool,
+    /// the interface density (Compact / Comfortable)
+    #[serde(default)]
+    pub density: Density,
+    /// how many times each command was run from the palette (for the RECENT group ordering)
+    #[serde(default)]
+    pub cmd_freq: std::collections::BTreeMap<String, u32>,
+    /// user tab name -> IFC PropertySet name (when exporting custom user tabs to IFC)
+    #[serde(default)]
+    pub user_tab_map: Vec<UserTabMapRule>,
     /// write a .bimc cache next to every IFC that is opened
     pub auto_cache: bool,
     /// open the .bimc cache instead of the IFC when the cache is up to date
@@ -384,6 +477,15 @@ pub struct Settings {
     pub cloud_tol_cm: f32,
     #[serde(default = "default_cloud_noise")]
     pub cloud_noise: u32,
+    /// show a visible focus ring for keyboard navigation (WCAG AA)
+    #[serde(default = "yes")]
+    pub focus_ring: bool,
+    /// reduce or disable animations (reduced motion preference)
+    #[serde(default)]
+    pub reduced_motion: bool,
+    /// enable selectable labels for screen readers
+    #[serde(default)]
+    pub screen_reader: bool,
 }
 
 fn default_cloud_slab() -> f32 {
@@ -487,7 +589,7 @@ fn default_walk() -> f32 {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Theme::Dark, auto_cache: true, use_cache: true, recent: Vec::new(), tools: Default::default(), layout: Default::default(), walk_speed: default_walk(), gravity: false, collision: false, eye_height: 1.7, tree_levels: crate::app::default_tree_levels(), ribbon_min: false, ribbon_mode: RibbonMode::Full, sync_selection: false, sync_follow: true, visual_style: crate::render::VisualStyle::Realistic, nav_bar: true, units_mm: false, navis_units: auto(), romanian: false, ui_scale: default_ui_scale(), font_family: default_font_family(), font_size: default_font_size(), cad_view: crate::app::CadView::Current, cad_view_pos: default_cad_view_pos(), bcf_version: default_bcf_version(), section_cut_offset: default_cut_offset(), snap_cut_to_grid: true, scripts_dir: String::new(), script_params: std::collections::BTreeMap::new(), show_cad_plane: false, show_section_box: true, show_section_behind: true, snap_radius: default_snap_radius(), snap_types: default_snap_types(), unit_system: "m".into(), unit_precision: default_precision(), keybinds: std::collections::BTreeMap::new(), vp_root_label: default_vp_root(), clash_ui: ClashUiPrefs::default(), sel_rgb: default_sel_rgb(), sel_mix: default_sel_mix(), recent_cmds: Vec::new(), color_icons: true, vp_bg: default_vp_bg(), render_denoise: true, pt_gpu: true, software_gl: false, rt_samples: default_rt_samples(), light_bounces: default_light_bounces(), tex_res: 0, tex_budget_mb: 0, no_lod: false, ifc_mvd: crate::ifc_mvd::Mvd::Reference, ifc_map: crate::ifc_map::default_rules(), classifications: crate::classification::builtin(), check_updates: true, mcp: Default::default(), first_run: true, issues_auto_resolve: true, workspaces: default_workspaces(), color_blind: false, annotation_scale: 1.0, cloud_slab_cm: default_cloud_slab(), cloud_lines: true, cloud_dots: true, cloud_tol_cm: default_cloud_tol(), cloud_noise: default_cloud_noise() }
+        Settings { theme: Theme::Dark, theme_auto: false, density: Density::Compact, cmd_freq: std::collections::BTreeMap::new(), user_tab_map: Vec::new(), auto_cache: true, use_cache: true, recent: Vec::new(), tools: Default::default(), layout: Default::default(), walk_speed: default_walk(), gravity: false, collision: false, eye_height: 1.7, tree_levels: crate::app::default_tree_levels(), ribbon_min: false, ribbon_mode: RibbonMode::Full, sync_selection: false, sync_follow: true, visual_style: crate::render::VisualStyle::Realistic, nav_bar: true, units_mm: false, navis_units: auto(), romanian: false, ui_scale: default_ui_scale(), font_family: default_font_family(), font_size: default_font_size(), cad_view: crate::app::CadView::Current, cad_view_pos: default_cad_view_pos(), bcf_version: default_bcf_version(), section_cut_offset: default_cut_offset(), snap_cut_to_grid: true, scripts_dir: String::new(), script_params: std::collections::BTreeMap::new(), show_cad_plane: false, show_section_box: true, show_section_behind: true, snap_radius: default_snap_radius(), snap_types: default_snap_types(), unit_system: "m".into(), unit_precision: default_precision(), keybinds: std::collections::BTreeMap::new(), vp_root_label: default_vp_root(), clash_ui: ClashUiPrefs::default(), sel_rgb: default_sel_rgb(), sel_mix: default_sel_mix(), recent_cmds: Vec::new(), color_icons: true, vp_bg: default_vp_bg(), render_denoise: true, pt_gpu: true, software_gl: false, rt_samples: default_rt_samples(), light_bounces: default_light_bounces(), tex_res: 0, tex_budget_mb: 0, no_lod: false, ifc_mvd: crate::ifc_mvd::Mvd::Reference, ifc_map: crate::ifc_map::default_rules(), classifications: crate::classification::builtin(), check_updates: true, mcp: Default::default(), first_run: true, issues_auto_resolve: true, workspaces: default_workspaces(), color_blind: false, annotation_scale: 1.0, cloud_slab_cm: default_cloud_slab(), cloud_lines: true, cloud_dots: true, cloud_tol_cm: default_cloud_tol(), cloud_noise: default_cloud_noise(), focus_ring: true, reduced_motion: false, screen_reader: false }
     }
 }
 
@@ -572,6 +674,11 @@ impl Settings {
         crate::materials::set_tex_tier(s.tex_res);
         // normalise the texture budget (an old / hand-edited value becomes the closest offered one)
         s.tex_budget_mb = crate::materials::set_texture_budget_mb(s.tex_budget_mb);
+        // the "Auto" theme follows the operating system light / dark setting
+        if s.theme_auto {
+            s.theme = if os_dark() { Theme::Dark } else { Theme::Light };
+        }
+        set_density(s.density);
         s
     }
     pub fn add_recent(&mut self, path: &str) {
@@ -894,22 +1001,22 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
     v.window_rounding = Rounding::same(RADIUS_LG - 2.0);
     v.menu_rounding = Rounding::same(RADIUS_MD);
     v.striped = true;
+    // accessibility: reduced motion, focus ring, screen reader (must be before moving v into style.visuals)
+    if REDUCED_MOTION.load(Ordering::Relaxed) {
+        style.animation_time = 0.0;
+    }
+    if FOCUS_RING.load(Ordering::Relaxed) {
+        // visible focus ring for keyboard navigation (WCAG AA)
+        v.widgets.active.bg_stroke = Stroke::new(2.0_f32, p.accent);
+        v.widgets.hovered.bg_stroke = Stroke::new(2.0_f32, p.accent);
+    }
+    if SCREEN_READER.load(Ordering::Relaxed) {
+        style.interaction.selectable_labels = true;
+    }
     style.visuals = v;
-    // compact: more room for the model, rows and buttons still easy to hit
-    style.spacing.item_spacing = egui::vec2(6.0, 4.0);
-    style.spacing.button_padding = egui::vec2(8.0, 3.0);
-    style.spacing.interact_size.y = 20.0;
-    style.spacing.indent = 14.0;
-    style.spacing.menu_margin = egui::Margin::same(6.0);
-    // windows breathe a little more (a more professional look), without losing density
-    style.spacing.window_margin = egui::Margin::symmetric(10.0, 8.0);
-    // thin scroll bars that appear only when needed (as in modern applications)
-    style.spacing.scroll = egui::style::ScrollStyle { bar_width: 8.0, floating_width: 3.0, ..egui::style::ScrollStyle::floating() };
-    // tooltips: appear faster and have a readable width
-    style.spacing.tooltip_width = 340.0;
-    style.interaction.tooltip_delay = 0.35;
-    style.animation_time = 0.12;
-    style.interaction.selectable_labels = false;
+    if SCREEN_READER.load(Ordering::Relaxed) {
+        style.interaction.selectable_labels = true;
+    }
     // the text height chosen by the user (0 = the egui default: Body 14 px)
     let base = f32::from_bits(FONT_BASE_PX.load(Ordering::Relaxed));
     if base > 0.0 && base.is_finite() {

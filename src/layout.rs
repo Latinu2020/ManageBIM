@@ -316,6 +316,62 @@ pub fn yes() -> bool {
     true
 }
 
+/// A ready-made panel arrangement for a task (Coordination / Drawing / Review).
+/// Unlike the saved workspace slots, these are built from scratch and do not depend on the current layout.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TaskLayout {
+    Coordination,
+    Drawing,
+    Review,
+}
+
+impl TaskLayout {
+    pub fn label(self) -> &'static str {
+        crate::i18n::tr(match self {
+            TaskLayout::Coordination => "Coordination",
+            TaskLayout::Drawing => "Drawing",
+            TaskLayout::Review => "Review",
+        })
+    }
+    pub fn tip(self) -> &'static str {
+        crate::i18n::tr(match self {
+            TaskLayout::Coordination => "Tree, Properties, Clash Detective (tall) and Find - for clash coordination",
+            TaskLayout::Drawing => "Tree, Properties, Sectioning, Measure and Viewpoints - for 2D drawings",
+            TaskLayout::Review => "Tree, Property Tree, Properties, Find, Model Checker and Compare - for model review",
+        })
+    }
+    /// Builds the layout: the panels of the task open on their dock, the others closed.
+    pub fn build(self) -> UiLayout {
+        use Panel::*;
+        let open: &[Panel] = match self {
+            TaskLayout::Coordination => &[Tree, Properties, Clash, Find, Viewpoints, Section],
+            TaskLayout::Drawing => &[Tree, Properties, Section, Measure, Viewpoints, Render],
+            TaskLayout::Review => &[Tree, PropTree, Properties, Find, Check, Compare, Viewpoints],
+        };
+        let mut l = UiLayout::default();
+        for p in ALL_PANELS {
+            let s = l.get_mut(p);
+            s.open = open.contains(&p);
+        }
+        // the left area: the tree (and the property tree for Review)
+        l.active[0] = Some(if self == TaskLayout::Review { PropTree } else { Tree });
+        l.active[1] = Some(Properties);
+        // the bottom area: the main tool of the task, raised and tall for the long lists
+        let bottom_main = match self {
+            TaskLayout::Coordination => Clash,
+            TaskLayout::Drawing => Section,
+            TaskLayout::Review => Find,
+        };
+        l.active[2] = Some(bottom_main);
+        l.bottom_open = true;
+        l.bottom_tall = self == TaskLayout::Coordination;
+        l.hide_all = false;
+        l.autohide = [false; 3];
+        l.fixup();
+        l
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

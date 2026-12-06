@@ -49,11 +49,30 @@ impl App {
                         ui.horizontal(|ui| {
                             ui.label("Theme");
                             for t in [Theme::Studio, Theme::Dark, Theme::Nord, Theme::TokyoNight, Theme::HighContrast, Theme::Light] {
-                                if ui.selectable_label(self.settings.theme == t, t.label()).clicked() {
+                                if ui.selectable_label(self.settings.theme == t && !self.settings.theme_auto, t.label()).clicked() {
                                     self.set_theme(t);
                                 }
                             }
                         });
+                        if ui.checkbox(&mut self.settings.theme_auto, "Follow the operating system (light / dark)").on_hover_text("Uses the system light / dark setting and switches without a restart. Selecting a theme above turns this off.").changed() {
+                            if self.settings.theme_auto {
+                                self.set_theme_auto();
+                            } else {
+                                self.settings.save();
+                                self.theme_dirty = true;
+                            }
+                        }
+                        ui.horizontal(|ui| {
+                            ui.label("Density");
+                            for d in [crate::theme::Density::Compact, crate::theme::Density::Comfortable] {
+                                if ui.selectable_label(self.settings.density == d, d.label()).clicked() {
+                                    self.settings.density = d;
+                                    self.settings.save();
+                                    theme::set_density(d);
+                                    self.theme_dirty = true;
+                                }
+                            }
+                        }).response.on_hover_text("Compact: more room for the model. Comfortable: more air and larger hit targets.");
                         ui.horizontal(|ui| {
                             ui.label("Interface size (fonts / DPI)");
                             let mut pct = (self.settings.ui_scale * 100.0).round() as i32;
@@ -84,6 +103,21 @@ impl App {
                         if ui.checkbox(&mut self.settings.color_blind, "Colour-blind safe clash colours").on_hover_text("Uses blue / orange instead of red / green for clashing elements A / B (the Okabe–Ito palette). Text labels are shown alongside colours in the clash results.").changed() {
                             self.settings.save();
                             self.colors_dirty = true;
+                        }
+                        if ui.checkbox(&mut self.settings.focus_ring, "Focus ring (keyboard navigation)").on_hover_text("Shows a visible ring around the focused element when navigating with Tab / arrow keys (WCAG AA).").changed() {
+                            self.settings.save();
+                            theme::set_focus_ring(self.settings.focus_ring);
+                            self.theme_dirty = true;
+                        }
+                        if ui.checkbox(&mut self.settings.reduced_motion, "Reduced motion").on_hover_text("Disables animations and transitions (fading, sliding, auto-zoom) for users sensitive to motion.").changed() {
+                            self.settings.save();
+                            theme::set_reduced_motion(self.settings.reduced_motion);
+                            self.theme_dirty = true;
+                        }
+                        if ui.checkbox(&mut self.settings.screen_reader, "Screen reader support").on_hover_text("Makes UI labels selectable text so screen readers can read them (NVDA, JAWS, Narrator).").changed() {
+                            self.settings.save();
+                            theme::set_screen_reader(self.settings.screen_reader);
+                            self.theme_dirty = true;
                         }
                         ui.horizontal(|ui| {
                             ui.label("3D background");
@@ -494,6 +528,17 @@ impl App {
                         ui.separator();
                         section_title(ui, "Workspace presets");
                         ui.label(RichText::new(crate::i18n::tr("Save and restore the whole panel arrangement (Coordination, Modeling, Presentation, 4D…).")).weak().small());
+                        // ready-made layouts per task (built from scratch, independent of the current panels)
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(crate::i18n::tr("Task layouts")).strong());
+                            for t in [crate::layout::TaskLayout::Coordination, crate::layout::TaskLayout::Drawing, crate::layout::TaskLayout::Review] {
+                                if ui.button(t.label()).on_hover_text(t.tip()).clicked() {
+                                    self.settings.layout = t.build();
+                                    self.settings.save();
+                                    self.toast(format!("{} layout applied", t.label()));
+                                }
+                            }
+                        });
                         let names = ["1 · Coordination", "2 · Modeling", "3 · Presentation", "4 · 4D"];
                         for i in 0..4 {
                             let has = self.settings.workspaces[i].is_some();

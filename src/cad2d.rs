@@ -139,6 +139,9 @@ struct Ctx<'a> {
     counts: std::collections::BTreeMap<String, usize>,
     warnings: Vec<String>,
     capped: bool,
+    /// layer filter: if set, only entities on these layers are kept
+    has_filter: bool,
+    filter_set: std::collections::HashSet<String>,
 }
 
 const MAX_SEGS: usize = 30_000_000;
@@ -154,6 +157,10 @@ fn rgb_of(c: &Color, layer_rgb: [u8; 3], block_rgb: Option<[u8; 3]>) -> [u8; 3] 
 
 impl<'a> Ctx<'a> {
     fn layer(&mut self, name: &str) -> u16 {
+        if self.has_filter && !self.filter_set.contains(name) {
+            // return a special "filtered out" layer index that we'll skip
+            return u16::MAX;
+        }
         if let Some(i) = self.layer_ix.get(name) {
             return *i;
         }
@@ -719,10 +726,26 @@ pub fn from_document(doc: &CadDocument, name: &str) -> Drawing {
 
 /// The lines and texts for the 3D model: the same reading, without what the 3D reader makes into triangles
 pub fn from_document_3d(doc: &CadDocument, name: &str) -> Drawing {
-    read(doc, name, true)
+    from_document_with_filter(doc, name, true, None)
+}
+
+/// The lines and texts for the 3D model, optionally filtering by layer names
+pub fn from_document_3d_with_filter(doc: &CadDocument, name: &str, layer_filter: Option<&[String]>) -> Drawing {
+    from_document_with_filter(doc, name, true, layer_filter)
+}
+
+/// Reads the model space of an acadrust document, optionally filtering by layer names
+pub fn from_document_with_filter(doc: &CadDocument, name: &str, for_3d: bool, layer_filter: Option<&[String]>) -> Drawing {
+    let filter_set: std::collections::HashSet<String> = layer_filter.map(|l| l.iter().cloned().collect()).unwrap_or_default();
+    let has_filter = !filter_set.is_empty();
+    read_with_filter(doc, name, for_3d, has_filter, &filter_set)
 }
 
 fn read(doc: &CadDocument, name: &str, for_3d: bool) -> Drawing {
+    read_with_filter(doc, name, for_3d, false, &Default::default())
+}
+
+fn read_with_filter(doc: &CadDocument, name: &str, for_3d: bool, has_filter: bool, filter_set: &std::collections::HashSet<String>) -> Drawing {
     let mut cx = Ctx {
         doc,
         layer_ix: Default::default(),
@@ -736,9 +759,14 @@ fn read(doc: &CadDocument, name: &str, for_3d: bool) -> Drawing {
         owner: 0,
         for_3d,
         ocs: None,
+        has_filter,
+        filter_set: filter_set.clone(),
     };
     // the layers first: colours and visibility
     for l in doc.layers.iter() {
+        if has_filter && !filter_set.contains(&l.name) {
+            continue;
+        }
         let i = cx.layer(&l.name) as usize;
         let rgb = match &l.color {
             Color::Index(_) | Color::Rgb { .. } => l
@@ -977,6 +1005,11 @@ impl Grid {
 
 /// Opens a DWG or DXF and returns its 2D drawing
 pub fn load(path: &str, progress: &dyn Fn(f32, &str)) -> Result<Drawing, String> {
+    load_with_filter(path, progress, None)
+}
+
+/// Opens a DWG or DXF and returns its 2D drawing, optionally filtering by layer names
+pub fn load_with_filter(path: &str, progress: &dyn Fn(f32, &str), layer_filter: Option<&[String]>) -> Result<Drawing, String> {
     let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     let name = path
         .replace('\\', "/")
@@ -1002,7 +1035,7 @@ pub fn load(path: &str, progress: &dyn Fn(f32, &str)) -> Result<Drawing, String>
             }
             let (d, recovered) = crate::formats::open_dwg(path)?;
             if let Some(e) = recovered {
-                let mut dr = from_document(&d, &name);
+                let mut dr = from_document_with_filter(&d, &name, false, layer_filter);
                 dr.warnings.insert(0, format!("The DWG has damaged or unsupported records; what could not be decoded is missing ({e})."));
                 return Ok(dr);
             }
@@ -1015,7 +1048,24 @@ pub fn load(path: &str, progress: &dyn Fn(f32, &str)) -> Result<Drawing, String>
         _ => return Err("Only DWG and DXF drawings open here.".into()),
     };
     progress(0.5, "Building the drawing");
-    Ok(from_document(&doc, &name))
+    Ok(from_document_with_filter(&doc, &name, false, layer_filter))
+}
+
+/// Returns the layer names from a DWG or DXF file without loading the geometry
+pub fn get_layers(path: &str) -> Result<Vec<String>, String> {
+    let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    let doc = match ext.as_str() {
+        "dwg" => {
+            let (d, _) = crate::formats::open_dwg(path)?;
+            d
+        }
+        "dxf" => acadrust::DxfReader::from_file(path)
+            .map_err(|e| format!("Cannot open the DXF: {e}"))?
+            .read()
+            .map_err(|e| format!("Cannot read the DXF: {e}"))?,
+        _ => return Err("Only DWG and DXF drawings supported.".into()),
+    };
+    Ok(doc.layers.iter().map(|l| l.name.clone()).collect())
 }
 
 /// State of the 2D CAD window

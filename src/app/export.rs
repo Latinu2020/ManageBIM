@@ -214,7 +214,7 @@ impl App {
         } else {
             Vec::new()
         };
-        let (text, st) = crate::ifc_export::write_ifc_sets(&items, self.origin_f64(), &project, &now_string(), self.settings.ifc_mvd, &self.settings.ifc_map, &over);
+        let (text, st) = crate::ifc_export::write_ifc_sets(&items, self.origin_f64(), &project, &now_string(), self.settings.ifc_mvd, &self.settings.ifc_map, &over, &self.settings.user_tab_map);
         match std::fs::write(&path, text) {
             Ok(()) => self.toast(format!(
                 "IFC4 exported: {} items ({} closed solids, {} reused geometries), {} properties → {}",

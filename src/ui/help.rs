@@ -18,7 +18,12 @@ impl App {
         // no text: the most recently used commands appear first (the "RECENT" group)
         let mut recent_n = 0usize;
         if q.is_empty() {
-            let rec: Vec<usize> = self.settings.recent_cmds.iter().filter_map(|n| cmds.iter().position(|c| c.name == n.as_str())).collect();
+            let mut rec: Vec<usize> = self.settings.recent_cmds.iter().filter_map(|n| cmds.iter().position(|c| c.name == n.as_str())).collect();
+            // the most used first, then the most recent
+            rec.sort_by_key(|i| {
+                let n = cmds[*i].name;
+                (std::cmp::Reverse(self.settings.cmd_freq.get(n).copied().unwrap_or(0)), self.settings.recent_cmds.iter().position(|r| r == n).unwrap_or(usize::MAX))
+            });
             hits.retain(|(_, i)| !rec.contains(i));
             recent_n = rec.len();
             for (k, i) in rec.into_iter().enumerate() {
@@ -134,8 +139,9 @@ impl App {
             if k < hits.len() {
                 let name = cmds[hits[k].1].name.to_string();
                 self.settings.recent_cmds.retain(|n| *n != name);
-                self.settings.recent_cmds.insert(0, name);
+                self.settings.recent_cmds.insert(0, name.clone());
                 self.settings.recent_cmds.truncate(5);
+                *self.settings.cmd_freq.entry(name).or_insert(0) += 1;
                 self.settings.save();
                 (cmds[hits[k].1].run)(self);
             } else if let Some((id, _, _)) = elems.get(k - hits.len()) {
