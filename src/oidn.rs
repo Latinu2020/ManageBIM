@@ -17,7 +17,7 @@ pub fn search_dirs() -> Vec<PathBuf> {
             v.push(up.join("oidn"));
         }
     }
-    // in development: third_party\oidn (tools\get-oidn.ps1)
+    // in development: third_party\oidn (tools\deps\get-oidn.ps1)
     v.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("third_party").join("oidn"));
     v
 }
@@ -205,7 +205,7 @@ pub fn denoise(inp: &Input) -> Result<Vec<f32>, String> {
 
 #[cfg(test)]
 mod tests {
-    /// With the DLL downloaded (tools\get-oidn.ps1): a noisy image becomes much smoother.
+    /// With the DLL downloaded (tools\deps\get-oidn.ps1): a noisy image becomes much smoother.
     #[test]
     fn denoises_noisy_image_when_available() {
         if super::available().is_err() {

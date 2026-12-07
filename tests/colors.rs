@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 fn app() -> App {
     let p = |_: f32, _: &str| {};
-    let a = load_any("samples/Block_A_Architecture_Structure.ifc", &p).unwrap();
-    let b = load_any("samples/Block_A_MEP.ifc", &p).unwrap();
+    let a = load_any("samples/Block_A_Architecture_Structure.ifc", &p, None).unwrap();
+    let b = load_any("samples/Block_A_MEP.ifc", &p, None).unwrap();
     let o = a.center();
     let mut app = App::new(vec![]);
     app.models.push(Some(Arc::new(build_model(a, "samples/Block_A_Architecture_Structure.ifc", o))));

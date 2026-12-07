@@ -53,13 +53,15 @@ impl App {
                         ui.style_mut().spacing.item_spacing.x = if tab_min > 0.0 { 3.0 } else { 1.0 };
                         ui.style_mut().spacing.button_padding.x = tab_pad;
                         for (i, t) in TABS.iter().enumerate() {
-                    let on = self.ribbon_tab == i && mode != RibbonMode::Mini;
-                    let t = crate::i18n::tr(t);
-                    let mut txt = if on { RichText::new(t).color(accent()).strong() } else { RichText::new(t) };
-                    if let Some(sz) = tab_font {
-                        txt = txt.size(sz);
-                    }
-                    let b = egui::Button::new(txt).fill(if on { accent().gamma_multiply(0.18) } else { Color32::TRANSPARENT }).stroke(Stroke::NONE).rounding(crate::theme::RADIUS_LG).min_size(EV::new(tab_min, 24.0));
+                            let on = self.ribbon_tab == i && mode != RibbonMode::Mini;
+                            let t = crate::i18n::tr(t);
+                            // clean text-only tab label (professional look, no small icons)
+                            let txt_size = if let Some(sz) = tab_font { sz as f32 } else { 12.0 };
+                            let mut label = RichText::new(t).size(txt_size);
+                            if on {
+                                label = label.color(accent()).strong();
+                            }
+                            let b = egui::Button::new(label).fill(if on { accent().gamma_multiply(0.18) } else { Color32::TRANSPARENT }).stroke(Stroke::NONE).rounding(crate::theme::RADIUS_LG).min_size(EV::new(tab_min, 28.0));
                     let r = ui.add(b);
                     if on {
                         // rounded underline of the active tab (as in Office / Navisworks 2024)
@@ -1246,6 +1248,8 @@ impl App {
                 let mut c = self.settings.clone();
                 ui.checkbox(&mut c.auto_cache, "Create .bimc cache when opening a model");
                 ui.checkbox(&mut c.use_cache, "Open the up-to-date .bimc cache instead");
+                ui.checkbox(&mut c.private_mode, "Private mode: do not remember recently opened files");
+                ui.checkbox(&mut c.clear_recent_on_exit, "Clear recent files list on exit");
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Length unit");
                     for (code, label) in crate::app::Unit::ALL {
@@ -1283,9 +1287,11 @@ impl App {
                 })
                 .response
                 .on_hover_text("Viewpoints are written in the units of the Navisworks document (Options > Interface > Display Units) so they land in the right place. Auto uses the units of a model opened from Navisworks, otherwise metres.");
-                if c.auto_cache != self.settings.auto_cache || c.use_cache != self.settings.use_cache {
+                if c.auto_cache != self.settings.auto_cache || c.use_cache != self.settings.use_cache || c.private_mode != self.settings.private_mode || c.clear_recent_on_exit != self.settings.clear_recent_on_exit {
                     self.settings.auto_cache = c.auto_cache;
                     self.settings.use_cache = c.use_cache;
+                    self.settings.private_mode = c.private_mode;
+                    self.settings.clear_recent_on_exit = c.clear_recent_on_exit;
                     self.settings.save();
                 }
                 ui.separator();

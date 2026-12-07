@@ -57,7 +57,7 @@ fn reloading_a_model_does_not_grow_memory() {
     let path = dir.join("Block_A_MEP.ifc").to_string_lossy().to_string();
     std::fs::copy("samples/Block_A_MEP.ifc", &path).unwrap();
 
-    let raw = load_any(&path, &|_, _| {}).unwrap();
+    let raw = load_any(&path, &|_, _| {}, None).unwrap();
     let o = raw.center();
     let mut app = App::new(vec![]);
     app.settings.use_cache = false;

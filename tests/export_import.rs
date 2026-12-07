@@ -24,7 +24,7 @@ fn app_with(paths: &[&str]) -> App {
     let mut app = App::new(vec![]);
     let mut o = None;
     for path in paths {
-        let raw = load_any(path, &p).unwrap();
+        let raw = load_any(path, &p, None).unwrap();
         let oo = *o.get_or_insert(raw.center());
         let m = build_model(raw, path, oo);
         app.push_slot();
@@ -102,8 +102,8 @@ fn profile_ranges_can_be_edited_by_hand() {
 fn compare_save_open_and_csv() {
     let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let p = |_: f32, _: &str| {};
-    let old = load_any(ARCH, &p).unwrap();
-    let mut new = load_any(ARCH, &p).unwrap();
+    let old = load_any(ARCH, &p, None).unwrap();
+    let mut new = load_any(ARCH, &p, None).unwrap();
     new.elements[1].name = "Renamed".into();
     new.elements[2].guid = "NEWGUID0000000000000000".into();
     for t in new.elements[5].tris.iter_mut() {
@@ -128,8 +128,8 @@ fn compare_save_open_and_csv() {
     let r1 = a.compare.as_ref().unwrap();
 
     // the same models, another session: we open the saved comparison
-    let old = load_any(ARCH, &p).unwrap();
-    let mut new = load_any(ARCH, &p).unwrap();
+    let old = load_any(ARCH, &p, None).unwrap();
+    let mut new = load_any(ARCH, &p, None).unwrap();
     new.elements[1].name = "Renamed".into();
     new.elements[2].guid = "NEWGUID0000000000000000".into();
     for t in new.elements[5].tris.iter_mut() {

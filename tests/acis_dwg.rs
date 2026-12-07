@@ -285,7 +285,7 @@ fn load(p: &std::path::Path) -> Option<RawModel> {
         return None;
     }
     let s = p.to_string_lossy();
-    let m = if s.ends_with(".dwg") { formats::convert_dwg_native(&s, &|_, _| {}) } else { formats::load_dxf(&s, &|_, _| {}) };
+    let m = if s.ends_with(".dwg") { formats::convert_dwg_native(&s, &|_, _| {}, None) } else { formats::load_dxf(&s, &|_, _| {}, None) };
     Some(m.unwrap_or_else(|e| panic!("{}: {e}", p.display())))
 }
 

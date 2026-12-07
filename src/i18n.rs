@@ -177,6 +177,7 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("Stop", "Oprește"),
     ("Sync", "Sincronizare"),
     ("Sync Selection", "Sincronizare selecție"),
+    ("Task layouts", "Aranjamente de sarcini"),
     ("Textures", "Texturi"),
     ("Theme", "Temă"),
     ("Title Block", "Cartuș"),

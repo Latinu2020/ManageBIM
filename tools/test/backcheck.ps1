@@ -6,13 +6,13 @@
   the release / installer.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File tools\backcheck.ps1
-  powershell -ExecutionPolicy Bypass -File tools\backcheck.ps1 -SkipTests
+  powershell -ExecutionPolicy Bypass -File tools\test\backcheck.ps1
+  powershell -ExecutionPolicy Bypass -File tools\test\backcheck.ps1 -SkipTests
 #>
 [CmdletBinding()]
 param([switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $root
 $fail = @()
 function Check([string]$name, [scriptblock]$test) {
@@ -62,7 +62,7 @@ Check 'Cargo.lock versions match Cargo.toml' {
 
 # 2. required verification scripts exist and are wired into verify-release
 Check 'verification scripts present' {
-    $need = @('tools\verify-release.ps1','tools\test-mcp.ps1','tools\test-raytrace.ps1','tools\test-ui.ps1','tools\test-dashboard.ps1','tools\test-render.ps1','tools\backcheck.ps1')
+    $need = @('tools\verify-release.ps1','tools\test\test-mcp.ps1','tools\test\test-raytrace.ps1','tools\test\test-ui.ps1','tools\test\test-dashboard.ps1','tools\test\test-render.ps1','tools\test\backcheck.ps1')
     $missing = $need | Where-Object { -not (Test-Path (Join-Path $root $_)) }
     if ($missing) { Write-Host "      missing: $($missing -join ', ')" }
     -not $missing
@@ -95,9 +95,9 @@ if ($s) {
 
 # 5. tests + clippy baseline
 if (-not $SkipTests) {
-    Check 'cargo test --release (lib + integration)' {
+    Check 'cargo test (lib + integration, test profile without LTO)' {
         # cmd /c: cargo's progress lines ("Compiling ...") go to stderr, which PowerShell would turn into an error
-        cmd /c "cargo test --release 2>&1" | Out-Null
+        cmd /c "cargo test 2>&1" | Out-Null
         $LASTEXITCODE -eq 0
     }
 }

@@ -83,8 +83,8 @@ use std::sync::Arc;
 
 fn app() -> App {
     let p = |_: f32, _: &str| {};
-    let a = bimrust::load_any("samples/Block_A_Architecture_Structure.ifc", &p).unwrap();
-    let b = bimrust::load_any("samples/Block_A_MEP.ifc", &p).unwrap();
+    let a = bimrust::load_any("samples/Block_A_Architecture_Structure.ifc", &p, None).unwrap();
+    let b = bimrust::load_any("samples/Block_A_MEP.ifc", &p, None).unwrap();
     let o = a.center();
     let mut app = App::new(vec![]);
     app.models.push(Some(Arc::new(bimrust::build_model(a, "samples/Block_A_Architecture_Structure.ifc", o))));
@@ -234,7 +234,7 @@ fn ifc_export_roundtrip_keeps_items_guids_and_properties() {
     let path = std::env::temp_dir().join(format!("mb_export_{}.ifc", std::process::id()));
     let p = path.to_string_lossy().to_string();
     app.export_ifc(&p);
-    let raw = bimrust::load_any(&p, &|_, _| {}).expect("our own IFC reads back");
+    let raw = bimrust::load_any(&p, &|_, _| {}, None).expect("our own IFC reads back");
     let src: Vec<&bimrust::model::Element> = app.loaded_models().flat_map(|(_, m)| m.elements.iter().filter(|e| e.tri_count > 0 && !e.default_hidden)).collect();
     assert_eq!(raw.elements.len(), src.len(), "every item exported");
     let back: std::collections::HashMap<&str, &bimrust::model::RawElement> = raw.elements.iter().map(|e| (e.guid.as_str(), e)).collect();

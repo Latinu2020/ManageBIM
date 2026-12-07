@@ -29,12 +29,17 @@ impl App {
         // DWG / DXF: show layer selection dialog before loading
         let is_drawing = lower.ends_with(".dwg") || lower.ends_with(".dxf");
         if is_drawing && !self.show_drawing_layer_dialog {
-            // read layer names from the file
-            if let Ok(layers) = crate::cad2d::get_layers(path) {
-                self.pending_drawing_path = Some(path.to_string());
-                self.pending_drawing_available_layers = layers;
-                self.show_drawing_layer_dialog = true;
-                return; // dialog will be shown in the next UI frame
+            // "Bring into 3D" from the 2D preview skips the dialog and imports all layers
+            if self.pending_drawing_import_all {
+                self.pending_drawing_import_all = false;
+            } else if self.pending_drawing_layers.is_none() {
+                // read layer names from the file
+                if let Ok(layers) = crate::cad2d::get_layers(path) {
+                    self.pending_drawing_path = Some(path.to_string());
+                    self.pending_drawing_available_layers = layers;
+                    self.show_drawing_layer_dialog = true;
+                    return; // dialog will be shown in the next UI frame
+                }
             }
         }
         if !append {
@@ -43,10 +48,12 @@ impl App {
         let slot = self.models.len();
         self.push_slot();
         self.settings.add_recent(path);
-        self.start_load(slot, path.to_string(), false);
+        // layer filter from the DWG/DXF import dialog (pending_drawing_layers is set when user clicks Import)
+        let layer_filter = self.pending_drawing_layers.take();
+        self.start_load(slot, path.to_string(), false, layer_filter);
     }
 
-    pub(super) fn start_load(&mut self, slot: usize, path: String, force_cache: bool) {
+    pub(super) fn start_load(&mut self, slot: usize, path: String, force_cache: bool, layer_filter: Option<Vec<String>>) {
         // file larger than what fits in free memory: a warning first (reading continues)
         if let (Ok(meta), Some(free)) = (std::fs::metadata(&path), available_memory()) {
             let need = estimated_memory(&path, meta.len());
@@ -80,6 +87,7 @@ impl App {
         let src_stamp = crate::bimc::source_stamp(&path);
         let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let cancel_t = cancel.clone();
+        let layer_filter = layer_filter.map(|v| std::sync::Arc::new(v));
         std::thread::spawn(move || {
             // any panic (cache, origin, writing) becomes a load error - otherwise loading would stay
             // „in progress” forever, and autosave would stop
@@ -132,7 +140,7 @@ impl App {
                             raw
                         })
                     } else {
-                        crate::load_any(&p2, &prog)
+                        crate::load_any(&p2, &prog, layer_filter.as_deref().map(|v| v.as_slice()))
                     }
                 }))
                 .unwrap_or_else(|e| Err(format!("Internal error while reading the file: {}", panic_text(&e))))
@@ -143,10 +151,14 @@ impl App {
                 if auto_cache && is_ifc && !from_cache && !simplified && !crate::bimc::cache_status(&p2).fresh {
                     prog(0.95, "Writing cache (.bimc)");
                     let cp = crate::bimc::cache_path(&p2);
-                    if let Some(l) = raw.lines.as_ref() {
-                        let _ = crate::bimc::write_lines(l, &cp);
+                    let written = crate::bimc::write_stamped(&raw, &cp, src_stamp);
+                    // the drawing lines go into the same .bimc (its MBXT trailer): write after the model
+                    if written.is_ok() {
+                        if let Some(l) = raw.lines.as_ref() {
+                            let _ = crate::bimc::write_lines(l, &cp);
+                        }
                     }
-                    note = Some(match crate::bimc::write_stamped(&raw, &cp, src_stamp) {
+                    note = Some(match written {
                         Ok(n) => {
                             let src = std::fs::metadata(&p2).map(|m| m.len()).unwrap_or(0);
                             format!("Cache written: {} ({:.2} MB, {:.1}x smaller than the source)", crate::file_name(&cp), n as f64 / 1e6, src as f64 / n.max(1) as f64)
@@ -247,7 +259,7 @@ impl App {
         if let Some(old) = self.base_models.get(slot).cloned().flatten() {
             self.reloading.insert(slot, old);
         }
-        self.start_load(slot, path, force_cache);
+        self.start_load(slot, path, force_cache, None);
     }
 
     /// Checks (at most once every 1.5 s) which source files have changed on disk.
@@ -919,7 +931,7 @@ impl App {
                     self.error(format!("Model not found: {mp}"));
                 }
             }
-            self.start_load(i, real, false);
+            self.start_load(i, real, false, None);
         }
         self.project_path = Some(path.to_string());
         // the autosaved project / unpacked from .bimd does not go into the Recent list

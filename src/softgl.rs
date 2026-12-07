@@ -1,6 +1,6 @@
 //! Software OpenGL (Mesa llvmpipe) for PCs whose graphics card / driver has no OpenGL 3.3: virtual
 //! machines, old Remote Desktop sessions, very old drivers. Mesa's opengl32.dll lives in <exe>\mesa
-//! (tools\get-mesa.ps1, copied by make-setup.ps1); when software rendering is on, that folder is put in
+//! (tools\deps\get-mesa.ps1, copied by make-setup.ps1); when software rendering is on, that folder is put in
 //! the DLL search path before the window is created, so Windows loads Mesa instead of the system OpenGL.
 //! Slower than a graphics card (the processor draws everything), but the whole application works.
 use std::path::PathBuf;

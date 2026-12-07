@@ -3,11 +3,11 @@ use std::sync::Arc;
 #[test]
 fn load_and_clash() {
     let p = |_: f32, _: &str| {};
-    let a = load_any("tests/fixtures/demo_arhitectura.ifc", &p).unwrap();
+    let a = load_any("tests/fixtures/demo_arhitectura.ifc", &p, None).unwrap();
     let origin = a.center();
     for e in &a.elements { println!("A {:30} {:22} {:10} tris={} col={:?}", e.name, e.ifc_type, e.storey, e.tris.len(), e.colors[0]); }
     println!("warn {:?}", a.warnings);
-    let b = load_any("tests/fixtures/demo_instalatii.ifc", &p).unwrap();
+    let b = load_any("tests/fixtures/demo_instalatii.ifc", &p, None).unwrap();
     for e in &b.elements { println!("B {:30} {:22} tris={}", e.name, e.ifc_type, e.tris.len()); }
     let ma = Arc::new(build_model(a, "tests/fixtures/demo_arhitectura.ifc", origin));
     let mb = Arc::new(build_model(b, "tests/fixtures/demo_instalatii.ifc", origin));
@@ -29,8 +29,8 @@ fn load_and_clash() {
 #[test]
 fn demo_block() {
     let p = |_: f32, _: &str| {};
-    let a = load_any("samples/Block_A_Architecture_Structure.ifc", &p).unwrap();
-    let b = load_any("samples/Block_A_MEP.ifc", &p).unwrap();
+    let a = load_any("samples/Block_A_Architecture_Structure.ifc", &p, None).unwrap();
+    let b = load_any("samples/Block_A_MEP.ifc", &p, None).unwrap();
     println!("A {} elem, warn {:?}; B {} elem, warn {:?}", a.elements.len(), a.warnings, b.elements.len(), b.warnings);
     let o = a.center();
     let ma = std::sync::Arc::new(build_model(a, "a", o));
@@ -55,7 +55,7 @@ fn demo_block() {
 #[test]
 fn bimc_roundtrip() {
     let p = |_: f32, _: &str| {};
-    let a = load_any("samples/Block_A_Architecture_Structure.ifc", &p).unwrap();
+    let a = load_any("samples/Block_A_Architecture_Structure.ifc", &p, None).unwrap();
     let bytes = bimc::encode(&a);
     let b = bimc::decode(&bytes).unwrap();
     assert_eq!(a.elements.len(), b.elements.len());
@@ -77,7 +77,7 @@ fn bimc_roundtrip() {
 #[test]
 fn bimc_deflate_variant() {
     let p = |_: f32, _: &str| {};
-    let a = load_any("samples/Block_A_MEP.ifc", &p).unwrap();
+    let a = load_any("samples/Block_A_MEP.ifc", &p, None).unwrap();
     let d = bimc::encode_deflate(&a);
     let b = bimc::decode(&d).unwrap();
     assert_eq!(a.elements.len(), b.elements.len());

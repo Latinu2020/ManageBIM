@@ -10,7 +10,7 @@
   powershell -ExecutionPolicy Bypass -File tools\test-dashboard.ps1
 #>
 param(
-    [string]$Exe = (Join-Path (Split-Path -Parent $PSScriptRoot) 'target\release\ManageBIM.exe'),
+    [string]$Exe = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'target\release\ManageBIM.exe'),
     [string]$Out = (Join-Path $env:TEMP 'bim-dashboard-test'),
     [int]$TimeoutSec = 240,
     # share of the image that must be clash colour (A red + B green); a far / hidden clash is ~0.1 %
@@ -19,7 +19,7 @@ param(
     [string]$Filter = ''
 )
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not (Test-Path $Exe)) { throw "Executable not found: $Exe" }
 Remove-Item -Recurse -Force $Out -ErrorAction SilentlyContinue
 $cfg = Join-Path $Out 'profile\AppData\Roaming\ManageBIM'

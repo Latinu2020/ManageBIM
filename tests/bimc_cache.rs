@@ -87,8 +87,9 @@ fn newer_cache_without_a_matching_stamp_is_not_used() {
     assert!(st.reason.unwrap().contains("reader"));
     assert_eq!(bimc::fresh_cache(&src), None);
 
-    // no stamp at all (written before the stamp existed)
+    // no stamp at all (written before stamps existed): raw encoded bytes, no trailer and no .meta
     std::fs::remove_file(format!("{cache}.meta")).unwrap();
+    std::fs::write(&cache, bimc::encode(&model())).unwrap();
     let st = bimc::cache_status(&src);
     assert!(st.exists && !st.fresh, "{st:?}");
     assert!(st.reason.unwrap().contains("stamp"));

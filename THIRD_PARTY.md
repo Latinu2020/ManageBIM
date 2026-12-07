@@ -1,9 +1,9 @@
 # Componente terțe în ManageBIM
 
 - **Open CASCADE Technology 8.0.1** - LGPL-2.1 + Open CASCADE exception, legat dinamic (folderul `occt\`, vezi `occt\NOTICE.txt`).
-- **Mesa 3D 26.3.1** (software OpenGL - llvmpipe - for PCs without OpenGL 3.3, Settings › Software rendering) - MIT; Windows build by mesa-dist-win (github.com/pal1000/mesa-dist-win, MIT); includes LLVM (Apache-2.0 with LLVM exception). Dynamically loaded from the `mesa\` folder (with `LICENSE.txt`); downloaded by `tools/get-mesa.ps1` (SHA-256 checked).
+- **Mesa 3D 26.3.1** (software OpenGL - llvmpipe - for PCs without OpenGL 3.3, Settings › Software rendering) - MIT; Windows build by mesa-dist-win (github.com/pal1000/mesa-dist-win, MIT); includes LLVM (Apache-2.0 with LLVM exception). Dynamically loaded from the `mesa\` folder (with `LICENSE.txt`); downloaded by `tools/deps/get-mesa.ps1` (SHA-256 checked).
 - **Microsoft Visual C++ runtime** (vcruntime140, msvcp140, concrt140) - redistributable files of Visual Studio, shipped next to ManageBIM.exe for Open Image Denoise / oneTBB, under the Visual Studio redistribution terms.
-- **Intel Open Image Denoise 2.5.1** (Render › Denoise) - Apache-2.0, legat dinamic (folderul `oidn\`, cu `LICENSE.txt` și `third-party-programs*.txt`). Include **oneTBB** (Apache-2.0). Descărcat de `tools/get-oidn.ps1` de pe github.com/RenderKit/oidn.
+- **Intel Open Image Denoise 2.5.1** (Render › Denoise) - Apache-2.0, legat dinamic (folderul `oidn\`, cu `LICENSE.txt` și `third-party-programs*.txt`). Include **oneTBB** (Apache-2.0). Descărcat de `tools/deps/get-oidn.ps1` de pe github.com/RenderKit/oidn.
 - **Inter 4.1** (fontul interfeței, github.com/rsms/inter) - SIL Open Font License 1.1, inclus în executabil; textul licenței: `assets/fonts/Inter-LICENSE.txt`.
 - **Lato 2.0** (al doilea font inclus, alegibil din Settings › Font; latofonts.com, din google/fonts) - SIL Open Font License 1.1, inclus în executabil; textul licenței: `assets/fonts/LATO-LICENSE.txt`.
 - **Phosphor Icons** (iconițele vectoriale, prin crate-ul `egui-phosphor` 0.7) - MIT.

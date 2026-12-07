@@ -9,17 +9,17 @@ Requirements: [Rust](https://rustup.rs) (stable). On Windows also Visual Studio 
 git clone https://github.com/Latinu2020/ManageBIM.git
 cd ManageBIM
 cargo build --release        # the application and bimc-convert
-cargo test --release         # the test suite
+cargo test                   # the test suite (test profile: no LTO)
 ```
 
-The repository is self-contained. OpenCascade (STEP / IGES / BREP) and the Autodesk add-ins are optional; without them the application builds and runs, and those formats report that the runtime is missing. On Windows, `powershell -ExecutionPolicy Bypass -File tools\verify-release.ps1` runs the tests, the clippy/rustfmt gate, the release build with add-ins, the setup wizard, a Ray Trace smoke test through MCP and a SHA256 manifest. `tools\test-raytrace.ps1` can be used on its own; `tools\fuzz.ps1` needs nightly + cargo-fuzz.
+The repository is self-contained. OpenCascade (STEP / IGES / BREP) and the Autodesk add-ins are optional; without them the application builds and runs, and those formats report that the runtime is missing. On Windows, `powershell -ExecutionPolicy Bypass -File tools\verify-release.ps1` runs the tests, the clippy/rustfmt gate, the release build with add-ins, the setup wizard, a Ray Trace smoke test through MCP and a SHA256 manifest. `tools\test\test-raytrace.ps1` can be used on its own; `tools\test\fuzz.ps1` needs nightly + cargo-fuzz.
 
 <details>
 <summary><b>Windows: add-ins, OpenCascade and the installer</b></summary>
 
 ```powershell
 # OpenCascade runtime (STEP / IGES / BREP / ACIS solids), once
-powershell -ExecutionPolicy Bypass -File tools\build-occt.ps1
+powershell -ExecutionPolicy Bypass -File tools\build\build-occt.ps1
 
 # add-ins (the Autodesk API reference assemblies are restored by the scripts)
 powershell -ExecutionPolicy Bypass -File revit-addin\build.ps1
@@ -31,14 +31,14 @@ cargo build --release --features addins
 
 # PBR material library, denoiser and software OpenGL, once
 cargo run --release --bin fetch_pro_library
-powershell -ExecutionPolicy Bypass -File tools\get-oidn.ps1
-powershell -ExecutionPolicy Bypass -File tools\get-mesa.ps1
+powershell -ExecutionPolicy Bypass -File tools\deps\get-oidn.ps1
+powershell -ExecutionPolicy Bypass -File tools\deps\get-mesa.ps1
 
 # setup wizard -> ManageBIM-Setup-<version>.exe
-powershell -ExecutionPolicy Bypass -File tools\make-setup.ps1
+powershell -ExecutionPolicy Bypass -File tools\build\make-setup.ps1
 
 # automated add-in test (AutoCAD / Plant 3D, Navisworks, Revit)
-powershell -ExecutionPolicy Bypass -File tools\test-addins.ps1
+powershell -ExecutionPolicy Bypass -File tools\test\test-addins.ps1
 ```
 </details>
 

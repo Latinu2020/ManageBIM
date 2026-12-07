@@ -18,7 +18,7 @@ fn temp_ifc(tag: &str) -> String {
 /// loads the file directly into slot 0 (without open_path, so we do not touch the user's Recent list)
 fn app_with(path: &str) -> App {
     let p = |_: f32, _: &str| {};
-    let raw = load_any(path, &p).unwrap();
+    let raw = load_any(path, &p, None).unwrap();
     let o = raw.center();
     let mut app = App::new(vec![]);
     app.settings.use_cache = false;

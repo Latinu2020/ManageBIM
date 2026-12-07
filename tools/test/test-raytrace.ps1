@@ -10,7 +10,7 @@
   powershell -ExecutionPolicy Bypass -File tools\test-raytrace.ps1 -Exe D:\dist\ManageBIM.exe -Model C:\models\house.ifc
 #>
 param(
-    [string]$Exe = (Join-Path (Split-Path -Parent $PSScriptRoot) 'target\release\ManageBIM.exe'),
+    [string]$Exe = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'target\release\ManageBIM.exe'),
     [string]$Model = (Join-Path $env:USERPROFILE 'Downloads\Snowdon Towers Sample HVAC.ifc'),
     [int]$Port = 8767,
     [int]$TimeoutSec = 240,
@@ -20,7 +20,7 @@ $ErrorActionPreference = 'Stop'
 if (-not (Test-Path $Exe)) { throw "Executable not found: $Exe" }
 if (-not (Test-Path $Model)) { throw "Model not found: $Model" }
 
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $profile = Join-Path $Out 'profile'
 $appdata = Join-Path $profile 'AppData\Roaming'
 $local = Join-Path $profile 'AppData\Local'

@@ -4,7 +4,7 @@ fn main() {
     let path = std::env::args().nth(1).expect("path");
     let p = |_: f32, _: &str| {};
     let t = Instant::now();
-    let raw = load_any(&path, &p).unwrap();
+    let raw = load_any(&path, &p, None).unwrap();
     let t_parse = t.elapsed();
     let ntri: usize = raw.elements.iter().map(|e| e.tris.len()).sum();
     let nprop: usize = raw.elements.iter().map(|e| e.props.len()).sum();

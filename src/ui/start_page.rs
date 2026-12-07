@@ -128,6 +128,11 @@ impl App {
         // ---- Recent: list / grid, sorting, search
         let area = Rect::from_min_max(Pos2::new(side.right() + 28.0, rect.top() + 18.0), Pos2::new(rect.right() - 20.0, rect.bottom() - 10.0));
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(area), |ui| {
+            // private mode: do not show recently opened files on the start page
+            if self.settings.private_mode {
+                ui.label(RichText::new("Recent files are hidden in private mode.").weak().small());
+                return;
+            }
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Recent").size(20.0).strong().color(strong));
                 ui.add_space(14.0);

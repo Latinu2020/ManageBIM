@@ -6,7 +6,7 @@ use bimrust::*;
 #[test]
 #[ignore]
 fn write_reference_fixture() {
-    let raw = load_any("tests/data/wall_opening.ifc", &|_, _| {}).expect("test IFC");
+    let raw = load_any("tests/data/wall_opening.ifc", &|_, _| {}, None).expect("test IFC");
     let model = build_model(raw, "tests/data/wall_opening.ifc", glam::DVec3::ZERO);
     let items: Vec<_> = model.elements.iter().map(|e| (&model, e)).collect();
     let bytes = app::write_mbref(&items, glam::DVec3::ZERO);

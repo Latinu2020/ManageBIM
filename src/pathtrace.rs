@@ -1132,7 +1132,7 @@ mod tests {
     #[test]
     fn openpbr_params_reach_scene() {
         let p = |_: f32, _: &str| {};
-        let raw = crate::load_any("samples/Block_A_Architecture_Structure.ifc", &p).expect("ifc");
+        let raw = crate::load_any("samples/Block_A_Architecture_Structure.ifc", &p, None).expect("ifc");
         let o = raw.center();
         let mut app = crate::app::App::new(vec![]);
         app.models.push(Some(std::sync::Arc::new(crate::build_model(raw, "samples/model.ifc", o))));

@@ -1,6 +1,6 @@
 use bimrust::*;
 fn load(f: &str) -> model::RawModel {
-    load_any(&format!("tests/fixtures/fmt/{f}"), &|_, _| {}).unwrap_or_else(|e| panic!("{f}: {e}"))
+    load_any(&format!("tests/fixtures/fmt/{f}"), &|_, _| {}, None).unwrap_or_else(|e| panic!("{f}: {e}"))
 }
 fn size(e: &model::RawElement) -> glam::DVec3 {
     let mut mn = glam::DVec3::splat(f64::INFINITY);
@@ -112,7 +112,7 @@ fn gltf_mesh_features_split_objects() {
     std::fs::create_dir_all(&dir).unwrap();
     let p = dir.join("features.gltf");
     std::fs::write(&p, serde_json::to_vec(&json).unwrap()).unwrap();
-    let m = load_any(&p.to_string_lossy(), &|_, _| {}).unwrap();
+    let m = load_any(&p.to_string_lossy(), &|_, _| {}, None).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
     let names: Vec<&str> = m.elements.iter().map(|e| e.name.as_str()).collect();
     assert_eq!(names.len(), 2, "{names:?}");
@@ -146,7 +146,7 @@ fn threemf_objects_materials_components() {
     std::fs::create_dir_all(&dir).unwrap();
     let p = dir.join("set.3mf");
     std::fs::write(&p, z.finish()).unwrap();
-    let m = load_any(&p.to_string_lossy(), &|_, _| {}).unwrap();
+    let m = load_any(&p.to_string_lossy(), &|_, _| {}, None).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(m.elements.len(), 2);
     let tri = &m.elements[0];
@@ -241,8 +241,8 @@ fn ifczip_opens() {
     le16(&mut z, 0);
     let p = std::env::temp_dir().join(format!("mb_test_{}.ifczip", std::process::id()));
     std::fs::write(&p, z).unwrap();
-    let a = load_any(&p.to_string_lossy(), &|_, _| {}).unwrap();
-    let b = load_any("tests/fixtures/demo_instalatii.ifc", &|_, _| {}).unwrap();
+    let a = load_any(&p.to_string_lossy(), &|_, _| {}, None).unwrap();
+    let b = load_any("tests/fixtures/demo_instalatii.ifc", &|_, _| {}, None).unwrap();
     assert_eq!(a.elements.len(), b.elements.len());
     let _ = std::fs::remove_file(&p);
 }
@@ -286,7 +286,7 @@ fn landxml_surfaces_alignments_parcels_pipes_cogo() {
 fn landxml_rejects_other_xml() {
     let p = std::env::temp_dir().join(format!("mb_test_{}.xml", std::process::id()));
     std::fs::write(&p, "<?xml version=\"1.0\"?><notlandxml/>").unwrap();
-    let e = match load_any(&p.to_string_lossy(), &|_, _| {}) {
+    let e = match load_any(&p.to_string_lossy(), &|_, _| {}, None) {
         Err(e) => e,
         Ok(_) => panic!("a non-LandXML .xml should fail"),
     };
@@ -297,7 +297,7 @@ fn landxml_rejects_other_xml() {
 #[test]
 fn closed_formats_explain() {
     for f in ["x.dgn", "x.rvt", "x.blend", "x.skp"] {
-        let e = match load_any(f, &|_, _| {}) { Err(e) => e, Ok(_) => panic!("{f} should fail") };
+        let e = match load_any(f, &|_, _| {}, None) { Err(e) => e, Ok(_) => panic!("{f} should fail") };
         assert!(e.contains("Export") || e.contains("export"), "{f}: {e}");
     }
 }
@@ -344,7 +344,7 @@ fn profile_load() {
             *l = (s.to_string(), now);
         }
     };
-    let raw = bimrust::load_any(&p, &prog).unwrap();
+    let raw = bimrust::load_any(&p, &prog, None).unwrap();
     let l = last.borrow().clone();
     eprintln!("{:>7.3} s  {}", t0.elapsed().as_secs_f64() - l.1, l.0);
     let t1 = std::time::Instant::now();

@@ -731,6 +731,9 @@ pub struct App {
     pub pending_drawing_available_layers: Vec<String>,
     /// show the layer selection dialog for DWG/DXF
     pub show_drawing_layer_dialog: bool,
+    /// import a drawing into 3D with all layers (skip the layer dialog) - set when
+    /// "Bring into 3D" is clicked in the 2D preview window
+    pub pending_drawing_import_all: bool,
     /// the download of the ambientCG professional library (CC0) in progress
     pub pro_lib_job: Option<std::sync::Arc<std::sync::Mutex<crate::pro_materials::Progress>>>,
     /// the notification history (the bell in the status bar): (when, error, message) and how many were seen
@@ -1144,6 +1147,7 @@ impl App {
             pending_drawing_path: None,
             pending_drawing_available_layers: Vec::new(),
             show_drawing_layer_dialog: false,
+            pending_drawing_import_all: false,
             pro_lib_job: None,
             notes: Vec::new(),
             notes_seen: 0,

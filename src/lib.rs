@@ -77,10 +77,11 @@ pub mod web;
 
 use model::{Model, RawModel};
 
-/// Loads a model by file extension.
-pub fn load_any(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
+/// Loads a model by file extension. `layer_filter`: when set, only entities on the listed layers
+/// are included for DWG/DXF drawings (the "Bring into 3D" layer selection).
+pub fn load_any(path: &str, progress: &dyn Fn(f32, &str), layer_filter: Option<&[String]>) -> Result<RawModel, String> {
     let ext = formats::ext_of(path);
-    let r = load_by_ext(path, &ext, progress);
+    let r = load_by_ext(path, &ext, progress, layer_filter);
     // Plant 3D gratings are saved in DWG only as a flat rectangle (the bars are generated on display):
     // we give them thickness, so they are visible from any angle - for all sources (native DWG, .bimc add-in, NWC)
     r.map(|mut m| {
@@ -108,7 +109,7 @@ pub fn load_any(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, St
     })
 }
 
-fn load_by_ext(path: &str, ext: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
+fn load_by_ext(path: &str, ext: &str, progress: &dyn Fn(f32, &str), layer_filter: Option<&[String]>) -> Result<RawModel, String> {
     match ext {
         "bimc" => bimc::read(path).map(|mut m| {
             // sent from AutoCAD / Plant 3D: the complete properties from the project database (Piping.dcf)
@@ -126,13 +127,13 @@ fn load_by_ext(path: &str, ext: &str, progress: &dyn Fn(f32, &str)) -> Result<Ra
         "stl" => formats::load_stl(path, progress),
         "ply" => formats::load_ply(path, progress),
         "landxml" | "xml" => landxml::load_landxml(path, progress),
-        "dxf" => formats::load_dxf(path, progress),
+        "dxf" => formats::load_dxf(path, progress, layer_filter),
         // Revit: the built-in pure-Rust reader first; if it cannot read the file, the installed Navisworks
         "rvt" => rvt_import::load_rvt(path, progress).or_else(|e| {
             progress(0.05, "Trying Navisworks");
             formats::convert_navisworks(path, progress).map_err(|n| format!("{e}.\n\nThrough Navisworks: {n}"))
         }),
-        "dwg" => formats::convert_dwg(path, progress),
+        "dwg" => formats::convert_dwg(path, progress, layer_filter),
         "step" | "stp" | "iges" | "igs" | "brep" | "brp" => formats::load_cad(path, progress),
         "fcstd" => fcstd::load_fcstd(path, progress),
         "3mf" => open_formats::load_3mf(path, progress),

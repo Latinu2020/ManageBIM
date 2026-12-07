@@ -192,7 +192,7 @@ fn web_viewer_carries_the_issues_and_reads_the_site_notes_back() {
 fn export_sample_web_viewer_with_issues() {
     use bimrust::markup::{RedKind, Redline};
     let p = "samples/Block_A_Architecture_Structure.ifc";
-    let raw = bimrust::load_any(p, &|_, _| {}).unwrap();
+    let raw = bimrust::load_any(p, &|_, _| {}, None).unwrap();
     let m = bimrust::build_model(raw, p, glam::DVec3::ZERO);
     let items: Vec<(&Model, &Element)> = m.elements.iter().filter(|e| e.tri_count > 0).map(|e| (&m, e)).collect();
     let c = m.aabb;
@@ -275,7 +275,7 @@ fn export_sample_web_viewer_with_issues() {
 fn export_sample_web_viewer() {
     // the .bimc cache (with the window openings already cut), if it exists; otherwise the IFC
     let p = "samples/Block_A_Architecture_Structure.ifc";
-    let raw = bimrust::load_any(p, &|_, _| {}).unwrap();
+    let raw = bimrust::load_any(p, &|_, _| {}, None).unwrap();
     let m = bimrust::build_model(raw, p, glam::DVec3::ZERO);
     let items: Vec<(&Model, &Element)> = m.elements.iter().filter(|e| e.tri_count > 0).map(|e| (&m, e)).collect();
     let (html, _) = bimrust::web::html(&items, "Block A", "2026-11-19");
@@ -671,7 +671,7 @@ fn navisworks_xml_keeps_viewpoint_folders() {
 
 #[test]
 fn ifc_openings_are_cut_from_walls() {
-    let raw = bimrust::load_any("tests/data/wall_opening.ifc", &|_, _| {}).unwrap();
+    let raw = bimrust::load_any("tests/data/wall_opening.ifc", &|_, _| {}, None).unwrap();
     let m = bimrust::build_model(raw, "tests/data/wall_opening.ifc", glam::DVec3::ZERO);
     let wall = m.elements.iter().find(|e| e.name == "Wall 1").expect("wall");
     let o = m.aabb.min; // the model is recentred: coordinates relative to the origin
@@ -693,7 +693,7 @@ fn ifc_openings_are_cut_from_walls() {
 
 #[test]
 fn ifc_systems_classifications_and_georeference() {
-    let raw = bimrust::load_any("tests/data/wall_opening.ifc", &|_, _| {}).unwrap();
+    let raw = bimrust::load_any("tests/data/wall_opening.ifc", &|_, _| {}, None).unwrap();
     let m = bimrust::build_model(raw, "tests/data/wall_opening.ifc", glam::DVec3::ZERO);
     let wall = m.elements.iter().find(|e| e.name == "Wall 1").unwrap();
     let prop = |g: &str, n: &str| wall.props.iter().find(|p| p.group == g && p.name == n).map(|p| p.value.clone());
@@ -863,7 +863,7 @@ fn romanian_interface_toggle() {
 #[test]
 fn user_params_apply_replace_and_remove() {
     use bimrust::app::{apply_user_params, user_key, UserParam};
-    let raw = bimrust::load_any("tests/data/wall_opening.ifc", &|_, _| {}).expect("ifc");
+    let raw = bimrust::load_any("tests/data/wall_opening.ifc", &|_, _| {}, None).expect("ifc");
     let mut m = bimrust::model::Model::from_raw(raw, "wall.ifc".into(), "tests/data/wall_opening.ifc".into(), glam::DVec3::ZERO);
     let k0 = user_key(&m.elements[0], 0);
     let p = |name: &str, value: &str| UserParam { model: "wall.ifc".into(), key: k0.clone(), name: name.into(), value: value.into(), group: "User".into() };
@@ -884,7 +884,7 @@ fn user_params_apply_replace_and_remove() {
 fn user_override_keeps_and_restores_originals() {
     use bimrust::app::{apply_user_params_shadow, user_key, UserParam, UserShadow};
     use bimrust::model::Prop;
-    let raw = bimrust::load_any("tests/data/wall_opening.ifc", &|_, _| {}).expect("ifc");
+    let raw = bimrust::load_any("tests/data/wall_opening.ifc", &|_, _| {}, None).expect("ifc");
     let mut m = bimrust::model::Model::from_raw(raw, "wall.ifc".into(), "tests/data/wall_opening.ifc".into(), glam::DVec3::ZERO);
     // a second wall (a copy, another GUID) to see that it is not touched
     let mut e1 = m.elements[0].clone();
@@ -939,7 +939,7 @@ fn clash_severity_and_templates() {
 /// Quick checks: the duplicate and the doubled GUID are found, normal elements pass.
 #[test]
 fn quick_checks_find_duplicates() {
-    let raw = bimrust::load_any("tests/data/wall_opening.ifc", &|_, _| {}).expect("ifc");
+    let raw = bimrust::load_any("tests/data/wall_opening.ifc", &|_, _| {}, None).expect("ifc");
     let mut m = bimrust::model::Model::from_raw(raw, "w.ifc".into(), "w".into(), glam::DVec3::ZERO);
     let n = m.elements.len();
     // the same element copied (same GUID, same geometry)
@@ -993,9 +993,9 @@ fn schedule_xml_and_sun_position() {
 /// Compare on parameters: the changed properties, with old and new values, grouped by parameter.
 #[test]
 fn compare_lists_changed_parameters() {
-    let raw = bimrust::load_any("tests/data/wall_opening.ifc", &|_, _| {}).expect("ifc");
+    let raw = bimrust::load_any("tests/data/wall_opening.ifc", &|_, _| {}, None).expect("ifc");
     let a = bimrust::model::Model::from_raw(raw, "a.ifc".into(), "a".into(), glam::DVec3::ZERO);
-    let raw = bimrust::load_any("tests/data/wall_opening.ifc", &|_, _| {}).expect("ifc");
+    let raw = bimrust::load_any("tests/data/wall_opening.ifc", &|_, _| {}, None).expect("ifc");
     let mut b = bimrust::model::Model::from_raw(raw, "b.ifc".into(), "b".into(), glam::DVec3::ZERO);
     let i = b.elements.iter().position(|e| !e.props.is_empty() && !e.guid.is_empty()).unwrap();
     let old = b.elements[i].props[0].value.clone();

@@ -392,7 +392,7 @@ fn a_drawing_comes_into_the_3d_model_with_its_lines_texts_and_properties() {
     .unwrap();
     let p = dir().join("lines3d.dwg");
     std::fs::write(&p, DwgWriter::write_to_vec(&doc).unwrap()).unwrap();
-    let raw = bimrust::load_any(&p.to_string_lossy(), &|_, _| {}).unwrap();
+    let raw = bimrust::load_any(&p.to_string_lossy(), &|_, _| {}, None).unwrap();
     let lines = raw.lines.as_ref().expect("the drawing keeps its lines");
     // millimetres -> metres, the line flat on Z = 0
     let line_el = raw
@@ -489,12 +489,12 @@ fn a_2d_only_drawing_opens_as_a_model() {
     }
     let p = dir().join("only2d.dwg");
     std::fs::write(&p, DwgWriter::write_to_vec(&doc).unwrap()).unwrap();
-    let raw = bimrust::load_any(&p.to_string_lossy(), &|_, _| {}).unwrap();
+    let raw = bimrust::load_any(&p.to_string_lossy(), &|_, _| {}, None).unwrap();
     assert_eq!(raw.elements.len(), 10);
     assert_eq!(raw.lines.as_ref().map(|l| l.segs.len()), Some(10));
     let p = dir().join("only2d.dxf");
     std::fs::write(&p, DxfWriter::new(&doc).write_to_vec().unwrap()).unwrap();
-    let raw = bimrust::load_any(&p.to_string_lossy(), &|_, _| {}).unwrap();
+    let raw = bimrust::load_any(&p.to_string_lossy(), &|_, _| {}, None).unwrap();
     assert_eq!(
         raw.lines.as_ref().map(|l| l.segs.len()),
         Some(10),
@@ -523,7 +523,7 @@ fn lines_and_texts_of_a_drawing_can_be_picked() {
     doc.add_entity(EntityType::Text(t)).unwrap();
     let p = dir().join("pick.dwg");
     std::fs::write(&p, DwgWriter::write_to_vec(&doc).unwrap()).unwrap();
-    let raw = bimrust::load_any(&p.to_string_lossy(), &|_, _| {}).unwrap();
+    let raw = bimrust::load_any(&p.to_string_lossy(), &|_, _| {}, None).unwrap();
     let o = raw.center();
     let model = Arc::new(bimrust::build_model(raw, "pick.dwg", o));
     let line_e = model

@@ -76,7 +76,7 @@ fn real_plant3d_model_roundtrip_and_smaller() {
         eprintln!("sample project not found - skipped");
         return;
     }
-    let raw = bimrust::load_any(&dwg.to_string_lossy(), &|_, _| {}).unwrap();
+    let raw = bimrust::load_any(&dwg.to_string_lossy(), &|_, _| {}, None).unwrap();
     let v3 = bimc::encode(&raw);
     let v2 = bimc::encode_v2(&raw, 4096);
     let a = bimc::decode(&v3).unwrap();

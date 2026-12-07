@@ -10,8 +10,8 @@
   powershell -ExecutionPolicy Bypass -File tools\test-mcp.ps1 -Exe D:\dist\ManageBIM.exe -Model C:\models\house.ifc
 #>
 param(
-    [string]$Exe = (Join-Path (Split-Path -Parent $PSScriptRoot) 'target\release\ManageBIM.exe'),
-    [string]$Model = (Join-Path (Split-Path -Parent $PSScriptRoot) 'tests\fixtures\demo_arhitectura.ifc'),
+    [string]$Exe = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'target\release\ManageBIM.exe'),
+    [string]$Model = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'tests\fixtures\demo_arhitectura.ifc'),
     [string]$Catalog = '',
     [int]$Port = 8768,
     [int]$TimeoutSec = 120,
@@ -21,7 +21,7 @@ $ErrorActionPreference = 'Stop'
 if (-not (Test-Path $Exe)) { throw "Executable not found: $Exe" }
 if (-not (Test-Path $Model)) { throw "Model not found: $Model" }
 
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $profile = Join-Path $Out 'profile'
 $appdata = Join-Path $profile 'AppData\Roaming'
 $local = Join-Path $profile 'AppData\Local'

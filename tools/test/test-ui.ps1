@@ -8,7 +8,7 @@
   powershell -ExecutionPolicy Bypass -File tools\test-ui.ps1
 #>
 param(
-    [string]$Exe = (Join-Path (Split-Path -Parent $PSScriptRoot) 'target\release\ManageBIM.exe'),
+    [string]$Exe = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'target\release\ManageBIM.exe'),
     [string]$Out = (Join-Path $env:TEMP 'bim-ui-test'),
     [int]$TimeoutSec = 30
 )

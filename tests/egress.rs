@@ -90,7 +90,7 @@ fn demo_block_a() {
     let mut ids = Vec::new();
     for (k, f) in ["Block_A_Architecture_Structure.ifc", "Block_A_MEP.ifc"].iter().enumerate() {
         let p = format!("{root}/samples/{f}");
-        let raw = bimrust::load_any(&p, &|_, _| {}).expect("load");
+        let raw = bimrust::load_any(&p, &|_, _| {}, None).expect("load");
         let m = bimrust::build_model(raw, &p, DVec3::ZERO);
         for e in 0..m.elements.len() as u32 {
             ids.push(ElemId { m: k as u32, e });

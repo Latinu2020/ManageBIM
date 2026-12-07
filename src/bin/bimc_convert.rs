@@ -23,7 +23,7 @@ fn main() -> ExitCode {
     let mut failed = 0;
     for (src, dst) in jobs {
         let t = std::time::Instant::now();
-        match bimrust::load_any(&src, &|_, _| {}).and_then(|raw| {
+        match bimrust::load_any(&src, &|_, _| {}, None).and_then(|raw| {
             let n = raw.elements.len();
             bimrust::bimc::write(&raw, &dst).map(|bytes| (n, bytes))
         }) {

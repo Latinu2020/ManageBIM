@@ -36,7 +36,7 @@
   Also signs the Revit / AutoCAD add-in DLLs in installers\payload before the build.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -RequireSign -SignPayload
+  powershell -ExecutionPolicy Bypass -File tools\build\build-release.ps1 -RequireSign -SignPayload
 #>
 [CmdletBinding()]
 param(
@@ -48,7 +48,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot          # the ManageBIM-source folder
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)   # the ManageBIM-source folder
 $release = Join-Path $root 'target\release'
 $dist = Join-Path $root 'dist\ManageBIM-Windows-x64'
 $pkg = Join-Path $dist 'ManageBIM'
@@ -200,7 +200,7 @@ $occt = Join-Path $release 'occt'
 if (Test-Path (Join-Path $occt 'mbocct.dll')) {
     Copy-Item $occt (Join-Path $pkg 'occt') -Recurse
     Invoke-Sign @(Get-ChildItem (Join-Path $pkg 'occt') -Filter '*.dll' | Where-Object { $_.Name -like 'TK*' -or $_.Name -eq 'mbocct.dll' } | ForEach-Object FullName)
-} else { Write-Warning 'OpenCascade runtime missing (run tools\build-occt.ps1 before the release build) - STEP / IGES / BREP / FCStd and DWG solids will not open.' }
+} else { Write-Warning 'OpenCascade runtime missing (run tools\build\build-occt.ps1 before the release build) - STEP / IGES / BREP / FCStd and DWG solids will not open.' }
 $samples = Join-Path $root 'samples'
 if (Test-Path $samples) { Copy-Item $samples (Join-Path $pkg 'examples') -Recurse }
 

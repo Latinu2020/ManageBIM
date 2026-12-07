@@ -9,7 +9,7 @@ fn main() {
     let mut origin = None;
     for (i, f) in files.iter().enumerate() {
         let p = d.join(f).to_string_lossy().to_string();
-        let raw = bimrust::load_any(&p, &|_, _| {}).unwrap();
+        let raw = bimrust::load_any(&p, &|_, _| {}, None).unwrap();
         let o = *origin.get_or_insert(raw.center());
         let m = Arc::new(bimrust::build_model(raw, &p, o));
         app.push_slot();

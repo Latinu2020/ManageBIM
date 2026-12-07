@@ -200,7 +200,7 @@ fn plant3d_objects_place_catalog_blocks() {
     assert!(objs.iter().all(|o| o.handle != h_weld));
 
     // --- the complete model (DWG -> DXF -> elements)
-    let m = formats::convert_dwg_doc(doc, "plant3d_test.dwg", &|_, _| {}).unwrap_or_else(|e| panic!("{e}"));
+    let m = formats::convert_dwg_doc(doc, "plant3d_test.dwg", &|_, _| {}, None).unwrap_or_else(|e| panic!("{e}"));
     assert!(!m.warnings.iter().any(|w| w.contains("Plant 3D")), "{:?}", m.warnings);
     assert!(m.info.iter().any(|(k, v)| k == "Plant 3D objects" && v.starts_with("5 shown")), "{:?}", m.info);
     assert!(m.elements.iter().all(|e| e.guid != h_weld), "a weld without geometry gets no element");
@@ -283,7 +283,7 @@ fn sample_project_plant3d() {
             eprintln!("skipping {} (sample or OpenCascade missing)", p.display());
             continue;
         }
-        let m = formats::convert_dwg_native(&p.to_string_lossy(), &|_, _| {}).unwrap_or_else(|e| panic!("{file}: {e}"));
+        let m = formats::convert_dwg_native(&p.to_string_lossy(), &|_, _| {}, None).unwrap_or_else(|e| panic!("{file}: {e}"));
         let n = m.elements.iter().filter(|e| e.props.iter().any(|q| q.name == "Entity" && q.value.starts_with("ACPP"))).count();
         assert!(n >= min_objects, "{file}: {n} Plant 3D elements");
         for c in classes {
@@ -297,7 +297,7 @@ fn sample_project_plant3d() {
         if !p.is_file() || !occt::BUILT_WITH_OCCT {
             continue;
         }
-        let m = formats::convert_dwg_native(&p.to_string_lossy(), &|_, _| {}).unwrap_or_else(|e| panic!("{file}: {e}"));
+        let m = formats::convert_dwg_native(&p.to_string_lossy(), &|_, _| {}, None).unwrap_or_else(|e| panic!("{file}: {e}"));
         let n = m.elements.iter().filter(|e| e.props.iter().any(|q| q.name == "Entity" && q.value.starts_with("ACPP"))).count();
         assert!(n >= min_objects, "{file}: {n} Plant 3D elements");
         assert!(m.warnings.iter().any(|w| w.contains("recovery mode")), "{file}: {:?}", m.warnings);
@@ -319,7 +319,7 @@ fn plant3d_project_database_properties() {
     let mesh: Vec<DVec3> = ring(200.0).chain(ring(1000.0)).collect();
     let h_pipe = plant(&mut doc, "ACPPPIPE", "P", Color::ByLayer, vec![(8, pts(&[2, 9], &mesh))], &[]);
     let h_other = plant(&mut doc, "ACPPPIPE", "P", Color::ByLayer, vec![(8, pts(&[2, 9], &mesh.iter().map(|p| *p + DVec3::Y * 500.0).collect::<Vec<_>>()))], &[]);
-    let mut m = formats::convert_dwg_doc(doc, "line.dwg", &|_, _| {}).unwrap_or_else(|e| panic!("{e}"));
+    let mut m = formats::convert_dwg_doc(doc, "line.dwg", &|_, _| {}, None).unwrap_or_else(|e| panic!("{e}"));
 
     // the project folder: Piping.dcf + Plant_3D_Models\Area_9\line.dwg
     let root = std::env::temp_dir().join(format!("mb_plantdb_test_{}", std::process::id()));

@@ -3,7 +3,7 @@
 //! ManageBIM.exe does not depend on OCCT at startup - it loads mbocct.dll at runtime, when you
 //! open a STEP / IGES / BREP.
 //!
-//! OCCT is looked up in: %OCCT_DIR% or third_party\occt (see tools\build-occt.ps1). If missing,
+//! OCCT is looked up in: %OCCT_DIR%, tools\third_party\occt or third_party\occt (see tools\build\build-occt.ps1). If missing,
 //! the build continues (the STEP / IGES / BREP / FCStd readers report "OCCT runtime not found").
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -92,7 +92,12 @@ fn occt() {
         return;
     }
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
-    let occt = std::env::var_os("OCCT_DIR").map(PathBuf::from).unwrap_or_else(|| manifest.join("third_party").join("occt"));
+    let occt = std::env::var_os("OCCT_DIR").map(PathBuf::from).unwrap_or_else(|| {
+        // build-occt.ps1 installs under tools\third_party; older releases used the repo-root folder
+        let root = manifest.join("third_party").join("occt");
+        let tools = manifest.join("tools").join("third_party").join("occt");
+        if locate(&tools).is_some() { tools } else { root }
+    });
     println!("cargo:rerun-if-changed={}", occt.join("VERSION.txt").display());
     let Some((inc, lib, bin)) = locate(&occt) else {
         println!("cargo:warning=OpenCascade not found in {} - native STEP / IGES / BREP disabled. Run tools\\build-occt.ps1.", occt.display());

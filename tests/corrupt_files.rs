@@ -136,7 +136,7 @@ fn e57_sample_reads_back() {
 
 /// A binary glTF (.glb) written by ManageBIM's own exporter from a small IFC.
 fn glb_sample() -> Vec<u8> {
-    let raw = load_any("tests/data/wall_opening.ifc", &|_, _| {}).expect("test IFC");
+    let raw = load_any("tests/data/wall_opening.ifc", &|_, _| {}, None).expect("test IFC");
     let m = build_model(raw, "wall_opening.ifc", glam::DVec3::ZERO);
     let items: Vec<gltf_export::Item> = m
         .elements
@@ -208,7 +208,7 @@ fn corrupt_files_never_panic() {
                     let _ = e57::read(&path, &|_, _| {});
                     return;
                 }
-                let raw = if path.ends_with(".bimc") { bimc::read(&path) } else { load_any(&path, &|_, _| {}) };
+                let raw = if path.ends_with(".bimc") { bimc::read(&path) } else { load_any(&path, &|_, _| {}, None) };
                 if let Ok(raw) = raw {
                     let _ = build_model(raw, &path, glam::DVec3::ZERO);
                 }
@@ -241,5 +241,5 @@ fn one_file() {
         let _ = e57::read(&p, &|_, _| {});
         return;
     }
-    let _ = load_any(&p, &|_, _| {}).map(|raw| build_model(raw, &p, glam::DVec3::ZERO));
+    let _ = load_any(&p, &|_, _| {}, None).map(|raw| build_model(raw, &p, glam::DVec3::ZERO));
 }

@@ -35,8 +35,8 @@ fn grid(raw: &RawModel, n: usize, dx: f64, dy: f64) -> RawModel {
 fn large_federated_scene() {
     let n: usize = std::env::var("MB_COPIES").ok().and_then(|s| s.parse().ok()).unwrap_or(24);
     let t = Instant::now();
-    let arch = bimrust::load_any("samples/Block_A_Architecture_Structure.ifc", &|_, _| {}).expect("arch");
-    let mep = bimrust::load_any("samples/Block_A_MEP.ifc", &|_, _| {}).expect("mep");
+    let arch = bimrust::load_any("samples/Block_A_Architecture_Structure.ifc", &|_, _| {}, None).expect("arch");
+    let mep = bimrust::load_any("samples/Block_A_MEP.ifc", &|_, _| {}, None).expect("mep");
     println!("demo IFC parsed: {:.2} s", t.elapsed().as_secs_f64());
     // the building size -> the grid step
     let mut lo = DVec3::splat(f64::MAX);

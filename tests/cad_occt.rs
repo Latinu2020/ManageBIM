@@ -10,7 +10,7 @@ fn load(f: &str) -> Option<RawModel> {
         return None;
     }
     assert!(occt::available(), "OCCT built but not loadable: {:?}", occt::status());
-    Some(load_any(&format!("tests/fixtures/cad/{f}"), &|_, _| {}).unwrap_or_else(|e| panic!("{f}: {e}")))
+    Some(load_any(&format!("tests/fixtures/cad/{f}"), &|_, _| {}, None).unwrap_or_else(|e| panic!("{f}: {e}")))
 }
 
 fn bbox(tris: &[[DVec3; 3]]) -> (DVec3, DVec3) {
@@ -160,7 +160,7 @@ fn unicode_path() {
     std::fs::create_dir_all(&dir).unwrap();
     let p = dir.join("piesÄƒ.stp");
     std::fs::copy("tests/fixtures/cad/asm_m.step", &p).unwrap();
-    let m = load_any(&p.to_string_lossy(), &|_, _| {}).unwrap();
+    let m = load_any(&p.to_string_lossy(), &|_, _| {}, None).unwrap();
     assert_eq!(m.elements.len(), 1);
     let _ = std::fs::remove_dir_all(&dir);
 }

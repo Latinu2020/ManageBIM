@@ -107,6 +107,10 @@ impl eframe::App for App {
     /// normal shutdown: no recovery offer on the next start
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.autosave.finish();
+        if self.settings.clear_recent_on_exit {
+            self.settings.recent.clear();
+            self.settings.save();
+        }
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
@@ -577,7 +581,11 @@ impl App {
                     if ui.button("Import").clicked() {
                         self.pending_drawing_layers = Some(selected.into_iter().collect());
                         self.show_drawing_layer_dialog = false;
-                        // trigger the actual load on next frame
+                        // trigger the actual load with the chosen layer filter
+                        if let Some(path) = self.pending_drawing_path.take() {
+                            self.open_path(&path, true);
+                        }
+                        self.pending_drawing_available_layers.clear();
                     }
                     if ui.button("Cancel").clicked() {
                         self.show_drawing_layer_dialog = false;

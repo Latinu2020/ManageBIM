@@ -15,7 +15,7 @@ impl App {
         let mut open = true;
         let mut pick = false;
         let mut bring = false;
-        egui::Window::new("📐 2D CAD preview (DWG / DXF)").id(egui::Id::new("cad2d_win")).open(&mut open).default_size([900.0, 600.0]).min_width(480.0).min_height(320.0).resizable(true).collapsible(false).show(ctx, |ui| {
+        egui::Window::new("📐 2D CAD preview (DWG / DXF)").id(egui::Id::new("cad2d_win")).open(&mut open).default_size([900.0, 600.0]).min_width(320.0).min_height(240.0).resizable(true).collapsible(false).show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 if ui.button("📂 Open DWG / DXF…").on_hover_text("Look at a drawing before bringing it in").clicked() {
                     pick = true;
@@ -48,53 +48,77 @@ impl App {
                 return;
             };
             ui.separator();
-            ui.horizontal_top(|ui| {
-                // ---- layers
-                ui.vertical(|ui| {
-                    ui.set_width(190.0);
-                    ui.strong(format!("Layers ({})", d.layers.len()));
-                    ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut self.cad2d.filter).hint_text("Filter…").desired_width(80.0));
-                        if ui.small_button("All").clicked() {
-                            self.cad2d.layer_on.iter_mut().for_each(|b| *b = true);
+            // Layout with explicit rectangles: a `horizontal()` would constrain every child to a
+            // single row, so the drawing area would stay small and would not grow on resize.
+            let avail = ui.available_size();
+            let top = ui.cursor().top();
+            let row_h = (avail.y - 22.0).max(120.0); // room for the status line
+            let layers_w = 190.0;
+            let gap = 8.0;
+            let draw_w = (avail.x - layers_w - gap).max(120.0);
+
+            // ---- layers column (left, fixed width, full available height).
+            // Everything lives inside ONE ScrollArea: widgets placed outside it would overflow
+            // the window's content rect and force egui to grow the window on every frame.
+            let layers_rect = egui::Rect::from_min_size(
+                egui::pos2(ui.cursor().min.x, top),
+                egui::vec2(layers_w, row_h),
+            );
+            ui.allocate_new_ui(egui::UiBuilder::new().max_rect(layers_rect), |ui| {
+                ui.strong(format!("Layers ({})", d.layers.len()));
+                ui.horizontal(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut self.cad2d.filter).hint_text("Filter…").desired_width(80.0));
+                    if ui.small_button("All").clicked() {
+                        self.cad2d.layer_on.iter_mut().for_each(|b| *b = true);
+                    }
+                    if ui.small_button("None").clicked() {
+                        self.cad2d.layer_on.iter_mut().for_each(|b| *b = false);
+                    }
+                });
+                let f = self.cad2d.filter.to_lowercase();
+                egui::ScrollArea::vertical().id_salt("cad2d_layers").max_height(row_h).show(ui, |ui| {
+                    for (i, l) in d.layers.iter().enumerate() {
+                        if l.segs == 0 || (!f.is_empty() && !l.name.to_lowercase().contains(&f)) {
+                            continue;
                         }
-                        if ui.small_button("None").clicked() {
-                            self.cad2d.layer_on.iter_mut().for_each(|b| *b = false);
-                        }
-                    });
-                    let f = self.cad2d.filter.to_lowercase();
-                    egui::ScrollArea::vertical().id_salt("cad2d_layers").max_height(ui.available_height() - 80.0).show(ui, |ui| {
-                        for (i, l) in d.layers.iter().enumerate() {
-                            if l.segs == 0 || (!f.is_empty() && !l.name.to_lowercase().contains(&f)) {
-                                continue;
+                        ui.horizontal(|ui| {
+                            if let Some(on) = self.cad2d.layer_on.get_mut(i) {
+                                ui.checkbox(on, "");
                             }
-                            ui.horizontal(|ui| {
-                                if let Some(on) = self.cad2d.layer_on.get_mut(i) {
-                                    ui.checkbox(on, "");
-                                }
-                                let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
-                                ui.painter().rect_filled(r, 2.0, Color32::from_rgb(l.rgb[0], l.rgb[1], l.rgb[2]));
-                                ui.label(RichText::new(format!("{} ({})", l.name, l.segs)).small());
-                            });
-                        }
-                    });
+                            let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
+                            ui.painter().rect_filled(r, 2.0, Color32::from_rgb(l.rgb[0], l.rgb[1], l.rgb[2]));
+                            ui.label(RichText::new(format!("{} ({})", l.name, l.segs)).small());
+                        });
+                    }
                     ui.separator();
                     for (k, n) in d.counts.iter().take(8) {
                         ui.label(RichText::new(format!("{k}: {n}")).small().weak());
                     }
                 });
-                ui.separator();
-                // ---- the drawing
-                ui.vertical(|ui| {
-                    let size = ui.available_size() - egui::vec2(0.0, 22.0);
-                    let (area, resp) = ui.allocate_exact_size(size.max(egui::vec2(120.0, 120.0)), Sense::click_and_drag());
-                    self.cad2d_draw(ui, &d, area, &resp);
-                    let st = &self.cad2d;
-                    ui.label(RichText::new(format!("{} segments · {} texts · drawn {} in {:.1} ms{}", d.segs.len(), d.texts.len(), st.drawn, st.ms, if d.warnings.is_empty() { String::new() } else { format!(" · ⚠ {}", d.warnings[0]) })).small().weak());
-                });
             });
+
+            // ---- drawing column (right, takes the remaining width and height)
+            let draw_rect = egui::Rect::from_min_size(
+                egui::pos2(ui.cursor().min.x + layers_w + gap, top),
+                egui::vec2(draw_w, row_h),
+            );
+            let resp = ui.interact(draw_rect, ui.id().with("cad2d_canvas"), Sense::click_and_drag());
+            self.cad2d_draw(ui, &d, draw_rect, &resp);
+            let st = &self.cad2d;
+            // status painted directly (no widget -> does not grow the window content rect)
+            ui.painter_at(egui::Rect::from_min_size(
+                egui::pos2(draw_rect.min.x, draw_rect.max.y + 2.0),
+                egui::vec2(draw_w, 18.0),
+            )).text(
+                egui::pos2(draw_rect.min.x, draw_rect.max.y + 4.0),
+                egui::Align2::LEFT_TOP,
+                format!("{} segments · {} texts · drawn {} in {:.1} ms{}", d.segs.len(), d.texts.len(), st.drawn, st.ms, if d.warnings.is_empty() { String::new() } else { format!(" · ⚠ {}", d.warnings[0]) }),
+                egui::FontId::proportional(11.0),
+                ui.visuals().weak_text_color(),
+            );
         });
         if bring {
+            self.pending_drawing_import_all = true;
             let path = self.cad2d.path.clone();
             self.open_path(&path, true);
         }

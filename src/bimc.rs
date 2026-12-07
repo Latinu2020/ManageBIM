@@ -867,6 +867,9 @@ pub fn decode(data: &[u8]) -> Result<RawModel, String> {
 /// `decode` with a triangle budget: for a chunked (v2) file bigger than the budget every element gets a cap and the
 /// ones above it are simplified while they are read, so the whole model is never in memory. Other layouts: full detail.
 pub fn decode_budget(data: &[u8], budget: Option<usize>) -> Result<RawModel, String> {
+    // The MBXT trailer (stamp + drawing lines) sits after the compressed model. Strip it before
+    // LZ4/DEFLATE: a block decoder would otherwise read those bytes as more compressed data.
+    let data = xt_strip(data);
     if data.len() < 8 || &data[0..4] != MAGIC {
         return Err("Not a ManageBIM cache file (.bimc).".into());
     }
@@ -966,12 +969,27 @@ pub fn write(raw: &RawModel, path: &str) -> Result<usize, String> {
 /// model was loading then does not match the cache, so the next open reads the new file instead of the old cache.
 pub fn write_stamped(raw: &RawModel, path: &str, stamp: Option<(u64, u64)>) -> Result<usize, String> {
     let bytes = encode(raw);
-    let tmp = format!("{path}.tmp");
-    std::fs::write(&tmp, &bytes).map_err(|e| format!("Cannot write {path}: {e}"))?;
-    std::fs::rename(&tmp, path).map_err(|e| format!("Cannot write {path}: {e}"))?;
+    // write_lines() is called before this: keep its block from the previous trailer so the
+    // drawing's lines and texts are not lost when the model file is rewritten.
+    let mut blocks: Vec<(u8, Vec<u8>)> = xt_read(path)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(k, _)| *k == XT_LINES)
+        .collect();
     if let Some((size, mtime)) = stamp {
-        let _ = write_meta_stamp(path, size, mtime);
+        let mut b = Vec::with_capacity(META_LEN);
+        b.extend_from_slice(META_MAGIC);
+        b.push(META_VERSION);
+        b.extend_from_slice(&[0, 0, 0]);
+        b.extend_from_slice(&READER_VERSION.to_le_bytes());
+        b.extend_from_slice(&size.to_le_bytes());
+        b.extend_from_slice(&mtime.to_le_bytes());
+        blocks.push((XT_STAMP, b));
     }
+    let full = xt_append(bytes.clone(), &blocks);
+    let tmp = format!("{path}.tmp");
+    std::fs::write(&tmp, &full).map_err(|e| format!("Cannot write {path}: {e}"))?;
+    std::fs::rename(&tmp, path).map_err(|e| format!("Cannot write {path}: {e}"))?;
     Ok(bytes.len())
 }
 
@@ -1049,10 +1067,15 @@ pub fn write_lines(l: &crate::model::RawLines, cache: &str) -> Result<(), String
         u32le(&mut b, t.text.len() as u32);
         b.extend_from_slice(t.text.as_bytes());
     }
-    let path = format!("{cache}.lines");
-    let tmp = format!("{path}.tmp");
-    std::fs::write(&tmp, &b).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    // kept inside the .bimc trailer: no extra file next to the source. If the cache does not exist
+    // yet (standalone use / older callers), fall back to the old sidecar, which read_lines also finds.
+    if !std::path::Path::new(cache).is_file() {
+        let path = format!("{cache}.lines");
+        let tmp = format!("{path}.tmp");
+        std::fs::write(&tmp, &b).map_err(|e| e.to_string())?;
+        return std::fs::rename(&tmp, &path).map_err(|e| e.to_string());
+    }
+    xt_put(cache, XT_LINES, b)
 }
 
 /// The lines written by `write_lines`; None when there are none or the file is damaged.
@@ -1078,7 +1101,9 @@ pub fn read_lines(cache: &str) -> Option<crate::model::RawLines> {
             Some([c[0], c[1], c[2], c[3]])
         }
     }
-    let b = std::fs::read(format!("{cache}.lines")).ok()?;
+    // an old sidecar (if present) takes precedence; otherwise the lines are in the trailer
+    let b = std::fs::read(format!("{cache}.lines")).ok()
+        .or_else(|| xt_read(cache).and_then(|blocks| blocks.into_iter().find(|(k, _)| *k == XT_LINES).map(|(_, b)| b)))?;
     if !b.starts_with(b"MBLN1") {
         return None;
     }
@@ -1116,6 +1141,95 @@ pub fn read_lines(cache: &str) -> Option<crate::model::RawLines> {
     Some(l)
 }
 
+// ------------------------------------------------------------------ single-file extras (MBXT trailer)
+// The stamp and the drawing lines used to be written as `<cache>.meta` / `<cache>.lines` next to the
+// source file. They now live in a trailer appended to the .bimc itself, so opening a model leaves
+// exactly ONE cache file next to it. Old readers ignore the trailer; this reader also accepts the
+// old sidecar files, so existing caches keep working.
+
+const XT_MAGIC: &[u8; 4] = b"MBXT";
+const XT_STAMP: u8 = 1;
+const XT_LINES: u8 = 2;
+
+/// The model bytes without a trailing MBXT block.
+fn xt_strip(data: &[u8]) -> &[u8] {
+    if data.len() < 12 || &data[data.len() - 4..] != XT_MAGIC {
+        return data;
+    }
+    let Ok(len) = <[u8; 4]>::try_from(&data[data.len() - 8..data.len() - 4]) else {
+        return data;
+    };
+    let len = u32::from_le_bytes(len) as usize;
+    if len > data.len() - 12 {
+        return data;
+    }
+    &data[..data.len() - 12 - len]
+}
+
+/// Reads the blocks of the MBXT trailer at the end of a .bimc (None when there is none).
+fn xt_read(path: &str) -> Option<Vec<(u8, Vec<u8>)>> {
+    let d = std::fs::read(path).ok()?;
+    // ... | u32 body_len | body | u32 body_len | "MBXT"
+    if d.len() < 12 || &d[d.len() - 4..] != XT_MAGIC {
+        return None;
+    }
+    let len = u32::from_le_bytes(d[d.len() - 8..d.len() - 4].try_into().ok()?) as usize;
+    if len > d.len() - 12 {
+        return None;
+    }
+    let body = &d[d.len() - 8 - len..d.len() - 8];
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + 5 <= body.len() {
+        let kind = body[i];
+        let n = u32::from_le_bytes(body[i + 1..i + 5].try_into().ok()?) as usize;
+        i += 5;
+        if n > body.len() - i {
+            return None;
+        }
+        out.push((kind, body[i..i + n].to_vec()));
+        i += n;
+    }
+    Some(out)
+}
+
+/// Appends an MBXT trailer with `blocks` to raw model bytes.
+fn xt_append(mut d: Vec<u8>, blocks: &[(u8, Vec<u8>)]) -> Vec<u8> {
+    if d.len() >= 12 && &d[d.len() - 4..] == XT_MAGIC {
+        let len = u32::from_le_bytes(d[d.len() - 8..d.len() - 4].try_into().unwrap_or([0; 4])) as usize;
+        if len <= d.len() - 12 {
+            d.truncate(d.len() - 12 - len);
+        }
+    }
+    let mut body = Vec::new();
+    for (kind, data) in blocks {
+        body.push(*kind);
+        body.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        body.extend_from_slice(data);
+    }
+    d.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    d.extend_from_slice(&body);
+    d.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    d.extend_from_slice(XT_MAGIC);
+    d
+}
+
+/// Replaces the MBXT trailer of a .bimc with `blocks` (keeping the model bytes unchanged).
+fn xt_write(path: &str, blocks: &[(u8, Vec<u8>)]) -> Result<(), String> {
+    let d = xt_append(std::fs::read(path).map_err(|e| e.to_string())?, blocks);
+    let tmp = format!("{path}.tmp");
+    std::fs::write(&tmp, &d).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+/// Puts one block into the trailer, replacing any previous block of the same kind.
+fn xt_put(path: &str, kind: u8, data: Vec<u8>) -> Result<(), String> {
+    let mut blocks = xt_read(path).unwrap_or_default();
+    blocks.retain(|(k, _)| *k != kind);
+    blocks.push((kind, data));
+    xt_write(path, &blocks)
+}
+
 // ------------------------------------------------------------------ cache stamp
 
 /// The stamp written next to a cache (`<cache>.meta`): which reader wrote it and the source it was made from.
@@ -1151,15 +1265,15 @@ fn write_meta_stamp(cache: &str, size: u64, mtime: u64) -> Result<(), String> {
     b.extend_from_slice(&READER_VERSION.to_le_bytes());
     b.extend_from_slice(&size.to_le_bytes());
     b.extend_from_slice(&mtime.to_le_bytes());
-    let path = format!("{cache}.meta");
-    let tmp = format!("{path}.tmp");
-    std::fs::write(&tmp, &b).map_err(|e| format!("Cannot write {path}: {e}"))?;
-    std::fs::rename(&tmp, &path).map_err(|e| format!("Cannot write {path}: {e}"))
+    // kept inside the .bimc trailer: no extra file next to the source
+    xt_put(cache, XT_STAMP, b)
 }
 
-/// The stamp next to a cache; None when there is none or it is damaged (the cache is then rebuilt).
+/// The stamp in a cache's MBXT trailer (or the old .meta sidecar); None when damaged.
 fn read_meta(cache: &str) -> Option<CacheMeta> {
-    let b = std::fs::read(format!("{cache}.meta")).ok()?;
+    // an old sidecar (if present) takes precedence; otherwise the stamp is in the trailer
+    let b = std::fs::read(format!("{cache}.meta")).ok()
+        .or_else(|| xt_read(cache).and_then(|blocks| blocks.into_iter().find(|(k, _)| *k == XT_STAMP).map(|(_, b)| b)))?;
     if b.len() < META_LEN || &b[0..4] != META_MAGIC || b[4] != META_VERSION {
         return None;
     }

@@ -28,7 +28,7 @@ param(
     [string]$Test = ''
 )
 $ErrorActionPreference = 'Continue'
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $root
 $results = New-Object System.Collections.Generic.List[object]
 

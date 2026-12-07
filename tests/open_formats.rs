@@ -33,7 +33,7 @@ fn cityjson_building_with_attributes_semantics_and_parts() {
     let d = tmp("cj");
     let p = d.join("city.city.json");
     std::fs::write(&p, serde_json::to_vec(&doc).unwrap()).unwrap();
-    let m = load_any(&p.to_string_lossy(), &|_, _| {}).unwrap();
+    let m = load_any(&p.to_string_lossy(), &|_, _| {}, None).unwrap();
     let _ = std::fs::remove_dir_all(&d);
     assert_eq!(m.elements.len(), 2);
     let b = m.elements.iter().find(|e| e.guid == "B1").unwrap();
@@ -60,7 +60,7 @@ fn cityjson_seq_features() {
     let d = tmp("cjseq");
     let p = d.join("city.jsonl");
     std::fs::write(&p, text).unwrap();
-    let m = load_any(&p.to_string_lossy(), &|_, _| {}).unwrap();
+    let m = load_any(&p.to_string_lossy(), &|_, _| {}, None).unwrap();
     let _ = std::fs::remove_dir_all(&d);
     assert_eq!(m.elements.len(), 2);
     let b = m.elements.iter().find(|e| e.guid == "B").unwrap();
@@ -111,7 +111,7 @@ fn ifcjson_wall_geometry_and_pset() {
     let d = tmp("ifcjson");
     let p = d.join("wall.json");
     std::fs::write(&p, serde_json::to_vec(&doc).unwrap()).unwrap();
-    let m = load_any(&p.to_string_lossy(), &|_, _| {}).unwrap();
+    let m = load_any(&p.to_string_lossy(), &|_, _| {}, None).unwrap();
     let _ = std::fs::remove_dir_all(&d);
     let w = wall_of(&m);
     assert_eq!(w.guid, "2O2Fr$t4X7Zf8NOew3FLOH");
@@ -145,7 +145,7 @@ fn ifcxml_wall_geometry_and_pset() {
     let d = tmp("ifcxml");
     let p = d.join("wall.ifcxml");
     std::fs::write(&p, xml).unwrap();
-    let m = load_any(&p.to_string_lossy(), &|_, _| {}).unwrap();
+    let m = load_any(&p.to_string_lossy(), &|_, _| {}, None).unwrap();
     let _ = std::fs::remove_dir_all(&d);
     let w = wall_of(&m);
     let s = extent(w);
@@ -222,7 +222,7 @@ fn tiles_tileset_with_b3dm_batch_table() {
     });
     let p = d.join("tileset.json");
     std::fs::write(&p, serde_json::to_vec(&ts).unwrap()).unwrap();
-    let m = load_any(&p.to_string_lossy(), &|_, _| {}).unwrap();
+    let m = load_any(&p.to_string_lossy(), &|_, _| {}, None).unwrap();
     let _ = std::fs::remove_dir_all(&d);
     assert_eq!(m.elements.len(), 1, "{:?}", m.warnings);
     let e = &m.elements[0];

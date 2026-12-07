@@ -10,7 +10,7 @@
   from GitHub (Open-Cascade-SAS/OCCT, tag V8.0.1) into %LOCALAPPDATA%\ManageBIM-dev, if it is not there yet.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File tools\build-occt.ps1
+  powershell -ExecutionPolicy Bypass -File tools\build\build-occt.ps1
 #>
 param(
     [string]$Version = '8.0.1',

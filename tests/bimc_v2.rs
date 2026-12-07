@@ -4,7 +4,7 @@ use bimrust::*;
 #[test]
 fn v2_chunks_read_exactly_like_v1() {
     let p = |_: f32, _: &str| {};
-    let raw = load_any("samples/Block_A_Architecture_Structure.ifc", &p).unwrap();
+    let raw = load_any("samples/Block_A_Architecture_Structure.ifc", &p, None).unwrap();
     let v1 = bimc::decode(&bimc::encode(&raw)).unwrap();
     for chunk in [1, 7, 1000] {
         let bytes = bimc::encode_v2(&raw, chunk);
@@ -26,7 +26,7 @@ fn v2_chunks_read_exactly_like_v1() {
 #[test]
 fn v2_truncated_file_gives_a_clear_error() {
     let p = |_: f32, _: &str| {};
-    let raw = load_any("samples/Block_A_MEP.ifc", &p).unwrap();
+    let raw = load_any("samples/Block_A_MEP.ifc", &p, None).unwrap();
     let bytes = bimc::encode_v2(&raw, 5);
     let cut = &bytes[..bytes.len() * 2 / 3];
     let e = match bimc::decode(cut) {

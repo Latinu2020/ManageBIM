@@ -134,7 +134,7 @@ fn demo_project_end_to_end() {
     }
     assert!(errors(&mut app).is_empty());
     // the exported IFC is reopened
-    let raw = bimrust::load_any(&s(&o("export.ifc")), &|_, _| {}).expect("exported IFC reopens");
+    let raw = bimrust::load_any(&s(&o("export.ifc")), &|_, _| {}, None).expect("exported IFC reopens");
     assert!(raw.elements.len() * 10 >= n_elems * 9, "exported IFC keeps the elements ({} of {n_elems})", raw.elements.len());
 
     // ---- 7. save + reopen project (with .bak on the second save)

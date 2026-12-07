@@ -25,7 +25,7 @@
 #>
 param([int]$TimeoutSec = 300, [switch]$SkipRevit)
 $ErrorActionPreference = 'Stop'
-$root = Split-Path $PSScriptRoot -Parent
+$root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $work = Join-Path $root 'target\addin-test'
 $pf = $env:ProgramFiles
 $results = @()

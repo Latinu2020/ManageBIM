@@ -146,7 +146,7 @@ fn valid_guid(g: &str) -> bool {
 // ---------------------------------------------------------------- the model to export
 
 fn load(path: &str) -> Model {
-    let raw = load_any(path, &|_, _| {}).unwrap();
+    let raw = load_any(path, &|_, _| {}, None).unwrap();
     let o = raw.center();
     build_model(raw, path, o)
 }

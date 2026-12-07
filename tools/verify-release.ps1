@@ -25,11 +25,11 @@ function Run([string]$exe, [string[]]$cmdArgs) {
 }
 
 Step 'pre-build backcheck (version, scripts, cleanliness, clippy)'
-Run 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\backcheck.ps1', '-SkipTests')
+Run 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\test\backcheck.ps1', '-SkipTests')
 
 if (-not $SkipTests) {
-    Step 'cargo test --release'
-    Run 'cargo' @('test', '--release')
+    Step 'cargo test (test profile: no LTO, all tests)'
+    Run 'cargo' @('test')
 }
 
 Step 'clippy / rustfmt gate'
@@ -46,7 +46,7 @@ Run 'cargo' @('build', '--release', '--features', 'addins', '--bin', 'ManageBIM'
 
 if (-not $SkipInstaller) {
     Step 'ManageBIM-Setup.exe'
-    Run 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\make-setup.ps1', '-Out', $Out)
+    Run 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\build\make-setup.ps1', '-RequireComplete', '-Out', $Out)
 }
 
 Step 'headless --check (CI entry point: JSON report + exit code)'
@@ -61,19 +61,19 @@ if ($report.version -ne $version) { throw "headless --check reported version $($
 Write-Host "check: $($report.failed) failure(s), exit $LASTEXITCODE (1 = failures, as expected)"
 
 Step 'interactive Ray Trace smoke test'
-Run 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\test-raytrace.ps1', '-Out', (Join-Path $env:TEMP 'bim-verify-raytrace'))
+Run 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\test\test-raytrace.ps1', '-Out', (Join-Path $env:TEMP 'bim-verify-raytrace'))
 
 Step 'MCP test tools + 5D cost smoke test'
-Run 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\test-mcp.ps1', '-Out', (Join-Path $env:TEMP 'bim-verify-mcp'))
+Run 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\test\test-mcp.ps1', '-Out', (Join-Path $env:TEMP 'bim-verify-mcp'))
 
 Step 'UI screenshot smoke test (welcome + Settings search)'
-Run 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\test-ui.ps1', '-Out', (Join-Path $env:TEMP 'bim-verify-ui'))
+Run 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\test\test-ui.ps1', '-Out', (Join-Path $env:TEMP 'bim-verify-ui'))
 
 Step 'Dashboard report: every clash image shows the clash'
-Run 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\test-dashboard.ps1', '-Out', (Join-Path $env:TEMP 'bim-verify-dashboard'))
+Run 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\test\test-dashboard.ps1', '-Out', (Join-Path $env:TEMP 'bim-verify-dashboard'))
 
 Step 'Final render above 2K with materials (4K UHD)'
-Run 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\test-render.ps1', '-Out', (Join-Path $env:TEMP 'bim-verify-render'))
+Run 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\test\test-render.ps1', '-Out', (Join-Path $env:TEMP 'bim-verify-render'))
 
 Step "SHA256 manifest for $Out"
 $files = Get-ChildItem $Out -Filter "ManageBIM-Setup-$version.exe" -ErrorAction SilentlyContinue

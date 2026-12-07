@@ -11,13 +11,13 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let p = |_: f32, _: &str| {};
     let t = Instant::now();
-    let a = load_any(&args[0], &p).expect("model A");
+    let a = load_any(&args[0], &p, None).expect("model A");
     let o = a.center();
     let mut app = App::new(vec![]);
     app.models.push(Some(Arc::new(build_model(a, &args[0], o))));
     let second = args.get(1).filter(|b| *b != &args[0]).cloned();
     if let Some(bp) = &second {
-        let b = load_any(bp, &p).expect("model B");
+        let b = load_any(bp, &p, None).expect("model B");
         app.models.push(Some(Arc::new(build_model(b, bp, o))));
     }
     let tris: usize = app.loaded_models().map(|(_, m)| m.tri_total()).sum();

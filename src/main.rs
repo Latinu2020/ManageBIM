@@ -133,7 +133,7 @@ fn check_cli(args: &[String]) -> i32 {
     let mut loaded = Vec::new();
     for (slot, path) in models.iter().enumerate() {
         let t = std::time::Instant::now();
-        match bimrust::load_any(path, &|_, _| {}).map(|raw| bimrust::build_model(raw, path, glam::DVec3::ZERO)) {
+        match bimrust::load_any(path, &|_, _| {}, None).map(|raw| bimrust::build_model(raw, path, glam::DVec3::ZERO)) {
             Ok(m) => {
                 eprintln!("{path}: {} elements ({:.1} s)", m.elements.len(), t.elapsed().as_secs_f32());
                 loaded.push((slot, m));

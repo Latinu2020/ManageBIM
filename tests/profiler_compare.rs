@@ -13,7 +13,7 @@ fn app_with(paths: &[&str]) -> App {
     let mut app = App::new(vec![]);
     let mut o = None;
     for path in paths {
-        let raw = load_any(path, &p).unwrap();
+        let raw = load_any(path, &p, None).unwrap();
         let oo = *o.get_or_insert(raw.center());
         app.models.push(Some(Arc::new(build_model(raw, path, oo))));
     }
@@ -93,8 +93,8 @@ fn profiler_by_range_and_select() {
 #[test]
 fn compare_finds_every_kind_of_change() {
     let p = |_: f32, _: &str| {};
-    let old = load_any(ARCH, &p).unwrap();
-    let mut new = load_any(ARCH, &p).unwrap();
+    let old = load_any(ARCH, &p, None).unwrap();
+    let mut new = load_any(ARCH, &p, None).unwrap();
     // 0: moved 250 mm along X; 1: renamed; 2: new GUID (= deleted + added); 3: deleted
     for t in new.elements[0].tris.iter_mut() {
         for v in t.iter_mut() {

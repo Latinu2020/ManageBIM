@@ -3,6 +3,30 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## 0.31.0-rc1 - 2026-12-07
+
+Stabilization of 0.31.0 (pre-release). Everything from 0.31.0 below is included, plus:
+- **2D CAD preview** resized correctly (fills the window, pan and zoom preserved); **Bring into 3D** imports the drawing with all layers directly, no layer dialog.
+- **Single-file cache**: the reader stamp and drawing lines/texts are stored in an `MBXT` trailer inside the `.bimc` file — no more `.bimc.meta` / `.bimc.lines` sidecars next to models; old sidecars are still read.
+- **Private mode** and **Clear recent on exit** to avoid leaving local traces when opening files.
+- **Ribbon** tabs are text-only, aligned and professional.
+- Focus / zoom / properties verified via MCP with several 2D and 3D files open at different positions.
+- Full test suite passes; complete installer verified with `-RequireComplete`. **Unsigned** — code signing needs a certificate.
+
+## 0.31.0 - 2026-12-07
+
+**Design & polish** (the first release of the 0.31 cycle):
+- **Theme follows the operating system**: Settings › Appearance › *Follow the operating system* switches light / dark without a restart (the OS value is cached, the Auto theme follows it live).
+- **Interface density**: Compact / Comfortable in Settings › Appearance - more room for the model, or larger hit targets.
+- **Command palette by frequency**: the RECENT group sorts by how often a command was run, then by recency.
+- **Keyboard cheat-sheet**: `Shift+/` (`?`) opens the shortcut list, the same list as F1's Help group.
+- **Task layout presets**: one-click Coordination / Drawing / Review panel arrangements in Settings › Workspaces, built from scratch and independent of the saved workspace slots.
+- **Accessibility**: a visible focus ring (WCAG AA), reduced motion (animations off) and selectable labels for screen readers, all in Settings › Appearance.
+- **IFC user tabs → PropertySets**: custom property tabs can be mapped to named IFC PropertySets on export (BIM › Map classes), with the rule kept with the project.
+- **DWG/DXF layer filter**: choose which layers to import before opening a drawing; works in the 2D preview too (`cad2d::load_with_filter`, `get_layers`).
+- **Installer completeness**: `ManageBIM-Setup-0.31.0.exe` is built with the application, the OpenCascade runtime, the ambientCG PBR library, Intel OIDN, Mesa llvmpipe and the Revit / AutoCAD-Plant 3D / Navisworks add-in installers. `tools\build\make-setup.ps1 -RequireComplete` refuses to package if any component is missing; the OIDN / Mesa paths were corrected to `tools\third_party`. This build is **unsigned** - code signing still needs a certificate (see `tools\build\build-release.ps1`).
+- **Developer experience**: `lto = false` for the test profile (tests no longer spend minutes linking), and the release scripts now point at their real locations under `tools\build\` and `tools\deps\`. Verified 0.31.0: the full test suite passes, the silent install places every component, and the MCP / UI / Ray Trace / Dashboard / 4K render smoke tests pass; the AutoCAD / Plant 3D 2025 add-in passes its headless round trip, and the Revit / Navisworks 2025 add-ins install into their detected versions.
+
 ## 0.30.25 - 2026-12-04
 - **Interface polish**: a new application bar with the ManageBIM mark, the open project as a chip and the actions grouped on the right; the ribbon tab strip gets a hairline and a rounded accent underline on the active tab; the status bar is drawn as its own surface; the setup wizard has a title strip, a rounded banner and a cleaner component list. The **Start** button moved from the ribbon into the application bar, above the ribbon.
 - **Revit models opened directly** (`src/rvt_import.rs`): a `.rvt` file is read by the built-in pure-Rust `rvt` reader, with no Revit installation: the project is exported to IFC (types, names, levels, properties) and loaded by the normal IFC reader, with the glTF export as a fallback (geometry and colours) and the installed Navisworks as the last resort. The file dialog offers *Revit model (built-in reader)*.

@@ -540,12 +540,15 @@ fn entity_props(e: &EntityType, layer: &str, handle: &str) -> Vec<Prop> {
 }
 
 /// The 3D model of a drawing. `acis`: its ACIS solids, already triangulated; `plant`: its Plant 3D objects.
+/// The 3D model of a drawing. `acis`: its ACIS solids, already triangulated; `plant`: its Plant 3D objects.
+/// `layer_filter`: when set, only entities on the listed layers are included in the 2D content.
 pub fn to_model(
     doc: &CadDocument,
     name: &str,
     progress: &dyn Fn(f32, &str),
     acis: crate::acis::AcisMeshes,
     plant: Vec<crate::plant3d::PlantObject>,
+    layer_filter: Option<&[String]>,
 ) -> Result<RawModel, String> {
     progress(0.5, "Generating geometry");
     let mut ctx = Ctx {
@@ -571,7 +574,10 @@ pub fn to_model(
     let xf = DMat4::IDENTITY;
     // the 2D content (lines, arcs, texts, hatches, dimensions...) on the plane Z = 0, as in Navisworks
     progress(0.45, "Reading the 2D content");
-    let mut l2 = Lines2d::new(doc, name);
+    let mut l2 = match layer_filter {
+        Some(f) => Lines2d::new_with_filter(doc, name, Some(f)),
+        None => Lines2d::new(doc, name),
+    };
     let n2d = (0..entities.len() as u32).filter(|k| l2.has(*k)).count();
     let one_each = n2d <= MAX_2D_ELEMENTS;
     let mut by_layer_2d: std::collections::BTreeMap<String, Vec<u32>> = Default::default();

@@ -11,8 +11,9 @@
 **/obj/
 # Autodesk API reference assemblies (proprietary - restored by the build scripts / NuGet)
 **/refs/
-# OpenCascade build output (tools/build-occt.ps1)
+# OpenCascade build output (tools/build/build-occt.ps1)
 /third_party/occt/
+/tools/third_party/occt/
 # model caches and temporary files
 *.bimc
 *.bimc.log
@@ -21,7 +22,7 @@
 *.bimc.lines
 *.tmp
 *.pdb
-# Intel Open Image Denoise runtime (downloaded by tools/get-oidn.ps1)
+# Intel Open Image Denoise runtime (downloaded by tools/deps/get-oidn.ps1)
 /third_party/oidn/
 /third_party/oidn-*.zip
 # OpenCascade source archive (downloaded by tools/build-occt.ps1)
@@ -31,7 +32,7 @@
 /installers/payload/**/*.exe
 # biblioteca PBR implicita (ambientCG CC0, descarcata de cargo run --bin fetch_pro_library)
 /third_party/pbr-library/
-# Mesa software OpenGL (downloaded by tools/get-mesa.ps1)
+# Mesa software OpenGL (downloaded by tools/deps/get-mesa.ps1)
 /third_party/mesa/
 /third_party/mesa3d-*.7z
 

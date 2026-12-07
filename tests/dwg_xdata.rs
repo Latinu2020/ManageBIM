@@ -41,7 +41,7 @@ fn drawing(name: &str) -> RawModel {
     std::fs::create_dir_all(&dir).unwrap();
     let p = dir.join(name);
     std::fs::write(&p, DwgWriter::write_to_vec(&doc).unwrap()).unwrap();
-    let r = load_any(&p.to_string_lossy(), &|_, _| {}).unwrap_or_else(|e| panic!("{e}"));
+    let r = load_any(&p.to_string_lossy(), &|_, _| {}, None).unwrap_or_else(|e| panic!("{e}"));
     let _ = std::fs::remove_dir_all(&dir);
     r
 }

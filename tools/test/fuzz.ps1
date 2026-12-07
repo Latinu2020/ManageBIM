@@ -12,7 +12,7 @@ param(
     [int]$Seconds = 300
 )
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location (Join-Path $root 'fuzz')
 
 if (-not (Get-Command cargo-fuzz -ErrorAction SilentlyContinue)) {

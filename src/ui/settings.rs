@@ -584,6 +584,8 @@ impl App {
                         section_title(ui, "Files & live link");
                         if ui.checkbox(&mut self.settings.auto_cache, "Create a .bimc cache when opening a model").changed() { self.settings.save(); }
                         if ui.checkbox(&mut self.settings.use_cache, "Open the up-to-date .bimc cache instead of the source").changed() { self.settings.save(); }
+                        if ui.checkbox(&mut self.settings.private_mode, "Private mode: do not remember recently opened files").changed() { self.settings.save(); }
+                        if ui.checkbox(&mut self.settings.clear_recent_on_exit, "Clear recent files list on exit").changed() { self.settings.save(); }
                         if ui.checkbox(&mut self.settings.sync_selection, "Sync selection with Revit / Navisworks").changed() { self.settings.save(); }
                         if ui.checkbox(&mut self.settings.sync_follow, "Zoom to the selection coming from Revit / Navisworks").changed() { self.settings.save(); }
                     }

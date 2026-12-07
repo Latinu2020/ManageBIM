@@ -247,13 +247,13 @@ fn freecad_files_go_through_the_worker_too() {
     let p = fixture("PartDesignExample.FCStd");
     let Some(local) = with_worker(None, None, || {
         std::env::set_var("MANAGEBIM_OCCT_INPROCESS", "1");
-        let r = load_any(&p, &|_, _| {}).unwrap();
+        let r = load_any(&p, &|_, _| {}, None).unwrap();
         std::env::remove_var("MANAGEBIM_OCCT_INPROCESS");
         r
     }) else {
         return;
     };
-    let remote = with_worker(None, None, || load_any(&p, &|_, _| {}).unwrap()).unwrap();
+    let remote = with_worker(None, None, || load_any(&p, &|_, _| {}, None).unwrap()).unwrap();
     assert_same(&local, &remote, "FCStd");
 }
 
@@ -293,7 +293,7 @@ fn the_solids_of_a_dwg_are_the_same_through_the_pool_and_keep_their_properties()
     let s = p.to_string_lossy().to_string();
     let Some(local) = with_worker(None, None, || {
         std::env::set_var("MANAGEBIM_OCCT_INPROCESS", "1");
-        let r = formats::convert_dwg_native(&s, &|_, _| {}).unwrap();
+        let r = formats::convert_dwg_native(&s, &|_, _| {}, None).unwrap();
         std::env::remove_var("MANAGEBIM_OCCT_INPROCESS");
         r
     }) else {
@@ -301,7 +301,7 @@ fn the_solids_of_a_dwg_are_the_same_through_the_pool_and_keep_their_properties()
     };
     let (remote, before, after) = with_worker(None, None, || {
         let before = workers_running();
-        let r = formats::convert_dwg_native(&s, &|_, _| {}).unwrap();
+        let r = formats::convert_dwg_native(&s, &|_, _| {}, None).unwrap();
         // the pool is closed when the drawing is done
         std::thread::sleep(std::time::Duration::from_millis(500));
         (r, before, workers_running())
@@ -332,12 +332,12 @@ fn a_worker_that_crashes_on_a_solid_costs_that_solid_only() {
     let p = drawing(16);
     let s = p.to_string_lossy().to_string();
     // every worker crashes on its 2nd request: some solids are lost, the others are meshed, the drawing opens
-    let Some(m) = with_worker(Some("crash_nth:2"), None, || formats::convert_dwg_native(&s, &|_, _| {}).unwrap()) else { return };
+    let Some(m) = with_worker(Some("crash_nth:2"), None, || formats::convert_dwg_native(&s, &|_, _| {}, None).unwrap()) else { return };
     let ok = m.elements.iter().filter(|e| e.ifc_type == "3D Solid").count();
     assert!((1..16).contains(&ok), "{ok} of 16 solids: some lost, some kept");
     let failed = m.info.iter().chain(&m.warnings.iter().map(|w| ("warning".to_string(), w.clone())).collect::<Vec<_>>()).any(|(_, v)| v.contains("OpenCascade stopped"));
     assert!(failed, "the lost solids are reported: info {:?} warnings {:?}", m.info, m.warnings);
     // and the next drawing is fine
-    let again = with_worker(None, None, || formats::convert_dwg_native(&s, &|_, _| {}).unwrap()).unwrap();
+    let again = with_worker(None, None, || formats::convert_dwg_native(&s, &|_, _| {}, None).unwrap()).unwrap();
     assert_eq!(again.elements.iter().filter(|e| e.ifc_type == "3D Solid").count(), 16);
 }

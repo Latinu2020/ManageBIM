@@ -13,7 +13,7 @@ Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open cit
 [![All releases](https://img.shields.io/badge/Linux%20%C2%B7%20FreeBSD-all%20releases-334155?style=for-the-badge&logo=github)](https://github.com/Latinu2020/ManageBIM/releases)
 
 [![Build](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml/badge.svg)](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/version-0.30.26-2563eb)
+![Version](https://img.shields.io/badge/version-0.31.0--rc1-2563eb)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20FreeBSD-0078d4)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 ![License](https://img.shields.io/badge/license-MIT-16a34a)
@@ -58,12 +58,12 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 | Platform | Download | Notes |
 |---|---|---|
-| **Windows 10 / 11** (x64) | [Windows installer 0.30.26](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.26/ManageBIM-Setup-0.30.26.exe) | Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, the OpenCascade runtime, Intel Open Image Denoise, a software OpenGL fallback and the scanned PBR material library. Per-user install, no administrator rights. |
+| **Windows 10 / 11** (x64) | [Windows installer 0.31.0-rc1](https://github.com/Latinu2020/ManageBIM/releases/download/v0.31.0-rc1/ManageBIM-Setup-0.31.0-rc1.exe) | Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, the OpenCascade runtime, Intel Open Image Denoise, a software OpenGL fallback and the scanned PBR material library. Per-user install, no administrator rights. |
 | **Windows portable** (x64) | [Portable package 0.30.26](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.26/ManageBIM-0.30.26-windows-x64-portable.zip) | The application only, no installation: unzip and run (no add-ins). |
 | **Linux** (x86-64) | [AppImage 0.30.26](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.26/ManageBIM-0.30.26-x86_64.AppImage) | A single file: make it executable and run. |
 | **FreeBSD** (x86-64) | [FreeBSD package 0.30.26](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.26/ManageBIM-0.30.26-freebsd-x86_64.tar.gz) | Unpack and run; requires the `mesa-libs` and `libxkbcommon` packages. |
 
-All versions, with their release notes, are on the [Releases page](https://github.com/Latinu2020/ManageBIM/releases). The links above point to version 0.30.26.
+All versions, with their release notes, are on the [Releases page](https://github.com/Latinu2020/ManageBIM/releases). The Windows link above points to the **0.31.0-rc1 pre-release**; the other platforms stay at the last stable release (0.30.26). 0.31.0-rc1 is a stabilization build: the full test suite passes and the complete installer was verified, but it is **unsigned** (code signing will be added in the final 0.31.0).
 
 **Windows notes**
 
@@ -80,6 +80,26 @@ All versions, with their release notes, are on the [Releases page](https://githu
 ---
 
 ## What's new
+
+### 0.31.0-rc1
+
+**Design & polish**
+- **Theme follows the OS** (light / dark, no restart), **Compact / Comfortable density**, a **command palette sorted by frequency** and a `Shift+/` shortcut cheat-sheet.
+- **Task layout presets** for Coordination / Drawing / Review and accessibility options: focus ring, reduced motion, screen-reader labels.
+- A clean, text-only ribbon with aligned tabs for a professional look.
+
+**Drawings and coordination**
+- **DWG/DXF import**: choose the layers before loading; **Bring into 3D** from the 2D preview imports all layers directly.
+- The **2D CAD preview** fills the window and resizes correctly; pan and zoom are preserved.
+- Multiple far-apart DWG/DXF drawings and Revit models: focus, zoom-to-selection and properties verified for every open file.
+- **IFC export**: custom user property tabs can be mapped to IFC PropertySets.
+
+**Privacy and cache**
+- **Private mode**: do not remember recently opened files; **Clear recent on exit**.
+- **Single-file cache**: the reader stamp and drawing lines/texts now live inside the `.bimc` file — no more `.bimc.meta` / `.bimc.lines` sidecars next to your models.
+
+**Installer**
+- OpenCascade, the scanned PBR library, Intel OIDN, Mesa software OpenGL and the Revit / AutoCAD / Navisworks add-in installers in one `ManageBIM-Setup.exe`. This pre-release is **unsigned** (SmartScreen: *More info › Run anyway*); signing will be added in the final 0.31.0.
 
 ### 0.30.26
 

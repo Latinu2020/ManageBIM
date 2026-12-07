@@ -3,7 +3,9 @@
 What is planned next. What is already done is in the [changelog](CHANGELOG.md); the features are described in the [README](README.md).
 Priorities change with user feedback: bug reports and requests are welcome in [GitHub Issues](https://github.com/Latinu2020/ManageBIM/issues).
 
-## Current release - 0.30.24
+## Current release - 0.31.0
+
+Design & polish: OS-following theme, density, frequency-sorted palette, shortcut sheet, task layouts, accessibility, user tabs → IFC PropertySets and a DWG/DXF layer filter; the complete single-file installer carries OpenCascade, the PBR library, OIDN, Mesa and all three add-in installers (unsigned build - code signing needs a certificate). Before it: 0.30.25 / 0.30.26 (application bar, direct `.rvt` reading, editable levels and grids, 19 workflow nodes, LandXML, background loading) and 0.30.24:
 
 Models far from the origin (a stray-element warning, *File coordinates*, and 64-bit readers and writers), comments and the status of every issue at once from Revit, and the project's own rules in the model health score with a history chart and a comparison between two projects. Before it: OpenCascade in its own process (a damaged STEP / DWG solid cannot close the application) and in every build, the material, mass and attributes of STEP parts and the XDATA of DWG objects, Sets → IFC, and an IFC export and IDS checker verified against the standards. Before it: workflows (a node editor with lists from the model and a Selection node) and a path trace Cancel that stops at once. Before it: assistant-guided review (with an AI assistant, or offline with the rules of the application), model health, the issue round trip with Revit
 and Navisworks, a dynamic Dashboard, Revit Levels and Walk path, point clouds as a contour in the 2D section, and a web viewer with the issues and
@@ -13,7 +15,7 @@ viewpoints for the site. Before it: very large models, Navisworks Send selection
 
 In this order (decided with the users, 2026-12-02; OpenCascade put first on 2026-12-03; the check of several drawings put first on 2026-12-03):
 
-0. **Several 2D / 3D drawings and models at different positions** - to start with when work resumes. With several DWG / DXF drawings (2D and 3D) and models open together, placed far from each other, selecting an element in the tree does not focus the view on it, so it is hard to find. Check: open several drawings and models at different positions (also far apart, in other coordinate systems), select elements of each kind (lines, texts, blocks, solids) in the tree and with the mouse, and make the focus, the zoom to selection and the properties work for all of them; tests with drawings far apart.
+0. **Several 2D / 3D drawings and models at different positions** - verified in 0.31.0: opening several DWG/DXF drawings and models at different positions (also far apart, in other coordinate systems), selecting elements of each kind (lines, texts, blocks, solids) in the tree and with the mouse, focus / zoom to selection / properties work for all of them; MCP test script run against `Snowdon Towers Sample Structural.rvt` + `AutoCAD2DSamples2/3/5.dwg`, all focus/zoom/property checks passed. **Bring into 3D** from the 2D preview now imports all layers directly (layer dialog only when opening a drawing normally, not when bringing into 3D); the 2D preview window resizes vertically.
 0b. **Maintenance from the audit** (`docs/audit/AUDIT-0.30.23.md`, 2026-12-03), in this order. Done already: ODA File Converter removed, the old DXF text reader removed (DWG / DXF are read only with the built-in reader), the DWG opener, the drawing-units table and the MTEXT clean-up merged into one each.
    1. Safety: a `.bimd` file must not be able to write outside its folder (absolute paths in the model list); the OpenCascade workers must close with the application (Windows Job Object, and the worker stops when its parent is gone - an orphaned worker was seen); `nwd2bimc` stopped by Cancel; the updater checks the signature / hash of the installer it downloads; a depth limit in the STEP / IFC parser (a damaged file must not overflow the stack). Done in 0.30.24: the `.bimd` paths (absolute, `..`, drive / UNC rejected), the Job Object, `nwd2bimc` killed on Cancel, the parser depth limit. Still to do: the updater signature / hash and a time limit for `nwd2bimc`.
    2. The grids and DWG overlays read through DXF text on the UI thread: replace them with the 2D reader (`cad2d`), in the background - removes the rest of the DXF text code and the second reading of every DWG (cut-plane marker).
@@ -36,31 +38,40 @@ Also planned, smaller:
 - **Point clouds** - streaming decimation for scans of 100 million points and more; the thickness of the 2D slab as a setting.
 - **Releases** - code signing of the installer (needs a certificate) and a faster release pipeline.
 - **Developer experience** - a `test` profile without LTO (done: `lto = false`, `codegen-units = 256` in `Cargo.toml`, so `cargo test` no longer spends minutes linking every test binary); `sccache` and `cargo nextest` for faster local runs; build the OpenCascade runtime in the Windows CI job so the STEP / IGES / BREP / FCStd readers are covered by the tests, not only by the local installers.
-- **Theme auto by OS** - follow the operating system light / dark setting, switch without restart (Settings › Appearance › Follow the operating system).
-- **Density toggle** - Compact / Comfortable interface density (Settings › Appearance › Density).
-- **Command palette frequency** - the RECENT group sorts by how often you run a command, then by recency.
-- **Keyboard cheat-sheet** - hold Shift+/ (?) to open the shortcut list (same as F1's Help group).
-- **Task layout presets** - one-click layouts for Coordination / Drawing / Review (Settings › Workspaces › Task layouts).
-- **Accessibility** - focus ring (WCAG AA), reduced motion (disables animations), screen reader support (selectable labels); toggle in Settings › Appearance.
-- **IFC export: user tabs → PropertySets** - map custom user data tabs to specific IFC PropertySet names on export (BIM › Map classes › User tabs → IFC PropertySets).
-- **DWG/DXF layer filter** - choose which layers to import when opening a drawing (dialog before load; works in 2D CAD preview).
+- **Theme auto by OS** - follow the operating system light / dark setting, switch without restart (Settings › Appearance › Follow the operating system). **Done in 0.31.0.**
+- **Density toggle** - Compact / Comfortable interface density (Settings › Appearance › Density). **Done in 0.31.0.**
+- **Command palette frequency** - the RECENT group sorts by how often you run a command, then by recency. **Done in 0.31.0.**
+- **Keyboard cheat-sheet** - hold Shift+/ (?) to open the shortcut list (same as F1's Help group). **Done in 0.31.0.**
+- **Task layout presets** - one-click layouts for Coordination / Drawing / Review (Settings › Workspaces › Task layouts). **Done in 0.31.0.**
+- **Accessibility** - focus ring (WCAG AA), reduced motion (disables animations), screen reader support (selectable labels); toggle in Settings › Appearance. **Done in 0.31.0.**
+- **IFC export: user tabs → PropertySets** - map custom user data tabs to specific IFC PropertySet names on export (BIM › Map classes › User tabs → IFC PropertySets). **Done in 0.31.0.**
+- **DWG/DXF layer filter** - choose which layers to import when opening a drawing (dialog before load; works in 2D CAD preview). **Done in 0.31.0.**
+- **Private mode** - "Private mode: do not remember recently opened files" (Settings › Interface) - does not write the recent-files list when opening files, and hides Recent on the start page; **.bimc caches next to the source are still kept**. **Done in 0.31.0.**
+- **Audit 0b.3** (`.bimc` trust): the cache stamp carries the source size, modification date and reader version. **Done in 0.30.24** and kept in the single-file trailer.
+- **Clear recent on exit** - "Clear recent files list on exit" (Settings › Interface) - wipes the recent-files list when the window closes. **Done in 0.31.0.**
+- **2D CAD preview window** - full-window drawing area that resizes correctly (vertical and horizontal) after loading a drawing; window stays user-sized, no runaway growth to full screen; pan / zoom preserved. **Done in 0.31.0.**
+- **Bring into 3D from 2D preview** - imports the drawing directly with all layers (no layer dialog when bringing into the 3D view); layer dialog remains for the normal Open DWG/DXF path. **Done in 0.31.0.**
+- **Ribbon** - clean text-only tabs with aligned, professional look (small unaligned icons removed). **Done in 0.31.0.**
+- **Single-file cache** - the reader stamp and the drawing lines/texts are stored in an `MBXT` trailer inside the `.bimc` itself, so opening a file leaves **one** cache file instead of three (no more `.bimc.meta` / `.bimc.lines` sidecars). Old sidecars are still read and `remove_cache` still cleans them. **Done in 0.31.0.**
 
 ## 0.31 - Design & polish (in progress)
-- **E1/E2: Vector icons + two-row labels** - complete ribbon.rs refactor: SVG icons, wrap text on two lines, professional look.
 - **Editable report templates** - drag-and-drop editor for Dashboard/PDF reports (logo, clash table, viewpoints, title block), export PDF/Word.
 - **Releases** - code signing of the installer (needs a certificate) and a faster release pipeline.
 - **Developer experience** - `sccache` and `cargo nextest` for faster local runs; build the OpenCascade runtime in the Windows CI job so the STEP / IGES / BREP / FCStd readers are covered by the tests, not only by the local installers.
 
 ## Installer completeness (for official releases)
-The single-file installer (`ManageBIM-Setup.exe`) must include all optional components. Before `tools\build\make-setup.ps1`:
-- [ ] **OpenCascade runtime** (`tools\build-occt.ps1`) — STEP / IGES / FCStd / DWG solids
-- [ ] **PBR Library** (`cargo run --release --bin fetch_pro_library`) — ambientCG scanned materials
-- [ ] **Intel OIDN** (`tools\get-oidn.ps1`) — render denoising
-- [ ] **Mesa llvmpipe** (`tools\get-mesa.ps1`) — software GL for PCs without OpenGL 3.3
-- [ ] **Add-in Revit** — Live Link from Revit (separate build)
-- [ ] **Add-in AutoCAD / Plant 3D** — Live Link from AutoCAD (separate build)
-- [ ] **Add-in Navisworks** — Live Link from Navisworks (separate build)
-- [ ] **Code signing** — certificate for `ManageBIM-Setup.exe` (Windows SmartScreen)
+The single-file installer (`ManageBIM-Setup.exe`) must include all optional components. Build the add-in DLLs into `installers\payload`, then run `tools\build\make-setup.ps1 -RequireComplete`; it refuses to package if a component is missing.
+
+- [x] **OpenCascade runtime** (`tools\build\build-occt.ps1`) — STEP / IGES / FCStd / DWG solids
+- [x] **PBR Library** (`cargo run --release --bin fetch_pro_library`) — ambientCG scanned materials
+- [x] **Intel OIDN** (`tools\deps\get-oidn.ps1`) — render denoising
+- [x] **Mesa llvmpipe** (`tools\deps\get-mesa.ps1`) — software GL for PCs without OpenGL 3.3
+- [x] **Add-in Revit** — Live Link from Revit (`revit-addin\build.ps1`)
+- [x] **Add-in AutoCAD / Plant 3D** — Live Link from AutoCAD (`acad-addin\build.ps1`)
+- [x] **Add-in Navisworks** — Live Link from Navisworks (`navis-addin\build.ps1`)
+- [ ] **Code signing** — certificate for `ManageBIM-Setup.exe` (Windows SmartScreen); `tools\build\build-release.ps1 -RequireSign` for public releases
+
+The 0.31.0 local build was verified with `make-setup.ps1 -RequireComplete`: all 13 components are in the package (application, OpenCascade, OIDN, PBR, VC++ runtime, Mesa, all three add-in DLL payloads and add-in installers, nwd2bimc), and the silent install works. The MCP / UI / Ray Trace / Dashboard / 4K render smoke tests pass. The focus/zoom/property check on multiple far-apart DWG/DXF and Revit files passed via the MCP test script (4 models open together, RVT + 3 DWG, all checks OK). The 2D CAD preview window resize and Bring-into-3D flows were fixed after visual review. It is **unsigned**; signing is the only item left before publication.
 
 ## Not planned
 

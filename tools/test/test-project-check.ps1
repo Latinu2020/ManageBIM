@@ -7,7 +7,7 @@
   powershell -ExecutionPolicy Bypass -File tools\test-project-check.ps1 -Project "$env:USERPROFILE\Documents\project.bimr"
 #>
 param(
-    [string]$Exe = (Join-Path (Split-Path -Parent $PSScriptRoot) 'target\release\ManageBIM.exe'),
+    [string]$Exe = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'target\release\ManageBIM.exe'),
     [string]$Project = (Join-Path $env:USERPROFILE 'Documents\project.bimr'),
     [int]$Port = 8791,
     [string]$Out = (Join-Path $env:TEMP 'bim-project-check'),

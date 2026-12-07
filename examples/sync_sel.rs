@@ -10,7 +10,7 @@ fn main() {
         eprintln!("usage: sync_sel <model> <out.sel> <element name> [more names]");
         std::process::exit(2);
     }
-    let raw = load_any(&args[0], &|_, _| {}).expect("load the model");
+    let raw = load_any(&args[0], &|_, _| {}, None).expect("load the model");
     let model = build_model(raw, &args[0], glam::DVec3::ZERO);
     let mut s = String::from("MBSEL1\n");
     let mut n = 0;

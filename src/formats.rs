@@ -669,14 +669,14 @@ pub fn read_cut_plane_meta(path: &str) -> Option<(usize, f32, bool, glam::DVec3)
     text.lines().map(|l| l.trim()).find_map(parse)
 }
 
-pub fn load_dxf(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
+pub fn load_dxf(path: &str, progress: &dyn Fn(f32, &str), layer_filter: Option<&[String]>) -> Result<RawModel, String> {
     // the same reader as DWG (acadrust): blocks, attributes, XDATA, ACIS, Plant 3D, without parsing text here
     progress(0.05, "Reading DXF");
     match acadrust::DxfReader::from_file(path).and_then(|r| r.read()) {
         Ok(doc) => {
             let acis = crate::acis::mesh_document(&doc, &|f, s| progress(0.1 + f * 0.3, s));
             let plant = crate::plant3d::collect(&doc);
-            crate::cad3d::to_model(&doc, &crate::file_name(path), progress, acis, plant).map(|mut m| {
+            crate::cad3d::to_model(&doc, &crate::file_name(path), progress, acis, plant, layer_filter).map(|mut m| {
                 if let Some(f) = m.info.iter_mut().find(|(k, _)| k == "Format") {
                     f.1 = "DXF".into();
                 }
@@ -994,7 +994,7 @@ fn file_name_of(path: &str) -> String {
     Path::new(path).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string())
 }
 
-pub fn convert_dwg(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
+pub fn convert_dwg(path: &str, progress: &dyn Fn(f32, &str), layer_filter: Option<&[String]>) -> Result<RawModel, String> {
     let t = tools();
     // order: the built-in reader -> Navisworks (object enablers; also when the built-in model has non-Plant 3D
     // custom entities without geometry, the model with more triangles is kept) -> ODA File Converter
@@ -1003,7 +1003,7 @@ pub fn convert_dwg(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel,
     // 1. the built-in reader: ACIS solids + Plant 3D objects (the catalog blocks) - more complete than
     //    Navisworks on Plant 3D models (which shows only the pipes). Navisworks / ODA remain the fallback.
     let tris = |m: &RawModel| m.elements.iter().map(|e| e.tris.len()).sum::<usize>();
-    let native = convert_dwg_native(path, progress);
+    let native = convert_dwg_native(path, progress, layer_filter);
     match &native {
         Ok(m) => {
             // non-Plant 3D custom entities without geometry (e.g. AutoCAD Architecture / MEP objects): Navisworks
@@ -1062,10 +1062,10 @@ pub fn open_dwg(path: &str) -> Result<(acadrust::CadDocument, Option<String>), S
     }
 }
 
-pub fn convert_dwg_native(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
+pub fn convert_dwg_native(path: &str, progress: &dyn Fn(f32, &str), layer_filter: Option<&[String]>) -> Result<RawModel, String> {
     progress(0.05, "Reading DWG (built-in reader)");
     let (doc, recovered) = open_dwg(path)?;
-    let mut m = convert_dwg_doc(doc, &file_name_of(path), progress)?;
+    let mut m = convert_dwg_doc(doc, &file_name_of(path), progress, layer_filter)?;
     attach_plant_db(&mut m, Path::new(path), progress);
     if let Some(e) = recovered {
         m.warnings.insert(0, format!("The DWG has damaged or unsupported records and was read in recovery mode; objects that could not be decoded are missing ({e})."));
@@ -1102,14 +1102,14 @@ fn custom_not_shown(doc: &acadrust::CadDocument, shown: &std::collections::HashS
 
 /// Like `convert_dwg_native`, for an acadrust document already read (or built in memory, in tests).
 /// `name` = the file name, used in messages.
-pub fn convert_dwg_doc(doc: acadrust::CadDocument, name: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
+pub fn convert_dwg_doc(doc: acadrust::CadDocument, name: &str, progress: &dyn Fn(f32, &str), layer_filter: Option<&[String]>) -> Result<RawModel, String> {
     let acis = crate::acis::mesh_document(&doc, &|f, s| progress(0.2 + f * 0.2, s));
     let plant = crate::plant3d::collect(&doc);
     let shown: std::collections::HashSet<String> = plant.iter().map(|o| o.handle.clone()).collect();
     let (hidden, hidden_by) = custom_not_shown(&doc, &shown);
     progress(0.4, "Building the 3D model");
     // straight from the document: no converter, no DXF text in between
-    let r = crate::cad3d::to_model(&doc, "model.dxf", &|f, s| progress(0.45 + f * 0.5, s), acis, plant);
+    let r = crate::cad3d::to_model(&doc, "model.dxf", &|f, s| progress(0.45 + f * 0.5, s), acis, plant, layer_filter);
     drop(doc);
     // the DXF loader messages refer to the temporary file: we put them under the DWG name
     let mut m = r.map_err(|e| {
