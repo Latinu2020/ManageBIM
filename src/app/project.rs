@@ -87,7 +87,7 @@ impl App {
         let src_stamp = crate::bimc::source_stamp(&path);
         let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let cancel_t = cancel.clone();
-        let layer_filter = layer_filter.map(|v| std::sync::Arc::new(v));
+        let layer_filter = layer_filter.map(std::sync::Arc::new);
         std::thread::spawn(move || {
             // any panic (cache, origin, writing) becomes a load error - otherwise loading would stay
             // „in progress” forever, and autosave would stop
