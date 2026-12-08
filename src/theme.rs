@@ -493,6 +493,15 @@ pub struct Settings {
     /// enable selectable labels for screen readers
     #[serde(default)]
     pub screen_reader: bool,
+    /// the Dashboard report templates (sections, order, title, logo) and the one used for export
+    #[serde(default = "default_report_templates")]
+    pub report_templates: Vec<crate::report_template::ReportTemplate>,
+    #[serde(default)]
+    pub report_template: usize,
+}
+
+fn default_report_templates() -> Vec<crate::report_template::ReportTemplate> {
+    vec![crate::report_template::ReportTemplate::default()]
 }
 
 fn default_cloud_slab() -> f32 {
@@ -596,7 +605,7 @@ fn default_walk() -> f32 {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Theme::Dark, theme_auto: false, density: Density::Compact, cmd_freq: std::collections::BTreeMap::new(), user_tab_map: Vec::new(), auto_cache: true, use_cache: true, private_mode: false, clear_recent_on_exit: false, recent: Vec::new(), tools: Default::default(), layout: Default::default(), walk_speed: default_walk(), gravity: false, collision: false, eye_height: 1.7, tree_levels: crate::app::default_tree_levels(), ribbon_min: false, ribbon_mode: RibbonMode::Full, sync_selection: false, sync_follow: true, visual_style: crate::render::VisualStyle::Realistic, nav_bar: true, units_mm: false, navis_units: auto(), romanian: false, ui_scale: default_ui_scale(), font_family: default_font_family(), font_size: default_font_size(), cad_view: crate::app::CadView::Current, cad_view_pos: default_cad_view_pos(), bcf_version: default_bcf_version(), section_cut_offset: default_cut_offset(), snap_cut_to_grid: true, scripts_dir: String::new(), script_params: std::collections::BTreeMap::new(), show_cad_plane: false, show_section_box: true, show_section_behind: true, snap_radius: default_snap_radius(), snap_types: default_snap_types(), unit_system: "m".into(), unit_precision: default_precision(), keybinds: std::collections::BTreeMap::new(), vp_root_label: default_vp_root(), clash_ui: ClashUiPrefs::default(), sel_rgb: default_sel_rgb(), sel_mix: default_sel_mix(), recent_cmds: Vec::new(), color_icons: true, vp_bg: default_vp_bg(), render_denoise: true, pt_gpu: true, software_gl: false, rt_samples: default_rt_samples(), light_bounces: default_light_bounces(), tex_res: 0, tex_budget_mb: 0, no_lod: false, ifc_mvd: crate::ifc_mvd::Mvd::Reference, ifc_map: crate::ifc_map::default_rules(), classifications: crate::classification::builtin(), check_updates: true, mcp: Default::default(), first_run: true, issues_auto_resolve: true, workspaces: default_workspaces(), color_blind: false, annotation_scale: 1.0, cloud_slab_cm: default_cloud_slab(), cloud_lines: true, cloud_dots: true, cloud_tol_cm: default_cloud_tol(), cloud_noise: default_cloud_noise(), focus_ring: true, reduced_motion: false, screen_reader: false }
+        Settings { theme: Theme::Dark, theme_auto: false, density: Density::Compact, cmd_freq: std::collections::BTreeMap::new(), user_tab_map: Vec::new(), auto_cache: true, use_cache: true, private_mode: false, clear_recent_on_exit: false, recent: Vec::new(), tools: Default::default(), layout: Default::default(), walk_speed: default_walk(), gravity: false, collision: false, eye_height: 1.7, tree_levels: crate::app::default_tree_levels(), ribbon_min: false, ribbon_mode: RibbonMode::Full, sync_selection: false, sync_follow: true, visual_style: crate::render::VisualStyle::Realistic, nav_bar: true, units_mm: false, navis_units: auto(), romanian: false, ui_scale: default_ui_scale(), font_family: default_font_family(), font_size: default_font_size(), cad_view: crate::app::CadView::Current, cad_view_pos: default_cad_view_pos(), bcf_version: default_bcf_version(), section_cut_offset: default_cut_offset(), snap_cut_to_grid: true, scripts_dir: String::new(), script_params: std::collections::BTreeMap::new(), show_cad_plane: false, show_section_box: true, show_section_behind: true, snap_radius: default_snap_radius(), snap_types: default_snap_types(), unit_system: "m".into(), unit_precision: default_precision(), keybinds: std::collections::BTreeMap::new(), vp_root_label: default_vp_root(), clash_ui: ClashUiPrefs::default(), sel_rgb: default_sel_rgb(), sel_mix: default_sel_mix(), recent_cmds: Vec::new(), color_icons: true, vp_bg: default_vp_bg(), render_denoise: true, pt_gpu: true, software_gl: false, rt_samples: default_rt_samples(), light_bounces: default_light_bounces(), tex_res: 0, tex_budget_mb: 0, no_lod: false, ifc_mvd: crate::ifc_mvd::Mvd::Reference, ifc_map: crate::ifc_map::default_rules(), classifications: crate::classification::builtin(), check_updates: true, mcp: Default::default(), first_run: true, issues_auto_resolve: true, workspaces: default_workspaces(), color_blind: false, annotation_scale: 1.0, cloud_slab_cm: default_cloud_slab(), cloud_lines: true, cloud_dots: true, cloud_tol_cm: default_cloud_tol(), cloud_noise: default_cloud_noise(), focus_ring: true, reduced_motion: false, screen_reader: false, report_templates: default_report_templates(), report_template: 0 }
     }
 }
 
@@ -654,6 +663,11 @@ impl Settings {
         if !s.ui_scale.is_finite() || !(0.75..=2.0).contains(&s.ui_scale) {
             s.ui_scale = default_ui_scale();
         }
+        // there is always at least one report template, and the chosen one exists
+        if s.report_templates.is_empty() {
+            s.report_templates = default_report_templates();
+        }
+        s.report_template = s.report_template.min(s.report_templates.len() - 1);
         if !s.sel_mix.is_finite() || !(0.2..=1.0).contains(&s.sel_mix) {
             s.sel_mix = default_sel_mix();
         }
@@ -1101,21 +1115,28 @@ pub fn icon_tint(s: &str, dark: bool) -> Option<Color32> {
             Color32::from_rgb((r as f32 * 0.78) as u8, (g as f32 * 0.78) as u8, (b as f32 * 0.78) as u8)
         }
     };
-    let yellow = c(240, 190, 70);
-    let blue = c(90, 160, 255);
-    let red = c(240, 95, 90);
-    let green = c(80, 200, 120);
-    let purple = c(175, 130, 250);
-    let orange = c(250, 150, 60);
-    let teal = c(70, 200, 200);
+    let yellow = c(255, 200, 72);
+    let blue = c(96, 170, 255);
+    let red = c(248, 100, 92);
+    let green = c(86, 214, 128);
+    let purple = c(186, 138, 255);
+    let orange = c(255, 158, 64);
+    let teal = c(72, 214, 212);
     Some(match s.trim() {
-        "📁" | "📂" | "📄" | "💾" | "⚡" => yellow,
-        "📤" | "📥" | "🌐" | "🔗" | "☁" => blue,
+        // files and quick actions
+        "📁" | "📂" | "📄" | "💾" | "⚡" | "✨" => yellow,
+        // import / export, links, navigation and undo / redo
+        "📤" | "📥" | "🌐" | "🔗" | "☁" | "🗺" | "⬇" | "🔄" | "⟳" | "⟲" | "↶" | "⏩" | "🖱" | "👆" | "✋" | "↕" => blue,
+        // delete, stop, warnings
         "🗑" | "⛔" | "🚫" | "✖" | "⚠" | "⏹" => red,
-        "📏" | "📐" | "◎" | "🎯" | "✔" | "▶" | "🛡" | "🟩" => green,
-        "👁" | "🎨" | "🖼" | "📷" | "🎞" | "🎬" | "💡" | "☀" | "🌙" | "🌃" | "📦" => purple,
-        "✂" | "⬚" | "▣" | "🔲" | "▦" | "🏗" | "◆" | "▤" | "▨" => orange,
-        "🔍" | "🔎" | "📋" | "📊" | "🧭" | "📅" | "🌲" | "🛤" | "🚶" => teal,
+        // measure, check, add, tag
+        "📏" | "📐" | "◎" | "🎯" | "✔" | "▶" | "🛡" | "🟩" | "➕" | "🏷" | "🩺" => green,
+        // views, windows, render
+        "👁" | "🎨" | "🖼" | "📷" | "🎞" | "🎬" | "💡" | "☀" | "🌙" | "🌃" | "📦" | "🗔" | "⧉" | "◫" | "⛶" | "🏠" | "🔭" => purple,
+        // edit and geometry
+        "✂" | "⬚" | "▣" | "🔲" | "▦" | "🏗" | "◆" | "▤" | "▨" | "✏" | "✎" | "📌" | "▼" | "▲" | "#" | "🚪" => orange,
+        // data, lists, reports, help, settings
+        "🔍" | "🔎" | "📋" | "📊" | "🧭" | "📅" | "🌲" | "🛤" | "🚶" | "≡" | "🕸" | "📜" | "🔤" | "❓" | "🤖" | "⌨" | "⚙" => teal,
         _ => return None,
     })
 }

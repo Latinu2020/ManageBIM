@@ -8,14 +8,13 @@ use acadrust::{CadDocument, DwgWriter, DxfVersion, EntityType};
 use bimrust::model::RawModel;
 use bimrust::*;
 
-fn drawing(name: &str) -> RawModel {
+/// Builds a DWG with an ACIS solid carrying XData, writes it, reads it back. `None` only when OpenCascade is not
+/// built (the solid cannot be meshed) - the caller then skips. When OCCT IS built, a result is always returned, so
+/// an empty read is a real regression the caller catches, not a silent skip.
+fn drawing(name: &str) -> Option<RawModel> {
     if !occt::available() {
         eprintln!("OpenCascade not available - skipped");
-        return RawModel { lines: None,
-            elements: vec![],
-            info: vec![],
-            warnings: vec![],
-        };
+        return None;
     }
     let mut doc = CadDocument::with_version(DxfVersion::AC1018);
     doc.header.insertion_units = 4;
@@ -43,15 +42,13 @@ fn drawing(name: &str) -> RawModel {
     std::fs::write(&p, DwgWriter::write_to_vec(&doc).unwrap()).unwrap();
     let r = load_any(&p.to_string_lossy(), &|_, _| {}, None).unwrap_or_else(|e| panic!("{e}"));
     let _ = std::fs::remove_dir_all(&dir);
-    r
+    Some(r)
 }
 
 #[test]
 fn xdata_of_a_dwg_solid_comes_back_as_properties() {
-    let m = drawing("x.dwg");
-    if m.elements.is_empty() {
-        return;
-    }
+    let Some(m) = drawing("x.dwg") else { return };
+    assert!(!m.elements.is_empty(), "the ACIS solid round-trip produced no elements - the DWG writer/reader or the OCCT mesh regressed");
     let e = &m.elements[0];
     let has = |g: &str, n: &str, v: &str| {
         e.props

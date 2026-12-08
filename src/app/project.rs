@@ -122,8 +122,8 @@ impl App {
                             if is_drawing {
                                 raw.lines = crate::bimc::read_lines(&c);
                             }
-                            raw.info.push(("Loaded from".into(), format!("{} (cache, reader v{})", crate::file_name(&c), crate::bimc::READER_VERSION)));
-                            note = Some(format!("{}: opened from cache {} (reader v{})", crate::file_name(&p2), crate::file_name(&c), crate::bimc::READER_VERSION));
+                            raw.info.push(("Loaded from".into(), format!("{} (cache, reader v{})", crate::file_name(&c), crate::bimc::reader_version(&p2))));
+                            note = Some(format!("{}: opened from cache {} (reader v{})", crate::file_name(&p2), crate::file_name(&c), crate::bimc::reader_version(&p2)));
                             from_cache = true;
                             loaded = Some(Ok(raw));
                         }

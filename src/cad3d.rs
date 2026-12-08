@@ -849,6 +849,11 @@ pub fn to_model(
         ),
         ("Layers".into(), ctx.layer_col.len().to_string()),
     ];
+    // the „Cut to DWG” marker, found in the document already open: load_any places the drawing back on its plane
+    // without reading the file a second time
+    if let Some(line) = crate::formats::cut_plane_line_in_doc(doc) {
+        info.push(("~cut_plane".into(), line));
+    }
     if ctx.acis.total > 0 {
         info.push((
             "ACIS solids".into(),

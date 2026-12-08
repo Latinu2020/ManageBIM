@@ -12,8 +12,8 @@ Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open cit
 &nbsp;
 [![All releases](https://img.shields.io/badge/Linux%20%C2%B7%20FreeBSD-all%20releases-334155?style=for-the-badge&logo=github)](https://github.com/Latinu2020/ManageBIM/releases)
 
-[![Build](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml/badge.svg)](https://github.com/Latinu2020/ManageBIM/actions/workflows/build.yml)
-![Version](https://img.shields.io/badge/version-0.31.0--rc1-2563eb)
+[![Build](https://github.com/Latinu2020/ManageBIM/actions/workflows/ci.yml/badge.svg)](https://github.com/Latinu2020/ManageBIM/actions/workflows/ci.yml)
+![Version](https://img.shields.io/badge/version-0.31.0--rc3-2563eb)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20FreeBSD-0078d4)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 ![License](https://img.shields.io/badge/license-MIT-16a34a)
@@ -58,12 +58,12 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 | Platform | Download | Notes |
 |---|---|---|
-| **Windows 10 / 11** (x64) | [Windows installer 0.31.0-rc1](https://github.com/Latinu2020/ManageBIM/releases/download/v0.31.0-rc1/ManageBIM-Setup-0.31.0-rc1.exe) | Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, the OpenCascade runtime, Intel Open Image Denoise, a software OpenGL fallback and the scanned PBR material library. Per-user install, no administrator rights. |
+| **Windows 10 / 11** (x64) | [Windows installer 0.31.0-rc3](https://github.com/Latinu2020/ManageBIM/releases/download/v0.31.0-rc3/ManageBIM-Setup-0.31.0-rc3.exe) | Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, the OpenCascade runtime, Intel Open Image Denoise, a software OpenGL fallback and the scanned PBR material library. Per-user install, no administrator rights. |
 | **Windows portable** (x64) | [Portable package 0.30.26](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.26/ManageBIM-0.30.26-windows-x64-portable.zip) | The application only, no installation: unzip and run (no add-ins). |
 | **Linux** (x86-64) | [AppImage 0.30.26](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.26/ManageBIM-0.30.26-x86_64.AppImage) | A single file: make it executable and run. |
 | **FreeBSD** (x86-64) | [FreeBSD package 0.30.26](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.26/ManageBIM-0.30.26-freebsd-x86_64.tar.gz) | Unpack and run; requires the `mesa-libs` and `libxkbcommon` packages. |
 
-All versions, with their release notes, are on the [Releases page](https://github.com/Latinu2020/ManageBIM/releases). The Windows link above points to the **0.31.0-rc1 pre-release**; the other platforms stay at the last stable release (0.30.26). 0.31.0-rc1 is a stabilization build: the full test suite passes and the complete installer was verified, but it is **unsigned** (code signing will be added in the final 0.31.0).
+All versions, with their release notes, are on the [Releases page](https://github.com/Latinu2020/ManageBIM/releases). The Windows link above points to the **0.31.0-rc3 pre-release**; the other platforms stay at the last stable release (0.30.26). 0.31.0-rc3 is a release candidate: the full test suite passes and the complete installer was verified, but it is **unsigned** (code signing will be added in the final 0.31.0).
 
 **Windows notes**
 
@@ -80,6 +80,13 @@ All versions, with their release notes, are on the [Releases page](https://githu
 ---
 
 ## What's new
+
+### 0.31.0-rc3
+
+- **Report templates** (Dashboard › *Template*): choose the sections of the PDF / Word report and their order, add your company, logo, footer and accent colour.
+- **Smooth interface size** (also Ctrl+- / Ctrl+= / Ctrl+0), **coloured ribbon icons** that stay readable on the light theme.
+- **Revit files** opened with the built-in reader show the real level elevations.
+- **DWG / DXF overlays and grids** are read in the background; the in-app updater installs only an installer whose SHA-256 matches.
 
 ### 0.31.0-rc1
 
@@ -397,7 +404,7 @@ cargo build --release
 cargo test --release
 ```
 
-The repository is self-contained. The OpenCascade runtime (STEP / IGES / BREP) and the Autodesk add-ins are optional: without them the application builds and runs, and those formats report that the runtime is missing. The Windows installer, the add-ins, the Linux AppImage and the FreeBSD package, cross-compilation and the release checks are described in the **[developer guide](docs/BUILDING.md)**. Every push is built and tested on Windows, Linux and FreeBSD with [GitHub Actions](.github/workflows/build.yml), together with static analysis and licence checks; a version tag publishes the installer and the packages to [Releases](https://github.com/Latinu2020/ManageBIM/releases).
+The repository is self-contained. The OpenCascade runtime (STEP / IGES / BREP) and the Autodesk add-ins are optional: without them the application builds and runs, and those formats report that the runtime is missing. The Windows installer, the add-ins, the Linux AppImage and the FreeBSD package, cross-compilation and the release checks are described in the **[developer guide](docs/BUILDING.md)**. Every push is built and tested on Windows, Linux and FreeBSD with [GitHub Actions](.github/workflows/ci.yml), together with static analysis and licence checks; a version tag publishes the installer and the packages to [Releases](https://github.com/Latinu2020/ManageBIM/releases).
 
 Further documentation: [BIMC file format](BIMC_FORMAT.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Third-party components](THIRD_PARTY.md)
 

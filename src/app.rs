@@ -570,6 +570,8 @@ pub struct App {
     /// 2D drawings overlaid on the model and their window
     pub overlays: Vec<CadOverlay>,
     pub overlay_open: bool,
+    /// a DWG / DXF overlay or grid import running on a background thread (the UI stays responsive); the step polls it
+    pub cad_import: Option<CadImportJob>,
     /// the Multi view window: the ticked views (Front, Right, Back, Left, Top, Bottom), distance (m, 0 = auto), titles
     pub mv_open: bool,
     pub mv_views: [bool; 6],
@@ -1044,6 +1046,7 @@ impl App {
             hist_sig: 0,
             overlays: Vec::new(),
             overlay_open: false,
+            cad_import: None,
             mv_open: false,
             mv_views: [true, true, true, true, true, false],
             mv_gap: 0.0,
@@ -2622,6 +2625,32 @@ pub struct ModelSnap {
     pub overrides: HashMap<ElemId, [u8; 4]>,
     pub materials: Vec<crate::materials::Material>,
     pub mat_assign: Vec<MatAssign>,
+}
+
+/// The most overlay lines the 3D view draws in one frame (only the ones inside the view are counted).
+pub const OVERLAY_DRAW_LIMIT: usize = 300_000;
+
+/// What the background thread is currently reading from a DWG / DXF.
+pub enum CadImportKind {
+    /// a 2D overlay (`import_overlay`): the drawing's lines + its cut plane
+    Overlay,
+    /// grid lines (`import_grids_cad`): tagged axes on a layer
+    Grids {
+        layer: Option<String>,
+    },
+}
+
+/// A DWG / DXF read on a background thread, so the UI stays responsive on large drawings.
+pub struct CadImportJob {
+    pub path: String,
+    pub kind: CadImportKind,
+    pub rx: std::sync::mpsc::Receiver<CadImportResult>,
+    pub started: std::time::Instant,
+}
+
+pub enum CadImportResult {
+    Overlay(Result<(crate::model::CadSegs, Option<crate::formats::CutPlane>), String>),
+    Grids(Result<crate::formats::CadGrids, String>),
 }
 
 /// A 2D drawing (DWG / DXF) placed over the model at an elevation, with offset and rotation.

@@ -18,6 +18,32 @@ pub fn load_ifc(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, St
     load_ifc_bytes(data, progress)
 }
 
+/// The storey levels (name, z in metres). The storey placement is authoritative; the Elevation attribute is used
+/// instead only when the file has no real storey heights - every placement at z = 0, so every level would show
+/// 0.00 (the files written by the built-in Revit reader) - and the Elevations are believable: they differ, and they
+/// lie within the height of the model's geometry (± 5 m). An Elevation above sea level or in another datum is
+/// therefore never used, and a file whose placements carry the heights is read exactly as before.
+pub(crate) fn storey_levels(storeys: &[(String, Option<f64>, Option<f64>)], z_range: Option<(f64, f64)>) -> Vec<(String, f64)> {
+    const MARGIN: f64 = 5.0;
+    let named: Vec<&(String, Option<f64>, Option<f64>)> = storeys.iter().filter(|s| !s.0.is_empty()).collect();
+    let flat = named.len() >= 2 && named.iter().all(|s| s.1.is_none_or(|z| z.abs() < 1e-6)) && named.iter().any(|s| s.1.is_some());
+    let elevations: Option<Vec<f64>> = named.iter().map(|s| s.2.filter(|e| e.is_finite())).collect();
+    let use_elevation = flat
+        && elevations.as_ref().is_some_and(|e| {
+            let (lo, hi) = e.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &z| (a.min(z), b.max(z)));
+            hi - lo > 1e-3 && z_range.is_some_and(|(zl, zh)| lo >= zl - MARGIN && hi <= zh + MARGIN)
+        });
+    named
+        .iter()
+        .filter_map(|(name, placed, elevation)| {
+            let z = if use_elevation { *elevation } else { placed.or(*elevation) }?;
+            // + 0.0 turns -0.0 into 0.0 (it would print as "-0.00 m")
+            z.is_finite().then(|| (name.clone(), z + 0.0))
+        })
+        .collect()
+}
+
+
 pub fn load_ifc_bytes(data: Vec<u8>, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
     progress(0.05, "Parsing STEP");
     let f = StepFile::parse(data)?;
@@ -291,17 +317,19 @@ pub fn load_ifc_bytes(data: Vec<u8>, progress: &dyn Fn(f32, &str)) -> Result<Raw
             }
         }
     }
-    let mut levels: Vec<(String, f64)> = Vec::new();
-    for &s in f.of_type("IFCBUILDINGSTOREY") {
-        let a = f.args(s);
-        let name = a.get(2).and_then(|v| v.as_str()).unwrap_or("").to_string();
-        let z = a.get(5).and_then(|v| v.as_ref()).map(|p| (scale_m * c.placement(p, 0)).transform_point3(DVec3::ZERO).z).or_else(|| a.get(9).and_then(|v| v.as_f64()).map(|e| e * scale));
-        if let (false, Some(z)) = (name.is_empty(), z) {
-            if z.is_finite() {
-                levels.push((name, z));
-            }
-        }
-    }
+    // (name, z of the placement, Elevation attribute), both in metres
+    let storeys: Vec<(String, Option<f64>, Option<f64>)> = f
+        .of_type("IFCBUILDINGSTOREY")
+        .iter()
+        .map(|&s| {
+            let a = f.args(s);
+            let name = a.get(2).and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let placed = a.get(5).and_then(|v| v.as_ref()).map(|p| (scale_m * c.placement(p, 0)).transform_point3(DVec3::ZERO).z);
+            (name, placed, a.get(9).and_then(|v| v.as_f64()).map(|e| e * scale))
+        })
+        .collect();
+    let z_range = elements.iter().flat_map(|e: &RawElement| e.tris.iter().flat_map(|t| t.iter().map(|v| v.z))).filter(|z| z.is_finite()).fold(None, |r: Option<(f64, f64)>, z| Some(r.map_or((z, z), |(lo, hi)| (lo.min(z), hi.max(z)))));
+    let levels = storey_levels(&storeys, z_range);
     if !grids.is_empty() {
         info.push(("~grids".into(), serde_json::to_string(&grids).unwrap_or_default()));
     }
@@ -1888,4 +1916,48 @@ pub fn subtract_convex(tris: &mut Vec<[DVec3; 3]>, colors: &mut Vec<[u8; 4]>, op
     *tris = out_t;
     *colors = out_c;
     true
+}
+
+#[cfg(test)]
+mod storey_tests {
+    use super::storey_levels;
+
+    fn st(name: &str, placed: Option<f64>, elevation: Option<f64>) -> (String, Option<f64>, Option<f64>) {
+        (name.to_string(), placed, elevation)
+    }
+
+    /// the files of the built-in Revit reader: every storey placed at 0, the real heights in Elevation
+    #[test]
+    fn storeys_placed_at_zero_take_their_elevation() {
+        let s = [st("Parking", Some(0.0), Some(-5.156)), st("L1", Some(0.0), Some(0.0)), st("L2", Some(0.0), Some(2.464))];
+        assert_eq!(storey_levels(&s, Some((-13.4, 25.0))), vec![("Parking".into(), -5.156), ("L1".into(), 0.0), ("L2".into(), 2.464)]);
+    }
+
+    /// the placement is authoritative: a file whose placements carry the heights is read as before
+    #[test]
+    fn a_real_placement_wins_over_the_elevation() {
+        let s = [st("L0", Some(0.0), Some(100.0)), st("L1", Some(3.3), Some(103.3))];
+        assert_eq!(storey_levels(&s, Some((0.0, 6.0))), vec![("L0".into(), 0.0), ("L1".into(), 3.3)]);
+    }
+
+    /// Elevations above sea level (outside the model height) are not believed: the result stays as it was
+    #[test]
+    fn elevations_in_another_datum_are_ignored() {
+        let s = [st("L0", Some(0.0), Some(312.0)), st("L1", Some(0.0), Some(315.3))];
+        assert_eq!(storey_levels(&s, Some((0.0, 6.6))), vec![("L0".into(), 0.0), ("L1".into(), 0.0)]);
+        // no geometry to compare with: not believed either
+        assert_eq!(storey_levels(&s, None), vec![("L0".into(), 0.0), ("L1".into(), 0.0)]);
+    }
+
+    /// equal Elevations say nothing: kept as they were; a storey without a placement uses its Elevation as before
+    #[test]
+    fn equal_elevations_and_missing_placements_behave_as_before() {
+        let s = [st("A", Some(0.0), Some(0.0)), st("B", Some(0.0), Some(0.0))];
+        assert_eq!(storey_levels(&s, Some((0.0, 9.0))), vec![("A".into(), 0.0), ("B".into(), 0.0)]);
+        // -0.0 (a level at 0 written negative) reads 0.0, not "-0.00"
+        let s = [st("A", Some(0.0), Some(-0.0)), st("B", Some(0.0), Some(3.0))];
+        assert!(storey_levels(&s, Some((0.0, 9.0)))[0].1.is_sign_positive());
+        let s = [st("A", None, Some(3.0)), st("", Some(1.0), None)];
+        assert_eq!(storey_levels(&s, Some((0.0, 9.0))), vec![("A".into(), 3.0)]);
+    }
 }

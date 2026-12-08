@@ -6,51 +6,10 @@ use crate::qto::{Cell, Sheet};
 
 // ------------------------------------------------------------------ generic reading / writing
 
-/// The rows of a CSV (separator `;`, `,` or tab, detected from the first line; quotes as in Excel).
+/// The rows of a CSV whose separator is detected (`;`, tab or `,`): a thin wrapper over `crate::csv`
+/// so every caller (materials, colour profiler, clash tests, cost tables) reads CSVs the same way.
 pub fn csv_rows(text: &str) -> Vec<Vec<String>> {
-    let text = text.trim_start_matches('\u{feff}');
-    let first = text.lines().next().unwrap_or("");
-    let sep = [';', '\t', ','].into_iter().max_by_key(|c| first.matches(*c).count()).unwrap_or(';');
-    let mut rows = Vec::new();
-    let mut row = Vec::new();
-    let mut cur = String::new();
-    let mut q = false;
-    let mut it = text.chars().peekable();
-    while let Some(c) = it.next() {
-        if q {
-            if c == '"' {
-                if it.peek() == Some(&'"') {
-                    cur.push('"');
-                    it.next();
-                } else {
-                    q = false;
-                }
-            } else {
-                cur.push(c);
-            }
-        } else if c == '"' {
-            q = true;
-        } else if c == sep {
-            row.push(std::mem::take(&mut cur));
-        } else if c == '\n' || c == '\r' {
-            if c == '\r' && it.peek() == Some(&'\n') {
-                it.next();
-            }
-            row.push(std::mem::take(&mut cur));
-            if row.iter().any(|s| !s.trim().is_empty()) {
-                rows.push(std::mem::take(&mut row));
-            } else {
-                row.clear();
-            }
-        } else {
-            cur.push(c);
-        }
-    }
-    row.push(cur);
-    if row.iter().any(|s| !s.trim().is_empty()) {
-        rows.push(row);
-    }
-    rows
+    crate::csv::parse_auto(text)
 }
 
 fn csv_cell(s: &str) -> String {

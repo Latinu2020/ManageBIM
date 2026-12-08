@@ -132,6 +132,12 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 if ($LASTEXITCODE -ne 0) { throw 'Setup build failed' }
 $dst = Join-Path $Out "ManageBIM-Setup-$ver.exe"
 Copy-Item (Join-Path $root 'target\setup\release\ManageBIM-Setup.exe') $dst -Force
+# the checksum next to the installer, in sha256sum format: publish it with the installer on the release page,
+# the in-app updater does not install a downloaded setup without it. The name in the .sha256 line is the installer
+# the release ships ("ManageBIM-Setup-<v>.exe"), so `sha256sum -c` finds it even if the file was renamed locally.
+$hash = (Get-FileHash $dst -Algorithm SHA256).Hash.ToLowerInvariant()
+$releaseName = "ManageBIM-Setup-$ver.exe"
+[IO.File]::WriteAllText("$dst.sha256", "$hash  $releaseName`n", (New-Object Text.UTF8Encoding $false))
 
 Write-Host "`n==> Components in the package" -ForegroundColor Cyan
 foreach ($k in $components.Keys) {

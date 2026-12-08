@@ -350,6 +350,8 @@ impl App {
                         if ui.button(crate::theme::icon_job(P::ARROWS_CLOCKWISE, crate::i18n::tr("Refresh"), 14.0, ui.visuals().text_color())).clicked() {
                             refresh = true;
                         }
+                        ui.separator();
+                        self.report_template_picker(ui);
                     });
                 });
                 ui.add_space(8.0);
@@ -684,8 +686,14 @@ impl App {
                 )
             })
             .collect();
-        let queue = crate::dashboard::pick_images(&tests, 25, 60);
-        let views: Vec<usize> = (0..self.viewpoints.len()).filter(|i| base.views.get(*i).is_some_and(|v| filter.matches_view(v))).take(60).collect();
+        // images only for the sheets the report template prints (a template without sheets exports at once)
+        let sections = self.report_template_current().enabled();
+        let queue = if sections.contains(&crate::report_template::Section::ClashSheets) { crate::dashboard::pick_images(&tests, 25, 60) } else { Vec::new() };
+        let views: Vec<usize> = if sections.contains(&crate::report_template::Section::Viewpoints) {
+            (0..self.viewpoints.len()).filter(|i| base.views.get(*i).is_some_and(|v| filter.matches_view(v))).take(60).collect()
+        } else {
+            Vec::new()
+        };
         if (queue.is_empty() && views.is_empty()) || self.loaded_models().next().is_none() {
             return self.dashboard_write(pdf, &path, Vec::new(), Vec::new(), filter);
         }
@@ -884,7 +892,8 @@ impl App {
         self.dash_view = None;
         self.dash_opts = None;
         let s = s.filtered(&filter);
-        let bytes = if pdf { crate::dashboard::pdf(&s) } else { crate::dashboard::docx(&s) };
+        let tpl = self.report_template_current();
+        let bytes = if pdf { crate::dashboard::pdf_with(&s, &tpl) } else { crate::dashboard::docx_with(&s, &tpl) };
         let written = std::fs::write(&out, bytes);
         if test_dump {
             eprintln!("dashboard test: {} ({n} clash images) - {:?}", out, written);

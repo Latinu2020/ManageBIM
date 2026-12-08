@@ -38,6 +38,7 @@ mod prop_editor;
 mod mcp_window;
 mod smart_sets;
 mod dashboard;
+mod report_template_ui;
 mod health;
 mod review;
 mod workflow;
@@ -144,8 +145,30 @@ impl eframe::App for App {
             theme::apply(ctx, self.settings.theme);
             self.theme_dirty = false;
         }
-        // size of the whole interface (fonts + tables + panels); egui applies it at the end of the frame
-        ctx.set_zoom_factor(self.settings.ui_scale);
+        // size of the whole interface (fonts + tables + panels). egui's own Ctrl+- / Ctrl+= zoom is off:
+        // it changed the scale for one frame before the setting put it back (a visible jump). The same keys
+        // now change the setting, and every change glides there in ~0.2 s instead of jumping.
+        ctx.options_mut(|o| o.zoom_with_keyboard = false);
+        let zoom_key = ctx.input_mut(|i| {
+            if i.consume_key(egui::Modifiers::COMMAND, Key::Minus) {
+                Some(-5)
+            } else if i.consume_key(egui::Modifiers::COMMAND, Key::Equals) || i.consume_key(egui::Modifiers::COMMAND, Key::Plus) {
+                Some(5)
+            } else if i.consume_key(egui::Modifiers::COMMAND, Key::Num0) {
+                Some(0)
+            } else {
+                None
+            }
+        });
+        if let Some(step) = zoom_key {
+            let pct = (self.settings.ui_scale * 100.0).round() as i32;
+            let pct = if step == 0 { 100 } else { (pct + step).clamp(75, 200) };
+            self.settings.ui_scale = pct as f32 / 100.0;
+            self.settings.save();
+        }
+        if apply_zoom_glide(ctx, self.settings.ui_scale, self.settings.reduced_motion) {
+            ctx.request_repaint();
+        }
         // text height (0 = default); the themes read it when applied
         theme::set_font_base(self.settings.font_size);
         theme::set_annotation_scale(self.settings.annotation_scale);
@@ -172,6 +195,12 @@ impl eframe::App for App {
         crate::app::set_precision(self.settings.unit_precision);
         self.poll_jobs();
         self.poll_bimd_jobs();
+        // DWG / DXF overlay and grid imports run on a background thread
+        self.cad_import_step();
+        // nothing else wakes the interface when the reading thread finishes: ask for a frame while it runs
+        if self.cad_import.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
         self.mcp_step(ctx);
         self.check_file_changes();
         if self.loaded_models().next().is_some() {
@@ -233,6 +262,19 @@ impl eframe::App for App {
                             // the map window would cover the 3D view in the screenshot
                             self.show_clash_map = false;
                         }
+                    }
+                }
+                // the report template editor in front of the Dashboard (screenshots of the editor)
+                "report-template" if !self.loads.is_empty() => self.test_window = w,
+                "report-template" => {
+                    self.dash_open = true;
+                    self.open_report_template_editor(ctx);
+                }
+                // add a DWG / DXF overlay (MANAGEBIM_TEST_OVERLAY=<path>): check the overlay appears with no input
+                "overlay" if !self.loads.is_empty() => self.test_window = w,
+                "overlay" => {
+                    if let Some(p) = std::env::var_os("MANAGEBIM_TEST_OVERLAY") {
+                        self.import_overlay(&p.to_string_lossy());
                     }
                 }
                 "dashboard" if !self.loads.is_empty() => self.test_window = w,
@@ -1469,6 +1511,7 @@ impl App {
         self.keys_window(ctx);
         self.smart_sets_window(ctx);
         self.dashboard_window(ctx);
+        self.report_template_window(ctx);
         self.health_window(ctx);
         self.review_window(ctx);
         self.workflow_window(ctx);
@@ -2157,6 +2200,85 @@ fn ribbon_shortcut(label: &str) -> Option<&'static str> {
     })
 }
 
+/// Interface zoom transition: (from, to, start time in seconds).
+type ZoomGlide = (f32, f32, f64);
+/// How long a change of the interface size takes to settle.
+const ZOOM_GLIDE_SECS: f64 = 0.2;
+
+/// The interface zoom for this frame, gliding (ease-out) from the shown value to `target`.
+/// A new target during a glide continues from where the glide is, so there is never a jump.
+/// `instant` (reduced motion) applies the target at once. Returns (zoom, still moving).
+fn zoom_glide(state: &mut Option<ZoomGlide>, target: f32, now: f64, instant: bool) -> (f32, bool) {
+    let eval = |(from, to, t0): ZoomGlide| {
+        let t = ((now - t0) / ZOOM_GLIDE_SECS).clamp(0.0, 1.0) as f32;
+        let e = 1.0 - (1.0 - t).powi(3);
+        (from + (to - from) * e, t < 1.0 && from != to)
+    };
+    let s = match *state {
+        Some(s) if s.1 == target => s,
+        Some(s) if !instant => (eval(s).0, target, now),
+        _ => (target, target, now),
+    };
+    *state = Some(s);
+    let (z, moving) = eval(s);
+    if moving {
+        (z, true)
+    } else {
+        (s.1, false)
+    }
+}
+
+/// Sets this frame's interface zoom, gliding towards `target`; the glide state lives in egui memory.
+/// Returns true while the glide is still moving (the caller asks for another frame).
+fn apply_zoom_glide(ctx: &egui::Context, target: f32, instant: bool) -> bool {
+    let gid = egui::Id::new("ui_zoom_glide");
+    let now = ctx.input(|i| i.time);
+    let mut state: Option<ZoomGlide> = ctx.data(|d| d.get_temp(gid));
+    let (z, moving) = zoom_glide(&mut state, target, now, instant);
+    // stored as ZoomGlide (not Option<ZoomGlide>): get_temp above asks for that type, a different one
+    // would never be found and every change would jump
+    if let Some(s) = state {
+        ctx.data_mut(|d| d.insert_temp(gid, s));
+    }
+    ctx.set_zoom_factor(z);
+    moving
+}
+
+/// Compact, stable zoom control: `−  100%  +` with fixed steps. No live slider drag:
+/// the interface scale is applied only on click, so dragging does not make the UI jitter.
+fn zoom_stepper(ui: &mut egui::Ui, pct: &mut i32) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(2.0, 0.0);
+        let btn = |ui: &mut egui::Ui, text: &str| {
+            ui.add(egui::Button::new(RichText::new(text).size(12.0)).frame(false).rounding(crate::theme::RADIUS_SM).min_size(EV::new(22.0, 20.0)))
+        };
+        if btn(ui, "−").clicked() {
+            *pct = (*pct - 5).max(75);
+        }
+        ui.label(RichText::new(format!("{pct}%")).size(11.0).strong());
+        if btn(ui, "+").clicked() {
+            *pct = (*pct + 5).min(200);
+        }
+    });
+}
+
+/// Glyph colour on a ribbon icon badge. A tinted (enabled, coloured) icon is white on the dark
+/// theme and keeps its tint on the light one, where white would be invisible. Without a tint
+/// (disabled, selected, neutral) it follows `base`, so disabled commands stay grey.
+/// Vertical layout of a ribbon label: (centre y of the last line, line spacing).
+/// Shared by 1- and 2-line labels so they end on the same baseline.
+fn ribbon_label_layout(bottom: f32, lines: usize) -> (f32, f32) {
+    (bottom - 7.0, if lines > 1 { 10.0 } else { 11.0 })
+}
+
+fn badge_glyph_color(dark: bool, tint: Option<Color32>, base: Color32) -> Color32 {
+    match tint {
+        Some(_) if dark => Color32::from_white_alpha(235),
+        Some(t) => t,
+        None => base,
+    }
+}
+
 fn rbtn(ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, on: bool, enabled: bool) -> egui::Response {
     let shortcut = ribbon_shortcut(label);
     let label = crate::i18n::tr(label);
@@ -2170,7 +2292,6 @@ fn rbtn(ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, on: bool, enabled
     let tip = tip_owned.as_str();
     let enabled = enabled && ui.is_enabled();
     let compact = crate::theme::RIBBON_COMPACT.load(std::sync::atomic::Ordering::Relaxed);
-    let font = FontId::proportional(10.5);
     // FIXED size for all ribbon buttons; labels are shortened so they do not overlap.
     let size = if compact {
         egui::vec2(28.0, 30.0)
@@ -2183,8 +2304,12 @@ fn rbtn(ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, on: bool, enabled
     let hov = ui.ctx().animate_bool_with_time(resp.id.with("rh"), enabled && resp.hovered(), 0.12);
     let rounding = egui::Rounding::same(crate::theme::RADIUS_MD);
     if on {
-        p.rect_filled(rect, rounding, accent().gamma_multiply(0.20));
+        // Active state = a soft accent tint + the accent outline below; no line drawn across the label
+        p.rect_filled(rect, rounding, accent().gamma_multiply(0.14));
     } else if hov > 0.0 {
+        // soft drop shadow first, then the hover fill on top of it (the clickable rect is unchanged)
+        let shadow = egui::Shadow { offset: egui::vec2(0.0, 2.0), blur: 6.0, spread: 0.0, color: Color32::from_black_alpha((60.0 * hov) as u8) };
+        p.add(shadow.as_shape(rect, rounding));
         p.rect_filled(rect, rounding, ui.visuals().widgets.hovered.weak_bg_fill.gamma_multiply(hov));
     }
     // subtle outline: only when hover/active, so it does not clutter the ribbon
@@ -2199,25 +2324,39 @@ fn rbtn(ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, on: bool, enabled
     } else {
         col
     };
-    let icon_c = if compact { rect.center() } else { rect.center_top() + egui::vec2(0.0, 12.0) };
+    let icon_c = if compact { rect.center() } else { rect.center_top() + egui::vec2(0.0, 11.0) };
     if let Some(fmt) = icon.strip_prefix("fmt:") {
         // file format icon (IFC / GLB / BCF ...): sheet with a folded corner + colored label
         file_format_icon(p, icon_c, fmt, enabled && !on, col);
     } else if compact {
         p.text(rect.center(), Align2::CENTER_CENTER, crate::theme::ph(icon), crate::theme::icon_font(17.0), icol);
     } else {
-        p.text(icon_c, Align2::CENTER_CENTER, crate::theme::ph(icon), crate::theme::icon_font(17.0), icol);
+        // Every icon gets the same rounded badge (uniform alignment), tinted with the icon's
+        // own colour when available, otherwise with a neutral surface tint. The glyph sits on top.
+        let tint = crate::theme::icon_tint(icon, ui.visuals().dark_mode)
+            .filter(|_| enabled && !on && crate::theme::COLOR_ICONS.load(std::sync::atomic::Ordering::Relaxed));
+        let badge_col = tint.unwrap_or(col);
+        let badge = egui::Rect::from_center_size(icon_c, egui::vec2(26.0, 20.0));
+        // a stronger badge for coloured icons, a faint one for neutral / disabled ones
+        let badge_alpha = if tint.is_some() { 0.26 } else { 0.12 };
+        p.rect_filled(badge, egui::Rounding::same(7.0), badge_col.gamma_multiply(badge_alpha));
+        let glyph_col = badge_glyph_color(ui.visuals().dark_mode, tint, col);
+        p.text(icon_c, Align2::CENTER_CENTER, crate::theme::ph(icon), crate::theme::icon_font(17.0), glyph_col);
     }
     if !compact {
         // full label (0.28): on one row if it fits, otherwise on two (split at the most
         // balanced space); a word that is too long gets a slightly smaller font - we no longer cut the text with „…"
         let lines = ribbon_label_lines(ui, label, rect.width() - 4.0);
-        let n = lines.len() as f32;
+        // icon sits in the top 22 px; labels live in a fixed band BELOW it (y 24..46),
+        // anchored to the bottom so 1-line and 2-line labels share the same baseline.
+        // Badge: y 1..21. Labels: last line centred 7 px above the bottom; a two-line label uses
+        // at most 9.5 px with 10 px line spacing, so its first line starts below the badge.
+        let (bottom_y, line_h) = ribbon_label_layout(rect.bottom(), lines.len());
         for (k, (t, f)) in lines.iter().enumerate() {
-            let y = rect.bottom() - 7.0 - (n - 1.0 - k as f32) * 11.0;
-            p.text(egui::pos2(rect.center().x, y), Align2::CENTER_CENTER, t, f.clone(), col);
+            let y = bottom_y - (lines.len() - 1 - k) as f32 * line_h;
+            let f = if lines.len() > 1 { FontId::new(f.size.min(9.5), f.family.clone()) } else { f.clone() };
+            p.text(egui::pos2(rect.center().x, y), Align2::CENTER_CENTER, t, f, col);
         }
-        let _ = font;
     }
     let tip = if compact { format!("{label}\n{tip}") } else { tip.to_string() };
     if enabled {
@@ -2271,7 +2410,9 @@ fn rgroup(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
     let compact = crate::theme::RIBBON_COMPACT.load(std::sync::atomic::Ordering::Relaxed);
     let fill = card_fill(ui.visuals());
     let avail_h = ui.available_height();
-    egui::Frame::none().fill(fill).rounding(crate::theme::RADIUS_LG).stroke(egui::Stroke::new(1.0_f32, crate::theme::border())).inner_margin(egui::Margin { left: if compact { 4.0 } else { 7.0 }, right: if compact { 4.0 } else { 7.0 }, top: 4.0, bottom: 3.0 }).show(ui, |ui| {
+    egui::Frame::none().fill(fill).rounding(crate::theme::RADIUS_LG).stroke(egui::Stroke::new(1.0_f32, crate::theme::border()))
+        .shadow(egui::Shadow { offset: egui::vec2(0.0, 3.0), blur: 9.0, spread: 0.0, color: Color32::from_black_alpha(55) })
+        .inner_margin(egui::Margin { left: if compact { 4.0 } else { 7.0 }, right: if compact { 4.0 } else { 7.0 }, top: 4.0, bottom: 3.0 }).show(ui, |ui| {
         ui.set_min_height(avail_h - 5.0);
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -2289,11 +2430,22 @@ fn rgroup(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
                 })
                 .response;
             if !compact {
+                // Group title in a FIXED band under the button row: every group's title
+                // starts at the same y, so all cards end on the same baseline. Paint it
+                // directly (no Ui allocation) to avoid egui's per-widget spacing shifting it.
                 let w = r.rect.width();
-                ui.allocate_ui_with_layout(egui::vec2(w, 13.0), egui::Layout::top_down(egui::Align::Center), |ui| {
-                    ui.set_width(w);
-                    ui.label(RichText::new(title).size(10.5).weak());
-                });
+                let band = egui::Rect::from_min_size(
+                    egui::pos2(r.rect.min.x, r.rect.max.y + 2.0),
+                    egui::vec2(w, 13.0),
+                );
+                ui.painter().text(
+                    band.center(),
+                    egui::Align2::CENTER_CENTER,
+                    title,
+                    egui::FontId::proportional(10.5),
+                    ui.visuals().weak_text_color(),
+                );
+                ui.allocate_space(egui::vec2(w, 13.0));
             }
         });
     });
@@ -2985,4 +3137,145 @@ fn seg_dist_px(a: Pos2, b: Pos2, p: Pos2) -> f32 {
     let ab = b - a;
     let t = ((p - a).dot(ab) / ab.length_sq().max(1e-6)).clamp(0.0, 1.0);
     (a + ab * t).distance(p)
+}
+
+#[cfg(test)]
+mod ribbon_style_tests {
+    use super::*;
+
+    /// WCAG relative luminance of an opaque colour.
+    fn luminance(c: Color32) -> f32 {
+        let f = |v: u8| {
+            let v = v as f32 / 255.0;
+            if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * f(c.r()) + 0.7152 * f(c.g()) + 0.0722 * f(c.b())
+    }
+
+    #[test]
+    fn coloured_icon_stays_visible_on_light_theme() {
+        let tint = crate::theme::icon_tint("📁", false);
+        let glyph = badge_glyph_color(false, tint, Color32::BLACK);
+        assert!(luminance(glyph) < 0.6, "glyph too pale for a light ribbon: {glyph:?}");
+    }
+
+    /// the icon badge (top 1..21 px of a 48 px button) and the label never overlap,
+    /// and the label stays inside the button for one and two lines
+    #[test]
+    fn ribbon_label_clears_the_icon_badge() {
+        let (top, bottom) = (0.0_f32, 48.0_f32);
+        let badge_bottom = top + 11.0 + 10.0;
+        for lines in [1usize, 2] {
+            let (last, line_h) = ribbon_label_layout(bottom, lines);
+            let half = if lines > 1 { 9.5 * 0.62 } else { 10.5 * 0.62 };
+            let first = last - (lines - 1) as f32 * line_h;
+            assert!(first - half >= badge_bottom + 2.0, "{lines} line(s): label starts at {} under a badge ending at {badge_bottom}", first - half);
+            assert!(last + half <= bottom, "{lines} line(s): label ends at {} below the button", last + half);
+        }
+    }
+
+    #[test]
+    fn the_interface_size_starts_at_the_setting_without_a_glide() {
+        let mut s = None;
+        assert_eq!(zoom_glide(&mut s, 1.25, 10.0, false), (1.25, false));
+    }
+
+    #[test]
+    fn the_interface_size_glides_smoothly_to_the_new_value() {
+        let mut s = None;
+        zoom_glide(&mut s, 1.0, 0.0, false);
+        // 100% -> 90%: every frame is between the two values, moves only one way, and ends exactly at 90%
+        let mut last = 1.0_f32;
+        for k in 1..=30 {
+            let (z, moving) = zoom_glide(&mut s, 0.9, 1.0 + k as f64 / 120.0, false);
+            assert!((0.9..=1.0).contains(&z), "frame {k}: {z}");
+            assert!(z <= last + 1e-6, "frame {k}: went back up from {last} to {z}");
+            // no single frame (120 Hz) jumps by more than half of the change
+            assert!(last - z <= 0.05 + 1e-6, "frame {k}: jumped {}", last - z);
+            last = z;
+            if !moving {
+                assert_eq!(z, 0.9);
+            }
+        }
+        assert_eq!(zoom_glide(&mut s, 0.9, 5.0, false), (0.9, false));
+    }
+
+    #[test]
+    fn a_new_size_during_a_glide_continues_from_the_shown_value() {
+        let mut s = None;
+        zoom_glide(&mut s, 1.0, 0.0, false);
+        zoom_glide(&mut s, 0.9, 1.0, false);
+        let (mid, _) = zoom_glide(&mut s, 0.9, 1.05, false);
+        // the user clicks − again half-way: the next frame starts at the shown value, no jump
+        let (next, moving) = zoom_glide(&mut s, 0.85, 1.05, false);
+        assert!(moving);
+        assert!((next - mid).abs() < 1e-6, "jumped from {mid} to {next}");
+    }
+
+    /// the glide also works through egui memory, frame after frame (the state must survive between frames)
+    #[test]
+    fn the_app_glides_the_interface_zoom_over_several_frames() {
+        let ctx = egui::Context::default();
+        let frame = |t: f64, target: f32| {
+            let input = egui::RawInput { time: Some(t), ..Default::default() };
+            let mut moving = false;
+            let _ = ctx.run(input, |ctx| moving = apply_zoom_glide(ctx, target, false));
+            (ctx.zoom_factor(), moving)
+        };
+        frame(0.0, 1.0);
+        frame(0.1, 1.0);
+        // the user picks 90%: the next frames are in between, not at 90% at once
+        let mut seen_between = 0;
+        let mut t = 1.0;
+        for _ in 0..40 {
+            t += 1.0 / 60.0;
+            let (z, _) = frame(t, 0.9);
+            if z > 0.9 + 1e-4 && z < 1.0 - 1e-4 {
+                seen_between += 1;
+            }
+        }
+        assert!(seen_between >= 5, "only {seen_between} frames between 100% and 90%: the change jumped");
+        assert!((frame(t + 1.0, 0.9).0 - 0.9).abs() < 1e-6, "ends exactly at 90%");
+    }
+
+    #[test]
+    fn reduced_motion_changes_the_size_at_once() {
+        let mut s = None;
+        zoom_glide(&mut s, 1.0, 0.0, true);
+        assert_eq!(zoom_glide(&mut s, 0.9, 1.0, true), (0.9, false));
+    }
+
+    #[test]
+    fn coloured_icon_is_white_on_dark_theme() {
+        let tint = crate::theme::icon_tint("📁", true);
+        assert_eq!(badge_glyph_color(true, tint, Color32::GRAY), Color32::from_white_alpha(235));
+    }
+
+    /// every icon used by a ribbon button has a category colour (Settings › Coloured icons),
+    /// so no command shows up as a plain grey glyph next to coloured ones
+    #[test]
+    fn every_ribbon_icon_has_a_colour() {
+        let sources = [include_str!("ui.rs"), include_str!("ui/ribbon.rs"), include_str!("ui/settings.rs")];
+        let mut missing = Vec::new();
+        for src in sources {
+            for part in src.split("rbtn(ui, \"").skip(1) {
+                let icon = &part[..part.find('"').unwrap_or(0)];
+                if icon.is_empty() || icon.starts_with("fmt:") || icon.contains('{') {
+                    continue;
+                }
+                if crate::theme::icon_tint(icon, true).is_none() && !missing.contains(&icon) {
+                    missing.push(icon);
+                }
+            }
+        }
+        assert!(missing.is_empty(), "ribbon icons without a colour in theme::icon_tint: {missing:?}");
+    }
+
+    #[test]
+    fn untinted_icon_follows_the_text_colour() {
+        // disabled, selected and neutral commands have no tint: a disabled icon must stay grey
+        let grey = Color32::from_gray(90);
+        assert_eq!(badge_glyph_color(true, None, grey), grey);
+        assert_eq!(badge_glyph_color(false, None, grey), grey);
+    }
 }
