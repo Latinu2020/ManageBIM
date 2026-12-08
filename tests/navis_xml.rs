@@ -493,6 +493,77 @@ fn bimd_holds_project_and_models_in_one_file() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// Runs the application's own loop until the .bimd job and the model loads it starts are done.
+fn finish_bimd_jobs(a: &mut bimrust::app::App) {
+    let t0 = std::time::Instant::now();
+    while (!a.bimd_jobs.is_empty() || !a.loads.is_empty()) && t0.elapsed().as_secs() < 60 {
+        a.poll_bimd_jobs();
+        a.poll_jobs();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    a.poll_jobs();
+}
+
+// The window opens and publishes .bimd files on a background thread: the same must hold there.
+#[test]
+fn bimd_opened_in_the_window_saves_back_into_the_bimd() {
+    let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    let mut a = app();
+    let typed = std::env::temp_dir().join(format!("mb_pub_bg_{}", std::process::id()));
+    let path = typed.with_extension("bimd");
+    let p = path.to_string_lossy().to_string();
+
+    // published from a name typed without the extension
+    a.publish_bimd_bg(&typed.to_string_lossy());
+    finish_bimd_jobs(&mut a);
+    assert_eq!(a.bimd_path.as_deref(), Some(p.as_str()), "the file that was really written");
+    assert!(a.settings.recent.contains(&p), "published file in Recent");
+
+    let mut b = App::new(vec![]);
+    b.open_path(&p, false);
+    finish_bimd_jobs(&mut b);
+    assert!(b.loaded_models().next().is_some(), "models loaded");
+    assert_eq!(b.bimd_path.as_deref(), Some(p.as_str()), "Save goes back into the .bimd");
+    assert!(b.project_path.is_none(), "not into the unpacked copy");
+    assert!(b.settings.recent.contains(&p), "opened file in Recent");
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn a_publish_that_ends_after_the_project_closed_does_not_take_the_save_target() {
+    let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    let mut a = app();
+    let path = std::env::temp_dir().join(format!("mb_pub_closed_{}.bimd", std::process::id()));
+    let p = path.to_string_lossy().to_string();
+    a.publish_bimd_bg(&p);
+    a.close_to_start(); // closed before the window has seen the end of the publish
+    finish_bimd_jobs(&mut a);
+    assert!(path.is_file(), "the publish itself still finishes");
+    assert_eq!(a.bimd_path, None, "Save of the next project must not overwrite this file");
+    assert!(a.settings.recent.contains(&p), "still listed in Recent");
+    let _ = std::fs::remove_file(&path);
+}
+
+// "Save and close": the window may not go away while the file is still being written
+#[test]
+fn closing_waits_for_the_publish_to_be_written() {
+    let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    let mut a = app();
+    let path = std::env::temp_dir().join(format!("mb_pub_exit_{}.bimd", std::process::id()));
+    a.publish_bimd_bg(&path.to_string_lossy());
+    assert!(a.wait_bimd_publish());
+    assert!(path.is_file(), "written before the call returns");
+    assert!(a.bimd_jobs.is_empty());
+    let _ = std::fs::remove_file(&path);
+
+    // a publish that fails keeps the window open
+    a.publish_bimd_bg(&std::env::temp_dir().join("mb_no_such_folder").join("x.bimd").to_string_lossy());
+    assert!(!a.wait_bimd_publish());
+}
+
 #[test]
 fn start_page_actions_ask_before_closing_an_open_project() {
     use bimrust::app::StartAction;

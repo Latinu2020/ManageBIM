@@ -120,6 +120,10 @@ impl eframe::App for App {
             if ctx.input(|i| i.viewport().close_requested()) {
                 if self.exit_ok {
                     self.exit_ok = false;
+                    // "Save and close" of a .bimd: the file is written on a thread, which must finish first
+                    if !self.wait_bimd_publish() {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                    }
                 } else {
                     ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                     self.exit_ask = true;

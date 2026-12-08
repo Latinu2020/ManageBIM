@@ -476,6 +476,9 @@ impl App {
         self.hist_pos = 0;
         self.hist_sig = 0;
         self.bimd_path = None;
+        for j in &mut self.bimd_jobs {
+            j.current = false;
+        }
         self.blank_project = false;
         {
             let mut r = self.renderer.lock().unwrap_or_else(|e| e.into_inner());
@@ -1119,158 +1122,37 @@ impl App {
         self.toast("New project - add models with Open / Append; save it with Save (Ctrl+S).");
     }
 
-    /// Publishes the project into a single .bimd file (ZIP): project.bimr + each model as .bimc
-    /// (point clouds with the original file). It opens on any PC, without the source files.
+    /// Publishes the project into a single .bimd file and waits for it (the window uses `publish_bimd_bg`).
     pub fn publish_bimd(&mut self, path: &str) -> Result<String, String> {
-        let path = with_ext(path, "bimd");
-        let origin = self.origin_f64();
-        let tmp = std::env::temp_dir().join(format!("mb_publish_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tmp);
-        std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
-        let mut zip = crate::markup::Zip::default();
-        let mut pf = self.project_file();
-        pf.models_rel = Vec::new();
-        let mut total: u64 = 0;
-        let mut n = 0;
-        for slot in 0..self.models.len() {
-            let Some(m) = self.models[slot].clone() else {
-                if let Some(p) = pf.models.get_mut(slot) {
-                    p.clear();
-                }
-                continue;
-            };
-            // the virtual model of the coordination objects: rebuilt from the project, not packed
-            if m.path == crate::coord_objects::COORD_PATH {
-                continue;
-            }
-            let stem: String = std::path::Path::new(&m.path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| format!("model{slot}")).chars().map(|c| if "\\/:*?\"<>|".contains(c) { '_' } else { c }).collect();
-            // a drawing keeps its lines and texts only in its own file: the original DWG / DXF goes in, like a cloud
-            let is_drawing = m.lines.is_some() && std::fs::metadata(&m.path).is_ok();
-            let (name, data) = if m.cloud.is_some() || is_drawing {
-                // point cloud / drawing: the original file (E57 / LAS, DWG / DXF)
-                let ext = std::path::Path::new(&m.path).extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_else(|| "e57".into());
-                (format!("models/{slot}_{stem}.{ext}"), std::fs::read(&m.path).map_err(|e| format!("{}: {e}", m.name))?)
-            } else {
-                // the original geometry (without the model transform - that stays in the project)
-                let base = self.base_models.get(slot).cloned().flatten().unwrap_or(m.clone());
-                let raw = crate::bimc::from_model(&base, origin);
-                let f = tmp.join(format!("{slot}.bimc"));
-                crate::bimc::write(&raw, &f.to_string_lossy()).map_err(|e| format!("{}: {e}", m.name))?;
-                (format!("models/{slot}_{stem}.bimc"), std::fs::read(&f).map_err(|e| e.to_string())?)
-            };
-            total += data.len() as u64;
-            if total > 3_900_000_000 {
-                let _ = std::fs::remove_dir_all(&tmp);
-                return Err("The models are larger than 4 GB together - .bimd cannot hold them (save a .bimr project instead).".into());
-            }
-            zip.add(&name, &data);
-            if let Some(p) = pf.models.get_mut(slot) {
-                *p = name;
-            }
-            n += 1;
-        }
-        let _ = std::fs::remove_dir_all(&tmp);
-        // everything the project reads from other files goes into the package: the 2D drawings (overlay) and the textures
-        // of the materials used - on another PC the original path does not exist
-        let mut embedded: HashMap<String, String> = HashMap::new();
-        let mut embed = |zip: &mut crate::markup::Zip, total: &mut u64, dir: &str, src: &str| -> Option<String> {
-            if src.trim().is_empty() {
-                return None;
-            }
-            if let Some(n) = embedded.get(src) {
-                return Some(n.clone());
-            }
-            let data = std::fs::read(src).ok()?;
-            *total += data.len() as u64;
-            let fname: String = crate::file_name(src).chars().map(|c| if "\\/:*?\"<>|".contains(c) { '_' } else { c }).collect();
-            let name = format!("{dir}/{}_{fname}", embedded.len());
-            zip.add(&name, &data);
-            embedded.insert(src.to_string(), name.clone());
-            Some(name)
-        };
-        for ov in pf.overlays.iter_mut() {
-            if let Some(n) = embed(&mut zip, &mut total, "overlays", &ov.path) {
-                ov.path = n;
-            }
-        }
-        let used: std::collections::HashSet<String> = pf.mat_assign.iter().map(|a| a.material.clone()).collect();
-        for m in pf.materials.iter_mut().filter(|m| used.contains(&m.name)) {
-            for f in [&mut m.texture, &mut m.normal_map, &mut m.roughness_map, &mut m.metallic_map, &mut m.ao_map, &mut m.height_map] {
-                if let Some(n) = embed(&mut zip, &mut total, "textures", f) {
-                    *f = n;
-                }
-            }
-        }
-        if total > 3_900_000_000 {
-            return Err("The project is larger than 4 GB with its models and drawings - .bimd cannot hold it (save a .bimr project instead).".into());
-        }
-        let json = serde_json::to_string_pretty(&pf).map_err(|e| e.to_string())?;
-        zip.add("project.bimr", json.as_bytes());
-        let bytes = zip.finish();
-        let part = format!("{path}.part");
-        std::fs::write(&part, &bytes).map_err(|e| format!("Cannot write {path}: {e}"))?;
-        std::fs::rename(&part, &path).map_err(|e| format!("Cannot write {path}: {e}"))?;
-        self.settings.add_recent(&path);
-        Ok(format!("Published {} ({n} models, {:.1} MB)", crate::file_name(&path), bytes.len() as f64 / 1e6))
+        let pf_json = serde_json::to_string(&self.project_file()).map_err(|e| e.to_string())?;
+        let msg = Self::publish_bimd_with_progress(path, &|_, _| {}, pf_json, self.models.clone(), self.base_models.clone(), self.origin_f64())?;
+        self.bimd_published(path);
+        Ok(msg)
     }
 
-    /// Opens a .bimd: it is unpacked into %LOCALAPPDATA%\ManageBIM\Published\<name>, then the project is loaded
-    /// from there. Save writes to the .bimd again.
+    /// Opens a .bimd and waits until it is unpacked (the window uses `open_bimd_bg`).
     pub fn open_bimd(&mut self, path: &str) {
-        let r = (|| -> Result<std::path::PathBuf, String> {
-            let data = std::fs::read(path).map_err(|e| format!("Cannot read {path}: {e}"))?;
-            let zip = crate::fcstd::Zip::parse(data).map_err(|_| format!("{} is not a valid .bimd file.", crate::file_name(path)))?;
-            let stamp = std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
-            let stem = std::path::Path::new(path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "project".into());
-            let dir = published_dir().ok_or("LOCALAPPDATA not set")?.join(format!("{stem}-{stamp}"));
-            std::fs::create_dir_all(dir.join("models")).map_err(|e| e.to_string())?;
-            let txt = zip.text("project.bimr").ok_or("project.bimr missing in the .bimd file")?;
-            let mut pf: ProjectFile = serde_json::from_str(&txt).map_err(|e| format!("Invalid project in the .bimd file: {e}"))?;
-            for m in pf.models.iter_mut().filter(|m| !m.is_empty()) {
-                let out = dir.join(packed_rel(m)?);
-                // unpacked only once (the same .bimd = the same folder)
-                if !out.is_file() {
-                    let data = zip.read(m).ok_or_else(|| format!("{m} missing in the .bimd file"))?;
-                    std::fs::write(&out, data).map_err(|e| e.to_string())?;
-                }
-                *m = out.to_string_lossy().to_string();
-            }
-            // the packed 2D drawings and textures: unpacked next to the models, paths rebuilt
-            let extract = |p: &mut String| -> Result<(), String> {
-                if !(p.starts_with("overlays/") || p.starts_with("textures/")) {
-                    return Ok(());
-                }
-                let out = dir.join(packed_rel(p)?);
-                if !out.is_file() {
-                    if let Some(parent) = out.parent() {
-                        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-                    }
-                    let data = zip.read(p).ok_or_else(|| format!("{p} missing in the .bimd file"))?;
-                    std::fs::write(&out, data).map_err(|e| e.to_string())?;
-                }
-                *p = out.to_string_lossy().to_string();
-                Ok(())
-            };
-            for ov in pf.overlays.iter_mut() {
-                extract(&mut ov.path)?;
-            }
-            for m in pf.materials.iter_mut() {
-                for f in [&mut m.texture, &mut m.normal_map, &mut m.roughness_map, &mut m.metallic_map, &mut m.ao_map, &mut m.height_map] {
-                    extract(f)?;
-                }
-            }
-            let bimr = dir.join("project.bimr");
-            std::fs::write(&bimr, serde_json::to_string_pretty(&pf).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-            Ok(bimr)
-        })();
-        match r {
-            Ok(bimr) => {
-                self.load_project(&bimr.to_string_lossy());
-                self.project_path = None;
-                self.bimd_path = Some(path.to_string());
-                self.settings.add_recent(path);
-            }
+        match Self::open_bimd_with_progress(path, &|_, _| {}) {
+            Ok(bimr) => self.bimd_opened(path, &bimr),
             Err(e) => self.error(e),
+        }
+    }
+
+    /// After a publish: Save goes on writing into this .bimd.
+    fn bimd_published(&mut self, path: &str) {
+        let path = with_ext(path, "bimd");
+        self.settings.add_recent(&path);
+        self.bimd_path = Some(path);
+    }
+
+    /// After unpacking: the project is loaded from the unpacked copy, but it stays the .bimd for the user.
+    fn bimd_opened(&mut self, path: &str, bimr: &str) {
+        self.load_project(bimr);
+        // an unreadable project leaves the current one open: its Save target must not change
+        if self.project_path.as_deref() == Some(bimr) {
+            self.project_path = None;
+            self.bimd_path = Some(path.to_string());
+            self.settings.add_recent(path);
         }
     }
 
@@ -1585,6 +1467,7 @@ OS: {} {}
             path: path_for_job,
             progress: 0.0,
             stage: "Starting".into(),
+            current: true,
             rx,
             cancel,
         });
@@ -1611,7 +1494,6 @@ OS: {} {}
                     }
                     let _ = txp.send(crate::app::BimdMsg::Progress(f, s.to_string()));
                 };
-                // Call the synchronous open_bimd with progress
                 Self::open_bimd_with_progress(&path, &prog)
             }));
             let _ = tx.send(crate::app::BimdMsg::Done(r.unwrap_or_else(|e| Err(format!("Internal error: {:?}", e)))));
@@ -1621,6 +1503,7 @@ OS: {} {}
             path: path_for_job,
             progress: 0.0,
             stage: "Starting".into(),
+            current: true,
             rx,
             cancel,
         });
@@ -1657,11 +1540,10 @@ OS: {} {}
             match r {
                 Ok(msg) => {
                     if job.kind == crate::app::BimdKind::Publish {
-                        self.bimd_path = Some(job.path.clone());
-                        self.toast(msg);
+                        self.bimd_publish_done(&job, msg);
                     } else {
-                        // Open: msg is the path to the project.bimr
-                        self.open_path(&msg, false);
+                        // Open: msg is the path to the unpacked project.bimr
+                        self.bimd_opened(&job.path, &msg);
                     }
                 }
                 Err(e) => self.error(e),
@@ -1669,8 +1551,42 @@ OS: {} {}
         }
     }
 
-    /// Background version of publish_bimd with progress reporting.
-    /// Takes cloned snapshots: ProjectFile (serialized to JSON), models, base_models, origin.
+    fn bimd_publish_done(&mut self, job: &crate::app::BimdJob, msg: String) {
+        if job.current {
+            self.bimd_published(&job.path);
+        } else {
+            self.settings.add_recent(&with_ext(&job.path, "bimd"));
+        }
+        self.toast(msg);
+    }
+
+    /// Before the window closes: waits for a publish still running, otherwise the process would end with the file
+    /// not written. False when it failed - the window should then stay open.
+    pub fn wait_bimd_publish(&mut self) -> bool {
+        let mut ok = true;
+        while let Some(i) = self.bimd_jobs.iter().position(|j| j.kind == crate::app::BimdKind::Publish) {
+            let job = self.bimd_jobs.remove(i);
+            let r = loop {
+                match job.rx.recv() {
+                    Ok(crate::app::BimdMsg::Progress(..)) => {}
+                    Ok(crate::app::BimdMsg::Done(r)) => break r,
+                    Err(_) => break Err("Internal error: the .bimd thread stopped unexpectedly.".into()),
+                }
+            };
+            match r {
+                Ok(msg) => self.bimd_publish_done(&job, msg),
+                Err(e) => {
+                    self.error(e);
+                    ok = false;
+                }
+            }
+        }
+        ok
+    }
+
+    /// Writes the .bimd file (ZIP): project.bimr + each model as .bimc (point clouds and drawings with the original
+    /// file). It opens on any PC, without the source files. Takes snapshots (the ProjectFile as JSON, the models, the
+    /// origin), so it can run on its own thread.
     fn publish_bimd_with_progress(
         path: &str,
         progress: &dyn Fn(f32, &str),
@@ -1772,7 +1688,7 @@ OS: {} {}
         Ok(format!("Published {} ({n} models, {:.1} MB)", crate::file_name(&path), bytes.len() as f64 / 1e6))
     }
 
-    /// Background version of open_bimd with progress reporting.
+    /// Unpacks a .bimd into %LOCALAPPDATA%\ManageBIM\Published\<name> and returns the project.bimr in it.
     fn open_bimd_with_progress(path: &str, progress: &dyn Fn(f32, &str)) -> Result<String, String> {
         progress(0.1, "Reading .bimd archive");
         let data = std::fs::read(path).map_err(|e| format!("Cannot read {path}: {e}"))?;

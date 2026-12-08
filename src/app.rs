@@ -331,6 +331,8 @@ pub struct BimdJob {
     pub path: String,
     pub progress: f32,
     pub stage: String,
+    /// false once the project it was started from is closed: its end must not change what Save writes to
+    pub current: bool,
     rx: Receiver<BimdMsg>,
     pub cancel: Arc<std::sync::atomic::AtomicBool>,
 }
