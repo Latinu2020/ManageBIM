@@ -346,6 +346,14 @@ pub fn section_sheet(segs: &[(String, [f64; 4])], texts: &[crate::app::CadText],
 }
 
 pub(crate) fn write_pdf(pages: &[Page], title: &str, pw: f32, ph: f32) -> Vec<u8> {
+    write_pdf_with_logo(pages, title, pw, ph, None)
+}
+
+/// As [`write_pdf`], plus one shared image (`/Lg`, a JPEG) that every page can draw - the report logo.
+/// It is stored once, after the pages, whatever the number of pages.
+pub(crate) fn write_pdf_with_logo(pages: &[Page], title: &str, pw: f32, ph: f32, logo: Option<&(Vec<u8>, u32, u32)>) -> Vec<u8> {
+    let logo_id = 6 + pages.len() * 3;
+    let logo_res = if logo.is_some() { format!("/Lg {logo_id} 0 R ") } else { String::new() };
     let mut out: Vec<u8> = b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n".to_vec();
     let mut offs: Vec<usize> = Vec::new();
     // objects: 1 catalog, 2 pages, 3 F1, 4 F2, 5 info, then per page: page, content, image
@@ -370,7 +378,8 @@ pub(crate) fn write_pdf(pages: &[Page], title: &str, pw: f32, ph: f32) -> Vec<u8
     obj(&mut out, &mut offs, 5, &info);
     for (i, p) in pages.iter().enumerate() {
         let pid = page_ids[i];
-        let res = if p.image.is_some() { format!("/XObject << /Im1 {} 0 R >> ", pid + 2) } else { String::new() };
+        let im = if p.image.is_some() { format!("/Im1 {} 0 R ", pid + 2) } else { String::new() };
+        let res = if im.is_empty() && logo_res.is_empty() { String::new() } else { format!("/XObject << {im}{logo_res}>> ") };
         obj(&mut out, &mut offs, pid, format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {pw:.2} {ph:.2}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> {res}>> /Contents {} 0 R >>", pid + 1).as_bytes());
         let mut body = format!("<< /Length {} >>\nstream\n", p.content.len()).into_bytes();
         body.extend_from_slice(&p.content);
@@ -385,6 +394,12 @@ pub(crate) fn write_pdf(pages: &[Page], title: &str, pw: f32, ph: f32) -> Vec<u8
             ib.extend_from_slice(b"null");
         }
         obj(&mut out, &mut offs, pid + 2, &ib);
+    }
+    if let Some((jpg, w, h)) = logo {
+        let mut lb = format!("<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream\n", jpg.len()).into_bytes();
+        lb.extend_from_slice(jpg);
+        lb.extend_from_slice(b"\nendstream");
+        obj(&mut out, &mut offs, logo_id, &lb);
     }
     let xref = out.len();
     out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", offs.len() + 1).as_bytes());

@@ -77,7 +77,7 @@ pub fn from_csv(s: &str) -> Result<Catalog, String> {
         if line.trim().is_empty() {
             continue;
         }
-        let fields: Vec<String> = parse_csv_line(line, sep);
+        let fields: Vec<String> = crate::csv::parse_line(line, sep);
         if fields.len() < 3 {
             continue;
         }
@@ -94,28 +94,6 @@ pub fn from_csv(s: &str) -> Result<Catalog, String> {
         return Err("Nicio clasificare valida in CSV.".into());
     }
     Ok(out)
-}
-
-/// A CSV line (RFC 4180): fields in quotes, "" = literal quote, UTF-8 text
-/// (it used to be read byte by byte and the diacritics / „—" came out broken).
-fn parse_csv_line(s: &str, sep: char) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut cur = String::new();
-    let mut quoted = false;
-    let mut it = s.chars().peekable();
-    while let Some(c) = it.next() {
-        match c {
-            '"' if quoted && it.peek() == Some(&'"') => {
-                cur.push('"');
-                it.next();
-            }
-            '"' => quoted = !quoted,
-            c if c == sep && !quoted => out.push(std::mem::take(&mut cur)),
-            _ => cur.push(c),
-        }
-    }
-    out.push(cur);
-    out
 }
 
 #[cfg(test)]

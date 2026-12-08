@@ -159,8 +159,9 @@ pub fn parse_csv(text: &str) -> (Vec<Task>, Vec<String>) {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let sep = if line.contains(';') { ';' } else { ',' };
-        let f: Vec<&str> = line.split(sep).map(|s| s.trim().trim_matches('"')).collect();
+        // quoted names may hold the separator ("Walls; level 1")
+        let fields = crate::csv::parse_line(line, crate::csv::guess_sep(line));
+        let f: Vec<&str> = fields.iter().map(|s| s.trim()).collect();
         if f.len() < 3 {
             errs.push(format!("Line {}: too few columns", ln + 1));
             continue;

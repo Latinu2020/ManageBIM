@@ -19,7 +19,29 @@ impl App {
         let fill = ctx.style().visuals.panel_fill;
         // top bar: search / focus / theme / settings / project - separate from the ribbon
         self.app_bar(ctx);
-        egui::TopBottomPanel::top("ribbon").show_separator_line(false).frame(egui::Frame::none().fill(fill).inner_margin(egui::Margin { left: 8.0, right: 8.0, top: 5.0, bottom: 5.0 })).show(ctx, |ui| {
+        egui::TopBottomPanel::top("ribbon").show_separator_line(false).frame(egui::Frame::none().fill(fill)
+            .shadow(egui::Shadow { offset: egui::vec2(0.0, 4.0), blur: 12.0, spread: 0.0, color: Color32::from_black_alpha(80) })
+            .inner_margin(egui::Margin { left: 8.0, right: 8.0, top: 5.0, bottom: 5.0 })).show(ctx, |ui| {
+            // vertical gradient on the ribbon surface: paint-only, no layout or input change.
+            // egui has no gradient fill, so a 4-vertex mesh is drawn over the panel background.
+            {
+                // margins included, so there is no visible inner box
+                let r = ui.max_rect().expand2(egui::vec2(8.0, 5.0));
+                let shade = |f: f32| {
+                    let s = |v: u8| (v as f32 * f).min(255.0) as u8;
+                    Color32::from_rgb(s(fill.r()), s(fill.g()), s(fill.b()))
+                };
+                let top = shade(1.10);
+                let bottom = shade(0.92);
+                let mut mesh = egui::Mesh::default();
+                let (lt, lb) = (top, bottom);
+                mesh.vertices.push(egui::epaint::Vertex { pos: r.min, uv: egui::epaint::WHITE_UV, color: lt });
+                mesh.vertices.push(egui::epaint::Vertex { pos: egui::pos2(r.max.x, r.min.y), uv: egui::epaint::WHITE_UV, color: lt });
+                mesh.vertices.push(egui::epaint::Vertex { pos: r.max, uv: egui::epaint::WHITE_UV, color: lb });
+                mesh.vertices.push(egui::epaint::Vertex { pos: egui::pos2(r.min.x, r.max.y), uv: egui::epaint::WHITE_UV, color: lb });
+                mesh.indices.extend([0, 1, 2, 0, 2, 3]);
+                ui.painter().add(egui::Shape::mesh(mesh));
+            }
             ui.horizontal(|ui| {
                 ui.style_mut().spacing.item_spacing.x = 3.0;
                 // the Nord accent is light (cyan): dark text for contrast
@@ -1223,19 +1245,18 @@ impl App {
             let narrow = crate::theme::ribbon_btn_w() < 55.0 || crate::theme::RIBBON_COMPACT.load(std::sync::atomic::Ordering::Relaxed);
             ui.horizontal(|ui| {
                 let mut pct = (self.settings.ui_scale * 100.0).round() as i32;
-                let r = if narrow {
-                    ui.add(egui::DragValue::new(&mut pct).range(75..=200).speed(1.0).prefix("UI ").suffix("%"))
-                } else {
+                let before = pct;
+                if !narrow {
                     ui.label("Font / UI size");
-                    ui.add_sized([110.0, ui.spacing().interact_size.y], egui::Slider::new(&mut pct, 75..=200).step_by(5.0).suffix("%"))
-                };
-                if r.changed() && (!r.dragged() || r.drag_stopped()) {
+                }
+                zoom_stepper(ui, &mut pct);
+                if pct != before {
                     self.settings.ui_scale = pct as f32 / 100.0;
                     self.settings.save();
                 }
             })
             .response
-            .on_hover_text("Scales the whole interface: fonts, panels, tables and dialogs. 100% = default. Saved between sessions.");
+            .on_hover_text("Scales the whole interface: fonts, panels, tables and dialogs. 100% = default. Use + / − for a stable change; saved between sessions.");
         });
         rgroup(ui, "Options", |ui| {
             let r = rbtn(ui, "⚙", "Options ⏷", "Cache, converters, file associations", false, true);
@@ -1264,8 +1285,9 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label("Interface size");
                     let mut pct = (self.settings.ui_scale * 100.0).round() as i32;
-                    let r = ui.add_sized([140.0, ui.spacing().interact_size.y], egui::Slider::new(&mut pct, 75..=200).step_by(5.0).suffix("%"));
-                    if r.changed() && (!r.dragged() || r.drag_stopped()) {
+                    let before = pct;
+                    zoom_stepper(ui, &mut pct);
+                    if pct != before {
                         self.settings.ui_scale = pct as f32 / 100.0;
                         self.settings.save();
                     }

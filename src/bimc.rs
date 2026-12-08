@@ -26,8 +26,26 @@ pub const VERSION: u16 = 3;
 pub const MAX_READ_VERSION: u16 = 3;
 /// Bumped whenever the same source file would read differently: a new reader, a new fallback path, other units or
 /// element types. A cache stamped with another version is not opened - it is rebuilt from the source instead.
-/// 1 = first stamped reader (0.30.25): the reader version and the source file's size and date next to the cache.
+/// Base reader version: the cache stamp format, not the reader of any one format. A format whose reading changed
+/// gets a higher version through `reader_version`; everything else keeps its cache (a NWD/NWC conversion takes up
+/// to an hour, so a global bump would make the user wait again for nothing).
 pub const READER_VERSION: u32 = 1;
+
+/// The reader version used for the cache of a file - the higher, the newer. A cache written by an older reader is
+/// not opened, it is rebuilt from the source; so a new entry here invalidates only the caches of its formats.
+///
+/// History:
+/// - IFC, IFCZIP, RVT: v2 in 0.31.0-rc3 (storeys placed at 0 take their Elevation; the files of the built-in Revit
+///   reader had every level at 0.00 in the cache).
+/// - DWG, DXF: v2 in 0.31.0-rc3 (the „Cut to DWG” marker is stored in the model info by the reader, so a cached
+///   drawing is placed on its plane without reading the file a second time; an older cache has no such info).
+pub fn reader_version(src: &str) -> u32 {
+    let ext = std::path::Path::new(src).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    match ext.as_str() {
+        "ifc" | "ifczip" | "ifcxml" | "rvt" | "dwg" | "dxf" => 2,
+        _ => READER_VERSION,
+    }
+}
 /// quantisation: 1 unit = 0.1 mm
 const Q: f64 = 10_000.0;
 
@@ -981,7 +999,9 @@ pub fn write_stamped(raw: &RawModel, path: &str, stamp: Option<(u64, u64)>) -> R
         b.extend_from_slice(META_MAGIC);
         b.push(META_VERSION);
         b.extend_from_slice(&[0, 0, 0]);
-        b.extend_from_slice(&READER_VERSION.to_le_bytes());
+        // the reader version is per format, so one format's bump does not invalidate the caches of others
+        let src = source_of_cache(path).unwrap_or_else(|| path.to_string());
+        b.extend_from_slice(&reader_version(&src).to_le_bytes());
         b.extend_from_slice(&size.to_le_bytes());
         b.extend_from_slice(&mtime.to_le_bytes());
         blocks.push((XT_STAMP, b));
@@ -1254,15 +1274,15 @@ pub(crate) fn source_stamp(path: &str) -> Option<(u64, u64)> {
 /// Writes the stamp next to a cache: the reader version and the source file's size and date at the time of writing.
 pub fn write_meta(cache: &str, src: &str) -> Result<(), String> {
     let (size, mtime) = source_stamp(src).ok_or_else(|| format!("Cannot read {src}"))?;
-    write_meta_stamp(cache, size, mtime)
+    write_meta_stamp(cache, src, size, mtime)
 }
 
-fn write_meta_stamp(cache: &str, size: u64, mtime: u64) -> Result<(), String> {
+fn write_meta_stamp(cache: &str, src: &str, size: u64, mtime: u64) -> Result<(), String> {
     let mut b = Vec::with_capacity(META_LEN);
     b.extend_from_slice(META_MAGIC);
     b.push(META_VERSION);
     b.extend_from_slice(&[0, 0, 0]); // reserved (flags + spare)
-    b.extend_from_slice(&READER_VERSION.to_le_bytes());
+    b.extend_from_slice(&reader_version(src).to_le_bytes());
     b.extend_from_slice(&size.to_le_bytes());
     b.extend_from_slice(&mtime.to_le_bytes());
     // kept inside the .bimc trailer: no extra file next to the source
@@ -1336,8 +1356,9 @@ pub fn cache_status(src: &str) -> CacheStatus {
         return st;
     };
     st.reader = Some(meta.reader);
-    if meta.reader != READER_VERSION {
-        st.reason = Some(format!("outdated (written by reader v{}, this release reads with v{READER_VERSION})", meta.reader));
+    let expected = reader_version(src);
+    if meta.reader != expected {
+        st.reason = Some(format!("outdated (written by reader v{}, this release reads with v{expected})", meta.reader));
     } else if meta.size != size {
         st.reason = Some(format!("outdated (the model changed: {} -> {} bytes)", meta.size, size));
     } else if meta.mtime != mtime {
@@ -1529,5 +1550,41 @@ mod budget_tests {
         simplify_element(&mut e, 12);
         assert!(!e.tris.is_empty() && e.tris.len() <= 12);
         assert_eq!(e.tris.len(), e.colors.len());
+    }
+}
+
+#[cfg(test)]
+mod reader_version_tests {
+    use super::{cache_path, cache_status, reader_version, write, write_lines};
+
+    /// the version written is the version expected: a cache written next to its source is fresh at once, for the
+    /// bumped formats (with the drawing lines added after the model) and for the others
+    #[test]
+    fn a_freshly_written_cache_is_fresh_for_every_format() {
+        let dir = std::env::temp_dir().join(format!("mb_rv_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["plan.dwg", "model.rvt", "model.ifc", "coord.nwd"] {
+            let src = dir.join(name).to_string_lossy().to_string();
+            std::fs::write(&src, b"source").unwrap();
+            let cache = cache_path(&src);
+            let raw = crate::model::RawModel { elements: Vec::new(), info: Vec::new(), warnings: Vec::new(), lines: None };
+            write(&raw, &cache).unwrap();
+            write_lines(&Default::default(), &cache).unwrap();
+            let st = cache_status(&src);
+            assert!(st.fresh, "{name}: {:?}", st.reason);
+            assert_eq!(st.reader, Some(reader_version(&src)), "{name}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_the_formats_whose_reader_changed_get_a_bump() {
+        for f in ["model.ifc", "model.IFC", "project.ifczip", "building.rvt", "plan.dwg", "plan.DXF"] {
+            assert_eq!(reader_version(f), 2, "{f}");
+        }
+        // NWD / NWC conversions take up to an hour; they must NOT rebuild after the IFC bump
+        for f in ["coord.nwd", "model.nwc", "clash.nwf", "scan.e57", "cache.bimc", "export.glb"] {
+            assert_eq!(reader_version(f), 1, "{f}");
+        }
     }
 }

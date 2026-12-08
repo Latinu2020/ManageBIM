@@ -35,7 +35,9 @@ pub mod rvt_import;
 pub mod pro_materials;
 pub mod hdri;
 pub mod materialx;
+pub mod csv;
 pub mod dashboard;
+pub mod report_template;
 pub mod cad2d;
 pub mod cad3d;
 pub mod cloud2d;
@@ -88,7 +90,8 @@ pub fn load_any(path: &str, progress: &dyn Fn(f32, &str), layer_filter: Option<&
         // If the file is a cut exported from ManageBIM, we put the 2D drawing back
         // in the exact 3D plane it was extracted from (the metadata is in the DXF / sidecar).
         if matches!(ext.as_str(), "dxf" | "dwg") {
-            if let Some((axis, value, mirror, origin)) = formats::read_cut_plane_meta(path) {
+            // from the sidecar or the marker the reader already found: the drawing is not read a second time
+            if let Some((axis, value, mirror, origin)) = formats::cut_plane_for_model(path, &m) {
                 m.place_on_cut_plane(axis, value, mirror, origin);
                 m.info.insert(0, ("Cut plane".into(), format!("Restored on axis {axis} at {value:.3} m")));
             }

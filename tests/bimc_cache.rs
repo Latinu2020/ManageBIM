@@ -64,7 +64,7 @@ fn cache_written_next_to_its_source_is_fresh() {
     assert!(n > 0);
     let st = bimc::cache_status(&src);
     assert!(st.exists && st.fresh, "{st:?}");
-    assert_eq!(st.reader, Some(bimc::READER_VERSION));
+    assert_eq!(st.reader, Some(bimc::reader_version(&src)));
     assert_eq!(bimc::fresh_cache(&src).as_deref(), Some(cache.as_str()));
     // and it still reads back
     assert_eq!(bimc::read(&cache).unwrap().elements.len(), 1);
@@ -81,7 +81,7 @@ fn newer_cache_without_a_matching_stamp_is_not_used() {
     bimc::write(&model(), &cache).unwrap();
 
     // an older reader: the file dates still say "cache is newer", the stamp says otherwise
-    stamp(&cache, bimc::READER_VERSION + 1);
+    stamp(&cache, bimc::reader_version(&src) + 1);
     let st = bimc::cache_status(&src);
     assert!(st.exists && !st.fresh, "{st:?}");
     assert!(st.reason.unwrap().contains("reader"));

@@ -175,6 +175,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+      - name: SHA-256 checksums of the installers (the in-app updater installs nothing without one)
+        run: |
+          find artifacts -type f -name '*.exe' | while read -r f; do
+            (cd "$(dirname "$f")" && sha256sum "$(basename "$f")" > "$(basename "$f").sha256")
+          done
+          find artifacts -name '*.sha256' -exec cat {} \;
       - uses: softprops/action-gh-release@v2
         with:
           files: artifacts/**/*

@@ -435,7 +435,7 @@ impl App {
     }
 
     pub(super) fn draw_overlays(&self, painter: &egui::Painter, rect: Rect, vp: &glam::Mat4) {
-        let mut budget = 300_000usize;
+        let mut budget = crate::app::OVERLAY_DRAW_LIMIT;
         for ov in self.overlays.iter().filter(|o| o.visible) {
             let col = Color32::from_rgba_unmultiplied(ov.color[0], ov.color[1], ov.color[2], (ov.opacity.clamp(0.05, 1.0) * 255.0) as u8);
             let (s, c) = ov.rot_deg.to_radians().sin_cos();
@@ -451,11 +451,15 @@ impl App {
                 }
             };
             for g in ov.segs.iter() {
-                if budget == 0 {
-                    return;
-                }
-                budget -= 1;
                 if let (Some(a), Some(b)) = (to_screen(vp, rect, tr(g[0], g[1])), to_screen(vp, rect, tr(g[2], g[3]))) {
+                    // lines outside the view cost nothing: zooming in shows everything that is there
+                    if !rect.intersects(Rect::from_two_pos(a, b)) {
+                        continue;
+                    }
+                    if budget == 0 {
+                        return;
+                    }
+                    budget -= 1;
                     painter.line_segment([a, b], Stroke::new(1.2_f32, col));
                 }
             }

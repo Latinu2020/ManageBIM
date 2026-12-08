@@ -76,14 +76,15 @@ impl App {
                         ui.horizontal(|ui| {
                             ui.label("Interface size (fonts / DPI)");
                             let mut pct = (self.settings.ui_scale * 100.0).round() as i32;
-                            let r = ui.add(egui::Slider::new(&mut pct, 75..=200).step_by(5.0).suffix("%"));
-                            if r.changed() && (!r.dragged() || r.drag_stopped()) {
+                            let before = pct;
+                            zoom_stepper(ui, &mut pct);
+                            if pct != before {
                                 self.settings.ui_scale = pct as f32 / 100.0;
                                 self.settings.save();
                             }
                         })
                         .response
-                        .on_hover_text("Scales the whole interface: text, tables, panels and dialogs. 100% = default.");
+                        .on_hover_text("Scales the whole interface: text, tables, panels and dialogs. 100% = default. Use the + / − buttons for a stable, step-by-step change.");
                         ui.horizontal(|ui| {
                             ui.label("Quick size");
                             for p in [90, 100, 125, 150] {

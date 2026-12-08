@@ -535,30 +535,6 @@ pub fn load_ply(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, St
 }
 
 // ====================================================================== DXF
-#[derive(Clone, Debug, Default)]
-struct Ent {
-    ty: String,
-    codes: Vec<(i32, String)>,
-    children: Vec<Ent>,
-}
-
-impl Ent {
-    fn s(&self, c: i32) -> Option<&str> {
-        self.codes.iter().find(|x| x.0 == c).map(|x| x.1.as_str())
-    }
-    fn f(&self, c: i32) -> Option<f64> {
-        self.s(c).and_then(|v| v.trim().parse().ok())
-    }
-    fn i(&self, c: i32) -> Option<i64> {
-        self.s(c).and_then(|v| v.trim().parse::<f64>().ok()).map(|v| v as i64)
-    }
-    fn p(&self, c: i32) -> DVec3 {
-        DVec3::new(self.f(c).unwrap_or(0.0), self.f(c + 10).unwrap_or(0.0), self.f(c + 20).unwrap_or(0.0))
-    }
-    fn all_f(&self, c: i32) -> Vec<f64> {
-        self.codes.iter().filter(|x| x.0 == c).filter_map(|x| x.1.trim().parse().ok()).collect()
-    }
-}
 
 /// AutoCAD Color Index -> RGB (standard palette, approximated for 10..249).
 pub(crate) fn aci(i: i64) -> [u8; 4] {
@@ -610,44 +586,42 @@ pub(crate) fn ocs_matrix(n: DVec3) -> DMat4 {
     DMat4::from_cols(ax.extend(0.0), ay.extend(0.0), n.extend(0.0), glam::DVec4::W)
 }
 
-fn dxf_entities(pairs: &[(i32, String)], start: usize) -> (Vec<Ent>, usize) {
-    // reads entities until ENDSEC / ENDBLK; returns index after
-    let mut out: Vec<Ent> = Vec::new();
-    let mut i = start;
-    let mut in_poly = false;
-    while i < pairs.len() {
-        let (c, v) = (&pairs[i].0, pairs[i].1.as_str());
-        if *c == 0 {
-            if v == "ENDSEC" || v == "ENDBLK" {
-                break;
-            }
-            let mut e = Ent { ty: v.to_string(), ..Default::default() };
-            i += 1;
-            while i < pairs.len() && pairs[i].0 != 0 {
-                e.codes.push(pairs[i].clone());
-                i += 1;
-            }
-            if e.ty == "VERTEX" && in_poly {
-                if let Some(p) = out.last_mut() {
-                    p.children.push(e);
-                }
-            } else if e.ty == "SEQEND" {
-                in_poly = false;
-            } else {
-                in_poly = e.ty == "POLYLINE";
-                out.push(e);
-            }
-            continue;
-        }
-        i += 1;
-    }
-    (out, i)
+/// The plane a drawing was cut from: (axis, value, mirrored, origin at export time).
+pub type CutPlane = (usize, f32, bool, glam::DVec3);
+
+/// The marker line left in a drawing by „Cut to DWG” (`MB_CUT_PLANE axis=… value=…`): the tiny text on layer
+/// MB_CUT_PLANE. Read from the document that is already open, so a drawing is never read a second time for it.
+pub fn cut_plane_line_in_doc(doc: &acadrust::CadDocument) -> Option<String> {
+    doc.model_space_entities().find_map(|e| {
+        let v = match e {
+            acadrust::EntityType::Text(t) => t.value.trim(),
+            acadrust::EntityType::MText(t) => t.value.trim(),
+            _ => return None,
+        };
+        v.starts_with("MB_CUT_PLANE").then(|| v.to_string())
+    })
 }
 
-/// Reads the metadata left by „Cut to DWG”: the plane the 2D drawing was extracted
-/// from. Looks first for the `.mbplane` sidecar, then for the comment in the DXF.
-pub fn read_cut_plane_meta(path: &str) -> Option<(usize, f32, bool, glam::DVec3)> {
-    let parse = |line: &str| -> Option<(usize, f32, bool, glam::DVec3)> {
+/// The cut plane of a loaded drawing: the `.mbplane` sidecar, then the marker the reader found in the drawing
+/// (`~cut_plane` in the model info), then - DXF only, a cheap scan of the text - the comment in the header.
+pub fn cut_plane_for_model(path: &str, m: &crate::model::RawModel) -> Option<CutPlane> {
+    if let Some(c) = std::fs::read_to_string(format!("{path}.mbplane")).ok().and_then(|s| parse_cut_plane(s.lines().next().unwrap_or(""))) {
+        return Some(c);
+    }
+    if let Some(c) = m.info.iter().find(|(k, _)| k == "~cut_plane").and_then(|(_, v)| parse_cut_plane(v)) {
+        return Some(c);
+    }
+    if path.to_ascii_lowercase().ends_with(".dxf") {
+        let d = std::fs::read(path).ok()?;
+        return String::from_utf8_lossy(&d).lines().map(|l| l.trim()).find_map(parse_cut_plane);
+    }
+    None
+}
+
+/// `MB_CUT_PLANE axis=1 value=12.5 mirror=0 origin=x,y,z` -> the plane (None for any other text).
+pub fn parse_cut_plane(line: &str) -> Option<CutPlane> {
+    {
+        let parse = |line: &str| -> Option<CutPlane> {
         if !line.starts_with("MB_CUT_PLANE") { return None; }
         let (mut axis, mut value, mut mirror, mut origin) = (None, None, false, glam::DVec3::ZERO);
         for part in line.split_whitespace().skip(1) {
@@ -661,12 +635,25 @@ pub fn read_cut_plane_meta(path: &str) -> Option<(usize, f32, bool, glam::DVec3)
         }
         Some((axis?, value?, mirror, origin))
     };
-    if let Ok(s) = std::fs::read_to_string(format!("{path}.mbplane")) {
-        if let Some(m) = parse(s.lines().next().unwrap_or("")) { return Some(m); }
+        parse(line.trim())
     }
-    // the hidden text in the drawing (layer MB_CUT_PLANE) or the DXF comment; the DWG is converted to DXF text
-    let text = dxf_text_of(path).ok().or_else(|| std::fs::read(path).ok().map(|b| String::from_utf8_lossy(&b).to_string()))?;
-    text.lines().map(|l| l.trim()).find_map(parse)
+}
+
+/// Reads the metadata left by „Cut to DWG” from a drawing on disk (used when a drawing is added as an overlay):
+/// the `.mbplane` sidecar, then the marker in the drawing.
+pub fn read_cut_plane_meta(path: &str) -> Option<CutPlane> {
+    if let Some(c) = std::fs::read_to_string(format!("{path}.mbplane")).ok().and_then(|s| parse_cut_plane(s.lines().next().unwrap_or(""))) {
+        return Some(c);
+    }
+    // the hidden text in the drawing (layer MB_CUT_PLANE), then - DXF only - the comment in the header
+    if let Some(c) = open_cad_document(path).ok().and_then(|d| cut_plane_line_in_doc(&d)).and_then(|l| parse_cut_plane(&l)) {
+        return Some(c);
+    }
+    if path.to_ascii_lowercase().ends_with(".dxf") {
+        let d = std::fs::read(path).ok()?;
+        return String::from_utf8_lossy(&d).lines().map(|l| l.trim()).find_map(parse_cut_plane);
+    }
+    None
 }
 
 pub fn load_dxf(path: &str, progress: &dyn Fn(f32, &str), layer_filter: Option<&[String]>) -> Result<RawModel, String> {
@@ -685,19 +672,6 @@ pub fn load_dxf(path: &str, progress: &dyn Fn(f32, &str), layer_filter: Option<&
         }
         Err(e) => Err(format!("{}: this DXF cannot be read ({e}). Save it again from AutoCAD (ASCII DXF 2000 or newer) or as DWG.", crate::file_name(path))),
     }
-}
-
-/// The group-code / value pairs of an ASCII DXF, in one pass over the bytes (lines end with LF or CRLF; a line that
-/// is not a number where a code is expected skips its pair).
-fn dxf_pairs(d: &[u8]) -> Vec<(i32, String)> {
-    let mut pairs: Vec<(i32, String)> = Vec::with_capacity(d.len() / 24);
-    let mut lines = d.split(|b| *b == b'\n').map(|l| l.strip_suffix(b"\r").unwrap_or(l));
-    while let (Some(code), Some(value)) = (lines.next(), lines.next()) {
-        if let Some(c) = std::str::from_utf8(code).ok().and_then(|c| c.trim().parse::<i32>().ok()) {
-            pairs.push((c, String::from_utf8_lossy(value).trim_end().to_string()));
-        }
-    }
-    pairs
 }
 
 // ====================================================================== external converters
@@ -1160,74 +1134,148 @@ pub struct CadGrids {
     pub scale: f64,
 }
 
-fn dxf_text_of(path: &str) -> Result<String, String> {
+/// Opens a DWG or DXF with the built-in reader (acadrust). The document is what every 2D / 3D reader works on:
+/// nothing is converted to DXF text.
+pub fn open_cad_document(path: &str) -> Result<acadrust::CadDocument, String> {
     if path.to_lowercase().ends_with(".dwg") {
-        let (doc, _) = open_dwg(path)?;
-        let v = acadrust::DxfWriter::new(&doc).write_to_vec().map_err(|e| format!("Cannot convert the DWG: {e}"))?;
-        Ok(String::from_utf8_lossy(&v).into_owned())
-    } else {
-        let d = std::fs::read(path).map_err(|e| format!("Cannot read the file: {e}"))?;
-        if d.starts_with(b"AutoCAD Binary DXF") {
-            return Err("Binary DXF is not supported - save as ASCII DXF.".into());
-        }
-        Ok(String::from_utf8_lossy(&d).into_owned())
+        return open_dwg(path).map(|(d, _)| d);
     }
+    let mut head = [0u8; 18];
+    if let Ok(mut f) = std::fs::File::open(path) {
+        use std::io::Read;
+        let _ = f.read(&mut head);
+    }
+    if head.starts_with(b"AutoCAD Binary DXF") {
+        return Err("Binary DXF is not supported - save as ASCII DXF.".into());
+    }
+    acadrust::DxfReader::from_file(path)
+        .map_err(|e| format!("Cannot open the DXF: {e}"))?
+        .read()
+        .map_err(|e| format!("Cannot read the DXF: {e}"))
+}
+
+/// Drawing units -> metres: $INSUNITS, or (unknown units) a guess from the size of the drawing: architectural
+/// drawings with lines over 1000 units long are in mm.
+fn cad_scale(insunits: i16, longest: f64) -> f64 {
+    match crate::plant3d::unit_m(insunits) {
+        Some(u) => u,
+        None if longest > 1000.0 => 0.001,
+        None => 1.0,
+    }
+}
+
+/// 2D drawing (DWG / DXF) as lines in metres - the lines, polylines, arcs, circles, ellipses, splines and blocks of
+/// the 2D reader (`cad2d`), on the layers that are on. Returns (layer, x1, y1, x2, y2) and the applied scale.
+pub fn cad_lines(path: &str) -> Result<(crate::model::CadSegs, f64), String> {
+    let doc = open_cad_document(path)?;
+    Ok(cad_lines_from_doc(&doc))
+}
+
+pub fn cad_lines_from_doc(doc: &acadrust::CadDocument) -> (crate::model::CadSegs, f64) {
+    let d = crate::cad2d::from_document(doc, "");
+    let (ox, oy) = (d.origin[0], d.origin[1]);
+    let mut out: crate::model::CadSegs = d
+        .segs
+        .iter()
+        .filter_map(|s| {
+            let l = d.layers.get(s.layer as usize)?;
+            l.on.then(|| (l.name.clone(), [s.a[0] as f64 + ox, s.a[1] as f64 + oy, s.b[0] as f64 + ox, s.b[1] as f64 + oy]))
+        })
+        .collect();
+    let longest = out.iter().map(|s| (s.1[0] - s.1[2]).abs().max((s.1[1] - s.1[3]).abs())).fold(0.0, f64::max);
+    let scale = cad_scale(doc.header.insertion_units, longest);
+    for s in &mut out {
+        for v in &mut s.1 {
+            *v *= scale;
+        }
+    }
+    (out, scale)
+}
+
+/// An overlay read with ONE opening of the drawing: its lines (metres) and the plane it was cut from, if any.
+pub fn read_overlay(path: &str) -> Result<(crate::model::CadSegs, Option<CutPlane>), String> {
+    let doc = open_cad_document(path)?;
+    let sidecar = std::fs::read_to_string(format!("{path}.mbplane")).ok().and_then(|s| parse_cut_plane(s.lines().next().unwrap_or("")));
+    let cut = sidecar.or_else(|| cut_plane_line_in_doc(&doc).and_then(|l| parse_cut_plane(&l)));
+    Ok((cad_lines_from_doc(&doc).0, cut))
 }
 
 /// Reads the grids from a DWG / DXF: the lines of the grid layer (guessed by name, or `layer`) and the label at
 /// the end of each line (the text / attribute in the nearest bubble). Segments with the same label are joined.
 pub fn grids_from_cad(path: &str, layer: Option<&str>) -> Result<CadGrids, String> {
-    let (insunits, entities, blocks) = dxf_doc(path)?;
+    let doc = open_cad_document(path)?;
+    grids_from_doc(&doc, layer)
+}
+
+pub fn grids_from_doc(doc: &acadrust::CadDocument, layer: Option<&str>) -> Result<CadGrids, String> {
+    use acadrust::EntityType as E;
+    use glam::DVec2;
+    let v2 = |p: &acadrust::types::Vector3| DVec2::new(p.x, p.y);
+    // a TEXT that is aligned (not left / baseline) is placed by its alignment point: the centre of the label
+    let text_pos = |t: &acadrust::entities::Text| {
+        let aligned = !matches!(t.horizontal_alignment, acadrust::entities::TextHorizontalAlignment::Left) || !matches!(t.vertical_alignment, acadrust::entities::TextVerticalAlignment::Baseline);
+        match (aligned, t.alignment_point) {
+            (true, Some(p)) => v2(&p),
+            _ => v2(&t.insertion_point),
+        }
+    };
     // lines (LINE, LWPOLYLINE with 2 vertices) on the layer; labels: TEXT / MTEXT / ATTRIB and TEXT from blocks (bubbles)
-    let mut segs: Vec<(String, glam::DVec2, glam::DVec2)> = Vec::new();
-    let mut tags: Vec<(String, glam::DVec2)> = Vec::new();
+    let mut segs: Vec<(String, DVec2, DVec2)> = Vec::new();
+    let mut tags: Vec<(String, DVec2)> = Vec::new();
     let mut circles: Vec<f64> = Vec::new();
-    for e in &entities {
-        let lay = e.s(8).unwrap_or("0").to_string();
-        match e.ty.as_str() {
-            "LINE" => segs.push((lay, e.p(10).truncate(), e.p(11).truncate())),
-            "LWPOLYLINE" => {
-                let (xs, ys) = (e.all_f(10), e.all_f(20));
-                if xs.len() == 2 && ys.len() == 2 {
-                    segs.push((lay, glam::DVec2::new(xs[0], ys[0]), glam::DVec2::new(xs[1], ys[1])));
+    for e in doc.model_space_entities() {
+        let lay = e.common().layer.clone();
+        match e {
+            E::Line(l) => segs.push((lay, v2(&l.start), v2(&l.end))),
+            E::LwPolyline(p) if p.vertices.len() == 2 => {
+                let (a, b) = (&p.vertices[0].location, &p.vertices[1].location);
+                segs.push((lay, DVec2::new(a.x, a.y), DVec2::new(b.x, b.y)));
+            }
+            E::Text(t) => {
+                let s = t.value.trim();
+                if !s.is_empty() {
+                    tags.push((s.to_string(), text_pos(t)));
                 }
             }
-            "TEXT" | "ATTRIB" => {
-                if let Some(t) = e.s(1).map(|t| t.trim().to_string()).filter(|t| !t.is_empty()) {
-                    // aligned (72/73/74 != 0): alignment point 11 is the text centre
-                    let p = if e.i(72).unwrap_or(0) != 0 || e.i(73).unwrap_or(0) != 0 || e.i(74).unwrap_or(0) != 0 { e.p(11) } else { e.p(10) };
-                    tags.push((t, p.truncate()));
+            E::MText(t) => {
+                let s = crate::cad2d::clean_mtext(&t.value).replace('\n', " ").trim().to_string();
+                if !s.is_empty() {
+                    tags.push((s, v2(&t.insertion_point)));
                 }
             }
-            "MTEXT" => {
-                let raw: String = e.codes.iter().filter(|c| c.0 == 3 || c.0 == 1).map(|c| c.1.as_str()).collect();
-                let t = crate::cad2d::clean_mtext(&raw).replace('\n', " ").trim().to_string();
-                if !t.is_empty() {
-                    tags.push((t, e.p(10).truncate()));
+            E::Circle(c) => circles.push(c.radius),
+            E::Insert(ins) => {
+                // the attributes of the bubble (ATTRIB)
+                for a in &ins.attributes {
+                    let s = a.value.trim();
+                    if !s.is_empty() {
+                        let aligned = a.horizontal_alignment != Default::default() || a.vertical_alignment != Default::default();
+                        tags.push((s.to_string(), if aligned { v2(&a.alignment_point) } else { v2(&a.insertion_point) }));
+                    }
                 }
-            }
-            "CIRCLE" => circles.push(e.f(40).unwrap_or(0.0)),
-            "INSERT" => {
-                if let Some((base, ents)) = e.s(2).and_then(|n| blocks.get(n)) {
-                    let ip = e.p(10);
-                    let (sx, sy) = (e.f(41).unwrap_or(1.0), e.f(42).unwrap_or(1.0));
-                    let rot = e.f(50).unwrap_or(0.0).to_radians();
-                    let xf = |p: DVec3| {
-                        let q = glam::DVec2::new((p.x - base.x) * sx, (p.y - base.y) * sy);
-                        let (s, c) = rot.sin_cos();
-                        glam::DVec2::new(ip.x + q.x * c - q.y * s, ip.y + q.x * s + q.y * c)
-                    };
-                    for b in ents {
-                        match b.ty.as_str() {
-                            "TEXT" => {
-                                if let Some(t) = b.s(1).map(|t| t.trim().to_string()).filter(|t| !t.is_empty()) {
-                                    let p = if b.i(72).unwrap_or(0) != 0 || b.i(73).unwrap_or(0) != 0 { b.p(11) } else { b.p(10) };
-                                    tags.push((t, xf(p)));
-                                }
+                // the texts and circles drawn inside the block
+                let base = doc.block_records.get(&ins.block_name).and_then(|br| match doc.get_entity(br.block_entity_handle) {
+                    Some(E::Block(b)) => Some(v2(&b.base_point)),
+                    _ => None,
+                });
+                let Some(base) = base else { continue };
+                let ip = v2(&ins.insert_point);
+                let (sx, sy) = (ins.x_scale(), ins.y_scale());
+                let (s, c) = ins.rotation.sin_cos();
+                let xf = |p: DVec2| {
+                    let q = DVec2::new((p.x - base.x) * sx, (p.y - base.y) * sy);
+                    DVec2::new(ip.x + q.x * c - q.y * s, ip.y + q.x * s + q.y * c)
+                };
+                for b in doc.entities_in_block(&ins.block_name) {
+                    match b {
+                        E::Text(t) => {
+                            let s = t.value.trim();
+                            if !s.is_empty() {
+                                tags.push((s.to_string(), xf(text_pos(t))));
                             }
-                            "CIRCLE" => circles.push(b.f(40).unwrap_or(0.0) * sx.abs()),
-                            _ => {}
                         }
+                        E::Circle(ci) => circles.push(ci.radius * sx.abs()),
+                        _ => {}
                     }
                 }
             }
@@ -1253,14 +1301,8 @@ pub fn grids_from_cad(path: &str, layer: Option<&str>) -> Result<CadGrids, Strin
             None => return Ok(CadGrids { grids: Vec::new(), layer: String::new(), layers, scale: 1.0 }),
         },
     };
-    let scale = match crate::plant3d::unit_m(insunits as i16) {
-        Some(u) => u,
-        None => {
-            // unknown: architectural drawings are usually in mm
-            let ext = segs.iter().map(|s| (s.2 - s.1).length()).fold(0.0, f64::max);
-            if ext > 1000.0 { 0.001 } else { 1.0 }
-        }
-    };
+    // unknown units: architectural drawings are usually in mm
+    let scale = cad_scale(doc.header.insertion_units, segs.iter().map(|s| (s.2 - s.1).length()).fold(0.0, f64::max));
     let gsegs: Vec<(glam::DVec2, glam::DVec2)> = segs.iter().filter(|s| s.0 == chosen).map(|s| (s.1, s.2)).filter(|(a, b)| (*b - *a).length() > 1e-6).collect();
     if gsegs.is_empty() {
         return Err(format!("No lines on the layer {chosen}."));
@@ -1378,165 +1420,6 @@ pub fn backup_path(path: &Path) -> PathBuf {
     PathBuf::from(s)
 }
 
-/// A DXF file read: (units code, entities, blocks by name with base point and entities).
-type DxfDoc = (i64, Vec<Ent>, HashMap<String, (DVec3, Vec<Ent>)>);
-
-/// Reads a DXF (or a converted DWG): the units ($INSUNITS), the entities and the blocks.
-fn dxf_doc(path: &str) -> Result<DxfDoc, String> {
-    let text = dxf_text_of(path)?;
-    let pairs = dxf_pairs(text.as_bytes());
-    let mut insunits = 0i64;
-    let mut entities: Vec<Ent> = Vec::new();
-    let mut blocks: HashMap<String, (DVec3, Vec<Ent>)> = HashMap::new();
-    let mut i = 0;
-    while i < pairs.len() {
-        if pairs[i] == (0, "SECTION".to_string()) && i + 1 < pairs.len() {
-            let name = pairs[i + 1].1.clone();
-            i += 2;
-            match name.as_str() {
-                "HEADER" => {
-                    while i < pairs.len() && pairs[i] != (0, "ENDSEC".to_string()) {
-                        if pairs[i] == (9, "$INSUNITS".to_string()) && i + 1 < pairs.len() {
-                            insunits = pairs[i + 1].1.trim().parse().unwrap_or(0);
-                        }
-                        i += 1;
-                    }
-                }
-                "BLOCKS" => {
-                    while i < pairs.len() && pairs[i] != (0, "ENDSEC".to_string()) {
-                        if pairs[i] == (0, "BLOCK".to_string()) {
-                            let mut hdr = Ent::default();
-                            i += 1;
-                            while i < pairs.len() && pairs[i].0 != 0 {
-                                hdr.codes.push(pairs[i].clone());
-                                i += 1;
-                            }
-                            let (ents, j) = dxf_entities(&pairs, i);
-                            i = j;
-                            if let Some(n) = hdr.s(2) {
-                                blocks.insert(n.to_string(), (hdr.p(10), ents));
-                            }
-                        }
-                        i += 1;
-                    }
-                }
-                "ENTITIES" => {
-                    let (ents, j) = dxf_entities(&pairs, i);
-                    entities = ents;
-                    i = j;
-                }
-                _ => {}
-            }
-        }
-        i += 1;
-    }
-    Ok((insunits, entities, blocks))
-}
-
-/// 2D drawing (DWG / DXF) as lines in metres: LINE, LWPOLYLINE / POLYLINE (closed too), ARC, CIRCLE, ELLIPSE,
-/// blocks (INSERT, nested too). Returns (layer, x1, y1, x2, y2) and the applied scale (units -> m).
-pub fn cad_lines(path: &str) -> Result<(crate::model::CadSegs, f64), String> {
-    let (insunits, entities, blocks) = dxf_doc(path)?;
-    let mut out: crate::model::CadSegs = Vec::new();
-    fn arc(c: glam::DVec2, r: f64, a0: f64, a1: f64) -> Vec<glam::DVec2> {
-        // invalid angles / radii from a damaged drawing: no arc (a „while” loop would be infinite at -inf)
-        if !(a0.is_finite() && a1.is_finite() && r.is_finite() && c.is_finite()) {
-            return Vec::new();
-        }
-        let mut sweep = (a1 - a0).rem_euclid(std::f64::consts::TAU);
-        if sweep <= 1e-12 {
-            sweep = std::f64::consts::TAU;
-        }
-        let n = ((sweep / std::f64::consts::TAU) * 48.0).ceil().clamp(4.0, 48.0) as usize;
-        (0..=n).map(|k| {
-            let a = a0 + sweep * k as f64 / n as f64;
-            c + glam::DVec2::new(a.cos(), a.sin()) * r
-        }).collect()
-    }
-    fn emit(ents: &[Ent], blocks: &HashMap<String, (DVec3, Vec<Ent>)>, xf: &dyn Fn(glam::DVec2) -> glam::DVec2, layer_in: Option<&str>, out: &mut crate::model::CadSegs, depth: u32) {
-        if depth > 6 || out.len() > 2_000_000 {
-            return;
-        }
-        fn seg(out: &mut crate::model::CadSegs, xf: &dyn Fn(glam::DVec2) -> glam::DVec2, lay: &str, pts: &[glam::DVec2], closed: bool) {
-            for w in pts.windows(2) {
-                let (a, b) = (xf(w[0]), xf(w[1]));
-                out.push((lay.to_string(), [a.x, a.y, b.x, b.y]));
-            }
-            if closed && pts.len() > 2 {
-                let (a, b) = (xf(pts[pts.len() - 1]), xf(pts[0]));
-                out.push((lay.to_string(), [a.x, a.y, b.x, b.y]));
-            }
-        }
-        let push = |out: &mut crate::model::CadSegs, lay: &str, pts: &[glam::DVec2], closed: bool| seg(out, xf, lay, pts, closed);
-        for e in ents {
-            // layer "0" in blocks takes the layer of the INSERT
-            let own = e.s(8).unwrap_or("0");
-            let lay = if own == "0" { layer_in.unwrap_or("0") } else { own };
-            match e.ty.as_str() {
-                "LINE" => push(out, lay, &[e.p(10).truncate(), e.p(11).truncate()], false),
-                "LWPOLYLINE" => {
-                    let (xs, ys) = (e.all_f(10), e.all_f(20));
-                    let pts: Vec<glam::DVec2> = xs.iter().zip(ys.iter()).map(|(x, y)| glam::DVec2::new(*x, *y)).collect();
-                    push(out, lay, &pts, e.i(70).unwrap_or(0) & 1 == 1);
-                }
-                "CIRCLE" => {
-                    let pts = arc(e.p(10).truncate(), e.f(40).unwrap_or(0.0), 0.0, std::f64::consts::TAU);
-                    push(out, lay, &pts, false);
-                }
-                "ARC" => {
-                    let pts = arc(e.p(10).truncate(), e.f(40).unwrap_or(0.0), e.f(50).unwrap_or(0.0).to_radians(), e.f(51).unwrap_or(360.0).to_radians());
-                    push(out, lay, &pts, false);
-                }
-                "ELLIPSE" => {
-                    let c = e.p(10).truncate();
-                    let maj = e.p(11).truncate();
-                    let ratio = e.f(40).unwrap_or(1.0);
-                    let (t0, mut t1) = (e.f(41).unwrap_or(0.0), e.f(42).unwrap_or(std::f64::consts::TAU));
-                    if t1 <= t0 {
-                        t1 += std::f64::consts::TAU;
-                    }
-                    let min = glam::DVec2::new(-maj.y, maj.x) * ratio;
-                    let n = 48;
-                    let pts: Vec<glam::DVec2> = (0..=n).map(|k| {
-                        let t = t0 + (t1 - t0) * k as f64 / n as f64;
-                        c + maj * t.cos() + min * t.sin()
-                    }).collect();
-                    push(out, lay, &pts, false);
-                }
-                "INSERT" => {
-                    if let Some((base, sub)) = e.s(2).and_then(|n| blocks.get(n)) {
-                        let ip = e.p(10);
-                        let (sx, sy) = (e.f(41).unwrap_or(1.0), e.f(42).unwrap_or(1.0));
-                        let rot = e.f(50).unwrap_or(0.0).to_radians();
-                        let base = *base;
-                        let (s, c) = rot.sin_cos();
-                        let inner = move |p: glam::DVec2| {
-                            let q = glam::DVec2::new((p.x - base.x) * sx, (p.y - base.y) * sy);
-                            glam::DVec2::new(ip.x + q.x * c - q.y * s, ip.y + q.x * s + q.y * c)
-                        };
-                        let chained = |p: glam::DVec2| xf(inner(p));
-                        emit(sub, blocks, &chained, Some(lay), out, depth + 1);
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    emit(&entities, &blocks, &|p| p, None, &mut out, 0);
-    let scale = match crate::plant3d::unit_m(insunits as i16) {
-        Some(u) => u,
-        None => {
-            let ext = out.iter().map(|s| (s.1[0] - s.1[2]).abs().max((s.1[1] - s.1[3]).abs())).fold(0.0, f64::max);
-            if ext > 1000.0 { 0.001 } else { 1.0 }
-        }
-    };
-    for s in &mut out {
-        for v in &mut s.1 {
-            *v *= scale;
-        }
-    }
-    Ok((out, scale))
-}
 
 #[cfg(test)]
 mod cut_plane_meta_tests {
@@ -1553,6 +1436,35 @@ mod cut_plane_meta_tests {
         assert!((v - 12.5).abs() < 1e-4);
         assert!(mir);
         assert_eq!(o, glam::DVec3::new(100.0, 200.0, 0.0));
+        // the same marker, found in the document the reader already opened (no second reading of the file)
+        let doc = acadrust::DxfReader::from_file(&p).unwrap().read().unwrap();
+        let line = super::cut_plane_line_in_doc(&doc).expect("marker in the document");
+        assert_eq!(super::parse_cut_plane(&line), Some((1, 12.5, true, glam::DVec3::new(100.0, 200.0, 0.0))));
+        // and opening the drawing puts it back on its plane, from that marker
+        let m = crate::load_any(&p.to_string_lossy(), &|_, _| {}, None).expect("load");
+        assert!(m.info.iter().any(|(k, _)| k == "~cut_plane"), "the reader keeps the marker");
+        assert!(m.info.iter().any(|(k, v)| k == "Cut plane" && v.contains("axis 1")), "placed on its plane: {:?}", m.info);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// the same marker inside a DWG (not DXF): read from the open document, not from DXF text
+    #[test]
+    fn meta_is_read_from_a_dwg_through_the_document() {
+        let dir = std::env::temp_dir().join(format!("mb_meta_dwg_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dxf = dir.join("cut.dxf");
+        std::fs::write(&dxf, "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\nWALLS\n10\n0.0\n20\n0.0\n30\n0.0\n11\n1.0\n21\n0.0\n31\n0.0\n0\nTEXT\n8\nMB_CUT_PLANE\n10\n0.0\n20\n0.0\n30\n0.0\n40\n0.002\n1\nMB_CUT_PLANE axis=0 value=3.5 mirror=0 origin=10.0000,20.0000,0.0000\n0\nENDSEC\n0\nEOF\n").unwrap();
+        let dwg = super::dxf_to_dwg_native(&dxf.to_string_lossy()).expect("write dwg");
+        assert_eq!(super::read_cut_plane_meta(&dwg), Some((0, 3.5, false, glam::DVec3::new(10.0, 20.0, 0.0))), "overlay reads the DWG marker");
+        let m = crate::load_any(&dwg, &|_, _| {}, None).expect("load");
+        assert!(m.info.iter().any(|(k, v)| k == "Cut plane" && v.contains("axis 0")), "placed on its plane: {:?}", m.info);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn other_texts_are_not_a_cut_plane() {
+        assert_eq!(super::parse_cut_plane("MB_CUT_PLANE value=2"), None, "no axis");
+        assert_eq!(super::parse_cut_plane("Level 1"), None);
+        assert_eq!(super::parse_cut_plane("  MB_CUT_PLANE axis=2 value=3.0 mirror=0  ").map(|c| c.0), Some(2));
     }
 }

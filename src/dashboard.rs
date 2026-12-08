@@ -527,7 +527,6 @@ pub const SEVERITY_RGB: [[u8; 3]; 3] = [[220, 60, 60], [240, 150, 40], [230, 200
 const PW: f32 = 595.28;
 const PH: f32 = 841.89;
 const M: f32 = 40.0;
-const ACCENT: [u8; 3] = [37, 99, 222];
 
 fn rgb(c: &mut Vec<u8>, col: [u8; 3], fill: bool) {
     c.extend_from_slice(format!("{:.3} {:.3} {:.3} {}\n", col[0] as f32 / 255.0, col[1] as f32 / 255.0, col[2] as f32 / 255.0, if fill { "rg" } else { "RG" }).as_bytes());
@@ -550,24 +549,48 @@ struct Pdf {
     title: String,
     /// the image of the current page (the PDF writer has one image per page: the clash sheets)
     img: Option<Jpeg>,
+    accent: [u8; 3],
+    /// the header text of every page (the company, or "ManageBIM")
+    header: String,
+    /// a small text on the left of every page footer
+    footer: String,
+    /// the template logo (a shared image drawn in every page header)
+    logo: Option<Jpeg>,
+    /// the y where the content of the current page starts: a section that wants its own page
+    /// only breaks when something was already written below it
+    body_top: f32,
 }
 
 impl Pdf {
-    fn new(title: &str) -> Pdf {
-        let mut p = Pdf { pages: Vec::new(), c: Vec::new(), y: 0.0, title: title.to_string(), img: None };
+    fn new(title: &str, accent: [u8; 3], header: &str, footer: &str, logo: Option<Jpeg>) -> Pdf {
+        let mut p = Pdf { pages: Vec::new(), c: Vec::new(), y: 0.0, title: title.to_string(), img: None, accent, header: header.to_string(), footer: footer.trim().to_string(), logo, body_top: 0.0 };
         p.page();
         p
+    }
+    /// a new page, unless the current one has nothing below its header yet
+    fn section_page(&mut self) {
+        if self.y < self.body_top - 0.5 {
+            self.page();
+        }
     }
     fn page(&mut self) {
         if !self.c.is_empty() {
             self.pages.push(crate::pdf::Page { content: std::mem::take(&mut self.c), image: self.img.take() });
         }
-        // the top strip
-        rect(&mut self.c, 0.0, PH - 6.0, PW, 6.0, ACCENT);
-        txt(&mut self.c, M, PH - 28.0, 9.0, true, ACCENT, "ManageBIM");
+        // the top strip, the logo (if any) and the header name
+        rect(&mut self.c, 0.0, PH - 6.0, PW, 6.0, self.accent);
+        let mut hx = M;
+        if let Some((_, w, h)) = &self.logo {
+            let (lw, lh) = crate::report_template::fit(*w, *h, 90.0, 22.0);
+            self.c.extend_from_slice(format!("q {lw:.2} 0 0 {lh:.2} {M:.2} {:.2} cm /Lg Do Q\n", PH - 36.0).as_bytes());
+            hx += lw + 8.0;
+        }
+        let head = self.header.clone();
+        txt(&mut self.c, hx, PH - 28.0, 9.0, true, self.accent, &head);
         let t = self.title.clone();
         txt(&mut self.c, PW - M - crate::pdf::text_w(&t, 9.0), PH - 28.0, 9.0, false, [120, 120, 120], &t);
         self.y = PH - 50.0;
+        self.body_top = self.y;
     }
     fn need(&mut self, h: f32) {
         if self.y - h < 50.0 {
@@ -575,11 +598,12 @@ impl Pdf {
         }
     }
     fn heading(&mut self, s: &str) {
-        self.need(40.0);
+        // room for the heading and the first lines under it: a heading is never left alone at the bottom of a page
+        self.need(96.0);
         self.y -= 14.0;
         txt(&mut self.c, M, self.y, 13.0, true, [25, 30, 40], s);
         self.y -= 6.0;
-        rect(&mut self.c, M, self.y, 40.0, 2.0, ACCENT);
+        rect(&mut self.c, M, self.y, 40.0, 2.0, self.accent);
         self.y -= 14.0;
     }
     fn table(&mut self, head: &[&str], widths: &[f32], rows: &[Vec<String>]) {
@@ -687,224 +711,254 @@ impl Pdf {
         for (i, p) in self.pages.iter_mut().enumerate() {
             let s = format!("Page {} / {n}", i + 1);
             txt(&mut p.content, PW - M - crate::pdf::text_w(&s, 8.0), 28.0, 8.0, false, [140, 140, 140], &s);
+            if !self.footer.is_empty() {
+                txt(&mut p.content, M, 28.0, 8.0, false, [140, 140, 140], &self.footer);
+            }
         }
-        crate::pdf::write_pdf(&self.pages, &self.title, PW, PH)
+        crate::pdf::write_pdf_with_logo(&self.pages, &self.title, PW, PH, self.logo.as_ref())
     }
 }
 
 pub fn pdf(s: &Summary) -> Vec<u8> {
-    let mut p = Pdf::new(&format!("Project dashboard - {}", s.project));
+    pdf_with(s, &crate::report_template::ReportTemplate::default())
+}
+
+/// The Dashboard PDF laid out by a report template: its sections in its order, its title, header, footer,
+/// logo and accent colour.
+pub fn pdf_with(s: &Summary, t: &crate::report_template::ReportTemplate) -> Vec<u8> {
+    use crate::report_template::Section;
+    let mut p = Pdf::new(&format!("{} - {}", t.title, s.project), t.accent, t.header_name(), &t.footer, t.logo());
     // title
-    txt(&mut p.c, M, p.y - 14.0, 22.0, true, [20, 25, 35], "Project dashboard");
+    txt(&mut p.c, M, p.y - 14.0, 22.0, true, [20, 25, 35], &t.title);
     p.y -= 34.0;
-    txt(&mut p.c, M, p.y, 11.0, false, [90, 95, 105], &format!("{}  -  {}  -  {}", s.project, s.date, if s.author.is_empty() { "ManageBIM" } else { &s.author }));
+    txt(&mut p.c, M, p.y, 11.0, false, [90, 95, 105], &t.subtitle_for(&s.project, &s.date, &s.author));
     p.y -= 26.0;
     if !s.filter_note.is_empty() {
         // a filtered report says so on its first page: the numbers below are the filtered ones
-        txt(&mut p.c, M, p.y + 6.0, 9.5, true, [37, 99, 222], &format!("Filtered view: {}", s.filter_note));
+        txt(&mut p.c, M, p.y + 6.0, 9.5, true, p.accent, &format!("Filtered view: {}", s.filter_note));
         p.y -= 18.0;
     }
-    // indicators, three per row
-    let kpis = s.kpis();
-    let cw = (PW - 2.0 * M - 20.0) / 3.0;
-    let ch = 62.0;
-    for (i, (label, value, detail)) in kpis.iter().enumerate() {
-        let (col, row) = (i % 3, i / 3);
-        let x = M + col as f32 * (cw + 10.0);
-        let y = p.y - (row as f32 + 1.0) * (ch + 10.0);
-        rect(&mut p.c, x, y, cw, ch, [244, 247, 253]);
-        rect(&mut p.c, x, y, 3.0, ch, ACCENT);
-        txt(&mut p.c, x + 12.0, y + ch - 16.0, 8.5, false, [100, 105, 115], label);
-        txt(&mut p.c, x + 12.0, y + 20.0, 20.0, true, [20, 25, 35], value);
-        txt(&mut p.c, x + 12.0, y + 8.0, 7.5, false, [120, 125, 135], detail);
-    }
-    p.y -= kpis.len().div_ceil(3) as f32 * (ch + 10.0) + 14.0;
-
-    // model health
-    if !s.health.is_empty() {
-        p.heading("Model health");
-        p.table(&["Model", "Score", "Grade", "Elements", "Since last", "Main finding"], &[130.0, 40.0, 40.0, 60.0, 55.0, 190.0], &s.health_rows());
-        if s.health_trend.len() > 1 {
-            let t = s.health_trend.iter().map(|t| t.1.to_string()).collect::<Vec<_>>().join(" > ");
-            txt(&mut p.c, M, p.y, 9.0, false, [90, 95, 105], &format!("Project score over time: {t}"));
-            p.y -= 16.0;
-        }
-    }
-
-    // clashes
-    p.heading("Clash Detective");
-    if s.clash.is_empty() {
-        txt(&mut p.c, M, p.y, 9.0, false, [110, 110, 120], "No clash tests.");
-        p.y -= 16.0;
-    } else {
-        let mut all = [0usize; 5];
-        for c in &s.clash {
-            for (a, b) in all.iter_mut().zip(c.by_status.iter()) {
-                *a += *b;
+    p.body_top = p.y;
+    for sec in t.enabled() {
+        match sec {
+            Section::Summary => {
+                // indicators, three per row
+                let kpis = s.kpis();
+                let cw = (PW - 2.0 * M - 20.0) / 3.0;
+                let ch = 62.0;
+                p.need(kpis.len().div_ceil(3).min(2) as f32 * (ch + 10.0));
+                for (i, (label, value, detail)) in kpis.iter().enumerate() {
+                    let (col, row) = (i % 3, i / 3);
+                    let x = M + col as f32 * (cw + 10.0);
+                    let y = p.y - (row as f32 + 1.0) * (ch + 10.0);
+                    rect(&mut p.c, x, y, cw, ch, [244, 247, 253]);
+                    rect(&mut p.c, x, y, 3.0, ch, p.accent);
+                    txt(&mut p.c, x + 12.0, y + ch - 16.0, 8.5, false, [100, 105, 115], label);
+                    txt(&mut p.c, x + 12.0, y + 20.0, 20.0, true, [20, 25, 35], value);
+                    txt(&mut p.c, x + 12.0, y + 8.0, 7.5, false, [120, 125, 135], detail);
+                }
+                p.y -= kpis.len().div_ceil(3) as f32 * (ch + 10.0) + 14.0;
             }
-        }
-        let parts: Vec<(String, usize, [u8; 3])> = (0..5).map(|k| (STATUS[k].to_string(), all[k], STATUS_RGB[k])).collect();
-        p.stacked("All tests by status", &parts);
-        let rows: Vec<Vec<String>> = s
-            .clash
-            .iter()
-            .map(|c| {
-                vec![c.name.clone(), c.kind.clone(), c.total.to_string(), c.by_status[0].to_string(), c.by_status[1].to_string(), c.by_status[2].to_string(), c.by_status[3].to_string(), c.by_status[4].to_string(), format!("{}/{}/{}", c.by_severity[0], c.by_severity[1], c.by_severity[2])]
-            })
-            .collect();
-        p.table(&["Test", "Type", "Total", "New", "Active", "Reviewed", "Approved", "Resolved", "Crit/Maj/Min"], &[108.0, 82.0, 34.0, 32.0, 38.0, 48.0, 50.0, 48.0, 64.0], &rows);
-        let prio = s.priority_rows(15);
-        if !prio.is_empty() {
-            p.heading("Priority clashes (open, most severe first)");
-            p.table(&PRIORITY_HEAD, &[40.0, 50.0, 40.0, 115.0, 115.0, 80.0, 75.0], &prio);
-        }
-        let brk = s.breakdown_rows(10);
-        if !brk.is_empty() {
-            p.heading("Open clashes by responsible, location and models");
-            p.table(&BREAKDOWN_HEAD, &[140.0, 30.0, 110.0, 30.0, 175.0, 30.0], &brk);
-        }
-    }
-
-    // issues
-    p.heading("Viewpoints & issues");
-    let pal = [[230, 70, 60], [240, 150, 40], [70, 130, 230], [60, 175, 90], [150, 150, 150], [140, 90, 200]];
-    let parts: Vec<(String, usize, [u8; 3])> = s.issue_status.iter().enumerate().map(|(i, (n, c))| (n.clone(), *c, pal[i % pal.len()])).collect();
-    p.stacked(&format!("{} viewpoints by status", s.viewpoints), &parts);
-    if !s.issue_assignee.is_empty() || !s.issue_priority.is_empty() {
-        let n = s.issue_assignee.len().max(s.issue_priority.len());
-        let rows: Vec<Vec<String>> = (0..n)
-            .map(|i| {
-                let a = s.issue_assignee.get(i).map(|(a, n)| (if a.is_empty() { "(unassigned)".to_string() } else { a.clone() }, n.to_string())).unwrap_or_default();
-                let pr = s.issue_priority.get(i).map(|(a, n)| (a.clone(), n.to_string())).unwrap_or_default();
-                vec![a.0, a.1, pr.0, pr.1]
-            })
-            .collect();
-        p.table(&["Assigned to", "Issues", "Priority", "Issues"], &[200.0, 60.0, 180.0, 60.0], &rows);
-    }
-
-    // model checker
-    p.heading("Model Checker");
-    let line = match s.check {
-        Some((r, c, f)) => format!("{r} rules, {c} items checked, {f} failed ({:.1} % passed)", if c == 0 { 100.0 } else { 100.0 * (c - f.min(c)) as f64 / c as f64 }),
-        None => "Not run in this session - Analyze › Checker.".into(),
-    };
-    txt(&mut p.c, M, p.y, 9.5, false, [50, 50, 60], &line);
-    p.y -= 22.0;
-
-    // models
-    p.heading("Models");
-    let rows: Vec<Vec<String>> = s.models.iter().map(|m| vec![m.name.clone(), m.format.clone(), thousands(m.elements), thousands(m.triangles), if m.points > 0 { thousands(m.points) } else { "-".into() }]).collect();
-    p.table(&["Model", "Format", "Elements", "Triangles", "Points"], &[220.0, 60.0, 70.0, 80.0, 80.0], &rows);
-    if !s.categories.is_empty() {
-        let rows: Vec<Vec<String>> = s.categories.iter().map(|(c, n)| vec![c.clone(), thousands(*n)]).collect();
-        p.table(&["Category (most items)", "Items"], &[400.0, 110.0], &rows);
-    }
-    if !s.levels.is_empty() {
-        p.heading("Levels");
-        let rows: Vec<Vec<String>> = s.levels.iter().map(|(n, z)| vec![n.clone(), format!("{z:+.2} m")]).collect();
-        p.table(&["Level", "Elevation"], &[400.0, 110.0], &rows);
-    }
-
-    // ---- the details of each test: groups and all results
-    for c in s.clash.iter().filter(|c| !c.results.is_empty()) {
-        p.page();
-        p.heading(&format!("Clash test - {}", c.name));
-        txt(&mut p.c, M, p.y, 9.0, false, [90, 95, 105], &format!("{} · tolerance {} · {} results · last run {}", c.kind, c.tolerance, c.total, if c.last_run.is_empty() { "-" } else { &c.last_run }));
-        p.y -= 18.0;
-        let parts: Vec<(String, usize, [u8; 3])> = (0..5).map(|k| (STATUS[k].to_string(), c.by_status[k], STATUS_RGB[k])).collect();
-        p.stacked("By status", &parts);
-        let sev: Vec<(String, usize, [u8; 3])> = (0..3).map(|k| (SEVERITY[k].to_string(), c.by_severity[k], SEVERITY_RGB[k])).collect();
-        p.stacked("Open results by severity", &sev);
-        if !c.groups.is_empty() {
-            txt(&mut p.c, M, p.y, 10.5, true, [30, 35, 45], "Groups");
-            p.y -= 14.0;
-            let rows: Vec<Vec<String>> = c.groups.iter().map(|g| vec![g.name.clone(), g.count.to_string(), g.open.to_string(), g.status.clone(), g.assigned.clone()]).collect();
-            p.table(&["Group", "Results", "Open", "Status", "Assigned to"], &[200.0, 50.0, 45.0, 75.0, 145.0], &rows);
-        }
-        txt(&mut p.c, M, p.y, 10.5, true, [30, 35, 45], "Results");
-        p.y -= 14.0;
-        let rows: Vec<Vec<String>> = c
-            .results
-            .iter()
-            .map(|r| vec![r.name.clone(), r.status.clone(), r.severity.clone(), format!("{:.0}", r.distance_mm), r.item_a.clone(), r.item_b.clone(), r.location.clone(), r.assigned.clone()])
-            .collect();
-        p.table(&["Clash", "Status", "Severity", "mm", "Item A", "Item B", "Location", "Assigned"], &[48.0, 48.0, 48.0, 34.0, 112.0, 112.0, 60.0, 53.0], &rows);
-    }
-
-    // ---- viewpoints / issues: the table, then one sheet per viewpoint with the image and the markups
-    if !s.views.is_empty() {
-        p.page();
-        p.heading("Viewpoints & markups");
-        let rows: Vec<Vec<String>> = s
-            .views
-            .iter()
-            .map(|v| vec![v.name.clone(), v.status.clone(), v.priority.clone(), if v.assigned.is_empty() { "-".into() } else { v.assigned.clone() }, v.markups.to_string(), v.comments.len().to_string(), v.folder.clone()])
-            .collect();
-        p.table(&["Viewpoint", "Status", "Priority", "Assigned to", "Markups", "Comments", "Folder"], &[150.0, 60.0, 55.0, 90.0, 48.0, 55.0, 57.0], &rows);
-        for v in &s.views {
-            p.page();
-            txt(&mut p.c, M, p.y - 4.0, 15.0, true, [20, 25, 35], &v.name);
-            let lbl = format!("{} · {}", v.status, v.priority);
-            let lw = crate::pdf::text_w(&lbl, 9.0) + 16.0;
-            let col = match v.status.to_ascii_lowercase().as_str() {
-                "closed" | "resolved" => [60, 175, 90],
-                "in progress" => [240, 150, 40],
-                _ => [230, 70, 60],
-            };
-            rect(&mut p.c, PW - M - lw, p.y - 8.0, lw, 16.0, col);
-            txt(&mut p.c, PW - M - lw + 8.0, p.y - 3.0, 9.0, true, [255, 255, 255], &lbl);
-            p.y -= 24.0;
-            if let Some((jpg, w, h)) = &v.image {
-                let dw = PW - 2.0 * M;
-                let dh = (dw * *h as f32 / (*w).max(1) as f32).min(360.0);
-                let dw2 = dh * *w as f32 / (*h).max(1) as f32;
-                p.image(jpg, *w, *h, M + (dw - dw2) / 2.0, p.y - dh, dw2, dh);
-                p.y -= dh + 18.0;
+            Section::Health => {
+                if !s.health.is_empty() {
+                    p.heading("Model health");
+                    p.table(&["Model", "Score", "Grade", "Elements", "Since last", "Main finding"], &[130.0, 40.0, 40.0, 60.0, 55.0, 190.0], &s.health_rows());
+                    if s.health_trend.len() > 1 {
+                        let tr = s.health_trend.iter().map(|t| t.1.to_string()).collect::<Vec<_>>().join(" > ");
+                        txt(&mut p.c, M, p.y, 9.0, false, [90, 95, 105], &format!("Project score over time: {tr}"));
+                        p.y -= 16.0;
+                    }
+                }
             }
-            let mut f = vec![
-                ("Assigned to", v.assigned.clone()),
-                ("Author", v.author.clone()),
-                ("Created", v.created.clone()),
-                ("Folder", v.folder.clone()),
-                ("Markups", v.markups.to_string()),
-                ("Description", v.description.clone()),
-            ];
-            for (i, c) in v.comments.iter().enumerate() {
-                f.push((if i == 0 { "Comments" } else { "" }, c.clone()));
+            Section::Clashes => {
+                p.heading("Clash Detective");
+                if s.clash.is_empty() {
+                    txt(&mut p.c, M, p.y, 9.0, false, [110, 110, 120], "No clash tests.");
+                    p.y -= 16.0;
+                } else {
+                    let mut all = [0usize; 5];
+                    for c in &s.clash {
+                        for (a, b) in all.iter_mut().zip(c.by_status.iter()) {
+                            *a += *b;
+                        }
+                    }
+                    let parts: Vec<(String, usize, [u8; 3])> = (0..5).map(|k| (STATUS[k].to_string(), all[k], STATUS_RGB[k])).collect();
+                    p.stacked("All tests by status", &parts);
+                    let rows: Vec<Vec<String>> = s
+                        .clash
+                        .iter()
+                        .map(|c| {
+                            vec![c.name.clone(), c.kind.clone(), c.total.to_string(), c.by_status[0].to_string(), c.by_status[1].to_string(), c.by_status[2].to_string(), c.by_status[3].to_string(), c.by_status[4].to_string(), format!("{}/{}/{}", c.by_severity[0], c.by_severity[1], c.by_severity[2])]
+                        })
+                        .collect();
+                    p.table(&["Test", "Type", "Total", "New", "Active", "Reviewed", "Approved", "Resolved", "Crit/Maj/Min"], &[108.0, 82.0, 34.0, 32.0, 38.0, 48.0, 50.0, 48.0, 64.0], &rows);
+                }
             }
-            p.fields(&f);
-        }
-    }
-
-    // ---- the clash sheets: one page per clash, with the view image
-    for c in &s.clash {
-        for r in c.results.iter().filter(|r| r.image.is_some()) {
-            let Some((jpg, w, h)) = &r.image else { continue };
-            p.page();
-            txt(&mut p.c, M, p.y - 4.0, 15.0, true, [20, 25, 35], &format!("{}  ·  {}", r.name, c.name));
-            // the severity label on the right
-            let k = SEVERITY.iter().position(|x| *x == r.severity).unwrap_or(2);
-            let lbl = format!("{} · {}", r.severity, r.status);
-            let lw = crate::pdf::text_w(&lbl, 9.0) + 16.0;
-            rect(&mut p.c, PW - M - lw, p.y - 8.0, lw, 16.0, SEVERITY_RGB[k]);
-            txt(&mut p.c, PW - M - lw + 8.0, p.y - 3.0, 9.0, true, [255, 255, 255], &lbl);
-            p.y -= 24.0;
-            let dw = PW - 2.0 * M;
-            let dh = (dw * *h as f32 / (*w).max(1) as f32).min(360.0);
-            let dw2 = dh * *w as f32 / (*h).max(1) as f32;
-            p.image(jpg, *w, *h, M + (dw - dw2) / 2.0, p.y - dh, dw2, dh);
-            p.y -= dh + 18.0;
-            p.fields(&[
-                ("Distance", format!("{:.0} mm", r.distance_mm)),
-                ("Group", r.group.clone()),
-                ("Item A", r.item_a.clone()),
-                ("Item B", r.item_b.clone()),
-                ("Location", r.location.clone()),
-                ("Coordinates", r.coords.clone()),
-                ("Assigned to", r.assigned.clone()),
-                ("Found", r.found.clone()),
-                ("Comment", r.comment.clone()),
-            ]);
+            Section::Priority => {
+                let prio = s.priority_rows(15);
+                if !prio.is_empty() {
+                    p.heading("Priority clashes (open, most severe first)");
+                    // "Depth mm" needs ~44 pt: it ran into "Item A" at 40
+                    p.table(&PRIORITY_HEAD, &[42.0, 48.0, 50.0, 112.0, 112.0, 80.0, 71.0], &prio);
+                }
+            }
+            Section::Breakdown => {
+                let brk = s.breakdown_rows(10);
+                if !brk.is_empty() {
+                    p.heading("Open clashes by responsible, location and models");
+                    p.table(&BREAKDOWN_HEAD, &[140.0, 30.0, 110.0, 30.0, 175.0, 30.0], &brk);
+                }
+            }
+            Section::Issues => {
+                p.heading("Viewpoints & issues");
+                let pal = [[230, 70, 60], [240, 150, 40], [70, 130, 230], [60, 175, 90], [150, 150, 150], [140, 90, 200]];
+                let parts: Vec<(String, usize, [u8; 3])> = s.issue_status.iter().enumerate().map(|(i, (n, c))| (n.clone(), *c, pal[i % pal.len()])).collect();
+                p.stacked(&format!("{} viewpoints by status", s.viewpoints), &parts);
+                if !s.issue_assignee.is_empty() || !s.issue_priority.is_empty() {
+                    let n = s.issue_assignee.len().max(s.issue_priority.len());
+                    let rows: Vec<Vec<String>> = (0..n)
+                        .map(|i| {
+                            let a = s.issue_assignee.get(i).map(|(a, n)| (if a.is_empty() { "(unassigned)".to_string() } else { a.clone() }, n.to_string())).unwrap_or_default();
+                            let pr = s.issue_priority.get(i).map(|(a, n)| (a.clone(), n.to_string())).unwrap_or_default();
+                            vec![a.0, a.1, pr.0, pr.1]
+                        })
+                        .collect();
+                    p.table(&["Assigned to", "Issues", "Priority", "Issues"], &[200.0, 60.0, 180.0, 60.0], &rows);
+                }
+            }
+            Section::Checker => {
+                p.heading("Model Checker");
+                let line = match s.check {
+                    Some((r, c, f)) => format!("{r} rules, {c} items checked, {f} failed ({:.1} % passed)", if c == 0 { 100.0 } else { 100.0 * (c - f.min(c)) as f64 / c as f64 }),
+                    None => "Not run in this session - Analyze › Checker.".into(),
+                };
+                txt(&mut p.c, M, p.y, 9.5, false, [50, 50, 60], &line);
+                p.y -= 22.0;
+            }
+            Section::Models => {
+                p.heading("Models");
+                let rows: Vec<Vec<String>> = s.models.iter().map(|m| vec![m.name.clone(), m.format.clone(), thousands(m.elements), thousands(m.triangles), if m.points > 0 { thousands(m.points) } else { "-".into() }]).collect();
+                p.table(&["Model", "Format", "Elements", "Triangles", "Points"], &[220.0, 60.0, 70.0, 80.0, 80.0], &rows);
+                if !s.categories.is_empty() {
+                    let rows: Vec<Vec<String>> = s.categories.iter().map(|(c, n)| vec![c.clone(), thousands(*n)]).collect();
+                    p.table(&["Category (most items)", "Items"], &[400.0, 110.0], &rows);
+                }
+            }
+            Section::Levels => {
+                if !s.levels.is_empty() {
+                    p.heading("Levels");
+                    let rows: Vec<Vec<String>> = s.levels.iter().map(|(n, z)| vec![n.clone(), format!("{z:+.2} m")]).collect();
+                    p.table(&["Level", "Elevation"], &[400.0, 110.0], &rows);
+                }
+            }
+            Section::ClashDetails => {
+                // the details of each test: groups and all results
+                for c in s.clash.iter().filter(|c| !c.results.is_empty()) {
+                    p.section_page();
+                    p.heading(&format!("Clash test - {}", c.name));
+                    txt(&mut p.c, M, p.y, 9.0, false, [90, 95, 105], &format!("{} · tolerance {} · {} results · last run {}", c.kind, c.tolerance, c.total, if c.last_run.is_empty() { "-" } else { &c.last_run }));
+                    p.y -= 18.0;
+                    let parts: Vec<(String, usize, [u8; 3])> = (0..5).map(|k| (STATUS[k].to_string(), c.by_status[k], STATUS_RGB[k])).collect();
+                    p.stacked("By status", &parts);
+                    let sev: Vec<(String, usize, [u8; 3])> = (0..3).map(|k| (SEVERITY[k].to_string(), c.by_severity[k], SEVERITY_RGB[k])).collect();
+                    p.stacked("Open results by severity", &sev);
+                    if !c.groups.is_empty() {
+                        txt(&mut p.c, M, p.y, 10.5, true, [30, 35, 45], "Groups");
+                        p.y -= 14.0;
+                        let rows: Vec<Vec<String>> = c.groups.iter().map(|g| vec![g.name.clone(), g.count.to_string(), g.open.to_string(), g.status.clone(), g.assigned.clone()]).collect();
+                        p.table(&["Group", "Results", "Open", "Status", "Assigned to"], &[200.0, 50.0, 45.0, 75.0, 145.0], &rows);
+                    }
+                    txt(&mut p.c, M, p.y, 10.5, true, [30, 35, 45], "Results");
+                    p.y -= 14.0;
+                    let rows: Vec<Vec<String>> = c
+                        .results
+                        .iter()
+                        .map(|r| vec![r.name.clone(), r.status.clone(), r.severity.clone(), format!("{:.0}", r.distance_mm), r.item_a.clone(), r.item_b.clone(), r.location.clone(), r.assigned.clone()])
+                        .collect();
+                    p.table(&["Clash", "Status", "Severity", "mm", "Item A", "Item B", "Location", "Assigned"], &[48.0, 48.0, 48.0, 34.0, 112.0, 112.0, 60.0, 53.0], &rows);
+                }
+            }
+            Section::Viewpoints => {
+                // the table, then one sheet per viewpoint with the image and the markups
+                if !s.views.is_empty() {
+                    p.section_page();
+                    p.heading("Viewpoints & markups");
+                    let rows: Vec<Vec<String>> = s
+                        .views
+                        .iter()
+                        .map(|v| vec![v.name.clone(), v.status.clone(), v.priority.clone(), if v.assigned.is_empty() { "-".into() } else { v.assigned.clone() }, v.markups.to_string(), v.comments.len().to_string(), v.folder.clone()])
+                        .collect();
+                    p.table(&["Viewpoint", "Status", "Priority", "Assigned to", "Markups", "Comments", "Folder"], &[150.0, 60.0, 55.0, 90.0, 48.0, 55.0, 57.0], &rows);
+                    for v in &s.views {
+                        p.page();
+                        txt(&mut p.c, M, p.y - 4.0, 15.0, true, [20, 25, 35], &v.name);
+                        let lbl = format!("{} · {}", v.status, v.priority);
+                        let lw = crate::pdf::text_w(&lbl, 9.0) + 16.0;
+                        let col = match v.status.to_ascii_lowercase().as_str() {
+                            "closed" | "resolved" => [60, 175, 90],
+                            "in progress" => [240, 150, 40],
+                            _ => [230, 70, 60],
+                        };
+                        rect(&mut p.c, PW - M - lw, p.y - 8.0, lw, 16.0, col);
+                        txt(&mut p.c, PW - M - lw + 8.0, p.y - 3.0, 9.0, true, [255, 255, 255], &lbl);
+                        p.y -= 24.0;
+                        if let Some((jpg, w, h)) = &v.image {
+                            let dw = PW - 2.0 * M;
+                            let dh = (dw * *h as f32 / (*w).max(1) as f32).min(360.0);
+                            let dw2 = dh * *w as f32 / (*h).max(1) as f32;
+                            p.image(jpg, *w, *h, M + (dw - dw2) / 2.0, p.y - dh, dw2, dh);
+                            p.y -= dh + 18.0;
+                        }
+                        let mut f = vec![
+                            ("Assigned to", v.assigned.clone()),
+                            ("Author", v.author.clone()),
+                            ("Created", v.created.clone()),
+                            ("Folder", v.folder.clone()),
+                            ("Markups", v.markups.to_string()),
+                            ("Description", v.description.clone()),
+                        ];
+                        for (i, c) in v.comments.iter().enumerate() {
+                            f.push((if i == 0 { "Comments" } else { "" }, c.clone()));
+                        }
+                        p.fields(&f);
+                    }
+                }
+            }
+            Section::ClashSheets => {
+                // one page per clash, with the view image
+                for c in &s.clash {
+                    for r in c.results.iter().filter(|r| r.image.is_some()) {
+                        let Some((jpg, w, h)) = &r.image else { continue };
+                        p.section_page();
+                        txt(&mut p.c, M, p.y - 4.0, 15.0, true, [20, 25, 35], &format!("{}  ·  {}", r.name, c.name));
+                        // the severity label on the right
+                        let k = SEVERITY.iter().position(|x| *x == r.severity).unwrap_or(2);
+                        let lbl = format!("{} · {}", r.severity, r.status);
+                        let lw = crate::pdf::text_w(&lbl, 9.0) + 16.0;
+                        rect(&mut p.c, PW - M - lw, p.y - 8.0, lw, 16.0, SEVERITY_RGB[k]);
+                        txt(&mut p.c, PW - M - lw + 8.0, p.y - 3.0, 9.0, true, [255, 255, 255], &lbl);
+                        p.y -= 24.0;
+                        let dw = PW - 2.0 * M;
+                        let dh = (dw * *h as f32 / (*w).max(1) as f32).min(360.0);
+                        let dw2 = dh * *w as f32 / (*h).max(1) as f32;
+                        p.image(jpg, *w, *h, M + (dw - dw2) / 2.0, p.y - dh, dw2, dh);
+                        p.y -= dh + 18.0;
+                        p.fields(&[
+                            ("Distance", format!("{:.0} mm", r.distance_mm)),
+                            ("Group", r.group.clone()),
+                            ("Item A", r.item_a.clone()),
+                            ("Item B", r.item_b.clone()),
+                            ("Location", r.location.clone()),
+                            ("Coordinates", r.coords.clone()),
+                            ("Assigned to", r.assigned.clone()),
+                            ("Found", r.found.clone()),
+                            ("Comment", r.comment.clone()),
+                        ]);
+                        // the next sheet must start on a new page even if this one has room left
+                        p.body_top = f32::MAX;
+                    }
+                }
+            }
         }
     }
     p.finish()
@@ -924,6 +978,15 @@ fn w_image(n: usize, w: u32, h: u32) -> String {
     let cy: u64 = cx * h.max(1) as u64 / w.max(1) as u64;
     format!(
         "<w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr><w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:docPr id=\"{n}\" name=\"Clash {n}\"/><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic><pic:nvPicPr><pic:cNvPr id=\"{n}\" name=\"clash{n}.jpeg\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"rIdImg{n}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"
+    )
+}
+
+/// image `n` at a given size in centimetres (the report logo)
+fn w_image_cm(n: usize, w_cm: f32, h_cm: f32, align: &str) -> String {
+    let cx = (w_cm * 360_000.0) as u64;
+    let cy = (h_cm * 360_000.0) as u64;
+    format!(
+        "<w:p><w:pPr><w:jc w:val=\"{align}\"/></w:pPr><w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:docPr id=\"{n}\" name=\"Logo\"/><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic><pic:nvPicPr><pic:cNvPr id=\"{n}\" name=\"logo.jpeg\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"rIdImg{n}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"
     )
 }
 
@@ -959,153 +1022,198 @@ fn w_table(head: &[&str], rows: &[Vec<String>]) -> String {
 }
 
 pub fn docx(s: &Summary) -> Vec<u8> {
+    docx_with(s, &crate::report_template::ReportTemplate::default())
+}
+
+/// The Dashboard Word report laid out by a report template (sections, order, title, logo, accent colour).
+pub fn docx_with(s: &Summary, t: &crate::report_template::ReportTemplate) -> Vec<u8> {
+    use crate::report_template::Section;
     let mut b = String::new();
-    b.push_str(&w_par("Project dashboard", "Title"));
-    b.push_str(&w_par(&format!("{}  ·  {}  ·  {}", s.project, s.date, if s.author.is_empty() { "ManageBIM" } else { &s.author }), "Subtitle"));
+    let mut media: Vec<Vec<u8>> = Vec::new();
+    if let Some((jpg, w, h)) = t.logo() {
+        // the logo at the top of the first page, at most 4.5 x 1.6 cm
+        media.push(jpg);
+        let (lw, lh) = crate::report_template::fit(w, h, 4.5, 1.6);
+        b.push_str(&w_image_cm(media.len(), lw, lh, "left"));
+    }
+    if !t.company.trim().is_empty() {
+        b.push_str(&w_par(t.company.trim(), "Normal"));
+    }
+    b.push_str(&w_par(&t.title, "Title"));
+    b.push_str(&w_par(&t.subtitle_for(&s.project, &s.date, &s.author), "Subtitle"));
     if !s.filter_note.is_empty() {
         b.push_str(&w_par(&format!("Filtered view: {}", s.filter_note), "Subtitle"));
     }
-    b.push_str(&w_par("Summary", "Heading1"));
-    let k: Vec<Vec<String>> = s.kpis().into_iter().map(|(l, v, d)| vec![l.to_string(), v, d]).collect();
-    b.push_str(&w_table(&["Indicator", "Value", "Detail"], &k));
-
-    if !s.health.is_empty() {
-        b.push_str(&w_par("Model health", "Heading1"));
-        b.push_str(&w_table(&["Model", "Score", "Grade", "Elements", "Since last", "Main finding"], &s.health_rows()));
-        if s.health_trend.len() > 1 {
-            let t = s.health_trend.iter().map(|t| t.1.to_string()).collect::<Vec<_>>().join(" > ");
-            b.push_str(&w_par(&format!("Project score over time: {t}"), "Normal"));
-        }
-    }
-    b.push_str(&w_par("Clash Detective", "Heading1"));
-    if s.clash.is_empty() {
-        b.push_str(&w_par("No clash tests.", "Normal"));
-    } else {
-        let rows: Vec<Vec<String>> = s
-            .clash
-            .iter()
-            .map(|c| {
-                let mut r = vec![c.name.clone(), c.kind.clone(), c.total.to_string()];
-                r.extend(c.by_status.iter().map(|n| n.to_string()));
-                r.push(format!("{} / {} / {}", c.by_severity[0], c.by_severity[1], c.by_severity[2]));
-                r.push(c.last_run.clone());
-                r
-            })
-            .collect();
-        b.push_str(&w_table(&["Test", "Type", "Total", "New", "Active", "Reviewed", "Approved", "Resolved", "Critical / Major / Minor", "Last run"], &rows));
-        let prio = s.priority_rows(15);
-        if !prio.is_empty() {
-            b.push_str(&w_par("Priority clashes (open, most severe first)", "Heading2"));
-            b.push_str(&w_table(&PRIORITY_HEAD, &prio));
-        }
-        let brk = s.breakdown_rows(10);
-        if !brk.is_empty() {
-            b.push_str(&w_par("Open clashes by responsible, location and models", "Heading2"));
-            b.push_str(&w_table(&BREAKDOWN_HEAD, &brk));
-        }
-    }
-
-    b.push_str(&w_par("Viewpoints & issues", "Heading1"));
-    b.push_str(&w_par(&format!("{} viewpoints, {} open issues.", s.viewpoints, s.issues_open()), "Normal"));
-    for (title, list) in [("By status", &s.issue_status), ("By priority", &s.issue_priority), ("By assignee", &s.issue_assignee)] {
-        if !list.is_empty() {
-            b.push_str(&w_par(title, "Heading2"));
-            let rows: Vec<Vec<String>> = list.iter().map(|(a, n)| vec![if a.is_empty() { "(unassigned)".into() } else { a.clone() }, n.to_string()]).collect();
-            b.push_str(&w_table(&[title.trim_start_matches("By ").to_string().as_str(), "Issues"], &rows));
-        }
-    }
-
-    b.push_str(&w_par("Model Checker", "Heading1"));
-    b.push_str(&w_par(
-        &match s.check {
-            Some((r, c, f)) => format!("{r} rules, {c} items checked, {f} failed."),
-            None => "Not run in this session.".into(),
-        },
-        "Normal",
-    ));
-
-    b.push_str(&w_par("Models", "Heading1"));
-    let rows: Vec<Vec<String>> = s.models.iter().map(|m| vec![m.name.clone(), m.format.clone(), thousands(m.elements), thousands(m.triangles), if m.points > 0 { thousands(m.points) } else { "-".into() }]).collect();
-    b.push_str(&w_table(&["Model", "Format", "Elements", "Triangles", "Points"], &rows));
-    if !s.categories.is_empty() {
-        b.push_str(&w_par("Categories with the most items", "Heading2"));
-        let rows: Vec<Vec<String>> = s.categories.iter().map(|(c, n)| vec![c.clone(), thousands(*n)]).collect();
-        b.push_str(&w_table(&["Category", "Items"], &rows));
-    }
-    if !s.levels.is_empty() {
-        b.push_str(&w_par("Levels", "Heading2"));
-        let rows: Vec<Vec<String>> = s.levels.iter().map(|(n, z)| vec![n.clone(), format!("{z:+.2} m")]).collect();
-        b.push_str(&w_table(&["Level", "Elevation"], &rows));
-    }
-    b.push_str(&w_par(&format!("Other: {} selection / search sets, {} coordination objects, {} material rules, {} 4D tasks, {} hidden items.", s.sets, s.coord_objects, s.materials, s.tasks, s.hidden), "Normal"));
-
-    // ---- viewpoints / issues with the markups
-    let mut media: Vec<Vec<u8>> = Vec::new();
-    if !s.views.is_empty() {
-        b.push_str(W_PAGE_BREAK);
-        b.push_str(&w_par("Viewpoints & markups", "Heading1"));
-        let rows: Vec<Vec<String>> = s.views.iter().map(|v| vec![v.name.clone(), v.status.clone(), v.priority.clone(), v.assigned.clone(), v.markups.to_string(), v.comments.len().to_string(), v.folder.clone()]).collect();
-        b.push_str(&w_table(&["Viewpoint", "Status", "Priority", "Assigned to", "Markups", "Comments", "Folder"], &rows));
-        for v in &s.views {
-            b.push_str(&w_par(&format!("{} - {} / {}", v.name, v.status, v.priority), "Heading2"));
-            if let Some((jpg, w, h)) = &v.image {
-                media.push(jpg.clone());
-                b.push_str(&w_image(media.len(), *w, *h));
+    for sec in t.enabled() {
+        match sec {
+            Section::Summary => {
+                b.push_str(&w_par("Summary", "Heading1"));
+                let k: Vec<Vec<String>> = s.kpis().into_iter().map(|(l, v, d)| vec![l.to_string(), v, d]).collect();
+                b.push_str(&w_table(&["Indicator", "Value", "Detail"], &k));
             }
-            let mut rows = vec![
-                vec!["Assigned to".to_string(), v.assigned.clone()],
-                vec!["Author".to_string(), v.author.clone()],
-                vec!["Created".to_string(), v.created.clone()],
-                vec!["Folder".to_string(), v.folder.clone()],
-                vec!["Markups".to_string(), v.markups.to_string()],
-                vec!["Description".to_string(), v.description.clone()],
-            ];
-            for c in &v.comments {
-                rows.push(vec!["Comment".to_string(), c.clone()]);
+            Section::Health => {
+                if !s.health.is_empty() {
+                    b.push_str(&w_par("Model health", "Heading1"));
+                    b.push_str(&w_table(&["Model", "Score", "Grade", "Elements", "Since last", "Main finding"], &s.health_rows()));
+                    if s.health_trend.len() > 1 {
+                        let tr = s.health_trend.iter().map(|t| t.1.to_string()).collect::<Vec<_>>().join(" > ");
+                        b.push_str(&w_par(&format!("Project score over time: {tr}"), "Normal"));
+                    }
+                }
             }
-            b.push_str(&w_table(&["Field", "Value"], &rows));
+            Section::Clashes => {
+                b.push_str(&w_par("Clash Detective", "Heading1"));
+                if s.clash.is_empty() {
+                    b.push_str(&w_par("No clash tests.", "Normal"));
+                } else {
+                    let rows: Vec<Vec<String>> = s
+                        .clash
+                        .iter()
+                        .map(|c| {
+                            let mut r = vec![c.name.clone(), c.kind.clone(), c.total.to_string()];
+                            r.extend(c.by_status.iter().map(|n| n.to_string()));
+                            r.push(format!("{} / {} / {}", c.by_severity[0], c.by_severity[1], c.by_severity[2]));
+                            r.push(c.last_run.clone());
+                            r
+                        })
+                        .collect();
+                    b.push_str(&w_table(&["Test", "Type", "Total", "New", "Active", "Reviewed", "Approved", "Resolved", "Critical / Major / Minor", "Last run"], &rows));
+                }
+            }
+            Section::Priority => {
+                let prio = s.priority_rows(15);
+                if !prio.is_empty() {
+                    b.push_str(&w_par("Priority clashes (open, most severe first)", "Heading2"));
+                    b.push_str(&w_table(&PRIORITY_HEAD, &prio));
+                }
+            }
+            Section::Breakdown => {
+                let brk = s.breakdown_rows(10);
+                if !brk.is_empty() {
+                    b.push_str(&w_par("Open clashes by responsible, location and models", "Heading2"));
+                    b.push_str(&w_table(&BREAKDOWN_HEAD, &brk));
+                }
+            }
+            Section::Issues => {
+                b.push_str(&w_par("Viewpoints & issues", "Heading1"));
+                b.push_str(&w_par(&format!("{} viewpoints, {} open issues.", s.viewpoints, s.issues_open()), "Normal"));
+                for (title, list) in [("By status", &s.issue_status), ("By priority", &s.issue_priority), ("By assignee", &s.issue_assignee)] {
+                    if !list.is_empty() {
+                        b.push_str(&w_par(title, "Heading2"));
+                        let rows: Vec<Vec<String>> = list.iter().map(|(a, n)| vec![if a.is_empty() { "(unassigned)".into() } else { a.clone() }, n.to_string()]).collect();
+                        b.push_str(&w_table(&[title.trim_start_matches("By ").to_string().as_str(), "Issues"], &rows));
+                    }
+                }
+            }
+            Section::Checker => {
+                b.push_str(&w_par("Model Checker", "Heading1"));
+                b.push_str(&w_par(
+                    &match s.check {
+                        Some((r, c, f)) => format!("{r} rules, {c} items checked, {f} failed."),
+                        None => "Not run in this session.".into(),
+                    },
+                    "Normal",
+                ));
+            }
+            Section::Models => {
+                b.push_str(&w_par("Models", "Heading1"));
+                let rows: Vec<Vec<String>> = s.models.iter().map(|m| vec![m.name.clone(), m.format.clone(), thousands(m.elements), thousands(m.triangles), if m.points > 0 { thousands(m.points) } else { "-".into() }]).collect();
+                b.push_str(&w_table(&["Model", "Format", "Elements", "Triangles", "Points"], &rows));
+                if !s.categories.is_empty() {
+                    b.push_str(&w_par("Categories with the most items", "Heading2"));
+                    let rows: Vec<Vec<String>> = s.categories.iter().map(|(c, n)| vec![c.clone(), thousands(*n)]).collect();
+                    b.push_str(&w_table(&["Category", "Items"], &rows));
+                }
+                b.push_str(&w_par(&format!("Other: {} selection / search sets, {} coordination objects, {} material rules, {} 4D tasks, {} hidden items.", s.sets, s.coord_objects, s.materials, s.tasks, s.hidden), "Normal"));
+            }
+            Section::Levels => {
+                if !s.levels.is_empty() {
+                    b.push_str(&w_par("Levels", "Heading2"));
+                    let rows: Vec<Vec<String>> = s.levels.iter().map(|(n, z)| vec![n.clone(), format!("{z:+.2} m")]).collect();
+                    b.push_str(&w_table(&["Level", "Elevation"], &rows));
+                }
+            }
+            Section::Viewpoints => {
+                if !s.views.is_empty() {
+                    b.push_str(W_PAGE_BREAK);
+                    b.push_str(&w_par("Viewpoints & markups", "Heading1"));
+                    let rows: Vec<Vec<String>> = s.views.iter().map(|v| vec![v.name.clone(), v.status.clone(), v.priority.clone(), v.assigned.clone(), v.markups.to_string(), v.comments.len().to_string(), v.folder.clone()]).collect();
+                    b.push_str(&w_table(&["Viewpoint", "Status", "Priority", "Assigned to", "Markups", "Comments", "Folder"], &rows));
+                    for v in &s.views {
+                        b.push_str(&w_par(&format!("{} - {} / {}", v.name, v.status, v.priority), "Heading2"));
+                        if let Some((jpg, w, h)) = &v.image {
+                            media.push(jpg.clone());
+                            b.push_str(&w_image(media.len(), *w, *h));
+                        }
+                        let mut rows = vec![
+                            vec!["Assigned to".to_string(), v.assigned.clone()],
+                            vec!["Author".to_string(), v.author.clone()],
+                            vec!["Created".to_string(), v.created.clone()],
+                            vec!["Folder".to_string(), v.folder.clone()],
+                            vec!["Markups".to_string(), v.markups.to_string()],
+                            vec!["Description".to_string(), v.description.clone()],
+                        ];
+                        for c in &v.comments {
+                            rows.push(vec!["Comment".to_string(), c.clone()]);
+                        }
+                        b.push_str(&w_table(&["Field", "Value"], &rows));
+                    }
+                }
+            }
+            Section::ClashDetails => {
+                for c in s.clash.iter().filter(|c| !c.results.is_empty()) {
+                    b.push_str(W_PAGE_BREAK);
+                    b.push_str(&w_par(&format!("Clash test - {}", c.name), "Heading1"));
+                    b.push_str(&w_par(&format!("{} · tolerance {} · {} results · last run {}", c.kind, c.tolerance, c.total, if c.last_run.is_empty() { "-" } else { &c.last_run }), "Normal"));
+                    let st: Vec<Vec<String>> = vec![c.by_status.iter().map(|n| n.to_string()).chain(c.by_severity.iter().map(|n| n.to_string())).collect()];
+                    b.push_str(&w_table(&["New", "Active", "Reviewed", "Approved", "Resolved", "Critical", "Major", "Minor"], &st));
+                    if !c.groups.is_empty() {
+                        b.push_str(&w_par("Groups", "Heading2"));
+                        let rows: Vec<Vec<String>> = c.groups.iter().map(|g| vec![g.name.clone(), g.count.to_string(), g.open.to_string(), g.status.clone(), g.assigned.clone()]).collect();
+                        b.push_str(&w_table(&["Group", "Results", "Open", "Status", "Assigned to"], &rows));
+                    }
+                    b.push_str(&w_par("Results", "Heading2"));
+                    let rows: Vec<Vec<String>> = c
+                        .results
+                        .iter()
+                        .map(|r| vec![r.name.clone(), r.group.clone(), r.status.clone(), r.severity.clone(), format!("{:.0}", r.distance_mm), r.item_a.clone(), r.item_b.clone(), r.location.clone(), r.assigned.clone(), r.comment.clone()])
+                        .collect();
+                    b.push_str(&w_table(&["Clash", "Group", "Status", "Severity", "Distance (mm)", "Item A", "Item B", "Location", "Assigned to", "Comment"], &rows));
+                }
+            }
+            Section::ClashSheets => {
+                let mut first = true;
+                for c in &s.clash {
+                    for r in c.results.iter().filter(|r| r.image.is_some()) {
+                        let Some((jpg, w, h)) = &r.image else { continue };
+                        if first {
+                            b.push_str(W_PAGE_BREAK);
+                            b.push_str(&w_par("Clash sheets", "Heading1"));
+                            first = false;
+                        }
+                        media.push(jpg.clone());
+                        let n = media.len();
+                        b.push_str(&w_par(&format!("{} · {} - {} / {}", r.name, c.name, r.severity, r.status), "Heading2"));
+                        b.push_str(&w_image(n, *w, *h));
+                        let rows = vec![
+                            vec!["Distance".to_string(), format!("{:.0} mm", r.distance_mm)],
+                            vec!["Group".to_string(), r.group.clone()],
+                            vec!["Item A".to_string(), r.item_a.clone()],
+                            vec!["Item B".to_string(), r.item_b.clone()],
+                            vec!["Location".to_string(), r.location.clone()],
+                            vec!["Coordinates".to_string(), r.coords.clone()],
+                            vec!["Assigned to".to_string(), r.assigned.clone()],
+                            vec!["Found".to_string(), r.found.clone()],
+                            vec!["Comment".to_string(), r.comment.clone()],
+                        ];
+                        b.push_str(&w_table(&["Field", "Value"], &rows));
+                    }
+                }
+            }
         }
     }
-
-    // ---- the details of the clash tests: groups, all results, the image sheets
-    for c in s.clash.iter().filter(|c| !c.results.is_empty()) {
-        b.push_str(W_PAGE_BREAK);
-        b.push_str(&w_par(&format!("Clash test - {}", c.name), "Heading1"));
-        b.push_str(&w_par(&format!("{} · tolerance {} · {} results · last run {}", c.kind, c.tolerance, c.total, if c.last_run.is_empty() { "-" } else { &c.last_run }), "Normal"));
-        let st: Vec<Vec<String>> = vec![c.by_status.iter().map(|n| n.to_string()).chain(c.by_severity.iter().map(|n| n.to_string())).collect()];
-        b.push_str(&w_table(&["New", "Active", "Reviewed", "Approved", "Resolved", "Critical", "Major", "Minor"], &st));
-        if !c.groups.is_empty() {
-            b.push_str(&w_par("Groups", "Heading2"));
-            let rows: Vec<Vec<String>> = c.groups.iter().map(|g| vec![g.name.clone(), g.count.to_string(), g.open.to_string(), g.status.clone(), g.assigned.clone()]).collect();
-            b.push_str(&w_table(&["Group", "Results", "Open", "Status", "Assigned to"], &rows));
-        }
-        b.push_str(&w_par("Results", "Heading2"));
-        let rows: Vec<Vec<String>> = c
-            .results
-            .iter()
-            .map(|r| vec![r.name.clone(), r.group.clone(), r.status.clone(), r.severity.clone(), format!("{:.0}", r.distance_mm), r.item_a.clone(), r.item_b.clone(), r.location.clone(), r.assigned.clone(), r.comment.clone()])
-            .collect();
-        b.push_str(&w_table(&["Clash", "Group", "Status", "Severity", "Distance (mm)", "Item A", "Item B", "Location", "Assigned to", "Comment"], &rows));
-        // the sheets: the image and the details of each chosen clash
-        for r in c.results.iter().filter(|r| r.image.is_some()) {
-            let Some((jpg, w, h)) = &r.image else { continue };
-            media.push(jpg.clone());
-            let n = media.len();
-            b.push_str(&w_par(&format!("{} · {} - {} / {}", r.name, c.name, r.severity, r.status), "Heading2"));
-            b.push_str(&w_image(n, *w, *h));
-            let rows = vec![
-                vec!["Distance".to_string(), format!("{:.0} mm", r.distance_mm)],
-                vec!["Group".to_string(), r.group.clone()],
-                vec!["Item A".to_string(), r.item_a.clone()],
-                vec!["Item B".to_string(), r.item_b.clone()],
-                vec!["Location".to_string(), r.location.clone()],
-                vec!["Coordinates".to_string(), r.coords.clone()],
-                vec!["Assigned to".to_string(), r.assigned.clone()],
-                vec!["Found".to_string(), r.found.clone()],
-                vec!["Comment".to_string(), r.comment.clone()],
-            ];
-            b.push_str(&w_table(&["Field", "Value"], &rows));
-        }
+    if !t.footer.trim().is_empty() {
+        b.push_str(&w_par(t.footer.trim(), "Footer"));
     }
 
     let document = format!(
@@ -1119,8 +1227,11 @@ pub fn docx(s: &Summary) -> Vec<u8> {
 <w:style w:type="paragraph" w:styleId="Subtitle"><w:name w:val="Subtitle"/><w:basedOn w:val="Normal"/><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="12" w:space="6" w:color="2563DE"/></w:pBdr><w:spacing w:after="240"/></w:pPr><w:rPr><w:color w:val="5A6070"/><w:sz w:val="22"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="280" w:after="100"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="2563DE"/><w:sz w:val="30"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="160" w:after="60"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:color w:val="1A2233"/><w:sz w:val="24"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:pBdr><w:top w:val="single" w:sz="4" w:space="6" w:color="C8D0E0"/></w:pBdr><w:spacing w:before="360"/></w:pPr><w:rPr><w:color w:val="8A8F99"/><w:sz w:val="16"/></w:rPr></w:style>
 <w:style w:type="table" w:styleId="MBTable"><w:name w:val="ManageBIM Table"/><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="C8D0E0"/><w:bottom w:val="single" w:sz="4" w:color="C8D0E0"/><w:insideH w:val="single" w:sz="4" w:color="E2E6EF"/></w:tblBorders><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>
 </w:styles>"#;
+    // the template accent colour on the headings and the subtitle rule
+    let styles = styles.replace("2563DE", &format!("{:02X}{:02X}{:02X}", t.accent[0], t.accent[1], t.accent[2]));
     let content_types = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>"#;
     let rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -1224,6 +1335,73 @@ mod tests {
         assert_eq!(model_of(""), "?");
     }
 
+    /// the report follows the template: only the chosen sections, in the chosen order, with its texts
+    #[test]
+    fn a_template_chooses_and_orders_the_sections() {
+        use crate::report_template::{ReportTemplate, Section, SectionItem};
+        let s = tests_sample();
+        let t = ReportTemplate {
+            title: "Weekly coordination".into(),
+            company: "Acme Engineering".into(),
+            footer: "Confidential - contract 42".into(),
+            accent: [200, 30, 40],
+            sections: vec![SectionItem { section: Section::Models, on: true }, SectionItem { section: Section::Clashes, on: true }],
+            ..Default::default()
+        };
+        let pdf = String::from_utf8_lossy(&pdf_with(&s, &t)).to_string();
+        let at = |needle: &str| pdf.find(needle).unwrap_or_else(|| panic!("{needle} missing"));
+        assert!(at("(Models)") < at("(Clash Detective)"), "Models must come first");
+        assert!(!pdf.contains("(Model Checker)") && !pdf.contains("(Viewpoints & issues)"), "switched-off sections must not be printed");
+        assert!(pdf.contains("(Weekly coordination)") && pdf.contains("(Acme Engineering)") && pdf.contains("(Confidential - contract 42)"));
+        assert!(pdf.contains("0.784 0.118 0.157 rg"), "the accent colour is used");
+        let d = docx_with(&s, &t);
+        let z = crate::fcstd::Zip::parse(d).expect("zip");
+        let doc = String::from_utf8(z.read("word/document.xml").unwrap()).unwrap();
+        let st = String::from_utf8(z.read("word/styles.xml").unwrap()).unwrap();
+        assert!(doc.find(">Models<").unwrap() < doc.find(">Clash Detective<").unwrap());
+        assert!(!doc.contains(">Model Checker<"));
+        assert!(doc.contains("Confidential - contract 42") && doc.contains("Acme Engineering"));
+        assert!(st.contains("C81E28") && !st.contains("2563DE"));
+    }
+
+    /// the standard template gives the same report as before templates existed
+    #[test]
+    fn the_standard_template_is_the_usual_report() {
+        let s = tests_sample();
+        assert_eq!(pdf(&s), pdf_with(&s, &crate::report_template::ReportTemplate::default()));
+        let p = String::from_utf8_lossy(&pdf(&s)).to_string();
+        for h in ["(Project dashboard)", "(Model health)", "(Clash Detective)", "(Model Checker)", "(Models)", "(Levels)", "(Viewpoints & markups)"] {
+            assert!(p.contains(h), "{h} missing");
+        }
+        assert!(p.contains("(ManageBIM)"), "default header");
+    }
+
+    /// a logo is stored once and drawn on every page
+    #[test]
+    fn the_logo_is_on_every_page() {
+        let dir = std::env::temp_dir().join(format!("mb_logo_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("logo.png");
+        {
+            let f = std::fs::File::create(&path).unwrap();
+            let mut e = png::Encoder::new(f, 4, 2);
+            e.set_color(png::ColorType::Rgb);
+            e.set_depth(png::BitDepth::Eight);
+            e.write_header().unwrap().write_image_data(&[30u8; 24]).unwrap();
+        }
+        let t = crate::report_template::ReportTemplate { logo_path: path.to_string_lossy().into(), ..Default::default() };
+        let pdf = String::from_utf8_lossy(&pdf_with(&tests_sample(), &t)).to_string();
+        let pages = pdf.matches("/Type /Page /Parent").count();
+        assert!(pages > 1);
+        assert_eq!(pdf.matches("/Lg Do").count(), pages, "the logo on every page");
+        assert_eq!(pdf.matches("/Subtype /Image /Width 4 /Height 2").count(), 1, "the logo is stored once");
+        let d = docx_with(&tests_sample(), &t);
+        let z = crate::fcstd::Zip::parse(d).unwrap();
+        assert!(z.read("word/media/clash1.jpeg").is_some());
+        assert!(String::from_utf8(z.read("word/document.xml").unwrap()).unwrap().contains("name=\"Logo\""));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn pdf_and_docx_are_written() {
         let s = sample();
@@ -1240,7 +1418,7 @@ mod tests {
 
 #[cfg(test)]
 mod preview {
-    /// manual: MB_DASH_OUT=<folder> cargo test --lib dashboard_preview -- --ignored
+    /// manual: MB_DASH_OUT=<folder> [MB_DASH_LOGO=<png>] cargo test --lib dashboard_preview -- --ignored
     #[test]
     #[ignore]
     fn dashboard_preview() {
@@ -1250,6 +1428,21 @@ mod preview {
         s.clash.push(super::ClashRow { name: "Headroom 2.10 m".into(), kind: "Headroom 2.10 m".into(), total: 5, by_status: [5, 0, 0, 0, 0], by_severity: [1, 0, 4], last_run: "2026-11-26".into(), ..Default::default() });
         std::fs::write(dir.join("dashboard.pdf"), super::pdf(&s)).unwrap();
         std::fs::write(dir.join("dashboard.docx"), super::docx(&s)).unwrap();
+        // a customised template: own title, company, footer, accent, a shorter report in another order;
+        // MB_DASH_LOGO=<png / jpg> adds a logo
+        use crate::report_template::{ReportTemplate, Section, SectionItem};
+        let t = ReportTemplate {
+            title: "Weekly coordination report".into(),
+            company: "Acme Engineering".into(),
+            prepared_by: "BIM team".into(),
+            footer: "Confidential - contract 42".into(),
+            logo_path: std::env::var("MB_DASH_LOGO").unwrap_or_default(),
+            accent: [200, 30, 40],
+            sections: [Section::Summary, Section::Priority, Section::Clashes, Section::Models].iter().map(|&section| SectionItem { section, on: true }).collect(),
+            ..Default::default()
+        };
+        std::fs::write(dir.join("dashboard-template.pdf"), super::pdf_with(&s, &t)).unwrap();
+        std::fs::write(dir.join("dashboard-template.docx"), super::docx_with(&s, &t)).unwrap();
     }
 }
 

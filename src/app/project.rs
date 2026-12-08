@@ -87,7 +87,7 @@ impl App {
         let src_stamp = crate::bimc::source_stamp(&path);
         let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let cancel_t = cancel.clone();
-        let layer_filter = layer_filter.map(|v| std::sync::Arc::new(v));
+        let layer_filter = layer_filter.map(std::sync::Arc::new);
         std::thread::spawn(move || {
             // any panic (cache, origin, writing) becomes a load error - otherwise loading would stay
             // „in progress” forever, and autosave would stop
@@ -122,8 +122,8 @@ impl App {
                             if is_drawing {
                                 raw.lines = crate::bimc::read_lines(&c);
                             }
-                            raw.info.push(("Loaded from".into(), format!("{} (cache, reader v{})", crate::file_name(&c), crate::bimc::READER_VERSION)));
-                            note = Some(format!("{}: opened from cache {} (reader v{})", crate::file_name(&p2), crate::file_name(&c), crate::bimc::READER_VERSION));
+                            raw.info.push(("Loaded from".into(), format!("{} (cache, reader v{})", crate::file_name(&c), crate::bimc::reader_version(&p2))));
+                            note = Some(format!("{}: opened from cache {} (reader v{})", crate::file_name(&p2), crate::file_name(&c), crate::bimc::reader_version(&p2)));
                             from_cache = true;
                             loaded = Some(Ok(raw));
                         }

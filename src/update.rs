@@ -1,7 +1,9 @@
 //! Update check: the latest release published on GitHub (Latinu2020/ManageBIM).
 //! The HTTPS request is made with `curl` (included in Windows 10 / 11) on a separate thread; nothing
 //! about the user is sent - only the public release page is read.
-//! The installer SHA-256 is verified before execution (asset ManageBIM-Setup-<v>.exe.sha256).
+//! The installer is started only after its SHA-256 matches the checksum published with the release (asset
+//! ManageBIM-Setup-<v>.exe.sha256, plain or `sha256sum` format). A release without a valid checksum is not
+//! installed automatically: the user is sent to the release page instead.
 use serde::Deserialize;
 use std::sync::mpsc::{channel, Receiver};
 use std::fs::File;
@@ -18,8 +20,8 @@ pub struct UpdateInfo {
     /// the Windows installer (ManageBIM-Setup-<v>.exe), if any
     pub setup_url: String,
     pub setup_name: String,
-    /// SHA-256 checksum of the installer (from ManageBIM-Setup-<v>.exe.sha256 asset)
-    pub setup_sha256: String,
+    /// the published checksum of the installer (ManageBIM-Setup-<v>.exe.sha256); empty = none published
+    pub sha256_url: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -64,22 +66,14 @@ pub fn parse_latest(json: &str, local: &str) -> Result<Option<UpdateInfo>, Strin
         return Ok(None);
     }
     let setup = r.assets.iter().find(|a| a.name.to_ascii_lowercase().starts_with("managebim-setup") && a.name.to_ascii_lowercase().ends_with(".exe"));
-    // Find the SHA-256 checksum file (ManageBIM-Setup-<v>.exe.sha256)
-    let sha256_asset = r.assets.iter().find(|a| a.name.to_ascii_lowercase().starts_with("managebim-setup") && a.name.to_ascii_lowercase().ends_with(".exe.sha256"));
-    let setup_sha256 = if let Some(asset) = sha256_asset {
-        // Download the checksum file
-        curl(&["-s", "-S", "-f", "-L", "-m", "15", "-H", "Accept: application/vnd.github+json", "-H", "User-Agent: ManageBIM", &asset.browser_download_url])
-            .map(|b| String::from_utf8_lossy(&b).trim().to_string())
-            .unwrap_or_default()
-    } else {
-        String::new()
-    };
+    // the checksum of that installer (ManageBIM-Setup-<v>.exe.sha256); it is downloaded with the installer
+    let sha256 = setup.and_then(|s| r.assets.iter().find(|a| a.name.eq_ignore_ascii_case(&format!("{}.sha256", s.name))));
     Ok(Some(UpdateInfo {
         version: r.tag_name.trim_start_matches('v').to_string(),
         page: r.html_url,
         setup_url: setup.map(|a| a.browser_download_url.clone()).unwrap_or_default(),
         setup_name: setup.map(|a| a.name.clone()).unwrap_or_default(),
-        setup_sha256,
+        sha256_url: sha256.map(|a| a.browser_download_url.clone()).unwrap_or_default(),
     }))
 }
 
@@ -96,6 +90,23 @@ fn curl(args: &[&str]) -> Result<Vec<u8>, String> {
         return Err("GitHub did not answer - check the internet connection.".into());
     }
     Ok(out.stdout)
+}
+
+/// The SHA-256 in a checksum file: the first 64-hex-digit word, as written by `sha256sum` ("<hash>  <file>"),
+/// PowerShell `Get-FileHash` (upper case) or a bare hash. None when there is no valid hash in it.
+pub fn parse_sha256(text: &str) -> Option<String> {
+    let t = text.trim_start_matches('\u{feff}').split_whitespace().next()?;
+    (t.len() == 64 && t.bytes().all(|b| b.is_ascii_hexdigit())).then(|| t.to_ascii_lowercase())
+}
+
+/// Ok when the file's SHA-256 is `expected` (lower or upper case).
+pub fn verify_sha256(path: &std::path::Path, expected: &str) -> Result<(), String> {
+    let actual = sha256_file(path).map_err(|e| format!("Failed to verify the installer checksum: {e}"))?;
+    if actual.eq_ignore_ascii_case(expected.trim()) {
+        Ok(())
+    } else {
+        Err(format!("Installer checksum mismatch: expected {expected}, got {actual}. The file may be damaged or tampered with, so it was not started."))
+    }
 }
 
 /// Computes SHA-256 of a file.
@@ -136,17 +147,19 @@ pub fn spawn_download_and_run(info: UpdateInfo) -> Receiver<Result<std::path::Pa
             if info.setup_url.is_empty() {
                 return Err("This release has no Windows installer - open the release page instead.".into());
             }
+            // the checksum first: without one the installer is not even downloaded (never run unverified)
+            if info.sha256_url.is_empty() {
+                return Err("This release has no published checksum for its installer, so it is not installed automatically - download it from the release page.".into());
+            }
+            let sums = curl(&["-s", "-S", "-f", "-L", "-m", "30", "-H", "User-Agent: ManageBIM", &info.sha256_url])?;
+            let expected = parse_sha256(&String::from_utf8_lossy(&sums)).ok_or("The checksum published with this release is not valid - download the installer from the release page.")?;
             let dir = std::env::var_os("USERPROFILE").map(|h| std::path::PathBuf::from(h).join("Downloads")).filter(|d| d.is_dir()).unwrap_or_else(std::env::temp_dir);
             let dest = dir.join(if info.setup_name.is_empty() { "ManageBIM-Setup.exe".to_string() } else { info.setup_name.clone() });
             let d = dest.to_string_lossy().to_string();
             curl(&["-s", "-S", "-f", "-L", "-m", "900", "-o", &d, &info.setup_url])?;
-            // Verify SHA-256 if available
-            if !info.setup_sha256.is_empty() {
-                let actual = sha256_file(&dest).map_err(|e| format!("Failed to verify installer checksum: {e}"))?;
-                if actual.to_lowercase() != info.setup_sha256.to_lowercase() {
-                    let _ = std::fs::remove_file(&dest);
-                    return Err(format!("Installer checksum mismatch: expected {}, got {}. The file may be corrupted or tampered with.", info.setup_sha256, actual));
-                }
+            if let Err(e) = verify_sha256(&dest, &expected) {
+                let _ = std::fs::remove_file(&dest);
+                return Err(e);
             }
             std::process::Command::new(&dest).spawn().map_err(|e| format!("The installer was downloaded to {d} but could not be started: {e}"))?;
             Ok(dest)
@@ -190,6 +203,47 @@ mod tests {
         let u = parse_latest(j, "0.28.0").unwrap().expect("newer");
         assert_eq!(u.version, "9.0.0");
         assert_eq!(u.setup_url, "https://x/setup.exe");
-        // Note: actual sha256 download would require network; we test that the field exists
+        assert_eq!(u.sha256_url, "https://x/setup.sha256");
+    }
+
+    /// the checksum belongs to THIS installer: another file's .sha256 (or none) is not taken
+    #[test]
+    fn the_checksum_must_be_the_installers_own() {
+        let j = r#"{"tag_name":"v9.0.0","html_url":"h","draft":false,"prerelease":false,
+            "assets":[{"name":"ManageBIM-Setup-9.0.0.exe","browser_download_url":"https://x/setup.exe"},{"name":"ManageBIM-9.0.0-windows-x64-portable.zip.sha256","browser_download_url":"https://x/zip.sha256"}]}"#;
+        assert_eq!(parse_latest(j, "0.28.0").unwrap().unwrap().sha256_url, "");
+    }
+
+    #[test]
+    fn checksum_files_in_every_common_format() {
+        let h = "a".repeat(64);
+        assert_eq!(parse_sha256(&h), Some(h.clone()));
+        assert_eq!(parse_sha256(&format!("{h}  ManageBIM-Setup-9.0.0.exe\n")), Some(h.clone()), "sha256sum format");
+        assert_eq!(parse_sha256(&format!("\u{feff}{}\r\n", h.to_uppercase())), Some(h.clone()), "PowerShell, with BOM");
+        assert_eq!(parse_sha256(""), None);
+        assert_eq!(parse_sha256("not a hash"), None);
+        assert_eq!(parse_sha256(&"g".repeat(64)), None);
+        assert_eq!(parse_sha256(&"a".repeat(63)), None);
+    }
+
+    #[test]
+    fn the_installer_runs_only_when_its_checksum_matches() {
+        let p = std::env::temp_dir().join(format!("mb_update_{}.bin", std::process::id()));
+        std::fs::write(&p, b"abc").unwrap();
+        // sha256("abc")
+        let good = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert!(verify_sha256(&p, good).is_ok());
+        assert!(verify_sha256(&p, &good.to_uppercase()).is_ok());
+        let e = verify_sha256(&p, &"0".repeat(64)).unwrap_err();
+        assert!(e.contains("mismatch"));
+        let _ = std::fs::remove_file(&p);
+    }
+
+    /// no checksum published: refused before anything is downloaded or started
+    #[test]
+    fn a_release_without_a_checksum_is_not_installed() {
+        let info = UpdateInfo { version: "9.0.0".into(), setup_url: "https://x/setup.exe".into(), ..Default::default() };
+        let r = spawn_download_and_run(info).recv().unwrap();
+        assert!(r.unwrap_err().contains("no published checksum"));
     }
 }

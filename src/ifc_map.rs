@@ -92,36 +92,8 @@ pub fn to_csv(rules: &[MapRule]) -> String {
     out
 }
 
-/// simple CSV parser, with double quotes (no commas inside fields)
-fn parse_csv(s: &str, sep: u8) -> Vec<Vec<String>> {
-    let mut rows = Vec::new();
-    let mut row = Vec::new();
-    let mut cur = String::new();
-    let mut quoted = false;
-    for &b in s.as_bytes() {
-        match b {
-            b'"' => quoted = !quoted,
-            b if b == sep && !quoted => {
-                row.push(std::mem::take(&mut cur));
-            }
-            b'\n' if !quoted => {
-                row.push(std::mem::take(&mut cur));
-                if row.iter().any(|c| !c.trim().is_empty()) {
-                    rows.push(std::mem::take(&mut row));
-                }
-            }
-            _ => cur.push(b as char),
-        }
-    }
-    if !cur.is_empty() {
-        row.push(cur);
-        rows.push(row);
-    }
-    rows
-}
-
 pub fn from_csv(s: &str) -> Result<Vec<MapRule>, String> {
-    let rows = parse_csv(s, b';');
+    let rows = crate::csv::parse(s, ';');
     if rows.len() < 2 {
         return Err("CSV gol sau fara randuri de mapare.".into());
     }
@@ -158,6 +130,17 @@ mod tests {
         assert_eq!(resolve(&rules, "Block").unwrap().class, "IfcWall");
         assert_eq!(resolve(&rules, "Block_A").unwrap().class, "IfcWall");
         assert!(resolve(&rules, "Unknown").is_none());
+    }
+
+    /// diacritics, a quote and a separator inside a name, Windows line ends: they all come back as written
+    #[test]
+    fn csv_keeps_diacritics_quotes_and_separators() {
+        let r = vec![
+            MapRule { source: "Perete exterior ăîșțâ".into(), class: "IfcWall".into(), ifc_type: "Ușă \"dublă\"; vitrată".into(), enabled: true },
+            MapRule { source: "Placă".into(), class: "IfcSlab".into(), ifc_type: String::new(), enabled: false },
+        ];
+        let csv = to_csv(&r).replace('\n', "\r\n");
+        assert_eq!(from_csv(&csv).unwrap(), r);
     }
 
     #[test]

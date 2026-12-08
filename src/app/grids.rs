@@ -1340,8 +1340,15 @@ impl App {
     }
 
     /// Grids from DWG / DXF: they become my grids (they can be moved / rotated / edited afterwards). `layer` = a layer other than the guessed one.
+    /// The drawing is read on a background thread, so the UI stays responsive on large files (`cad_import_step` picks the result up).
     pub fn import_grids_cad(&mut self, path: &str, layer: Option<&str>) {
-        match crate::formats::grids_from_cad(path, layer) {
+        self.start_cad_import(path.to_string(), crate::app::CadImportKind::Grids { layer: layer.map(|s| s.to_string()) });
+        self.toast(format!("Reading grids from {}...", crate::file_name(path)));
+    }
+
+    /// Applies the grids a background job just produced (called by `cad_import_step`).
+    pub(crate) fn apply_grids_cad(&mut self, path: &str, r: Result<crate::formats::CadGrids, String>) {
+        match r {
             Ok(g) if g.grids.is_empty() => {
                 // the grid layer could not be guessed: it is chosen from the list in the Grids window
                 self.grid_import = Some((path.to_string(), g.layers, String::new()));
@@ -1362,14 +1369,25 @@ impl App {
 
     /// Adds a 2D drawing over the model. If it is a cut exported from ManageBIM,
     /// it returns EXACTLY to the plane and the coordinates it was extracted from.
+    /// The drawing is read on a background thread so the UI stays responsive on large files (`cad_import_step` picks the result up).
     pub fn import_overlay(&mut self, path: &str) {
+        self.start_cad_import(path.to_string(), crate::app::CadImportKind::Overlay);
+        self.toast(format!("Reading {}...", crate::file_name(path)));
+    }
+
+    /// Applies an overlay a background job just produced (called by `cad_import_step`).
+    pub(crate) fn apply_overlay_cad(&mut self, path: &str, r: Result<(crate::model::CadSegs, Option<crate::formats::CutPlane>), String>) {
+        let (lines, cut) = match r {
+            Ok(r) => r,
+            Err(e) => return self.error(format!("{}: {e}", crate::file_name(path))),
+        };
         let mut ov = CadOverlay {
             name: crate::file_name(path), path: path.to_string(), z: 0.0, dx: 0.0, dy: 0.0,
             rot_deg: 0.0, vert: None, mirror: false, visible: true,
             color: [255, 120, 60], opacity: 0.85, segs: Default::default(),
         };
         let mut note = String::from("2D overlay");
-        if let Some((ax, val, mir, old)) = crate::formats::read_cut_plane_meta(path) {
+        if let Some((ax, val, mir, old)) = cut {
             let cur = self.origin_f64();
             // the saved plane is in the local coordinates at export time; the 2D lines are in REAL
             // (world) coordinates, so they map to the current coordinates on their own - we correct only the plane, once
@@ -1382,10 +1400,17 @@ impl App {
             ov.dy = 0.0;
             note = format!("section cut restored at {:+.3} m", ov.z);
         }
-        match self.load_overlay_segs(&mut ov) {
+        match self.set_overlay_lines(&mut ov, &lines) {
             Ok(n) => {
                 let z = ov.z;
-                self.toast(format!("{} added: {n} lines, {note} (Sections › DWG Overlay)", ov.name));
+                // the 3D view draws at most OVERLAY_DRAW_LIMIT overlay lines in a frame: say so, never cut silently
+                let total: usize = n + self.overlays.iter().filter(|o| o.visible).map(|o| o.segs.len()).sum::<usize>();
+                let limit = if total > crate::app::OVERLAY_DRAW_LIMIT {
+                    format!(" - zoomed out, only {} lines are drawn at once; zoom in or turn off layers in the drawing to see the rest", crate::app::OVERLAY_DRAW_LIMIT)
+                } else {
+                    String::new()
+                };
+                self.toast(format!("{} added: {n} lines, {note} (Sections › DWG Overlay){limit}", ov.name));
                 let _ = z;
                 self.overlays.push(ov);
                 self.overlay_open = true;
@@ -1394,11 +1419,62 @@ impl App {
         }
     }
 
+    /// Spawns a thread that reads a DWG / DXF for an overlay or a grid import. The result is picked up next frame by
+    /// `cad_import_step`. Only one import runs at a time: a new request replaces the previous one.
+    pub(crate) fn start_cad_import(&mut self, path: String, kind: crate::app::CadImportKind) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let path_for_thread = path.clone();
+        let kind_for_thread = match &kind {
+            crate::app::CadImportKind::Overlay => crate::app::CadImportKind::Overlay,
+            crate::app::CadImportKind::Grids { layer } => crate::app::CadImportKind::Grids { layer: layer.clone() },
+        };
+        std::thread::spawn(move || {
+            let r = match kind_for_thread {
+                crate::app::CadImportKind::Overlay => {
+                    let r = std::panic::catch_unwind(|| crate::formats::read_overlay(&path_for_thread))
+                        .unwrap_or_else(|_| Err(format!("{} could not be read (damaged drawing).", crate::file_name(&path_for_thread))));
+                    crate::app::CadImportResult::Overlay(r)
+                }
+                crate::app::CadImportKind::Grids { layer } => {
+                    let r = std::panic::catch_unwind(|| crate::formats::grids_from_cad(&path_for_thread, layer.as_deref()))
+                        .unwrap_or_else(|_| Err(format!("{} could not be read (damaged drawing).", crate::file_name(&path_for_thread))));
+                    crate::app::CadImportResult::Grids(r)
+                }
+            };
+            let _ = tx.send(r);
+        });
+        self.cad_import = Some(crate::app::CadImportJob { path, kind, rx, started: std::time::Instant::now() });
+    }
+
+    /// Picks the result of a background DWG / DXF import, if ready. Called every frame.
+    pub fn cad_import_step(&mut self) {
+        let Some(job) = &self.cad_import else { return };
+        match job.rx.try_recv() {
+            Ok(result) => {
+                let job = self.cad_import.take().unwrap();
+                match result {
+                    crate::app::CadImportResult::Overlay(r) => self.apply_overlay_cad(&job.path, r),
+                    crate::app::CadImportResult::Grids(r) => self.apply_grids_cad(&job.path, r),
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                let job = self.cad_import.take().unwrap();
+                self.error(format!("{}: the drawing reader stopped without a result.", crate::file_name(&job.path)));
+            }
+        }
+    }
+
     /// (re)reads the drawing's lines, in scene coordinates (relative to the origin)
     pub fn load_overlay_segs(&self, ov: &mut CadOverlay) -> Result<usize, String> {
         // the DWG / DXF reader may crash on a damaged drawing: it becomes an error, it does not close the application
         let path = ov.path.clone();
         let (lines, _) = std::panic::catch_unwind(|| crate::formats::cad_lines(&path)).unwrap_or_else(|_| Err(format!("{} could not be read (damaged drawing).", crate::file_name(&path))))?;
+        self.set_overlay_lines(ov, &lines)
+    }
+
+    /// The overlay's 2D segments from the drawing's lines (metres, world coordinates), in the current origin.
+    pub fn set_overlay_lines(&self, ov: &mut CadOverlay, lines: &crate::model::CadSegs) -> Result<usize, String> {
         if lines.is_empty() {
             return Err("no lines in the drawing".into());
         }
