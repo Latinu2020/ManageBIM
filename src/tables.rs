@@ -97,7 +97,7 @@ fn col_index(r: &str) -> usize {
 
 /// The first sheet of an .xlsx, as rows of text (numbers with a decimal point).
 pub fn xlsx_rows(data: Vec<u8>) -> Result<Vec<Vec<String>>, String> {
-    let zip = crate::fcstd::Zip::parse(data).map_err(|_| "Not a valid Excel workbook (.xlsx).".to_string())?;
+    let zip = crate::zip::Archive::parse(data).map_err(|_| "Not a valid Excel workbook (.xlsx).".to_string())?;
     let shared: Vec<String> = zip
         .text("xl/sharedStrings.xml")
         .map(|x| x.split("<si").skip(1).map(|si| t_text(si.split("</si>").next().unwrap_or(""))).collect())

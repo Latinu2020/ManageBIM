@@ -57,19 +57,8 @@ pub struct Progress {
 }
 
 fn curl_download(url: &str, dest: &std::path::Path) -> Result<(), String> {
-    let mut cmd = std::process::Command::new("curl");
-    cmd.args(["-s", "-S", "-f", "-L", "--retry", "2", "-m", "300", "-o"]).arg(dest).arg(url);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
-    let out = cmd.output().map_err(|e| format!("curl is not available ({e})"))?;
-    if !out.status.success() {
-        let e = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        return Err(if e.is_empty() { "download failed - check the internet connection".into() } else { e });
-    }
-    Ok(())
+    let dest_s = dest.to_string_lossy();
+    crate::net::curl(&["-s", "-S", "-f", "-L", "--retry", "2", "-m", "300", "-o", &dest_s, url]).map(|_| ())
 }
 
 /// Downloads and installs a material; returns the material ready to use (with the name from the library).

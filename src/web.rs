@@ -217,5 +217,5 @@ pub fn parse_notes(text: &str) -> Option<Vec<crate::app::IssueUpdate>> {
 }
 
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    crate::xml::escape(s)
 }

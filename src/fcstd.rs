@@ -3,100 +3,8 @@
 //! (`*.brp`). We read the archive, take the VISIBLE objects that have a shape and pass them to the OCCT reader
 //! (`crate::occt`). One FreeCAD object = one ManageBIM element, with its color.
 use crate::model::{Prop, RawElement, RawModel};
+use crate::zip::{u32_at, Archive};
 use std::collections::HashMap;
-
-/// The entries of a ZIP archive (only what we need: stored + deflate, no ZIP64 / encryption).
-pub struct Zip {
-    data: Vec<u8>,
-    entries: HashMap<String, (u16, usize, usize)>, // name -> (method, data offset, compressed size)
-}
-
-fn u16_at(b: &[u8], o: usize) -> Option<usize> {
-    b.get(o..o + 2).map(|s| u16::from_le_bytes([s[0], s[1]]) as usize)
-}
-fn u32_at(b: &[u8], o: usize) -> Option<usize> {
-    b.get(o..o + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize)
-}
-
-impl Zip {
-    pub fn parse(data: Vec<u8>) -> Result<Zip, String> {
-        let bad = || "Not a valid FreeCAD file (ZIP archive expected).".to_string();
-        // End Of Central Directory: ultimii 22 + comentariu (max 64 KB)
-        let min = data.len().saturating_sub(22 + 65535);
-        let eocd = (min..data.len().saturating_sub(21)).rev().find(|&i| data[i..i + 4] == [0x50, 0x4b, 0x05, 0x06]).ok_or_else(bad)?;
-        let mut count = u16_at(&data, eocd + 10).ok_or_else(bad)?;
-        let mut p = u32_at(&data, eocd + 16).ok_or_else(bad)?;
-        let u64_at = |b: &[u8], o: usize| b.get(o..o + 8).map(|s| u64::from_le_bytes(s.try_into().unwrap()) as usize);
-        // ZIP64 (large archives, or written by some programs even when small): EOCD64 through the locator
-        if (count == 0xFFFF || p == 0xFFFF_FFFF) && eocd >= 20 && u32_at(&data, eocd - 20) == Some(0x0706_4b50) {
-            if let Some(e64) = u64_at(&data, eocd - 20 + 8) {
-                if u32_at(&data, e64) == Some(0x0606_4b50) {
-                    count = u64_at(&data, e64 + 32).ok_or_else(bad)?;
-                    p = u64_at(&data, e64 + 48).ok_or_else(bad)?;
-                }
-            }
-        }
-        let mut entries = HashMap::new();
-        for _ in 0..count {
-            if u32_at(&data, p) != Some(0x0201_4b50) {
-                return Err(bad());
-            }
-            let method = u16_at(&data, p + 10).ok_or_else(bad)? as u16;
-            let mut csize = u32_at(&data, p + 20).ok_or_else(bad)?;
-            let usize32 = u32_at(&data, p + 24).ok_or_else(bad)?;
-            let (nl, el, cl) = (u16_at(&data, p + 28).ok_or_else(bad)?, u16_at(&data, p + 30).ok_or_else(bad)?, u16_at(&data, p + 32).ok_or_else(bad)?);
-            let mut local = u32_at(&data, p + 42).ok_or_else(bad)?;
-            let name = String::from_utf8_lossy(data.get(p + 46..p + 46 + nl).ok_or_else(bad)?).to_string();
-            // the ZIP64 extra field (0x0001): the 8-byte sizes / offset, only the ones marked 0xFFFFFFFF
-            if csize == 0xFFFF_FFFF || local == 0xFFFF_FFFF || usize32 == 0xFFFF_FFFF {
-                let mut x = p + 46 + nl;
-                let end = x + el;
-                while x + 4 <= end {
-                    let (id, len) = (u16_at(&data, x).unwrap_or(0), u16_at(&data, x + 2).unwrap_or(0));
-                    if id == 1 {
-                        let mut q = x + 4;
-                        if usize32 == 0xFFFF_FFFF {
-                            q += 8;
-                        }
-                        if csize == 0xFFFF_FFFF {
-                            csize = u64_at(&data, q).ok_or_else(bad)?;
-                            q += 8;
-                        }
-                        if local == 0xFFFF_FFFF {
-                            local = u64_at(&data, q).ok_or_else(bad)?;
-                        }
-                        break;
-                    }
-                    x += 4 + len;
-                }
-            }
-            if u32_at(&data, local) == Some(0x0403_4b50) {
-                let (lnl, lel) = (u16_at(&data, local + 26).ok_or_else(bad)?, u16_at(&data, local + 28).ok_or_else(bad)?);
-                entries.insert(name, (method, local + 30 + lnl + lel, csize));
-            }
-            p += 46 + nl + el + cl;
-        }
-        Ok(Zip { data, entries })
-    }
-
-    pub fn names(&self) -> impl Iterator<Item = &String> {
-        self.entries.keys()
-    }
-
-    pub fn read(&self, name: &str) -> Option<Vec<u8>> {
-        let &(method, off, size) = self.entries.get(name)?;
-        let raw = self.data.get(off..off + size)?;
-        match method {
-            0 => Some(raw.to_vec()),
-            8 => miniz_oxide::inflate::decompress_to_vec(raw).ok(),
-            _ => None,
-        }
-    }
-
-    pub fn text(&self, name: &str) -> Option<String> {
-        self.read(name).map(|b| String::from_utf8_lossy(&b).into_owned())
-    }
-}
 
 /// The value of attribute `attr="..."` from the first tag that starts in `s` (no exotic XML entities).
 fn attr(s: &str, attr: &str) -> Option<String> {
@@ -144,7 +52,7 @@ fn packed(v: u32) -> [u8; 3] {
 }
 
 /// The color and transparency (0..1) of a view provider from GuiDocument.xml.
-fn gui_color(zip: &Zip, vp: &str) -> Option<([u8; 3], f32)> {
+fn gui_color(zip: &Archive, vp: &str) -> Option<([u8; 3], f32)> {
     // FreeCAD 1.x: ShapeAppearance = list of materials (binary): u32 n, then per material
     // ambient, diffuse, specular, emissive (packed u32, LE), shininess, transparency (f32)...
     if let Some(f) = property(vp, "ShapeAppearance").and_then(|p| attr(p, "file")) {
@@ -174,7 +82,7 @@ pub struct FcObject {
 }
 
 /// The visible objects with a 3D shape (no sketches, axes, origin planes).
-pub fn visible_objects(zip: &Zip) -> Result<Vec<FcObject>, String> {
+pub fn visible_objects(zip: &Archive) -> Result<Vec<FcObject>, String> {
     let doc = zip.text("Document.xml").ok_or("Document.xml is missing - not a FreeCAD document.")?;
     let types: HashMap<String, String> = {
         let objs = doc.find("<Objects").map(|i| &doc[i..]).unwrap_or("");
@@ -209,7 +117,7 @@ pub fn visible_objects(zip: &Zip) -> Result<Vec<FcObject>, String> {
 pub fn load_fcstd(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
     let file = crate::file_name(path);
     progress(0.02, "Reading FreeCAD document");
-    let zip = Zip::parse(std::fs::read(path).map_err(|e| format!("Cannot read {file}: {e}"))?)?;
+    let zip = Archive::parse(std::fs::read(path).map_err(|e| format!("Cannot read {file}: {e}"))?).map_err(|_| "Not a valid FreeCAD file (ZIP archive expected).".to_string())?;
     let objs = visible_objects(&zip)?;
     if objs.is_empty() {
         return Err(format!("{file}: no visible 3D objects in this FreeCAD document."));
@@ -225,6 +133,8 @@ pub fn load_fcstd(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, 
     let mut warnings = Vec::new();
     let (mut no_surface, mut binary) = (0, 0);
     let n = objs.len();
+    // one reader process for all the objects of the document
+    let mut reader = crate::occt_worker::Session::default();
     for (k, o) in objs.iter().enumerate() {
         progress(0.05 + 0.9 * k as f32 / n as f32, &format!("Tessellating {} ({}/{})", o.label, k + 1, n));
         if !o.shape_file.to_lowercase().ends_with(".brp") {
@@ -236,7 +146,7 @@ pub fn load_fcstd(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, 
         if std::fs::write(&tmp, &bytes).is_err() {
             continue;
         }
-        let r = crate::occt::load(&tmp.to_string_lossy(), crate::occt::CadKind::Brep, Default::default(), &|_, _| {});
+        let r = reader.load(&tmp.to_string_lossy(), crate::occt::CadKind::Brep, Default::default(), &|_, _| {});
         let _ = std::fs::remove_file(&tmp);
         let m = match r {
             Ok(m) => m,

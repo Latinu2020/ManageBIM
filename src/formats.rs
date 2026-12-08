@@ -536,45 +536,6 @@ pub fn load_ply(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, St
 
 // ====================================================================== DXF
 
-/// AutoCAD Color Index -> RGB (standard palette, approximated for 10..249).
-pub(crate) fn aci(i: i64) -> [u8; 4] {
-    let c: [u8; 3] = match i {
-        1 => [230, 50, 50],
-        2 => [235, 220, 60],
-        3 => [70, 190, 80],
-        4 => [70, 200, 210],
-        5 => [60, 90, 220],
-        6 => [210, 70, 200],
-        7 | 0 | 256 => [215, 215, 215],
-        8 => [128, 128, 128],
-        9 => [192, 192, 192],
-        250..=255 => {
-            let g = [51u8, 80, 105, 130, 190, 255][(i - 250) as usize];
-            [g, g, g]
-        }
-        10..=249 => {
-            let h = ((i - 10) / 10) as f32 * 15.0;
-            let shade = (i % 10) as usize;
-            let v = [1.0, 1.0, 0.8, 0.8, 0.6, 0.6, 0.5, 0.5, 0.3, 0.3][shade];
-            let s = if shade.is_multiple_of(2) { 1.0 } else { 0.5 };
-            let c = v * s;
-            let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
-            let m = v - c;
-            let (r, g, b) = match (h / 60.0) as i32 {
-                0 => (c, x, 0.0),
-                1 => (x, c, 0.0),
-                2 => (0.0, c, x),
-                3 => (0.0, x, c),
-                4 => (x, 0.0, c),
-                _ => (c, 0.0, x),
-            };
-            [((r + m) * 255.0) as u8, ((g + m) * 255.0) as u8, ((b + m) * 255.0) as u8]
-        }
-        _ => [200, 200, 200],
-    };
-    [c[0], c[1], c[2], 255]
-}
-
 /// The object coordinate system (OCS) for normal `n` - the AutoCAD "arbitrary axis" algorithm.
 pub(crate) fn ocs_matrix(n: DVec3) -> DMat4 {
     let n = n.normalize_or(DVec3::Z);
@@ -1466,5 +1427,33 @@ mod cut_plane_meta_tests {
         assert_eq!(super::parse_cut_plane("MB_CUT_PLANE value=2"), None, "no axis");
         assert_eq!(super::parse_cut_plane("Level 1"), None);
         assert_eq!(super::parse_cut_plane("  MB_CUT_PLANE axis=2 value=3.0 mirror=0  ").map(|c| c.0), Some(2));
+    }
+}
+
+#[cfg(all(test, windows))]
+mod nwd2bimc_tests {
+    use super::*;
+
+    #[test]
+    fn cancelling_a_conversion_ends_the_converter() {
+        let dir = std::env::temp_dir().join(format!("mb_fake_navis_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let marker = dir.join("finished.txt");
+        let _ = std::fs::remove_file(&marker);
+        // a stand-in for nwd2bimc.exe: reports progress, "works" for 3 s, then leaves a trace
+        let fake = dir.join("fake.cmd");
+        std::fs::write(&fake, format!("@echo off\r\necho PROGRESS 0.5\tworking\r\nping -n 4 127.0.0.1 >nul\r\necho done > \"{}\"\r\n", marker.display())).unwrap();
+        let cancelled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            // the application cancels by unwinding from the progress callback
+            let _ = run_nwd2bimc(&fake.to_string_lossy(), "model.nwd", None, &|f, _| {
+                if f > 0.1 {
+                    std::panic::resume_unwind(Box::new("CANCELLED"));
+                }
+            });
+        }));
+        assert!(cancelled.is_err(), "the progress line never arrived");
+        std::thread::sleep(std::time::Duration::from_secs(5));
+        assert!(!marker.exists(), "the converter ran on after Cancel");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

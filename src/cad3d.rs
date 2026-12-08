@@ -3,7 +3,7 @@
 //! 3D faces, solids / traces, meshes, polyface and polygon meshes, lines / polylines / circles with a thickness
 //! (walls), ACIS solids (already triangulated by `crate::acis`), blocks (nested, in the OCS of their normal, with
 //! arrays), Plant 3D objects; one element per block reference and per ACIS solid, the rest grouped by layer.
-use crate::formats::{aci, elem, finish, ocs_matrix, prop, unit_guess, valid, Tri};
+use crate::formats::{elem, finish, ocs_matrix, prop, unit_guess, valid, Tri};
 use crate::model::{Prop, RawElement, RawLines, RawModel, RawText3};
 use acadrust::types::Color;
 use acadrust::xdata::XDataValue;
@@ -27,6 +27,15 @@ fn v3(v: &acadrust::types::Vector3) -> DVec3 {
     DVec3::new(v.x, v.y, v.z)
 }
 
+/// The AutoCAD Color Index with the same table as the 2D window. Index 7 is the pen that is white on black and black
+/// on white: here a light grey, which shows on every 3D background.
+fn aci_rgba(i: u8) -> [u8; 4] {
+    match Color::Index(i).rgb() {
+        Some((r, g, b)) if i != 7 => [r, g, b, 255],
+        _ => [215, 215, 215, 255],
+    }
+}
+
 impl Ctx<'_> {
     fn color(
         &self,
@@ -41,7 +50,7 @@ impl Ctx<'_> {
             // layer "0" inside a block takes the properties of the insert (AutoCAD rule)
             Color::ByLayer | Color::None if on_layer0_in_block => inherited,
             Color::ByLayer | Color::None => self.layer_col.get(layer).copied().unwrap_or(inherited),
-            Color::Index(i) => aci(*i as i64),
+            Color::Index(i) => aci_rgba(*i),
         }
     }
 
@@ -561,8 +570,8 @@ pub fn to_model(
     for l in doc.layers.iter() {
         let c = match &l.color {
             Color::Rgb { r, g, b } => [*r, *g, *b, 255],
-            Color::Index(i) => aci(*i as i64),
-            _ => aci(7),
+            Color::Index(i) => aci_rgba(*i),
+            _ => aci_rgba(7),
         };
         ctx.layer_col.insert(l.name.clone(), c);
     }
@@ -899,5 +908,19 @@ pub fn to_model(
             if why.is_empty() { String::new() } else { format!(" ({why})") }
         )),
         o => o,
+    }
+}
+
+#[cfg(test)]
+mod colour_tests {
+    use super::*;
+
+    #[test]
+    fn a_colour_index_looks_the_same_in_2d_and_3d() {
+        for i in (1..=255u8).filter(|i| *i != 7) {
+            let (r, g, b) = Color::Index(i).rgb().unwrap();
+            assert_eq!(aci_rgba(i), [r, g, b, 255], "index {i}");
+        }
+        assert_eq!(aci_rgba(7), [215, 215, 215, 255]);
     }
 }

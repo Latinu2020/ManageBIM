@@ -511,35 +511,55 @@ impl Worker {
 
 /// Reads a STEP / IGES / BREP file in a worker process.
 pub fn load(path: &str, kind: CadKind, q: MeshQuality, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
-    let Some(exe) = worker_exe() else { return crate::occt::load_inprocess(path, kind, q, progress) };
-    let mut w = match Worker::spawn(&exe) {
-        Ok(w) => w,
-        // the worker cannot be started (a blocked program): the reader runs in the process, as before
-        Err(_) => return crate::occt::load_inprocess(path, kind, q, progress),
-    };
-    let mut req = Wr(Vec::new());
-    req.str(path);
-    req.u8(kind as u8);
-    req.f64(q.rel_deflection);
-    req.f64(q.ang_deflection);
-    w.send(REQ_LOAD, &req.0)?;
-    let what = format!("{} ({})", crate::file_name(path), kind.label());
-    loop {
-        // the worker reports its progress; no frame at all for this long means it is stuck
-        match w.rx.recv_timeout(limit(900)) {
-            Ok((RES_PROGRESS, p)) => {
-                let mut r = Rd { b: &p, p: 0 };
-                if let (Ok(f), Ok(s)) = (r.f32(), r.str()) {
-                    // when this cancels the load it unwinds: the worker is killed as it is dropped
-                    progress(f, &s);
+    Session::default().load(path, kind, q, progress)
+}
+
+/// Reads several files one after another with the same worker (a FreeCAD document has one BREP file per object, and
+/// starting a process with the OpenCascade libraries for each one took minutes). The worker is replaced after a crash
+/// or a timeout, and ends with the session.
+#[derive(Default)]
+pub struct Session {
+    worker: Option<Worker>,
+}
+
+impl Session {
+    pub fn load(&mut self, path: &str, kind: CadKind, q: MeshQuality, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
+        let Some(exe) = worker_exe() else { return crate::occt::load_inprocess(path, kind, q, progress) };
+        let mut w = match self.worker.take() {
+            Some(w) => w,
+            None => match Worker::spawn(&exe) {
+                Ok(w) => w,
+                // the worker cannot be started (a blocked program): the reader runs in the process, as before
+                Err(_) => return crate::occt::load_inprocess(path, kind, q, progress),
+            },
+        };
+        let mut req = Wr(Vec::new());
+        req.str(path);
+        req.u8(kind as u8);
+        req.f64(q.rel_deflection);
+        req.f64(q.ang_deflection);
+        w.send(REQ_LOAD, &req.0)?;
+        let what = format!("{} ({})", crate::file_name(path), kind.label());
+        let reply = loop {
+            // the worker reports its progress; no frame at all for this long means it is stuck
+            match w.rx.recv_timeout(limit(900)) {
+                Ok((RES_PROGRESS, p)) => {
+                    let mut r = Rd { b: &p, p: 0 };
+                    if let (Ok(f), Ok(s)) = (r.f32(), r.str()) {
+                        // when this cancels the load it unwinds: the worker is killed as it is dropped
+                        progress(f, &s);
+                    }
                 }
+                Ok((RES_RAW, p)) => break decode_raw(&p),
+                Ok((RES_ERR, p)) => break Err(String::from_utf8_lossy(&p).into_owned()),
+                Ok(_) => {}
+                Err(RecvTimeoutError::Timeout) => return Err(format!("OpenCascade did not answer while reading {what} for {} s and was stopped. The rest of ManageBIM is not affected.", limit(900).as_secs())),
+                Err(RecvTimeoutError::Disconnected) => return Err(w.died(&what)),
             }
-            Ok((RES_RAW, p)) => return decode_raw(&p),
-            Ok((RES_ERR, p)) => return Err(String::from_utf8_lossy(&p).into_owned()),
-            Ok(_) => {}
-            Err(RecvTimeoutError::Timeout) => return Err(format!("OpenCascade did not answer while reading {what} for {} s and was stopped. The rest of ManageBIM is not affected.", limit(900).as_secs())),
-            Err(RecvTimeoutError::Disconnected) => return Err(w.died(&what)),
-        }
+        };
+        // it answered, so it is fit for the next file
+        self.worker = Some(w);
+        reply
     }
 }
 

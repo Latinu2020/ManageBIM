@@ -70,12 +70,10 @@ fn shared_geometry_keeps_props_colors_and_exact_geometry() {
 }
 
 #[test]
+#[ignore = "needs Documents/SampleProject (Plant 3D): cargo test -- --ignored"]
 fn real_plant3d_model_roundtrip_and_smaller() {
     let dwg = std::path::PathBuf::from(std::env::var("USERPROFILE").unwrap_or_default()).join("Documents\\SampleProject\\Plant_3D_Models\\Area_2\\2-P-001.dwg");
-    if !dwg.is_file() {
-        eprintln!("sample project not found - skipped");
-        return;
-    }
+    assert!(dwg.is_file(), "{} missing", dwg.display());
     let raw = bimrust::load_any(&dwg.to_string_lossy(), &|_, _| {}, None).unwrap();
     let v3 = bimc::encode(&raw);
     let v2 = bimc::encode_v2(&raw, 4096);

@@ -10,8 +10,13 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
 fail=0
 
+# QUALITY_FMT_ONLY=1 (hook-ul pre-push): doar rustfmt, fara compilare.
+if [ "${QUALITY_FMT_ONLY:-}" != "1" ]; then
 # ---- clippy
-cargo clippy --all-targets --message-format=short --color never > clippy.log 2>&1
+# --features devtools: uneltele de dezvoltare (export_icon / make_gif / gen_pbr_library)
+# nu se mai construiesc implicit (vezi Cargo.toml), dar le pastram sub lupa clippy aici
+# ca sa nu se degradeze neobservate. (addins NU se activeaza: cere DLL-uri care nu sunt in repo.)
+cargo clippy --all-targets --features devtools --message-format=short --color never > clippy.log 2>&1
 code=$?
 n=$(grep -cE '^[^ ]+\.rs:[0-9]+:[0-9]+: warning' clippy.log || true)
 errs=$(grep -cE '^[^ ]+\.rs:[0-9]+:[0-9]+: error' clippy.log || true)
@@ -33,6 +38,7 @@ if [ "$n" -gt "$baseline" ]; then
   fail=1
 elif [ "$n" -lt "$baseline" ]; then
   echo "::notice::clippy: $n warnings, fewer than the baseline $baseline - lower packaging/ci/clippy-baseline.txt to $n"
+fi
 fi
 
 # ---- rustfmt pe fisierele noi

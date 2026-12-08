@@ -23,3 +23,6 @@
 *.glb  binary
 *.hdr  binary
 *.exr  binary
+
+# Git hooks are shell scripts
+.githooks/* text eol=lf

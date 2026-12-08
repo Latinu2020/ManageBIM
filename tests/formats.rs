@@ -15,7 +15,7 @@ fn dxf_blocks_layers_units() {
     assert_eq!(cols.len(), 3);
     assert!((size(cols[0]).z - 3.0).abs() < 1e-6, "mm -> m");
     // block on layer 0 inside an insert with colour 2 (yellow) inherits the insert colour
-    assert!(cols.iter().any(|e| e.colors[0] == [235, 220, 60, 255]));
+    assert!(cols.iter().any(|e| e.colors[0] == [255, 255, 0, 255]));
     let wall = m.elements.iter().find(|e| e.storey == "A-WALL").unwrap();
     assert!((size(wall).z - 3.0).abs() < 1e-6, "extruded polyline thickness");
     assert!(m.elements.iter().any(|e| e.storey == "M-DUCT" && e.tris.len() > 30));
@@ -139,7 +139,7 @@ fn threemf_objects_materials_components() {
  </resources>
  <build><item objectid="2"/><item objectid="3"/></build>
 </model>"##;
-    let mut z = markup::Zip::default();
+    let mut z = bimrust::zip::Writer::default();
     z.add("_rels/.rels", br#"<?xml version="1.0"?><Relationships><Relationship Target="/3D/3dmodel.model" Id="r0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>"#);
     z.add("3D/3dmodel.model", model.as_bytes());
     let dir = std::env::temp_dir().join(format!("mb_3mf_{}", std::process::id()));
@@ -303,12 +303,10 @@ fn closed_formats_explain() {
 }
 
 #[test]
+#[ignore = "needs Downloads/Trimble_StSulpice-Cloud-50mm.e57: cargo test -- --ignored"]
 fn e57_point_cloud_reads_scans_points_and_colours() {
     let p = format!("{}\\Downloads\\Trimble_StSulpice-Cloud-50mm.e57", std::env::var("USERPROFILE").unwrap_or_default());
-    if !std::path::Path::new(&p).exists() {
-        eprintln!("sample E57 not found, skipped");
-        return;
-    }
+    assert!(std::path::Path::new(&p).exists(), "{p} missing");
     let t = std::time::Instant::now();
     let (raw, c) = bimrust::e57::read(&p, &|_, _| {}).unwrap();
     eprintln!("E57: {} scans, {} points in {:.2}s", raw.elements.len(), c.pos.len(), t.elapsed().as_secs_f32());
@@ -365,7 +363,7 @@ fn ambientcg_zip_import() {
         eprintln!("bundled ambientCG textures not present, skipped");
         return;
     }
-    let mut z = markup::Zip::default();
+    let mut z = bimrust::zip::Writer::default();
     for e in std::fs::read_dir(src).unwrap().flatten() {
         z.add(&e.file_name().to_string_lossy(), &std::fs::read(e.path()).unwrap());
     }

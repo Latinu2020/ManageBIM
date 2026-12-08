@@ -1,6 +1,6 @@
 [package]
 name = "bimrust"
-version = "0.31.0-rc3"
+version = "0.31.0-rc4"
 edition = "2021"
 # as_chunks / as_chunks_mut (used in the mesh and pixel loops) need Rust 1.88
 rust-version = "1.88"
@@ -59,6 +59,11 @@ cc = "1"
 # programele de instalare a add-in-urilor (Windows): includ DLL-urile construite de revit-addin / acad-addin /
 # navis-addin (nu sunt in repo). Activat de tools/util/make-backup.ps1 (cargo build --release --features addins); fara el se construieste doar aplicatia.
 addins = []
+# uneltele de dezvoltare (export_icon, make_gif, gen_pbr_library): folosite doar la
+# intretinere, NU la build-ul aplicatiei. Fara acest feature nu se compileaza, asa ca
+# `cargo build` (si `cargo build --release --bin ManageBIM`) nu le mai include.
+# Ex.: cargo run --features devtools --bin gen_pbr_library
+devtools = []
 
 [profile.release]
 opt-level = 3
@@ -97,3 +102,21 @@ required-features = ["addins"]
 [[bin]]
 name = "bimc-convert"
 path = "src/bin/bimc_convert.rs"
+
+# unelte de dezvoltare auto-descoperite din src/bin/*.rs; declarate explicit ca sa
+# ceara feature-ul "devtools" (altfel `cargo build` le-ar compila odata cu aplicatia).
+# (fetch_pro_library.rs ramane binar normal: jobul CI "setup" ruleaza cargo run --release --bin fetch_pro_library.)
+[[bin]]
+name = "export_icon"
+path = "src/bin/export_icon.rs"
+required-features = ["devtools"]
+
+[[bin]]
+name = "make_gif"
+path = "src/bin/make_gif.rs"
+required-features = ["devtools"]
+
+[[bin]]
+name = "gen_pbr_library"
+path = "src/bin/gen_pbr_library.rs"
+required-features = ["devtools"]

@@ -8,15 +8,16 @@
 
 Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open city formats together; run clash detection and model checks; produce 2D drawings, reports and path-traced renders — and stay in sync with Revit and Navisworks.
 
-[![Download for Windows](https://img.shields.io/badge/Download-Windows%20installer-2563eb?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Latinu2020/ManageBIM/releases/latest)
+[![Download](https://img.shields.io/badge/Download-latest%20stable-2563eb?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Latinu2020/ManageBIM/releases/latest)
 &nbsp;
-[![All releases](https://img.shields.io/badge/Linux%20%C2%B7%20FreeBSD-all%20releases-334155?style=for-the-badge&logo=github)](https://github.com/Latinu2020/ManageBIM/releases)
+[![All releases](https://img.shields.io/badge/All%20releases-and%20previews-334155?style=for-the-badge&logo=github)](https://github.com/Latinu2020/ManageBIM/releases)
 
-[![Build](https://github.com/Latinu2020/ManageBIM/actions/workflows/ci.yml/badge.svg)](https://github.com/Latinu2020/ManageBIM/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-0.31.0--rc3-2563eb)
+[![Build](https://github.com/Latinu2020/ManageBIM/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Latinu2020/ManageBIM/actions/workflows/ci.yml)
+[![Stable](https://img.shields.io/github/v/release/Latinu2020/ManageBIM?label=stable&color=16a34a)](https://github.com/Latinu2020/ManageBIM/releases/latest)
+[![Preview](https://img.shields.io/github/v/release/Latinu2020/ManageBIM?include_prereleases&label=preview&color=d97706)](https://github.com/Latinu2020/ManageBIM/releases)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20FreeBSD-0078d4)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
-![License](https://img.shields.io/badge/license-MIT-16a34a)
+[![License](https://img.shields.io/badge/license-MIT-16a34a)](LICENSE)
 
 **[Overview](#overview)** · **[Download](#download-and-install)** · **[What's new](#whats-new)** · **[Features](#features)** · **[Formats](#supported-formats)** · **[Gallery](#gallery)** · **[Add-ins](#add-ins-for-autodesk-products)** · **[AI / MCP](#ai-connection-mcp)** · **[Build](#building-from-source)**
 
@@ -56,14 +57,16 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 
 ## Download and install
 
-| Platform | Download | Notes |
-|---|---|---|
-| **Windows 10 / 11** (x64) | [Windows installer 0.31.0-rc3](https://github.com/Latinu2020/ManageBIM/releases/download/v0.31.0-rc3/ManageBIM-Setup-0.31.0-rc3.exe) | Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, the OpenCascade runtime, Intel Open Image Denoise, a software OpenGL fallback and the scanned PBR material library. Per-user install, no administrator rights. |
-| **Windows portable** (x64) | [Portable package 0.30.26](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.26/ManageBIM-0.30.26-windows-x64-portable.zip) | The application only, no installation: unzip and run (no add-ins). |
-| **Linux** (x86-64) | [AppImage 0.30.26](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.26/ManageBIM-0.30.26-x86_64.AppImage) | A single file: make it executable and run. |
-| **FreeBSD** (x86-64) | [FreeBSD package 0.30.26](https://github.com/Latinu2020/ManageBIM/releases/download/v0.30.26/ManageBIM-0.30.26-freebsd-x86_64.tar.gz) | Unpack and run; requires the `mesa-libs` and `libxkbcommon` packages. |
+Open the **[latest stable release](https://github.com/Latinu2020/ManageBIM/releases/latest)** and take the file for your system from *Assets*:
 
-All versions, with their release notes, are on the [Releases page](https://github.com/Latinu2020/ManageBIM/releases). The Windows link above points to the **0.31.0-rc3 pre-release**; the other platforms stay at the last stable release (0.30.26). 0.31.0-rc3 is a release candidate: the full test suite passes and the complete installer was verified, but it is **unsigned** (code signing will be added in the final 0.31.0).
+| Platform | File | Notes |
+|---|---|---|
+| **Windows 10 / 11** (x64), recommended | `ManageBIM-Setup-<version>.exe` | Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, the OpenCascade runtime, Intel Open Image Denoise, a software OpenGL fallback and the scanned PBR material library. Per-user install, no administrator rights. |
+| **Windows portable** (x64) | `ManageBIM-<version>-windows-x64-portable.zip` | The application only: unzip and run (no add-ins). |
+| **Linux** (x86-64) | `ManageBIM-<version>-x86_64.AppImage` | A single file: make it executable and run. |
+| **FreeBSD** (x86-64) | `ManageBIM-<version>-freebsd-x86_64.tar.gz` | Unpack and run; requires the `mesa-libs` and `libxkbcommon` packages. |
+
+**Preview versions** (release candidates, marked *Pre-release*) are on the [Releases page](https://github.com/Latinu2020/ManageBIM/releases). They carry the newest features for testing; for project work use the stable release.
 
 **Windows notes**
 
@@ -81,127 +84,15 @@ All versions, with their release notes, are on the [Releases page](https://githu
 
 ## What's new
 
-### 0.31.0-rc3
+**0.31 series** (currently in preview)
 
-- **Report templates** (Dashboard › *Template*): choose the sections of the PDF / Word report and their order, add your company, logo, footer and accent colour.
-- **Smooth interface size** (also Ctrl+- / Ctrl+= / Ctrl+0), **coloured ribbon icons** that stay readable on the light theme.
-- **Revit files** opened with the built-in reader show the real level elevations.
-- **DWG / DXF overlays and grids** are read in the background; the in-app updater installs only an installer whose SHA-256 matches.
-
-### 0.31.0-rc1
-
-**Design & polish**
-- **Theme follows the OS** (light / dark, no restart), **Compact / Comfortable density**, a **command palette sorted by frequency** and a `Shift+/` shortcut cheat-sheet.
-- **Task layout presets** for Coordination / Drawing / Review and accessibility options: focus ring, reduced motion, screen-reader labels.
-- A clean, text-only ribbon with aligned tabs for a professional look.
-
-**Drawings and coordination**
-- **DWG/DXF import**: choose the layers before loading; **Bring into 3D** from the 2D preview imports all layers directly.
-- The **2D CAD preview** fills the window and resizes correctly; pan and zoom are preserved.
-- Multiple far-apart DWG/DXF drawings and Revit models: focus, zoom-to-selection and properties verified for every open file.
-- **IFC export**: custom user property tabs can be mapped to IFC PropertySets.
-
-**Privacy and cache**
-- **Private mode**: do not remember recently opened files; **Clear recent on exit**.
-- **Single-file cache**: the reader stamp and drawing lines/texts now live inside the `.bimc` file — no more `.bimc.meta` / `.bimc.lines` sidecars next to your models.
-
-**Installer**
-- OpenCascade, the scanned PBR library, Intel OIDN, Mesa software OpenGL and the Revit / AutoCAD / Navisworks add-in installers in one `ManageBIM-Setup.exe`. This pre-release is **unsigned** (SmartScreen: *More info › Run anyway*); signing will be added in the final 0.31.0.
-
-### 0.30.26
-
-**Background loading**
-- **DWG/DXF**: `load_dxf`, `convert_dwg`, `convert_dwg_native` are now loaded in a background thread via `std::thread::spawn` + `mpsc::channel` (same pattern as `nwd2bimc` / cad2d 2D window); UI never blocks on drawing load.
-- **.bimd publish/open**: `publish_bimd_bg()` / `open_bimd_bg()` run in a separate thread with progress reporting; `poll_bimd_jobs()` polls results from the main loop.
-- **E57 streaming read**: TODO noted — currently reads whole file into memory; incremental/page-by-page streaming planned.
-
-### 0.30.25
-
-**Interface**
-- A new application bar with the ManageBIM mark, the open project as a chip and the actions grouped on the right.
-- The ribbon marks the active tab with a rounded accent underline and a hairline under the tab strip; the status bar is drawn as its own surface.
-- The setup wizard has a title strip, a rounded banner and clearer component cards.
-
-**Revit models, directly**
-- `.rvt` files open with a built-in reader (the pure-Rust `rvt` library), no Revit installation needed: element types, names, levels and properties come from the project's IFC export, with a glTF fallback and Navisworks as the last resort.
-
-**Levels and grids you can edit**
-- The levels and grids received with a model (including Revit / IFC) can be renamed, moved, added and deleted: *Edit the model's levels / grids* takes a copy, *Remove all* hides them. The model itself is never changed, and an empty list no longer falls back to the model's own levels.
-
-**Workflow**
-- 19 nodes (count, limit, sort, expand type, zoom, colour, clear colour, section, viewpoint, CSV export, show all, and the original ones), a topological run order and a *Rhai* button that exports the graph as a `.rhai` script.
-
-**Visual styles**
-- Realistic, Shaded, Concept, Hidden and Wireframe are clearly different also with materials assigned: saturated flat materials for Shaded, warm clay for Concept and near-white ink lines for Hidden.
-
-**LandXML**
-- Parcels, alignment profiles, plan features / feature lines, pipe networks and pipe structures open next to TIN surfaces and COGO points.
-
-**Start**
-- The Start button moved from the ribbon into the application bar, above the ribbon.
-
-### 0.30.24
-
-**Coordinates far from the origin**
-- **Stray elements warning** - a model with a few elements far from the rest (a survey point, a 2 km box) is flagged when it opens, with how many and how far.
-- **File coordinates** - a model placed at the project origin can go back to the position it has in its file, and the 32-bit precision at that distance is shown.
-- **64-bit readers** - glTF and FBX apply their node transforms in 64-bit, and glTF / FBX write 32-bit only in the local coordinates every model is stored in.
-
-**Coordination**
-- **Revit: comments and Return all issues** - the status and a comment typed in Revit come back to ManageBIM, and one status and comment can be sent for every issue at once (the coordination meeting).
-- **Changed in the last update** - the Viewpoints / Issues panel lists every issue the add-ins updated since the last read.
-
-**Model health**
-- **The project's own rules count** - every enabled Model Checker / IDS rule is a health check (weight 5), and the Excel report lists the rule checks.
-- **History chart and project comparison** - the score over time is drawn as a chart, and *Compare with project...* reads the last snapshot of another `.bimr`.
-
-**Reliability**
-- **Safety fixes from the audit** - a crafted `.bimd` can no longer write outside its folder, the OpenCascade workers end with the application (also after a crash), a cancelled Navisworks conversion no longer leaves Navisworks running, and a STEP / IFC file with deeply nested values is stopped instead of overflowing the stack.
-
-### 0.30.23
-
-**Files and standards**
-- **STEP / IGES / DWG keep their data** - material and density, volume, area and mass, the user attributes of the file and the product data of STEP parts, and the XDATA of DWG objects become properties that the Model Checker, IDS and the IFC export use.
-- **Sets → IFC** - a set can be exported as other entities: its own IFC class, a new name from a template (`Door {n3} - {Level}`) and extra properties, saved with the project.
-- **IFC export and IDS checked against the standards** - the exported IFC4 file is validated entity by entity against the IFC4 schema and IDS 1.0 (exclusive bounds, lengths, required / prohibited specifications, partOf) is covered by conformance tests; the errors they found are fixed.
-
-**Reliability**
-- **OpenCascade in its own process** - a damaged STEP / IGES file or DWG solid that crashes the reader can no longer close ManageBIM.
-
-### 0.30.22
-
-**Workflows**
-- **Workflow** - a canvas of nodes for the routines of a coordinator: find elements by type, level or a property rule, filter them, then set a property, select, hide or isolate, create an issue, or report. The types, levels, properties and values are chosen from lists scanned from the model, and a **Selection** node starts from the elements you select with the mouse. **Preview** shows what would happen without changing the model; **Run** does it. Workflows are saved in the project, in a library next to the scripts, or in any file, and the Script tab has a Workflow group.
-
-**Rendering**
-- **Path trace: Cancel stops at once** - a cancelled render keeps its image and no longer runs the denoiser, and the processor render stops within a fraction of a second instead of finishing the sample in progress.
-
-### 0.30.21
-
-**Coordination**
-- **Assistant-guided review.** An AI assistant (or the rules of the application, offline, with no AI) proposes the changes of a review - the critical clashes with the recommendation, an issue for the author of every failing check, one level at a time - and you approve or reject every step. Nothing changes until you approve it.
-- **Model health.** A score from 0 to 100 and a grade for every discipline, the trend between versions kept in the project, an Excel report, and the figures in the Dashboard, the PDF and the Word report.
-- **Issues round trip with Revit and Navisworks.** A fix in a new version resolves the issue by itself, and the status set in Navisworks or Revit comes back. Live Link started in Revit or Navisworks starts in ManageBIM too.
-- **A dynamic Dashboard** with filters, and PDF / Word reports that follow the filter, with the right picture on every clash.
-
-**Add-ins**
-- **Revit: Levels and Walk path** - the levels and the walk path drawn in ManageBIM become Revit levels with floor plans, and perspective views along the path.
-- **Navisworks: Send selection** sends the whole element, with all its properties, when you select a part of it.
-
-**Drawings and site**
-- **Point clouds in the 2D section as a contour** - straight lines with closed corners and polylines for curves, with the dots kept under them; thickness, tolerance and noise are settings.
-- **Web viewer for the site** - the exported HTML has the issues with their markups and text, and the clashes, each with a click that shows it; notes and status written on site are downloaded and imported into ManageBIM.
-- Models placed millions of metres from the origin keep their precision.
-
-### Recent releases
-
-| Version | Highlights |
+| Area | Changes |
 |---|---|
-| **0.30.21** | **Assistant-guided review** (AI or offline), **model health**, the issue round trip with Revit and Navisworks, point clouds as a contour in the 2D section, a web viewer for the site |
-| **0.30.20** | **Very large models** open (simplified while read), Navisworks **Send selection**, streamed point clouds with contour points in the 2D View |
-| **0.30.19** | **Markups and issues on the Clash Map**, a Dashboard comparison with the previous run, large point clouds and the Open dialog |
-| **0.30.18** | **Clash Map top-down plan** — cut at the green top of the section box, with the 2D View left untouched · start page with a way back to the model, and new files opening in a new window · crash diagnostics (local only) · complete Romanian translation |
-| **0.30.17** | **Navisworks Live Link with Revit models** — selection follows in both directions, also for Revit models in NWC · a Clash Map window that fits the screen |
+| **Interface** | Theme follows the operating system, compact / comfortable density, smooth interface size, command palette sorted by use, task layouts, accessibility options |
+| **Reports** | Editable PDF / Word report templates: sections and their order, company, logo, footer, accent colour |
+| **Drawings** | Layer choice before DWG / DXF import, **Bring into 3D** from the 2D preview, overlays and grids read in the background |
+| **Reliability** | `.bimd` saving fixed, large `.bimd` and E57 files read from disk, real level elevations from `.rvt` files, updates installed only with a matching SHA-256 |
+| **Privacy** | Private mode without recent files; one `.bimc` cache file, no sidecar files next to your models |
 
 <table>
 <tr>
@@ -209,20 +100,6 @@ All versions, with their release notes, are on the [Releases page](https://githu
 <td width="50%"><img src="docs/images/dashboard.png" alt="Dashboard"><br><sub><b>Dashboard</b> — project health, resolved %, critical open and the priority clashes, also in the PDF and Word reports.</sub></td>
 </tr>
 </table>
-
-<details>
-<summary><b>Earlier releases</b></summary>
-
-- **0.30.16** — Live Link in every program (the selection framed in Navisworks and Revit), icons for AutoCAD / Plant 3D, clash advice to your own clearances.
-- **0.30.15** — technical clash resolution (reroute and penetrations with real sizes), the Navisworks ManageBIM tab, night light.
-- **0.30.14** — a cleaner ribbon in every add-in, a more detailed Dashboard (health score, priority clashes), renders above 2K up to 30× faster in the preview.
-- **0.30.7 – 0.30.13** — the Clash Map as a real plan clipped to the section box, glass and curtain walls visible from Navisworks, GPU texture budget, Navisworks Live Link and a local bridge for assistants.
-- **0.30.0 – 0.30.6** — the 2D Clash Map with move suggestions, panel management, PBR textures up to 8K, one-click start of the AI connection.
-- **0.29.6** — first-run welcome, search in Settings, High Contrast theme, workspace presets, colour-blind safe clash colours, contextual help.
-- **0.29.5** — headless model checks for continuous integration, 5D cost estimation, performance measurement from assistants.
-- **0.29.0 – 0.29.2** — GPU path tracing and the interactive Ray Trace view, multi-bounce light, all length units, Level and Storey Manager, the Dashboard report.
-
-</details>
 
 Complete history: [Changelog](CHANGELOG.md) · Planned work: [Roadmap](ROADMAP.md) · Interface guidelines: [Design](docs/DESIGN.md)
 
@@ -404,7 +281,7 @@ cargo build --release
 cargo test --release
 ```
 
-The repository is self-contained. The OpenCascade runtime (STEP / IGES / BREP) and the Autodesk add-ins are optional: without them the application builds and runs, and those formats report that the runtime is missing. The Windows installer, the add-ins, the Linux AppImage and the FreeBSD package, cross-compilation and the release checks are described in the **[developer guide](docs/BUILDING.md)**. Every push is built and tested on Windows, Linux and FreeBSD with [GitHub Actions](.github/workflows/ci.yml), together with static analysis and licence checks; a version tag publishes the installer and the packages to [Releases](https://github.com/Latinu2020/ManageBIM/releases).
+The repository is self-contained. The OpenCascade runtime (STEP / IGES / BREP) and the Autodesk add-ins are optional: without them the application builds and runs, and those formats report that the runtime is missing. The Windows installer, the add-ins, the Linux AppImage and the FreeBSD package, cross-compilation and the release checks are described in the **[developer guide](docs/BUILDING.md)**. Every push is built and tested on Windows, Linux and FreeBSD with [GitHub Actions](.github/workflows/ci.yml), together with static analysis and licence checks; [publishing a release](docs/BUILDING.md#publishing-a-release) is one command.
 
 Further documentation: [BIMC file format](BIMC_FORMAT.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Third-party components](THIRD_PARTY.md)
 

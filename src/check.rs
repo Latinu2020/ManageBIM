@@ -774,7 +774,7 @@ fn rep(a: &Re, lo: usize, hi: usize, s: &[char], i: usize, k: &mut dyn FnMut(usi
 // ===================================================================== IDS 1.0: export
 
 fn x(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    crate::xml::escape(s)
 }
 
 /// <ids:simpleValue> or <xs:restriction> for a restriction; `upper` = IFC entity names (uppercase)

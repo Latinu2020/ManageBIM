@@ -238,27 +238,6 @@ impl<'a> Conv<'a> {
         }
     }
 
-    fn string(s: &str) -> String {
-        let mut o = String::from("'");
-        for c in s.chars() {
-            match c {
-                '\'' => o.push_str("''"),
-                '\\' => o.push_str("\\\\"),
-                c if (c as u32) < 0x20 || (c as u32) > 0x7e => {
-                    let mut buf = [0u16; 2];
-                    o.push_str("\\X2\\");
-                    for u in c.encode_utf16(&mut buf) {
-                        o.push_str(&format!("{u:04X}"));
-                    }
-                    o.push_str("\\X0\\");
-                }
-                c => o.push(c),
-            }
-        }
-        o.push('\'');
-        o
-    }
-
     fn bool_of(s: &str) -> Option<bool> {
         match s.trim().trim_matches('.').to_ascii_lowercase().as_str() {
             "true" | "t" => Some(true),
@@ -298,7 +277,7 @@ impl<'a> Conv<'a> {
             Dv::Num(v, int) => match &base {
                 Base::Int => format!("{}", *v as i64),
                 Base::Real => Self::real(*v),
-                Base::Str => Self::string(&v.to_string()),
+                Base::Str => crate::ifc_export::step_str(&v.to_string()),
                 Base::Select => {
                     if *int {
                         format!("IFCINTEGER({})", *v as i64)
@@ -310,7 +289,7 @@ impl<'a> Conv<'a> {
                 _ => Self::real(*v),
             },
             Dv::Str(s) => match &base {
-                Base::Str => Self::string(s),
+                Base::Str => crate::ifc_export::step_str(s),
                 Base::Real => s.trim().parse::<f64>().map(Self::real).unwrap_or_else(|_| "$".into()),
                 Base::Int => s.trim().parse::<f64>().map(|v| format!("{}", v as i64)).unwrap_or_else(|_| "$".into()),
                 Base::Bool => Self::bool_of(s).map(|b| if b { ".T." } else { ".F." }.to_string()).unwrap_or_else(|| "$".into()),
@@ -320,8 +299,8 @@ impl<'a> Conv<'a> {
                 Base::Entity => self.keys.get(s.trim()).map(|i| format!("#{}", i + 1)).unwrap_or_else(|| "$".into()),
                 // list from XML: "0 0 0" / "i1 i2"
                 Base::Agg(_, inner) => format!("({})", s.split_whitespace().map(|p| self.write(&Dv::Str(p.to_string()), inner)).collect::<Vec<_>>().join(",")),
-                Base::Select => format!("IFCLABEL({})", Self::string(s)),
-                Base::Unknown => Self::string(s),
+                Base::Select => format!("IFCLABEL({})", crate::ifc_export::step_str(s)),
+                Base::Unknown => crate::ifc_export::step_str(s),
             },
         }
     }

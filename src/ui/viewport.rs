@@ -1311,12 +1311,8 @@ impl App {
                     continue;
                 }
                 let col = Color32::from_rgb(t.col[0], t.col[1], t.col[2]);
-                let text = t.text.lines().next().unwrap_or("").to_string();
-                let galley = painter.layout_no_wrap(text, FontId::proportional(size), col);
                 let angle = (px.y - p.y).atan2(px.x - p.x);
-                // the insertion point is the bottom-left corner of the text: the galley is placed by its top-left
-                let lift = egui::vec2(angle.sin() * galley.size().y, -angle.cos() * galley.size().y);
-                painter.add(egui::epaint::TextShape::new(p + lift, galley, col).with_angle(angle));
+                super::drawing_text(painter, p, size, angle, &t.text, col);
                 n += 1;
                 if n >= MAX {
                     return;
@@ -2070,5 +2066,46 @@ fn ring_point(lp: Vec3, plane: usize, r: f32, t: f32) -> Vec3 {
         0 => lp + Vec3::new(u, v, 0.0),
         1 => lp + Vec3::new(u, 0.0, v),
         _ => lp + Vec3::new(0.0, u, v),
+    }
+}
+
+/// 0b.7: what the texts of drawings cost per frame in the 3D view. Run:
+/// `cargo test --release --lib drawing_text_bench -- --ignored --nocapture`
+#[cfg(test)]
+mod drawing_text_bench {
+    use super::*;
+    use crate::model::{Aabb, RawElement, RawLines, RawModel, RawText3};
+    use glam::DVec3;
+
+    #[test]
+    #[ignore = "benchmark"]
+    fn texts_per_frame() {
+        for n in [1_000usize, 10_000, 100_000] {
+            let side = (n as f64).sqrt().ceil() as usize;
+            let at = |i: usize| DVec3::new((i % side) as f64 * 3.0, (i / side) as f64 * 3.0, 0.0);
+            let texts = (0..n).map(|i| RawText3 { pos: at(i), height: 0.5, rot: 0.0, text: format!("P-{i}"), elem: 0, col: [255; 4] }).collect();
+            let element = RawElement { name: "drawing".into(), ifc_type: "Layer".into(), guid: "d".into(), storey: String::new(), props: vec![], tris: vec![], colors: vec![], default_hidden: false };
+            let raw = RawModel { elements: vec![element], info: vec![], warnings: vec![], lines: Some(RawLines { segs: vec![[DVec3::ZERO, at(n - 1)]], col: vec![[255; 4]], groups: vec![(0, 0, 1)], texts }) };
+            let mut app = App::new(vec![]);
+            app.models.push(Some(std::sync::Arc::new(crate::build_model(raw, "bench.dwg", DVec3::ZERO))));
+            *app.origin.lock().unwrap() = Some(DVec3::ZERO);
+            let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(1920.0, 1080.0));
+            let extent = side as f32 * 3.0;
+            for (label, size) in [("whole drawing", extent), ("zoomed to 30 m", 30.0)] {
+                app.cam.fit(&Aabb { min: Vec3::new(0.0, 0.0, 0.0), max: Vec3::new(size, size, 0.1) });
+                let vp = app.frame_params(16.0 / 9.0).view_proj;
+                let ctx = egui::Context::default();
+                let mut times = Vec::new();
+                let mut shapes = 0;
+                for _ in 0..10 {
+                    let t = std::time::Instant::now();
+                    let out = ctx.run(Default::default(), |ctx| app.drawing_texts(&ctx.layer_painter(egui::LayerId::background()), rect, &vp));
+                    times.push(t.elapsed().as_secs_f64() * 1e3);
+                    shapes = out.shapes.len();
+                }
+                times.sort_by(f64::total_cmp);
+                println!("{n} texts, {label}: {:.2} ms per frame (median), {shapes} shapes", times[times.len() / 2]);
+            }
+        }
     }
 }

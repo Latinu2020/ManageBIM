@@ -6,7 +6,8 @@
 use crate::materials::{default_ior, Material, Pattern};
 
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
+    // MaterialX escapa si apostroful (XML, nu HTML), peste cele 4 din crate::xml.
+    crate::xml::escape(s).replace('\'', "&apos;")
 }
 
 fn num(v: &str) -> Option<f32> {

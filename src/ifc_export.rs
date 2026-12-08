@@ -7,7 +7,8 @@ use glam::DVec3;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 
-/// STEP text: doubled apostrophe, doubled backslash, non-ASCII characters as \X2\hhhh\X0\.
+/// STEP text: doubled apostrophe, doubled backslash, everything outside printable ASCII (diacritics, line breaks)
+/// as \X2\hhhh\X0\.
 pub fn step_str(s: &str) -> String {
     let mut o = String::with_capacity(s.len() + 2);
     o.push('\'');
@@ -21,16 +22,13 @@ pub fn step_str(s: &str) -> String {
         }
     };
     for c in s.chars() {
-        if c.is_ascii() && !c.is_ascii_control() {
+        if (' '..='~').contains(&c) {
             flush(&mut o, &mut wide);
             match c {
                 '\'' => o.push_str("''"),
                 '\\' => o.push_str("\\\\"),
                 _ => o.push(c),
             }
-        } else if c.is_ascii_control() {
-            flush(&mut o, &mut wide);
-            o.push(' ');
         } else {
             let mut buf = [0u16; 2];
             for u in c.encode_utf16(&mut buf) {
@@ -519,6 +517,8 @@ mod tests {
     fn step_strings_and_guids() {
         assert_eq!(step_str("it's"), "'it''s'");
         assert_eq!(step_str("ă"), "'\\X2\\0103\\X0\\'");
+        // a line break in a description is kept, and neighbours share one run
+        assert_eq!(step_str("a\nă\\b"), "'a\\X2\\000A0103\\X0\\\\\\b'");
         let g = guid_from("abc");
         assert_eq!(g.len(), 22);
         assert!(is_ifc_guid(&g));

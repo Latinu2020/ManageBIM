@@ -71,7 +71,7 @@ struct MfObject {
 
 pub fn load_3mf(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
     progress(0.05, "Reading 3MF");
-    let zip = crate::fcstd::Zip::parse(std::fs::read(path).map_err(|e| format!("Cannot read the file: {e}"))?).map_err(|_| "Not a valid 3MF file (ZIP).".to_string())?;
+    let zip = crate::zip::Archive::parse(std::fs::read(path).map_err(|e| format!("Cannot read the file: {e}"))?).map_err(|_| "Not a valid 3MF file (ZIP).".to_string())?;
     // the main model: from _rels/.rels (3dmodel target), otherwise 3D/3dmodel.model
     let rels = zip.text("_rels/.rels").unwrap_or_default();
     let main = parse_xml(&rels)

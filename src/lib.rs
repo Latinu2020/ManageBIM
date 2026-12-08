@@ -76,6 +76,9 @@ pub mod sync;
 pub mod tables;
 pub mod timeline;
 pub mod web;
+pub mod net;
+pub mod xml;
+pub mod zip;
 
 use model::{Model, RawModel};
 
@@ -161,7 +164,7 @@ fn load_by_ext(path: &str, ext: &str, progress: &dyn Fn(f32, &str), layer_filter
 /// .ifczip = a ZIP archive with an .ifc (usually a single one, the largest): we unpack it temporarily and read it.
 fn load_ifczip(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
     progress(0.01, "Unzipping IFC");
-    let zip = fcstd::Zip::parse(std::fs::read(path).map_err(|e| format!("Cannot read {}: {e}", file_name(path)))?).map_err(|_| format!("{} is not a valid .ifczip archive.", file_name(path)))?;
+    let zip = zip::Archive::parse(std::fs::read(path).map_err(|e| format!("Cannot read {}: {e}", file_name(path)))?).map_err(|_| format!("{} is not a valid .ifczip archive.", file_name(path)))?;
     let name = zip.names().filter(|n| n.to_lowercase().ends_with(".ifc")).max_by_key(|n| zip.read(n).map(|b| b.len()).unwrap_or(0)).cloned().ok_or_else(|| format!("{}: no .ifc file inside the archive.", file_name(path)))?;
     let data = zip.read(&name).ok_or("Cannot unzip the IFC file (unsupported compression).")?;
     let dir = std::env::temp_dir().join(format!("bimrust_ifczip_{}_{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
