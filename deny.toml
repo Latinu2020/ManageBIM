@@ -17,6 +17,15 @@ allow = [
     "CC0-1.0",
     "OFL-1.1",
     "LGPL-2.1-only",
+    # BSL-1.0: clipboard-win + error-code (clipboard pe Windows, prin arboard);
+    # acopera si partea BSL din ryu ("Apache-2.0 OR BSL-1.0").
+    "BSL-1.0",
+    # IJG: jpeg-encoder ("(MIT OR Apache-2.0) AND IJG") - codul FDCT derivat din
+    # libjpeg al Independent JPEG Group (src/fdct.rs).
+    "IJG",
+    # LicenseRef-UFL-1.0: fontul Ubuntu inclus de epaint_default_fonts
+    # ("(MIT OR Apache-2.0) AND OFL-1.1 AND LicenseRef-UFL-1.0"), via eframe default_fonts.
+    "LicenseRef-UFL-1.0",
 ]
 
 # Open CASCADE e LGPL-2.1, dar e legat DINAMIC si nu e o dependinta cargo.

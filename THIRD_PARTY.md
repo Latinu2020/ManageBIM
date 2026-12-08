@@ -53,12 +53,21 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 - **SQLite** (prin rusqlite, citirea bazei de date Plant 3D) - domeniu public / MIT.
-- **acadrust** (citire DWG) - MPL-2.0.
+- **acadrust** (citire DWG) - MPL-2.0; sursa: github.com/hakanaktt/acadrust (crates.io/crates/acadrust); nemodificat. Notele sale terțe: `THIRD_PARTY_NOTICES.md` din crate.
 - **smartstring** (used by the Rhai scripting engine) - MPL-2.0; unmodified, source at crates.io/crates/smartstring.
 - **laz-rs** (crate-ul `laz`, decompresia nori LAZ / LASzip) - Apache-2.0 / MIT.
 - **rvt-rs 0.27** (crate-ul `rvt`, citirea fișierelor Revit `.rvt` fără Revit instalat; exportă proiectul ca IFC / glTF) - Apache-2.0, legat static.
 - **Schemele IFC EXPRESS** (IFC2X3_TC1, IFC4 ADD2 TC1, IFC4X3) - © buildingSMART International Limited; fișierele oficiale, nemodificate, în `third_party/ifc-schema/` (preluate din github.com/ThatOpen/engine_web-ifc). buildingSMART permite copierea și distribuirea documentației tehnice nemodificate (vezi antetul fiecărui fișier). Folosite pentru ifcXML / ifcJSON -> IFC STEP.
-- Celelalte biblioteci Rust (egui, glam, rayon...) - MIT / Apache-2.0, lista completă în `Cargo.lock`.
+- **clipboard-win** și **error-code** (copierea în clipboard pe Windows, prin `arboard`) - **BSL-1.0** (Boost Software License 1.0); sursa: github.com/DoumanAsh/clipboard-win, github.com/DoumanAsh/error-code; legate static, nemodificate.
+- **jpeg-encoder** (scrierea JPEG) - **(MIT OR Apache-2.0) AND IJG**; codul FDCT (`src/fdct.rs`) derivă din libjpeg al Independent JPEG Group. Licența IJG cere ca, la distribuirea doar a codului executabil, documentația să conțină această mențiune (deci o reproducem aici): **„this software is based in part on the work of the Independent JPEG Group"**. Sursa: github.com/vstroebel/jpeg-encoder.
+- **epaint_default_fonts** (fonturile implicite egui, compilate în executabil prin feature-ul `default_fonts` al eframe) - **(MIT OR Apache-2.0) AND OFL-1.1 AND LicenseRef-UFL-1.0**. Conține patru fonturi, fiecare cu textul licenței în `assets/fonts/egui-default-fonts/`:
+  - **Ubuntu Light** - Ubuntu Font Licence 1.0 (`Ubuntu-UFL-1.0-LICENSE.txt`);
+  - **Noto Emoji** - SIL Open Font License 1.1 (`NotoEmoji-OFL-1.1-LICENSE.txt`);
+  - **Hack** - MIT (lucrări derivate DejaVu / Bitstream Vera; `Hack-LICENSE.txt`);
+  - **emoji-icon-font** - MIT (`emoji-icon-font-MIT-LICENSE.txt`).
+
+  Sursa: github.com/emilk/egui (crates/epaint_default_fonts).
+- Celelalte biblioteci Rust (egui, glam, rayon, ryu...) - MIT / Apache-2.0 (ryu: Apache-2.0 OR BSL-1.0), lista completă în `Cargo.lock`.
 
 ## ambientCG materials (default PBR library)
 
