@@ -103,20 +103,14 @@ pub fn parse_dictionaries(json: &str) -> Result<Vec<BsddDictionary>, String> {
 
 /// GET through curl; returns the response body.
 fn http_get(url: &str) -> Result<String, String> {
-    let mut cmd = std::process::Command::new("curl");
-    cmd.args(["-s", "-S", "-f", "-L", "-m", "25", "-H", "Accept: application/json", url]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        // no console window that flashes
-        cmd.creation_flags(0x0800_0000);
-    }
-    let out = cmd.output().map_err(|e| format!("curl is not available ({e}). bSDD search needs curl (included in Windows 10 / 11)."))?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        return Err(if err.is_empty() { "bSDD did not answer - check the internet connection.".into() } else { format!("bSDD: {err}") });
-    }
-    String::from_utf8(out.stdout).map_err(|_| "bSDD answer is not valid UTF-8".to_string())
+    let bytes = crate::net::curl(&["-s", "-S", "-f", "-L", "-m", "25", "-H", "Accept: application/json", url]).map_err(|e| {
+        if e.contains("curl is not available") {
+            format!("{e}. bSDD search needs curl (included in Windows 10 / 11).")
+        } else {
+            format!("bSDD: {e}")
+        }
+    })?;
+    String::from_utf8(bytes).map_err(|_| "bSDD answer is not valid UTF-8".to_string())
 }
 
 pub type SearchResult = Result<(Vec<BsddClass>, usize), String>;

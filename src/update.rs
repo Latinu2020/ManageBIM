@@ -84,18 +84,8 @@ pub fn parse_latest(json: &str, local: &str) -> Result<Option<UpdateInfo>, Strin
 }
 
 fn curl(args: &[&str]) -> Result<Vec<u8>, String> {
-    let mut cmd = std::process::Command::new("curl");
-    cmd.args(args);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
-    let out = cmd.output().map_err(|e| format!("curl is not available ({e})"))?;
-    if !out.status.success() {
-        return Err("GitHub did not answer - check the internet connection.".into());
-    }
-    Ok(out.stdout)
+    // shared runner (crate::net); keep the updater's own message for a failed request
+    crate::net::curl(args).map_err(|e| if e.contains("curl is not available") { e } else { "GitHub did not answer - check the internet connection.".into() })
 }
 
 /// Computes SHA-256 of a file.
