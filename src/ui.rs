@@ -51,6 +51,33 @@ mod view_cube;
 mod start_page;
 mod docking;
 mod cad2d;
+
+/// Where egui must put the top-left corner of a text turned by `angle` (radians, clockwise on screen) so that its
+/// bottom-left corner - the insertion point of a drawing - lands on `at`.
+fn text_origin(at: Pos2, height: f32, angle: f32) -> Pos2 {
+    at + egui::vec2(angle.sin() * height, -angle.cos() * height)
+}
+
+/// The first line of a drawing's text, `size` pixels high. Used by the 2D window and the 3D view.
+fn drawing_text(painter: &egui::Painter, at: Pos2, size: f32, angle: f32, text: &str, col: Color32) {
+    let galley = painter.layout_no_wrap(text.lines().next().unwrap_or("").to_string(), FontId::proportional(size), col);
+    let pos = text_origin(at, galley.size().y, angle);
+    painter.add(egui::epaint::TextShape::new(pos, galley, col).with_angle(angle));
+}
+
+#[cfg(test)]
+mod drawing_text_tests {
+    use super::*;
+
+    #[test]
+    fn the_insertion_point_is_the_bottom_left_corner_at_any_angle() {
+        let at = Pos2::new(100.0, 100.0);
+        let near = |a: Pos2, x: f32, y: f32| (a.x - x).abs() < 1e-3 && (a.y - y).abs() < 1e-3;
+        assert!(near(text_origin(at, 20.0, 0.0), 100.0, 80.0), "level text: one line above");
+        // reading upwards (a vertical dimension): the top of the letters points left
+        assert!(near(text_origin(at, 20.0, -FRAC_PI_2), 80.0, 100.0));
+    }
+}
 mod ifc_mapping;
 pub use prop_editor::PropEditor;
 

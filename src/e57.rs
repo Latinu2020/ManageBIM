@@ -3,6 +3,7 @@
 //! Each scan (data3D) = one ManageBIM element without triangles; the points go into `PointCloud`.
 //! The points of each scan are randomly shuffled: display density = the first N% of each scan.
 use crate::model::{Prop, RawElement, RawModel};
+use crate::zip::{FileSource, Source};
 use glam::{DQuat, DVec3};
 
 /// The cloud as read: coordinates relative to `base` (f32 = good precision near base), RGBA colours.
@@ -125,7 +126,7 @@ pub(crate) fn parse_xml(s: &str) -> Result<Node, String> {
 // ------------------------------------------------------------------ file: pages and logical addresses
 
 struct File {
-    data: Vec<u8>,
+    data: Box<dyn Source>,
     page: u64,
 }
 
@@ -138,22 +139,29 @@ impl File {
     fn read(&self, phys: u64, len: usize) -> Result<Vec<u8>, String> {
         // a length from a damaged header can be absurd (terabytes): check it against the file before
         // allocating, otherwise the allocation itself aborts the whole application
-        if len > self.data.len() || phys > self.data.len() as u64 {
+        let size = self.data.size();
+        if len as u64 > size || phys > size {
             return Err("E57: the file is truncated or damaged".into());
         }
-        let mut out = Vec::with_capacity(len);
-        let mut pos = phys;
+        if len == 0 {
+            return Ok(Vec::new());
+        }
         let data_per_page = self.page - 4;
+        let mut pos = phys;
+        if pos % self.page >= data_per_page {
+            pos += self.page - pos % self.page;
+        }
+        // the whole physical span in one read, then the checksums are left out
+        let last = self.logical(pos) + len as u64 - 1;
+        let end = last / data_per_page * self.page + last % data_per_page + 1;
+        let span = self.data.bytes(pos, (end - pos) as usize).ok_or("E57: the file is truncated")?;
+        let mut out = Vec::with_capacity(len);
+        let mut at = 0usize;
         while out.len() < len {
-            let in_page = pos % self.page;
-            if in_page >= data_per_page {
-                pos += self.page - in_page;
-                continue;
-            }
+            let in_page = (pos + at as u64) % self.page;
             let n = ((data_per_page - in_page) as usize).min(len - out.len());
-            let s = self.data.get(pos as usize..pos as usize + n).ok_or("E57: the file is truncated")?;
-            out.extend_from_slice(s);
-            pos += n as u64;
+            out.extend_from_slice(span.get(at..at + n).ok_or("E57: the file is truncated")?);
+            at += n + 4;
         }
         Ok(out)
     }
@@ -345,15 +353,20 @@ impl Rng {
     }
 }
 
-/// Reads an .e57 file: the model (one element per scan, with properties) + the points.
+/// Reads an .e57 file: the model (one element per scan, with properties) + the points. The file is read section by
+/// section, not copied whole into memory.
 pub fn read(path: &str, progress: &dyn Fn(f32, &str)) -> Result<(RawModel, RawCloud), String> {
-    // TODO: Implement streaming read (incremental) instead of full file in memory.
-    // Currently reads entire file into memory with std::fs::read - future improvement.
-    let data = std::fs::read(path).map_err(|e| format!("Cannot read the file: {e}"))?;
-    parse(data, progress)
+    let src = FileSource::open(path).map_err(|e| format!("Cannot read the file: {e}"))?;
+    parse_source(Box::new(src), progress)
 }
 
+/// An .e57 file already in memory (tests, the fuzz target).
 pub fn parse(data: Vec<u8>, progress: &dyn Fn(f32, &str)) -> Result<(RawModel, RawCloud), String> {
+    parse_source(Box::new(data), progress)
+}
+
+fn parse_source(src: Box<dyn Source>, progress: &dyn Fn(f32, &str)) -> Result<(RawModel, RawCloud), String> {
+    let data = src.bytes(0, 48).map(|h| h.into_owned()).unwrap_or_default();
     if data.len() < 48 || &data[..8] != b"ASTM-E57" {
         return Err("Not an E57 file (ASTM-E57 signature missing).".into());
     }
@@ -363,7 +376,7 @@ pub fn parse(data: Vec<u8>, progress: &dyn Fn(f32, &str)) -> Result<(RawModel, R
     if !(64..=1 << 20).contains(&page) {
         return Err("E57: invalid page size".into());
     }
-    let f = File { data, page };
+    let f = File { data: src, page };
     let xml = String::from_utf8_lossy(&f.read(xml_off, xml_len)?).into_owned();
     let root = parse_xml(&xml)?;
     let scans_xml: Vec<&Node> = root.kid("data3D").map(|d| d.kids.iter().filter(|k| k.name == "vectorChild").collect()).unwrap_or_default();
@@ -594,8 +607,24 @@ mod tests {
     }
 
     #[test]
+    fn a_read_across_pages_leaves_out_the_checksums() {
+        // 64-byte pages: 60 bytes of data (a running counter) + 4 of "checksum" (0xFF)
+        let mut data = Vec::new();
+        for page in 0..4u8 {
+            data.extend((0..60u8).map(|i| page * 60 + i));
+            data.extend([0xFF; 4]);
+        }
+        let f = File { data: Box::new(data), page: 64 };
+        let got = f.read(50, 100).unwrap();
+        assert_eq!(got, (50..150u8).collect::<Vec<_>>());
+        // an address inside a checksum starts at the next page; past the end is an error
+        assert_eq!(f.read(61, 2).unwrap(), vec![60, 61]);
+        assert!(f.read(200, 100).is_err());
+    }
+
+    #[test]
     fn page_addresses_skip_crc() {
-        let f = File { data: vec![0; 4096], page: 1024 };
+        let f = File { data: Box::new(vec![0u8; 4096]), page: 1024 };
         assert_eq!(f.logical(1024), 1020);
         assert_eq!(f.advance(1000, 30), 1024 + 10);
         assert_eq!(f.advance(48, 0), 48);

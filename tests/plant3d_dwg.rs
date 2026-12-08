@@ -269,8 +269,9 @@ fn handle_stream_relative_references() {
     assert_eq!(plant3d::class_label("ACPPWIDGET"), "Widget");
 }
 
-/// The Plant 3D SampleProject (if it exists on the machine): piping and equipment placed, no warnings.
+/// The Plant 3D SampleProject: piping and equipment placed, no warnings.
 #[test]
+#[ignore = "needs Documents/SampleProject (Plant 3D) and OpenCascade: cargo test -- --ignored"]
 fn sample_project_plant3d() {
     let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) else { return };
     let dir = std::path::PathBuf::from(home).join("Documents").join("SampleProject").join("Plant_3D_Models");
@@ -279,10 +280,7 @@ fn sample_project_plant3d() {
         ("Area_6/6-B-1000_Equip.dwg", 79, &["Equipment", "Structure Beam"][..]),
     ] {
         let p = dir.join(file);
-        if !p.is_file() || !occt::BUILT_WITH_OCCT {
-            eprintln!("skipping {} (sample or OpenCascade missing)", p.display());
-            continue;
-        }
+        assert!(p.is_file() && occt::BUILT_WITH_OCCT, "{} or OpenCascade missing", p.display());
         let m = formats::convert_dwg_native(&p.to_string_lossy(), &|_, _| {}, None).unwrap_or_else(|e| panic!("{file}: {e}"));
         let n = m.elements.iter().filter(|e| e.props.iter().any(|q| q.name == "Entity" && q.value.starts_with("ACPP"))).count();
         assert!(n >= min_objects, "{file}: {n} Plant 3D elements");
@@ -294,9 +292,7 @@ fn sample_project_plant3d() {
     // the large files that acadrust does not read strictly: re-read in recovery mode
     for (file, min_objects) in [("Area_1/1-PE-001.dwg", 1500), ("Area_6/6-B-1000_Piping.dwg", 2700)] {
         let p = dir.join(file);
-        if !p.is_file() || !occt::BUILT_WITH_OCCT {
-            continue;
-        }
+        assert!(p.is_file() && occt::BUILT_WITH_OCCT, "{} or OpenCascade missing", p.display());
         let m = formats::convert_dwg_native(&p.to_string_lossy(), &|_, _| {}, None).unwrap_or_else(|e| panic!("{file}: {e}"));
         let n = m.elements.iter().filter(|e| e.props.iter().any(|q| q.name == "Entity" && q.value.starts_with("ACPP"))).count();
         assert!(n >= min_objects, "{file}: {n} Plant 3D elements");

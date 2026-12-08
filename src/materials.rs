@@ -672,7 +672,7 @@ pub fn import_pbr(path: &str, dest_root: &std::path::Path) -> Result<Material, S
             }
         }
     } else {
-        let zip = crate::fcstd::Zip::parse(std::fs::read(path).map_err(|e| format!("Cannot read {path}: {e}"))?).map_err(|_| format!("{} is not a ZIP archive (or it is damaged).", crate::file_name(path)))?;
+        let zip = crate::zip::Archive::parse(std::fs::read(path).map_err(|e| format!("Cannot read {path}: {e}"))?).map_err(|_| format!("{} is not a ZIP archive (or it is damaged).", crate::file_name(path)))?;
         let names: Vec<String> = zip.names().filter(|n| is_image(n) && !n.starts_with("__MACOSX")).cloned().collect();
         let mut unsupported = 0;
         for n in names {

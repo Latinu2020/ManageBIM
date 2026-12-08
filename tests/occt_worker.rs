@@ -341,3 +341,61 @@ fn a_worker_that_crashes_on_a_solid_costs_that_solid_only() {
     let again = with_worker(None, None, || formats::convert_dwg_native(&s, &|_, _| {}, None).unwrap()).unwrap();
     assert_eq!(again.elements.iter().filter(|e| e.ifc_type == "3D Solid").count(), 16);
 }
+
+// ------------------------------------------------------------------ one worker for several files; a parent that dies
+
+#[test]
+fn one_session_reads_several_files_with_the_same_worker() {
+    let p = fixture("asm.step");
+    // the fault crashes a worker on its 2nd request: only a reused worker ever gets one
+    let Some((first, second, third)) = with_worker(Some("crash_nth:2"), None, || {
+        let mut s = occt_worker::Session::default();
+        let mut go = || s.load(&p, occt::CadKind::Step, Default::default(), &|_, _| {});
+        (go(), go(), go())
+    }) else {
+        return;
+    };
+    assert!(first.is_ok(), "the first file");
+    assert!(second.is_err(), "the second one reached the same worker");
+    assert!(third.is_ok(), "a new worker after the crash");
+}
+
+/// Not a test of its own: the "application" that `the_worker_dies_with_its_parent` kills.
+#[test]
+#[ignore = "helper process of the_worker_dies_with_its_parent"]
+fn parent_with_a_busy_worker() {
+    if std::env::var_os("MB_PARENT_HELPER").is_some() {
+        let _ = occt::load(&fixture("asm.step"), occt::CadKind::Step, Default::default(), &|_, _| {});
+    }
+}
+
+#[test]
+fn the_worker_dies_with_its_parent() {
+    if !cfg!(windows) {
+        return;
+    }
+    let Some((before, during, after)) = with_worker(Some("hang"), None, || {
+        let before = workers_running();
+        let mut parent = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "parent_with_a_busy_worker", "--ignored"])
+            .env("MB_PARENT_HELPER", "1")
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let t0 = std::time::Instant::now();
+        let mut during = before;
+        while during <= before && t0.elapsed().as_secs() < 30 {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            during = workers_running();
+        }
+        // as from Task Manager: nothing in the parent gets to clean up
+        parent.kill().unwrap();
+        parent.wait().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(1000));
+        (before, during, workers_running())
+    }) else {
+        return;
+    };
+    assert!(during > before, "the helper did not start a worker");
+    assert_eq!(after, before, "the worker outlived the process that started it");
+}

@@ -3,6 +3,15 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## 0.31.0-rc4 - 2026-12-08
+
+Fourth release candidate of 0.31.0 (test build). Fixes and maintenance from the audit:
+- **`.bimd` saving, fixed (data loss).** The window opens and publishes `.bimd` files in the background, with code that had drifted from the tested one: after opening a `.bimd`, **Save wrote into the unpacked copy** under `%LOCALAPPDATA%\ManageBIM\Published`, not into the file; a publish that ended after the project was closed made its file the Save target of the next project; and **Save and close** closed the window before the file was written. One code path now serves both, and the window waits for a running publish (it stays open if the publish fails).
+- **Large files.** `.bimd` is written and read entry by entry instead of being assembled in memory; E57 is read section by section instead of being copied whole into memory first; a FreeCAD document uses one OpenCascade process for all its objects instead of one per object.
+- **One of each.** One ZIP reader / writer (`src/zip.rs`), one STEP text writer (a line break in a converted ifcXML / ifcJSON text is kept; the IFC export now keeps it too instead of writing a space), one colour table for the 2D window and the 3D view (**drawing colours look different in 3D**: now the AutoCAD ones, e.g. colour 2 is pure yellow instead of a softer one; colour 7 stays a light grey), one CAD text routine (rotated texts in the 2D window are no longer a line off), one XML escape, one `curl` runner.
+- **Tests and measurements.** New: the OpenCascade worker dies with its parent process, Cancel ends the Navisworks converter, benchmarks for opening a DWG (`examples/dwg_open_bench.rs`) and for drawing texts in 3D. The three tests that passed silently without their sample files are now ignored by default and fail if run without them.
+- The developer tools are no longer built with the application; THIRD_PARTY.md is complete.
+
 ## 0.31.0-rc3 - 2026-12-08
 
 Third release candidate of 0.31.0 (pre-release). Maintenance from the audit:

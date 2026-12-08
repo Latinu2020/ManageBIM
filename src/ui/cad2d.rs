@@ -252,19 +252,7 @@ impl App {
                 if !area.expand(200.0).contains(pos) {
                     continue;
                 }
-                let galley = painter.layout_no_wrap(
-                    t.text.lines().next().unwrap_or("").to_string(),
-                    FontId::proportional(px.min(200.0)),
-                    invert(t.rgb),
-                );
-                let anchor = pos - egui::vec2(0.0, galley.size().y);
-                if t.rot.abs() > 1e-3 {
-                    painter.add(
-                        egui::epaint::TextShape::new(pos, galley, invert(t.rgb)).with_angle(-t.rot),
-                    );
-                } else {
-                    painter.galley(anchor, galley, invert(t.rgb));
-                }
+                super::drawing_text(&painter, pos, px.min(200.0), -t.rot, &t.text, invert(t.rgb));
                 n += 1;
                 if n > 4000 {
                     break;

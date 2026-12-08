@@ -1599,7 +1599,10 @@ OS: {} {}
         let tmp = std::env::temp_dir().join(format!("mb_publish_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
-        let mut zip = crate::markup::Zip::default();
+        // written next to the target as it is built: only one model at a time is in memory
+        let part = PartFile(format!("{path}.part"));
+        let file = std::fs::File::create(&part.0).map_err(|e| format!("Cannot write {path}: {e}"))?;
+        let mut zip = crate::zip::Writer::new(std::io::BufWriter::new(file));
         let mut pf: ProjectFile = serde_json::from_str(&pf_json).map_err(|e| e.to_string())?;
         pf.models_rel = Vec::new();
         let mut total: u64 = 0;
@@ -1647,7 +1650,7 @@ OS: {} {}
         // everything the project reads from other files goes into the package: the 2D drawings (overlay) and the textures
         // of the materials used - on another PC the original path does not exist
         let mut embedded: HashMap<String, String> = HashMap::new();
-        let mut embed = |zip: &mut crate::markup::Zip, total: &mut u64, dir: &str, src: &str| -> Option<String> {
+        let mut embed = |zip: &mut crate::zip::Writer<std::io::BufWriter<std::fs::File>>, total: &mut u64, dir: &str, src: &str| -> Option<String> {
             if src.trim().is_empty() {
                 return None;
             }
@@ -1681,18 +1684,16 @@ OS: {} {}
         progress(0.9, "Finalizing package");
         let json = serde_json::to_string_pretty(&pf).map_err(|e| e.to_string())?;
         zip.add("project.bimr", json.as_bytes());
-        let bytes = zip.finish();
-        let part = format!("{path}.part");
-        std::fs::write(&part, &bytes).map_err(|e| format!("Cannot write {path}: {e}"))?;
-        std::fs::rename(&part, &path).map_err(|e| format!("Cannot write {path}: {e}"))?;
-        Ok(format!("Published {} ({n} models, {:.1} MB)", crate::file_name(&path), bytes.len() as f64 / 1e6))
+        let (file, size) = zip.finish_into().map_err(|e| format!("Cannot write {path}: {e}"))?;
+        drop(file);
+        std::fs::rename(&part.0, &path).map_err(|e| format!("Cannot write {path}: {e}"))?;
+        Ok(format!("Published {} ({n} models, {:.1} MB)", crate::file_name(&path), size as f64 / 1e6))
     }
 
     /// Unpacks a .bimd into %LOCALAPPDATA%\ManageBIM\Published\<name> and returns the project.bimr in it.
     fn open_bimd_with_progress(path: &str, progress: &dyn Fn(f32, &str)) -> Result<String, String> {
         progress(0.1, "Reading .bimd archive");
-        let data = std::fs::read(path).map_err(|e| format!("Cannot read {path}: {e}"))?;
-        let zip = crate::fcstd::Zip::parse(data).map_err(|_| format!("{} is not a valid .bimd file.", crate::file_name(path)))?;
+        let zip = crate::zip::Archive::open(path).map_err(|e| if e.starts_with("Cannot read") { e } else { format!("{} is not a valid .bimd file.", crate::file_name(path)) })?;
         let stamp = std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
         let stem = std::path::Path::new(path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "project".into());
         let dir = published_dir().ok_or("LOCALAPPDATA not set")?.join(format!("{stem}-{stamp}"));
@@ -1740,5 +1741,14 @@ OS: {} {}
         let bimr = dir.join("project.bimr");
         std::fs::write(&bimr, serde_json::to_string_pretty(&pf).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         Ok(bimr.to_string_lossy().to_string())
+    }
+}
+
+/// The half-written archive: removed unless it was renamed to the real file.
+struct PartFile(String);
+
+impl Drop for PartFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
     }
 }

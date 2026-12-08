@@ -144,86 +144,6 @@ pub fn esc(s: &str) -> String {
     crate::xml::escape(s)
 }
 
-// ---------------------------------------------------------------------------- zip
-fn crc32(data: &[u8]) -> u32 {
-    let mut table = [0u32; 256];
-    for i in 0..256u32 {
-        let mut c = i;
-        for _ in 0..8 {
-            c = if c & 1 != 0 { 0xEDB88320 ^ (c >> 1) } else { c >> 1 };
-        }
-        table[i as usize] = c;
-    }
-    let mut c = 0xFFFF_FFFFu32;
-    for &b in data {
-        c = table[((c ^ b as u32) & 0xff) as usize] ^ (c >> 8);
-    }
-    c ^ 0xFFFF_FFFF
-}
-
-#[derive(Default)]
-pub struct Zip {
-    out: Vec<u8>,
-    central: Vec<u8>,
-    n: u16,
-}
-
-impl Zip {
-    pub fn add(&mut self, name: &str, data: &[u8]) {
-        let crc = crc32(data);
-        let comp = miniz_oxide::deflate::compress_to_vec(data, 6);
-        let (method, body): (u16, &[u8]) = if comp.len() < data.len() { (8, &comp) } else { (0, data) };
-        let off = self.out.len() as u32;
-        let nb = name.as_bytes();
-        let le16 = |v: u16| v.to_le_bytes();
-        let le32 = |v: u32| v.to_le_bytes();
-        // local header
-        self.out.extend_from_slice(&le32(0x04034b50));
-        self.out.extend_from_slice(&le16(20));
-        self.out.extend_from_slice(&le16(0x0800)); // UTF-8 names
-        self.out.extend_from_slice(&le16(method));
-        self.out.extend_from_slice(&le16(0));
-        self.out.extend_from_slice(&le16(0x5821));
-        self.out.extend_from_slice(&le32(crc));
-        self.out.extend_from_slice(&le32(body.len() as u32));
-        self.out.extend_from_slice(&le32(data.len() as u32));
-        self.out.extend_from_slice(&le16(nb.len() as u16));
-        self.out.extend_from_slice(&le16(0));
-        self.out.extend_from_slice(nb);
-        self.out.extend_from_slice(body);
-        // central directory
-        let c = &mut self.central;
-        c.extend_from_slice(&le32(0x02014b50));
-        c.extend_from_slice(&le16(20));
-        c.extend_from_slice(&le16(20));
-        c.extend_from_slice(&le16(0x0800));
-        c.extend_from_slice(&le16(method));
-        c.extend_from_slice(&le16(0));
-        c.extend_from_slice(&le16(0x5821));
-        c.extend_from_slice(&le32(crc));
-        c.extend_from_slice(&le32(body.len() as u32));
-        c.extend_from_slice(&le32(data.len() as u32));
-        c.extend_from_slice(&le16(nb.len() as u16));
-        c.extend_from_slice(&[0; 12]);
-        c.extend_from_slice(&le32(off));
-        c.extend_from_slice(nb);
-        self.n += 1;
-    }
-    pub fn finish(mut self) -> Vec<u8> {
-        let cd_off = self.out.len() as u32;
-        let cd_len = self.central.len() as u32;
-        self.out.extend_from_slice(&self.central);
-        self.out.extend_from_slice(&0x06054b50u32.to_le_bytes());
-        self.out.extend_from_slice(&[0; 4]);
-        self.out.extend_from_slice(&self.n.to_le_bytes());
-        self.out.extend_from_slice(&self.n.to_le_bytes());
-        self.out.extend_from_slice(&cd_len.to_le_bytes());
-        self.out.extend_from_slice(&cd_off.to_le_bytes());
-        self.out.extend_from_slice(&[0; 2]);
-        self.out
-    }
-}
-
 // ---------------------------------------------------------------------------- HTML
 pub fn html_report(project: &str, items: &[ReportItem]) -> String {
     use base64::Engine;
@@ -347,7 +267,7 @@ pub fn xlsx_report(project: &str, items: &[ReportItem], thumbs: &[(Vec<u8>, u32,
 
     let mut drawing = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
     let mut drels = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
-    let mut zip = Zip::default();
+    let mut zip = crate::zip::Writer::default();
     let mut id = 0;
     for (k, t) in thumbs.iter().enumerate() {
         if t.0.is_empty() {
@@ -405,7 +325,7 @@ pub fn bcf_zip(project: &str, items: &[ReportItem]) -> Vec<u8> {
 /// BCF 2.1 or 3.0 export. In 3.0 the comments live inside `<Topic>`.
 pub fn bcf_zip_version(project: &str, items: &[ReportItem], version: u8) -> Vec<u8> {
     let ver = if version == 3 { "3.0" } else { "2.1" };
-    let mut z = Zip::default();
+    let mut z = crate::zip::Writer::default();
     z.add("bcf.version", format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Version VersionId=\"{ver}\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><DetailedVersion>{ver}</DetailedVersion></Version>").as_bytes());
     z.add("project.bcfp", format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ProjectExtension xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><Project ProjectId=\"{}\"><Name>{}</Name></Project><ExtensionSchema></ExtensionSchema></ProjectExtension>", new_guid(), esc(project)).as_bytes());
     for it in items {
@@ -1071,7 +991,7 @@ fn bcf_xyz(s: &str, name: &str) -> Option<[f64; 3]> {
 
 /// Reads a .bcf / .bcfzip file (BCF 2.1 or 3.0): topics, comments, camera, selected components.
 pub fn parse_bcf(data: Vec<u8>) -> Result<Vec<BcfTopic>, String> {
-    let zip = crate::fcstd::Zip::parse(data).map_err(|_| "Not a BCF file (ZIP archive expected).".to_string())?;
+    let zip = crate::zip::Archive::parse(data).map_err(|_| "Not a BCF file (ZIP archive expected).".to_string())?;
     let names: Vec<String> = zip.names().cloned().collect();
     let mut out = Vec::new();
     for mk in names.iter().filter(|n| n.to_lowercase().ends_with("markup.bcf")) {

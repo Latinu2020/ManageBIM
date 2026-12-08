@@ -1,7 +1,8 @@
 //! The project Dashboard: the summary of the models, clashes, issues, checks and the rest
 //! of the data, shown in a window (ui/dashboard.rs) and exported as a PDF (A4) or Word (.docx) report.
 
-use crate::markup::{esc, Zip};
+use crate::markup::esc;
+use crate::zip::Writer as Zip;
 
 /// JPEG image: the bytes, the width, the height
 pub type Jpeg = (Vec<u8>, u32, u32);
@@ -1355,7 +1356,7 @@ mod tests {
         assert!(pdf.contains("(Weekly coordination)") && pdf.contains("(Acme Engineering)") && pdf.contains("(Confidential - contract 42)"));
         assert!(pdf.contains("0.784 0.118 0.157 rg"), "the accent colour is used");
         let d = docx_with(&s, &t);
-        let z = crate::fcstd::Zip::parse(d).expect("zip");
+        let z = crate::zip::Archive::parse(d).expect("zip");
         let doc = String::from_utf8(z.read("word/document.xml").unwrap()).unwrap();
         let st = String::from_utf8(z.read("word/styles.xml").unwrap()).unwrap();
         assert!(doc.find(">Models<").unwrap() < doc.find(">Clash Detective<").unwrap());
@@ -1396,7 +1397,7 @@ mod tests {
         assert_eq!(pdf.matches("/Lg Do").count(), pages, "the logo on every page");
         assert_eq!(pdf.matches("/Subtype /Image /Width 4 /Height 2").count(), 1, "the logo is stored once");
         let d = docx_with(&tests_sample(), &t);
-        let z = crate::fcstd::Zip::parse(d).unwrap();
+        let z = crate::zip::Archive::parse(d).unwrap();
         assert!(z.read("word/media/clash1.jpeg").is_some());
         assert!(String::from_utf8(z.read("word/document.xml").unwrap()).unwrap().contains("name=\"Logo\""));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1410,7 +1411,7 @@ mod tests {
         assert!(t.starts_with("%PDF") && t.contains("Project dashboard") && t.contains("Structure vs HVAC"));
         let d = docx(&s);
         assert_eq!(&d[..2], b"PK");
-        let z = crate::fcstd::Zip::parse(d.clone()).expect("zip");
+        let z = crate::zip::Archive::parse(d.clone()).expect("zip");
         let doc = String::from_utf8(z.read("word/document.xml").expect("document")).unwrap();
         assert!(doc.contains("Structure vs HVAC") && doc.contains("Heading1"));
     }
