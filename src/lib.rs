@@ -74,6 +74,7 @@ pub mod sync;
 pub mod tables;
 pub mod timeline;
 pub mod web;
+pub mod xml;
 
 use model::{Model, RawModel};
 

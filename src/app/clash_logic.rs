@@ -520,7 +520,8 @@ impl App {
 
     pub fn clash_report_html(&self, t: usize) -> String {
         let test = &self.clash.tests[t];
-        let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        // shared XML/HTML escape (0b.4): also escapes `"` as &quot; - valid and identical in text content
+        let esc = crate::xml::escape;
         let mut h = String::new();
         h.push_str("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Clash report</title><style>");
         h.push_str("body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#222}table{border-collapse:collapse;width:100%;font-size:13px}th,td{border:1px solid #ccc;padding:5px 8px;text-align:left}th{background:#2d3e50;color:#fff}tr:nth-child(even){background:#f4f6f8}.s{font-weight:600}.sum span{display:inline-block;margin-right:18px}");

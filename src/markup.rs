@@ -141,7 +141,7 @@ pub struct ReportItem {
 }
 
 pub fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    crate::xml::escape(s)
 }
 
 // ---------------------------------------------------------------------------- zip
