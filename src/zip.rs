@@ -32,7 +32,10 @@ impl FileSource {
     pub fn open(path: &str) -> io::Result<FileSource> {
         let file = std::fs::File::open(path)?;
         let size = file.metadata()?.len();
-        Ok(FileSource { file: RefCell::new(file), size })
+        Ok(FileSource {
+            file: RefCell::new(file),
+            size,
+        })
     }
 }
 
@@ -53,13 +56,16 @@ impl Source for FileSource {
 }
 
 fn u16_at(b: &[u8], o: usize) -> Option<usize> {
-    b.get(o..o + 2).map(|s| u16::from_le_bytes([s[0], s[1]]) as usize)
+    b.get(o..o + 2)
+        .map(|s| u16::from_le_bytes([s[0], s[1]]) as usize)
 }
 pub(crate) fn u32_at(b: &[u8], o: usize) -> Option<usize> {
-    b.get(o..o + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize)
+    b.get(o..o + 4)
+        .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize)
 }
 fn u64_at(b: &[u8], o: usize) -> Option<usize> {
-    b.get(o..o + 8).map(|s| u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]) as usize)
+    b.get(o..o + 8)
+        .map(|s| u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]) as usize)
 }
 
 /// The entries of a ZIP archive (only what we need: stored + deflate, no encryption).
@@ -78,7 +84,9 @@ impl Archive<Vec<u8>> {
 
 impl Archive<FileSource> {
     pub fn open(path: &str) -> Result<Self, String> {
-        Archive::from_source(FileSource::open(path).map_err(|e| format!("Cannot read {path}: {e}"))?)
+        Archive::from_source(
+            FileSource::open(path).map_err(|e| format!("Cannot read {path}: {e}"))?,
+        )
     }
 }
 
@@ -88,16 +96,28 @@ impl<S: Source> Archive<S> {
         // End Of Central Directory: the last 22 bytes + a comment of at most 64 KB
         let min = src.size().saturating_sub(22 + 65535);
         let (eocd, mut count, mut p) = {
-            let tail = src.bytes(min, (src.size() - min) as usize).ok_or_else(bad)?;
-            let i = (0..tail.len().saturating_sub(21)).rev().find(|&i| tail[i..i + 4] == [0x50, 0x4b, 0x05, 0x06]).ok_or_else(bad)?;
-            (min + i as u64, u16_at(&tail, i + 10).ok_or_else(bad)?, u32_at(&tail, i + 16).ok_or_else(bad)?)
+            let tail = src
+                .bytes(min, (src.size() - min) as usize)
+                .ok_or_else(bad)?;
+            let i = (0..tail.len().saturating_sub(21))
+                .rev()
+                .find(|&i| tail[i..i + 4] == [0x50, 0x4b, 0x05, 0x06])
+                .ok_or_else(bad)?;
+            (
+                min + i as u64,
+                u16_at(&tail, i + 10).ok_or_else(bad)?,
+                u32_at(&tail, i + 16).ok_or_else(bad)?,
+            )
         };
         // ZIP64 (large archives, or written by some programs even when small): EOCD64 through the locator
         if (count == 0xFFFF || p == 0xFFFF_FFFF) && eocd >= 20 {
             let loc = src.bytes(eocd - 20, 20).ok_or_else(bad)?;
             if u32_at(&loc, 0) == Some(0x0706_4b50) {
                 let e64 = u64_at(&loc, 8).ok_or_else(bad)? as u64;
-                if let Some(r) = src.bytes(e64, 56).filter(|r| u32_at(r, 0) == Some(0x0606_4b50)) {
+                if let Some(r) = src
+                    .bytes(e64, 56)
+                    .filter(|r| u32_at(r, 0) == Some(0x0606_4b50))
+                {
                     count = u64_at(&r, 32).ok_or_else(bad)?;
                     p = u64_at(&r, 48).ok_or_else(bad)?;
                 }
@@ -115,15 +135,23 @@ impl<S: Source> Archive<S> {
                 let method = u16_at(&dir, p + 10).ok_or_else(bad)? as u16;
                 let mut csize = u32_at(&dir, p + 20).ok_or_else(bad)?;
                 let usize32 = u32_at(&dir, p + 24).ok_or_else(bad)?;
-                let (nl, el, cl) = (u16_at(&dir, p + 28).ok_or_else(bad)?, u16_at(&dir, p + 30).ok_or_else(bad)?, u16_at(&dir, p + 32).ok_or_else(bad)?);
+                let (nl, el, cl) = (
+                    u16_at(&dir, p + 28).ok_or_else(bad)?,
+                    u16_at(&dir, p + 30).ok_or_else(bad)?,
+                    u16_at(&dir, p + 32).ok_or_else(bad)?,
+                );
                 let mut local = u32_at(&dir, p + 42).ok_or_else(bad)?;
-                let name = String::from_utf8_lossy(dir.get(p + 46..p + 46 + nl).ok_or_else(bad)?).to_string();
+                let name = String::from_utf8_lossy(dir.get(p + 46..p + 46 + nl).ok_or_else(bad)?)
+                    .to_string();
                 // the ZIP64 extra field (0x0001): the 8-byte sizes / offset, only the ones marked 0xFFFFFFFF
                 if csize == 0xFFFF_FFFF || local == 0xFFFF_FFFF || usize32 == 0xFFFF_FFFF {
                     let mut x = p + 46 + nl;
                     let end = x + el;
                     while x + 4 <= end {
-                        let (id, len) = (u16_at(&dir, x).unwrap_or(0), u16_at(&dir, x + 2).unwrap_or(0));
+                        let (id, len) = (
+                            u16_at(&dir, x).unwrap_or(0),
+                            u16_at(&dir, x + 2).unwrap_or(0),
+                        );
                         if id == 1 {
                             let mut q = x + 4;
                             if usize32 == 0xFFFF_FFFF {
@@ -141,8 +169,14 @@ impl<S: Source> Archive<S> {
                         x += 4 + len;
                     }
                 }
-                if let Some(h) = src.bytes(local as u64, 30).filter(|h| u32_at(h, 0) == Some(0x0403_4b50)) {
-                    let (lnl, lel) = (u16_at(&h, 26).ok_or_else(bad)?, u16_at(&h, 28).ok_or_else(bad)?);
+                if let Some(h) = src
+                    .bytes(local as u64, 30)
+                    .filter(|h| u32_at(h, 0) == Some(0x0403_4b50))
+                {
+                    let (lnl, lel) = (
+                        u16_at(&h, 26).ok_or_else(bad)?,
+                        u16_at(&h, 28).ok_or_else(bad)?,
+                    );
                     entries.insert(name, (method, (local + 30 + lnl + lel) as u64, csize));
                 }
                 p += 46 + nl + el + cl;
@@ -166,7 +200,8 @@ impl<S: Source> Archive<S> {
     }
 
     pub fn text(&self, name: &str) -> Option<String> {
-        self.read(name).map(|b| String::from_utf8_lossy(&b).into_owned())
+        self.read(name)
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
     }
 }
 
@@ -175,7 +210,11 @@ fn crc32(data: &[u8]) -> u32 {
     for i in 0..256u32 {
         let mut c = i;
         for _ in 0..8 {
-            c = if c & 1 != 0 { 0xEDB88320 ^ (c >> 1) } else { c >> 1 };
+            c = if c & 1 != 0 {
+                0xEDB88320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
         }
         table[i as usize] = c;
     }
@@ -211,7 +250,13 @@ impl Writer<Vec<u8>> {
 
 impl<W: Write> Writer<W> {
     pub fn new(out: W) -> Self {
-        Writer { out, central: Vec::new(), n: 0, written: 0, error: None }
+        Writer {
+            out,
+            central: Vec::new(),
+            n: 0,
+            written: 0,
+            error: None,
+        }
     }
 
     fn put(&mut self, b: &[u8]) {
@@ -227,7 +272,11 @@ impl<W: Write> Writer<W> {
     pub fn add(&mut self, name: &str, data: &[u8]) {
         let crc = crc32(data);
         let comp = miniz_oxide::deflate::compress_to_vec(data, 6);
-        let (method, body): (u16, &[u8]) = if comp.len() < data.len() { (8, &comp) } else { (0, data) };
+        let (method, body): (u16, &[u8]) = if comp.len() < data.len() {
+            (8, &comp)
+        } else {
+            (0, data)
+        };
         let off = self.written as u32;
         let nb = name.as_bytes();
         let le16 = |v: u16| v.to_le_bytes();
@@ -339,7 +388,10 @@ mod tests {
     fn damaged_archives_are_refused_without_a_panic() {
         let bytes = sample();
         for cut in [0, 10, bytes.len() / 2, bytes.len() - 5] {
-            assert!(Archive::parse(bytes[..cut].to_vec()).is_err(), "cut at {cut}");
+            assert!(
+                Archive::parse(bytes[..cut].to_vec()).is_err(),
+                "cut at {cut}"
+            );
         }
     }
 }

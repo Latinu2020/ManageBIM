@@ -11,6 +11,7 @@ Fourth release candidate of 0.31.0 (test build). Fixes and maintenance from the 
 - **One of each.** One ZIP reader / writer (`src/zip.rs`), one STEP text writer (a line break in a converted ifcXML / ifcJSON text is kept; the IFC export now keeps it too instead of writing a space), one colour table for the 2D window and the 3D view (**drawing colours look different in 3D**: now the AutoCAD ones, e.g. colour 2 is pure yellow instead of a softer one; colour 7 stays a light grey), one CAD text routine (rotated texts in the 2D window are no longer a line off), one XML escape, one `curl` runner.
 - **Tests and measurements.** New: the OpenCascade worker dies with its parent process, Cancel ends the Navisworks converter, benchmarks for opening a DWG (`examples/dwg_open_bench.rs`) and for drawing texts in 3D. The three tests that passed silently without their sample files are now ignored by default and fail if run without them.
 - The developer tools are no longer built with the application; THIRD_PARTY.md is complete.
+- **Build and publishing.** CI no longer reports errors for runs that succeed (licence check moved to Linux, format report fixed, actions on Node 24) and tries the FreeBSD machine twice; a pre-push hook catches unformatted new files; a release is published with one command, `tools/release.ps1 -Publish`. New README.
 
 ## 0.31.0-rc3 - 2026-12-08
 

@@ -68,7 +68,33 @@ cargo build --release --target x86_64-pc-windows-gnu --bin ManageBIM --bin bimc-
 ```
 </details>
 
-**Continuous integration** — every push is built and tested on Windows, Linux and FreeBSD with [GitHub Actions](.github/workflows/build.yml), together with clippy and licence checks. A `v*` tag publishes the Windows setup, the Linux AppImage and the FreeBSD package to [Releases](https://github.com/Latinu2020/ManageBIM/releases).
+**Continuous integration** — every push to `main` and every pull request is built and tested on Windows, Linux and FreeBSD with [GitHub Actions](../.github/workflows/ci.yml), together with clippy, formatting and licence checks.
+
+To catch an unformatted new file before GitHub does, enable the repository's hook once per clone:
+
+```powershell
+git config core.hooksPath .githooks
+```
+
+## Publishing a release
+
+1. Set the version in `Cargo.toml`, `installers/setup/Cargo.toml` and `installers/user/install.ps1`, and add a `## <version>` section to `CHANGELOG.md` (it becomes the release notes).
+2. Merge the work into `main`.
+3. Check, without changing anything:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\release.ps1
+```
+
+4. Publish (creates the tag `v<version>` and pushes it):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Publish
+```
+
+GitHub then builds the Windows setup, the portable zip, the Linux AppImage and the FreeBSD package, writes the checksum and publishes them on [Releases](https://github.com/Latinu2020/ManageBIM/releases) (about an hour). Versions with `-rc` or `-beta` are published as *Pre-release*; the *Latest* release stays the last stable one.
+
+## Repository layout
 
 | Folder | Content |
 |---|---|
