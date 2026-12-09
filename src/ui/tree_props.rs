@@ -48,6 +48,10 @@ impl App {
                 }
             });
         };
+        // the files (models) whose items are all selected: Remove in the menu acts on all of them
+        let picked: Vec<usize> = self.loaded_models().filter(|(mi, m)| !m.elements.is_empty() && (0..m.elements.len() as u32).all(|e| self.selected.contains(&ElemId { m: *mi as u32, e }))).map(|(mi, _)| mi).collect();
+        let order: Vec<usize> = self.loaded_models().map(|(mi, _)| mi).collect();
+        let anchor_id = egui::Id::new("tree_model_anchor");
         for (mi, m) in self.loaded_models() {
             let Some(tree) = self.trees.get(mi).and_then(|t| t.as_ref()) else { continue };
             let mids: Vec<ElemId> = (0..m.elements.len() as u32).map(|e| ElemId { m: mi as u32, e }).collect();
@@ -61,7 +65,16 @@ impl App {
                     ui.painter().circle_filled(dr.center(), 4.5, Color32::from_rgb(mc[0], mc[1], mc[2]));
                     let r = ui.selectable_label(false, RichText::new(&m.name).strong());
                     if r.clicked() {
-                        acts.push(Action::Select(mids.clone(), ctrl));
+                        let anchor: Option<usize> = ui.ctx().data(|d| d.get_temp(anchor_id));
+                        let range = anchor.and_then(|a| Some((order.iter().position(|x| *x == a)?, order.iter().position(|x| *x == mi)?)));
+                        if let (true, Some((a, b))) = (ui.input(|i| i.modifiers.shift), range) {
+                            // Shift: every file between the last clicked one and this one
+                            let ids: Vec<ElemId> = order[a.min(b)..=a.max(b)].iter().filter_map(|k| self.models[*k].as_ref().map(|m| (0..m.elements.len() as u32).map(move |e| ElemId { m: *k as u32, e }))).flatten().collect();
+                            acts.push(Action::Select(ids, false));
+                        } else {
+                            acts.push(Action::Select(mids.clone(), ctrl));
+                            ui.ctx().data_mut(|d| d.insert_temp(anchor_id, mi));
+                        }
                     }
                     r.context_menu(|ui| {
                         if ui.button("Select").clicked() {
@@ -85,7 +98,12 @@ impl App {
                             ui.close_menu();
                         }
                         ui.separator();
-                        if ui.button("🗑 Remove model from project").on_hover_text("Closes this model in ManageBIM. The file on disk is not touched.").clicked() {
+                        if picked.len() > 1 && picked.contains(&mi) {
+                            if ui.button(format!("🗑 Remove {} selected models from project", picked.len())).on_hover_text("Closes the selected models in ManageBIM. The files on disk are not touched.").clicked() {
+                                acts.push(Action::RemoveModels(picked.clone()));
+                                ui.close_menu();
+                            }
+                        } else if ui.button("🗑 Remove model from project").on_hover_text("Closes this model in ManageBIM. The file on disk is not touched.").clicked() {
                             acts.push(Action::RemoveModel(mi));
                             ui.close_menu();
                         }

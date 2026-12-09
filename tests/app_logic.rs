@@ -555,3 +555,22 @@ fn point_cloud_contour_dots_in_the_2d_view() {
     let after = app.section_drawing().map(|d| d.0.iter().filter(|s| s.0 == "CLOUD").count()).unwrap_or(0);
     assert_eq!(after, 0);
 }
+
+/// Several files picked in the tree are removed together (one action), the others stay.
+#[test]
+fn remove_several_models_at_once() {
+    use bimrust::app::Action;
+    use bimrust::model::{RawElement, RawModel};
+    let mk = |name: &str| {
+        let raw = RawModel { lines: None, elements: vec![RawElement { name: "E".into(), ifc_type: "Wall".into(), guid: String::new(), storey: String::new(), props: vec![], tris: vec![], colors: vec![], default_hidden: false }], info: vec![], warnings: vec![] };
+        Arc::new(bimrust::build_model(raw, name, glam::DVec3::ZERO))
+    };
+    let mut app = App::new(vec![]);
+    for n in ["a.ifc", "b.ifc", "c.ifc"] {
+        app.models.push(Some(mk(n)));
+        app.trees.push(None);
+    }
+    app.apply(Action::RemoveModels(vec![0, 2]));
+    let left: Vec<String> = app.loaded_models().map(|(_, m)| m.name.clone()).collect();
+    assert_eq!(left, vec!["b.ifc".to_string()]);
+}

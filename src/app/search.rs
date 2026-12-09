@@ -284,6 +284,16 @@ impl App {
                 self.refresh_caches();
                 self.toast(format!("Removed from the project: {name} (the file is not deleted)."));
             }
+            Action::RemoveModels(slots) => {
+                for slot in &slots {
+                    self.remove_model(*slot);
+                }
+                self.hist.clear();
+                self.hist_pos = 0;
+                self.hist_sig = 0;
+                self.refresh_caches();
+                self.toast(format!("Removed {} models from the project (the files are not deleted).", slots.len()));
+            }
             Action::FocusClash(t, r) => self.apply(Action::FocusClashes(t, vec![r])),
             Action::FocusClashes(t, rs) => {
                 let Some(test) = self.clash.tests.get(t) else { return };

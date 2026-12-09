@@ -379,6 +379,7 @@ pub enum Action {
     FocusClashes(usize, Vec<usize>),
     /// removes the model (the slot) from the project; the file on disk stays untouched
     RemoveModel(usize),
+    RemoveModels(Vec<usize>),
 }
 
 /// A grid import waiting for confirmation: (file, (layer, count) rows, chosen layer).
