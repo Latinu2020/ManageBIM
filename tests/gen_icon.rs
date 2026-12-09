@@ -3,7 +3,7 @@
 include!("../tools/util/icon_gen.rs");
 
 #[test]
-#[ignore]
+#[ignore = "writes the Linux icon, run on demand"]
 fn write_linux_icon() {
     let n = 256u32;
     let rgba = icon_rgba(n);

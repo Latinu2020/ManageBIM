@@ -155,7 +155,9 @@ impl App {
             Purpose::PublishBimd => {
                 self.publish_bimd_bg(&path);
             }
-            Purpose::SaveProject => self.save_project(&path),
+            Purpose::SaveProject => {
+                self.save_project(&path);
+            }
             Purpose::ExportClashHtml => {
                 let c = self.clash_report_html(self.cur_test);
                 write(self, c, "HTML report");

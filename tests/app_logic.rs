@@ -574,3 +574,38 @@ fn remove_several_models_at_once() {
     let left: Vec<String> = app.loaded_models().map(|(_, m)| m.name.clone()).collect();
     assert_eq!(left, vec!["b.ifc".to_string()]);
 }
+
+/// Files picked in the tree: a click, Ctrl (adds and takes out), Shift (a range); their items follow.
+#[test]
+fn tree_files_are_picked_with_ctrl_and_shift() {
+    use bimrust::model::{ElemId, RawElement, RawModel};
+    let mut app = App::new(vec![]);
+    for n in 0..4 {
+        // the second file has no elements: it can be picked too
+        let elements = if n == 1 { vec![] } else { vec![RawElement { name: "E".into(), ifc_type: "Wall".into(), guid: String::new(), storey: String::new(), props: vec![], tris: vec![], colors: vec![], default_hidden: false }] };
+        let raw = RawModel { lines: None, elements, info: vec![], warnings: vec![] };
+        app.models.push(Some(Arc::new(bimrust::build_model(raw, &format!("{n}.ifc"), glam::DVec3::ZERO))));
+        app.trees.push(None);
+    }
+    let picked = |a: &App| a.picked_models.iter().copied().collect::<Vec<_>>();
+    app.pick_model(0, false, false);
+    app.pick_model(2, false, true);
+    assert_eq!(picked(&app), [0, 1, 2]);
+    assert_eq!(app.selected.len(), 2);
+    app.pick_model(2, true, false);
+    assert_eq!(picked(&app), [0, 1]);
+    assert!(!app.selected.contains(&ElemId { m: 2, e: 0 }), "Ctrl takes it out again");
+    app.pick_model(3, true, false);
+    assert_eq!(picked(&app), [0, 1, 3]);
+    app.remove_model(3);
+    assert_eq!(picked(&app), [0, 1]);
+    app.pick_model(2, false, false);
+    assert_eq!(picked(&app), [2]);
+    assert_eq!(app.selected.len(), 1);
+    // Esc, or selecting something else: no longer a choice of files
+    app.clear_selection();
+    assert!(picked(&app).is_empty());
+    app.pick_model(2, false, false);
+    app.apply(bimrust::app::Action::Select(vec![ElemId { m: 0, e: 0 }], false));
+    assert!(picked(&app).is_empty());
+}

@@ -377,9 +377,10 @@ pub enum Action {
     Focus(Vec<ElemId>),
     FocusClash(usize, usize),
     FocusClashes(usize, Vec<usize>),
-    /// removes the model (the slot) from the project; the file on disk stays untouched
-    RemoveModel(usize),
+    /// removes the models (the slots) from the project; the files on disk stay untouched
     RemoveModels(Vec<usize>),
+    /// a click on a file in the Selection Tree: (slot, Ctrl, Shift)
+    PickModel(usize, bool, bool),
 }
 
 /// A grid import waiting for confirmation: (file, (layer, count) rows, chosen layer).
@@ -851,6 +852,12 @@ pub struct App {
     pub reloading: HashMap<usize, Arc<Model>>,
     /// Refresh: the slots whose files changed on disk since loading
     pub changed_files: BTreeSet<usize>,
+    /// the models of the open project that are not loaded (file not found, unreadable, cancelled): their paths
+    /// (full, relative to the project) are kept, so that a save does not drop them from the project
+    pub missing: HashMap<usize, (String, String)>,
+    /// the files (slots) picked in the Selection Tree and the last one clicked (for Shift)
+    pub picked_models: BTreeSet<usize>,
+    pub pick_anchor: Option<usize>,
     pub last_file_check: Instant,
     /// the look last sent to the GPU, per slot (incremental color update)
     pub looks: HashMap<usize, Vec<Look>>,
@@ -1231,6 +1238,9 @@ impl App {
             file_stamps: HashMap::new(),
             reloading: HashMap::new(),
             changed_files: BTreeSet::new(),
+            missing: HashMap::new(),
+            picked_models: BTreeSet::new(),
+            pick_anchor: None,
             last_file_check: Instant::now(),
             looks: HashMap::new(),
             profile: Default::default(),
@@ -1905,9 +1915,46 @@ pub fn published_dir() -> Option<std::path::PathBuf> {
 }
 
 /// Where the .bimd it replaces is kept when a project is saved: the application's folder, so that nothing is left
-/// beside the user's own files.
+/// beside the user's own files. The name carries a hash of the full path: files with the same name in two folders
+/// have a copy each.
 pub fn bimd_backup(path: &str) -> Option<std::path::PathBuf> {
-    crate::formats::data_root().map(|d| d.join("ManageBIM").join("Backups").join(format!("{}.bak", crate::file_name(path))))
+    use std::hash::{Hash, Hasher};
+    let full = std::path::absolute(path).unwrap_or_else(|_| path.into()).to_string_lossy().to_string();
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    if cfg!(windows) { full.to_lowercase() } else { full }.hash(&mut h);
+    crate::formats::data_root().map(|d| d.join("ManageBIM").join("Backups").join(format!("{}.{:016x}.bak", crate::file_name(path), h.finish())))
+}
+
+/// Deletes the copies older than 30 days, so that they do not fill the disk.
+pub fn prune_backups(dir: &std::path::Path) {
+    for f in std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "bak")) {
+        let age = std::fs::metadata(&f).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+        if age.is_some_and(|a| a.as_secs() > 30 * 86_400) {
+            let _ = std::fs::remove_file(&f);
+        }
+    }
+}
+
+/// Puts `new` in the place of `path`, keeping the file that was there as `backup`. Nothing is replaced when the copy
+/// cannot be made, and the old file is put back when the new one cannot take its place.
+pub fn replace_keeping_backup(new: &std::path::Path, path: &std::path::Path, backup: &std::path::Path) -> Result<(), String> {
+    if path.is_file() {
+        // a move; a copy when the backup is on another disk
+        backup
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|_| std::fs::rename(path, backup).or_else(|_| std::fs::copy(path, backup).map(|_| ())))
+            .map_err(|e| format!("Not saved: the previous version of {} could not be kept in {}: {e}", path.display(), backup.display()))?;
+        if let Err(e) = std::fs::rename(new, path) {
+            let back = path.is_file() || std::fs::rename(backup, path).is_ok();
+            let kept = if back { String::new() } else { format!(" (the previous file is {})", backup.display()) };
+            return Err(format!("Cannot write {}: {e}{kept}", path.display()));
+        }
+        // a move keeps the date of the file: the age of a copy counts from now (`prune_backups`)
+        let _ = std::fs::File::options().write(true).open(backup).and_then(|f| f.set_modified(std::time::SystemTime::now()));
+        return Ok(());
+    }
+    std::fs::rename(new, path).map_err(|e| format!("Cannot write {}: {e}", path.display()))
 }
 
 impl App {

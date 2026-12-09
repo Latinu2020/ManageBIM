@@ -1421,7 +1421,7 @@ mod tests {
 mod preview {
     /// manual: MB_DASH_OUT=<folder> [MB_DASH_LOGO=<png>] cargo test --lib dashboard_preview -- --ignored
     #[test]
-    #[ignore]
+    #[ignore = "manual preview, needs MB_DASH_OUT"]
     fn dashboard_preview() {
         let Some(dir) = std::env::var_os("MB_DASH_OUT") else { return };
         let dir = std::path::PathBuf::from(dir);

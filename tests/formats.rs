@@ -327,7 +327,7 @@ fn e57_point_cloud_reads_scans_points_and_colours() {
 
 /// The per-stage times when loading a large DWG (run manually): MB_PROFILE_FILE=cale cargo test --release --test formats profile_load -- --ignored --nocapture
 #[test]
-#[ignore]
+#[ignore = "manual profile, needs MB_PROFILE_FILE"]
 fn profile_load() {
     let Ok(p) = std::env::var("MB_PROFILE_FILE") else { return };
     let t0 = std::time::Instant::now();

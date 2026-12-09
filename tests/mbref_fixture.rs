@@ -4,7 +4,7 @@
 use bimrust::*;
 
 #[test]
-#[ignore]
+#[ignore = "regenerates a fixture file, run on demand"]
 fn write_reference_fixture() {
     let raw = load_any("tests/data/wall_opening.ifc", &|_, _| {}, None).expect("test IFC");
     let model = build_model(raw, "tests/data/wall_opening.ifc", glam::DVec3::ZERO);

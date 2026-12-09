@@ -188,7 +188,7 @@ fn web_viewer_carries_the_issues_and_reads_the_site_notes_back() {
 /// The markups of the first issue are placed around element 10, projected with the camera math of ManageBIM, so in the
 /// browser the cloud must surround the highlighted element.
 #[test]
-#[ignore]
+#[ignore = "manual export, to check in a browser"]
 fn export_sample_web_viewer_with_issues() {
     use bimrust::markup::{RedKind, Redline};
     let p = "samples/Block_A_Architecture_Structure.ifc";
@@ -271,7 +271,7 @@ fn export_sample_web_viewer_with_issues() {
 
 /// exports the sample model as a web viewer (run manually: --ignored), for checking in a browser
 #[test]
-#[ignore]
+#[ignore = "manual export, to check in a browser"]
 fn export_sample_web_viewer() {
     // the .bimc cache (with the window openings already cut), if it exists; otherwise the IFC
     let p = "samples/Block_A_Architecture_Structure.ifc";
@@ -532,7 +532,7 @@ fn dwg_export_texts_on_layer_and_grids() {
 
 /// presentation PDF sheet (run manually: MB_SHEET_IMG=imagine.png ... --ignored)
 #[test]
-#[ignore]
+#[ignore = "manual export, needs MB_SHEET_IMG"]
 fn export_demo_sheet() {
     use bimrust::markup::{Issue, ReportItem, VpComment};
     let Ok(img) = std::env::var("MB_SHEET_IMG") else { return };

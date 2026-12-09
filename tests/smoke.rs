@@ -159,7 +159,7 @@ fn demo_project_end_to_end() {
 
 /// Preview (manual): the full plan of the demo project as DXF + SVG in target/ (cargo test -- --ignored plan_preview).
 #[test]
-#[ignore]
+#[ignore = "manual preview, writes files in target"]
 fn plan_preview() {
     let root = std::env::temp_dir().join(format!("mb_prev_{}", std::process::id()));
     std::fs::create_dir_all(root.join("a")).unwrap();
@@ -239,7 +239,7 @@ fn plan_preview() {
 /// Preview (manual): demo project with a level section and a low sun, for checking the shadows
 /// (cargo test -- --ignored shadow_preview_project; MB_OUT = the .bimr path).
 #[test]
-#[ignore]
+#[ignore = "manual preview, needs MB_OUT"]
 fn shadow_preview_project() {
     let out = std::env::var("MB_OUT").expect("MB_OUT");
     let root = std::env::temp_dir().join(format!("mb_sh_{}", std::process::id()));

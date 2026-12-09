@@ -189,6 +189,11 @@ fn respond(s: &mut TcpStream, code: u16, reason: &str, ctype: &str, body: &[u8],
     s.flush()
 }
 
+/// A web page of this computer: the whole host, with or without a port ("http://localhost.other.com" is another site).
+fn local_origin(o: &str) -> bool {
+    ["http://127.0.0.1", "http://localhost", "http://[::1]"].iter().any(|h| o.strip_prefix(h).is_some_and(|rest| rest.is_empty() || rest.starts_with(':')))
+}
+
 fn handle_conn(s: TcpStream, token: &str, tx: &Sender<Call>, wake: &dyn Fn(), rq: &AtomicUsize, cl: &std::sync::Mutex<String>) {
     let _ = s.set_nonblocking(false);
     let _ = s.set_read_timeout(Some(Duration::from_secs(120)));
@@ -201,8 +206,7 @@ fn handle_conn(s: TcpStream, token: &str, tx: &Sender<Call>, wake: &dyn Fn(), rq
         let keep = !req.header("connection").map(|c| c.eq_ignore_ascii_case("close")).unwrap_or(false);
         // DNS rebinding protection: a web page cannot talk to the server
         if let Some(o) = req.header("origin") {
-            let ok = o.starts_with("http://127.0.0.1") || o.starts_with("http://localhost") || o.starts_with("http://[::1]");
-            if !ok {
+            if !local_origin(o) {
                 let _ = respond(&mut w, 403, "Forbidden", "text/plain", b"origin not allowed", false);
                 return;
             }
@@ -703,6 +707,12 @@ pub fn cfg_vscode(port: u16, token: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_pages_of_this_computer_may_call() {
+        assert!(["http://localhost", "http://localhost:3000", "http://127.0.0.1:8080", "http://[::1]:80"].iter().all(|o| local_origin(o)));
+        assert!(!["http://localhost.other.com", "http://127.0.0.1.other.com", "http://localhost@other.com", "https://other.com", "null", ""].iter().any(|o| local_origin(o)));
+    }
 
     #[test]
     fn http_roundtrip() {

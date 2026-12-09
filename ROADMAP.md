@@ -7,11 +7,13 @@ Priorities change with user feedback: bug reports and requests are welcome in [G
 
 Nothing else comes before this list. 0.31.0 stays a release candidate until every box is ticked.
 
-**Bugs found in the review of 0.31.0-rc4** (read in the code, not yet reproduced). Each is fixed with a test that fails first.
+**Bugs found in the reviews of 0.31.0-rc4 and rc5.**
 
 - [x] **1. Saving while models load empties the `.bimd`.** Ctrl+S or *Save and close* before every model has loaded writes the file without the missing models, the viewpoints and the clash tests. Fix: refuse to save while loading, disable *Save and close*, keep the previous file as `.bimd.bak` (also covers a model that failed to load). `.bimr` has the same weakness (it does keep a `.bak`).
 - [x] **2. *Save and close* during a running publish loses the last changes.** The second save is ignored and the window closes after the older one. Fix: wait for the running publish, then save again; the same for "save first" before opening another project.
 - [x] **3. A slow `.bimd` open replaces a project opened in the meantime.** Fix: ignore an open job that is no longer current.
+- [ ] **4. Ctrl+S and other Save commands went around the guard of bug 1**; *Save and close* closed the window after a failed save; the kept `.bimd` could be overwritten or lost; a model that did not load was dropped from the project on save.
+- [ ] **5. The Linux test run fails, so rc4 has no AppImage.** Fixed in the test; to be confirmed by the next run on GitHub.
 
 **Checks on the installed application** (on the release candidate that contains the fixes)
 

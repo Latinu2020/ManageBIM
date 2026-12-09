@@ -5,11 +5,15 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## 0.31.0-rc5 - 2026-12-09
 
-Fifth release candidate of 0.31.0 (test build). Three `.bimd` bugs found in the review of rc4, each fixed with a test:
-- **Saving while models load no longer empties the `.bimd`.** Ctrl+S, Publish and *Save and close* are refused until every model and the project state (viewpoints, clash tests) have loaded; *Save and close* is greyed out meanwhile.
-- **The previous file is kept.** Before a `.bimd` is replaced, the old one is moved to `ManageBIM\Backups\<name>.bak` in the application data folder - nothing is left beside your files.
+Fifth release candidate of 0.31.0 (test build). Saving bugs found in the reviews of rc4, several files at once in the tree, and security updates:
+- **Saving while models load no longer empties the project** (`.bimd` and `.bimr`). Ctrl+S, the Save buttons, Publish and *Save and close* are refused until every model and the project state (viewpoints, clash tests) have loaded; *Save and close* is greyed out meanwhile.
+- **The previous file is kept.** Before a `.bimd` is replaced, the old one is moved to `ManageBIM\Backups` in the application data folder - nothing is left beside your files. If the copy cannot be made, nothing is replaced; copies older than 30 days are deleted.
 - **Save and close waits for a running publish**, then saves again, so the last changes are not lost; the same for "save first" before opening another project.
 - **A slow `.bimd` open no longer replaces a project opened in the meantime.**
+- **Ctrl+S in a `.bimd` project saves the `.bimd`** (it asked for a new `.bimr`), and after Save As the next Save goes into the new file. *Save and close* stays open when the file could not be written.
+- **A model that does not load is no longer dropped from the project on save** (a file not found, a network drive that is off). It is listed in the Project panel, where it can be removed; a `.bimd` is not published without it.
+- **Selection Tree**: several files are picked with Ctrl / Shift + click, shown as selected, and removed together from the right-click menu.
+- **Security**: SQLite (Plant 3D databases), `serde_json` and `url` updated for published vulnerabilities; the AI connection checks the whole address of a web page that calls it. Building needs Rust 1.89.
 
 ## 0.31.0-rc4 - 2026-12-08
 

@@ -229,7 +229,7 @@ fn corrupt_files_never_panic() {
 
 /// Reads one file given in MB_ONE (to get a backtrace of a failure found above).
 #[test]
-#[ignore]
+#[ignore = "manual, needs MB_ONE"]
 fn one_file() {
     let Some(p) = std::env::var_os("MB_ONE") else { return };
     let p = p.to_string_lossy().to_string();

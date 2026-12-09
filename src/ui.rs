@@ -727,10 +727,7 @@ impl App {
             self.refresh_models(ctrl);
         }
         if ctrl && s {
-            match self.project_path.clone() {
-                Some(p) => self.save_project(&p),
-                None => self.request_path(Purpose::SaveProject),
-            }
+            self.save_now();
         }
         // Ctrl+1..9: jump straight to the View Template with that number (like Navisworks Saved Views)
         if ctrl && !typing {
@@ -927,8 +924,11 @@ impl App {
     /// saved first when it has a file; without one, the same models are opened again.
     pub(super) fn restart_for_graphics(&mut self, ctx: &egui::Context, software: bool) {
         let mut args: Vec<String> = Vec::new();
-        if let Some(p) = self.project_path.clone() {
-            self.save_project(&p);
+        if let Some(p) = self.bimd_path.clone().or(self.project_path.clone()) {
+            // written to the end: the new window opens this file at once
+            if !(self.save_before_leaving() && self.wait_bimd_publish()) {
+                return;
+            }
             args.push(p);
         } else {
             args.extend(self.loaded_models().map(|(_, m)| m.path.clone()).filter(|p| std::path::Path::new(p).is_file()));
@@ -2858,9 +2858,8 @@ fn commands() -> Vec<Cmd> {
         c!("Open model…", "File", "📂", "deschide open ifc rvt nwd dwg e57", |a| a.request_path(Purpose::OpenModel { append: false })),
         c!("Append model…", "File", "➕", "adauga append federate", |a| a.request_path(Purpose::OpenModel { append: true })),
         c!("Open project…", "File", "📁", "proiect bimr", |a| a.request_path(Purpose::OpenProject)),
-        c!("Save project", "File", "💾", "salveaza save ctrl+s", |a| match a.project_path.clone() {
-            Some(p) => a.save_project(&p),
-            None => a.request_path(Purpose::SaveProject),
+        c!("Save project", "File", "💾", "salveaza save ctrl+s", |a| {
+            a.save_now();
         }),
         c!("Save project as…", "File", "💾", "salveaza ca save as", |a| a.request_path(Purpose::SaveProject)),
         c!("New project", "File", "📄", "nou new", |a| a.new_project()),

@@ -439,7 +439,7 @@ fn grid_alignment_by_picking_and_rotation() {
 
 /// Demo project for visual checking (run manually): cargo test --release --test navis_xml demo_grid_project -- --ignored
 #[test]
-#[ignore]
+#[ignore = "manual demo project for visual checking"]
 fn demo_grid_project() {
     let mut app = app();
     let bb = app.scene_aabb();
@@ -714,4 +714,100 @@ fn leaving_waits_for_the_running_publish_and_saves_again() {
     assert_eq!(b.viewpoints.first().map(|v| v.name.as_str()), Some("late"));
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_file(bimrust::app::bimd_backup(&p).unwrap());
+}
+
+// A .bimr saved while its models load, or into a folder that does not exist: it says so, and "Save and close" stays
+#[test]
+fn a_project_that_is_not_saved_keeps_the_window_open() {
+    let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    let path = std::env::temp_dir().join(format!("mb_save_{}.bimr", std::process::id()));
+    let p = path.to_string_lossy().to_string();
+    let mut a = app();
+    a.bimd_path = Some("old.bimd".into());
+    assert!(a.save_project(&p));
+    assert_eq!(a.bimd_path, None, "Save As: the next Save goes into the new file");
+    // also when a publish started before it ends after it
+    let d = path.with_extension("bimd");
+    assert!(a.publish_bimd_bg(&d.to_string_lossy()));
+    assert!(a.save_project(&p));
+    assert!(a.wait_bimd_publish());
+    assert_eq!(a.bimd_path, None);
+    let _ = std::fs::remove_file(&d);
+    let before = std::fs::read(&path).unwrap();
+
+    let mut b = App::new(vec![]);
+    b.load_project(&p);
+    assert!(!b.loads.is_empty());
+    assert!(!b.save_project(&p), "still loading");
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+
+    a.project_path = Some(std::env::temp_dir().join("mb_no_such_folder").join("x.bimr").to_string_lossy().to_string());
+    assert!(!a.save_before_leaving(), "could not be written");
+    let _ = std::fs::remove_file(&path);
+}
+
+// A model whose file is not there (a network drive that is off) stays in the project when it is saved
+#[test]
+fn a_model_that_does_not_load_is_not_lost_on_save() {
+    let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    let path = std::env::temp_dir().join(format!("mb_missing_{}.bimr", std::process::id()));
+    let p = path.to_string_lossy().to_string();
+    let gone = std::env::temp_dir().join("mb_no_such_folder").join("gone.ifc").to_string_lossy().to_string();
+    let mut a = app();
+    assert!(a.save_project(&p));
+    let json = || -> serde_json::Value { serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap() };
+    let mut v = json();
+    v["models"][0] = gone.clone().into();
+    v["models_rel"][0] = "sub/gone.ifc".into();
+    std::fs::write(&path, v.to_string()).unwrap();
+
+    let mut b = App::new(vec![]);
+    b.load_project(&p);
+    finish_bimd_jobs(&mut b);
+    assert!(b.save_project(&p) && b.save_project(&p));
+    assert_eq!(json()["models"][0], gone, "still in the project");
+    assert_eq!(json()["models_rel"][0], "sub/gone.ifc", "found again on another computer");
+    let d = path.with_extension("bimd").to_string_lossy().to_string();
+    assert!(b.publish_bimd(&d).unwrap_err().contains("gone.ifc"), "a .bimd would lose it");
+    b.remove_model(0); // taken out on purpose
+    assert!(b.publish_bimd(&d).is_ok());
+    for f in [&p, &d, &format!("{p}.bak")] {
+        let _ = std::fs::remove_file(f);
+    }
+}
+
+#[test]
+fn the_previous_bimd_is_never_lost() {
+    use bimrust::app::{bimd_backup, replace_keeping_backup};
+    let d = std::env::temp_dir().join(format!("mb_backup_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let (new, path, bak) = (d.join("p.part"), d.join("p.bimd"), d.join("kept").join("p.bak"));
+    std::fs::write(&path, b"old").unwrap();
+    // the new file cannot take its place (it is not there): the old one is put back
+    assert!(replace_keeping_backup(&new, &path, &bak).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), b"old");
+    // no copy possible (a file where the folder should be): nothing is replaced
+    std::fs::write(&new, b"new").unwrap();
+    std::fs::write(d.join("file"), b"").unwrap();
+    assert!(replace_keeping_backup(&new, &path, &d.join("file").join("p.bak")).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), b"old");
+    // the normal case
+    replace_keeping_backup(&new, &path, &bak).unwrap();
+    assert_eq!((std::fs::read(&path).unwrap(), std::fs::read(&bak).unwrap()), (b"new".to_vec(), b"old".to_vec()));
+    // the copy of an old file counts as new; a copy older than 30 days goes
+    std::fs::File::options().write(true).open(&path).unwrap().set_modified(std::time::SystemTime::UNIX_EPOCH).unwrap();
+    std::fs::write(&new, b"newer").unwrap();
+    replace_keeping_backup(&new, &path, &bak).unwrap();
+    let stale = bak.with_file_name("stale.bak");
+    std::fs::write(&stale, b"").unwrap();
+    std::fs::File::options().write(true).open(&stale).unwrap().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(31 * 86_400)).unwrap();
+    bimrust::app::prune_backups(bak.parent().unwrap());
+    assert!(bak.is_file() && !stale.exists());
+    // the same name in two folders
+    let at = |f: &str| bimd_backup(&d.join(f).join("p.bimd").to_string_lossy());
+    assert_ne!(at("a"), at("b"));
+    let _ = std::fs::remove_dir_all(&d);
 }

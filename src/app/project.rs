@@ -476,6 +476,9 @@ impl App {
         self.hist_pos = 0;
         self.hist_sig = 0;
         self.bimd_path = None;
+        self.missing.clear();
+        self.picked_models.clear();
+        self.pick_anchor = None;
         for j in &mut self.bimd_jobs {
             j.current = false;
         }
@@ -584,6 +587,8 @@ impl App {
         self.reloading.remove(&slot);
         self.changed_files.remove(&slot);
         self.looks.remove(&slot);
+        self.missing.remove(&slot);
+        self.picked_models.remove(&slot);
         if slot < self.models.len() {
             self.models[slot] = None;
             self.trees[slot] = None;
@@ -661,6 +666,7 @@ impl App {
                         self.log.push(format!("{}: {w}", m.name));
                     }
                     self.models[job.slot] = Some(m);
+                    self.missing.remove(&job.slot);
                     self.relink_tasks = true;
                     self.apply_transform(job.slot);
                     if first && self.pending_project.is_none() {
@@ -761,7 +767,7 @@ impl App {
         ProjectFile {
             app: "ManageBIM".into(),
             version: 1,
-            models: self.models.iter().map(|m| m.as_ref().map(|m| m.path.clone()).unwrap_or_default()).collect(),
+            models: self.models.iter().enumerate().map(|(i, m)| m.as_ref().map(|m| &m.path).or_else(|| self.missing.get(&i).map(|(p, _)| p)).cloned().unwrap_or_default()).collect(),
             origin: self.origin.lock().unwrap_or_else(|e| e.into_inner()).map(|o| o.to_array()),
             camera: self.cam,
             lights: self.lights.clone(),
@@ -779,7 +785,8 @@ impl App {
             models_rel: self
                 .models
                 .iter()
-                .map(|m| {
+                .enumerate()
+                .map(|(i, m)| {
                     m.as_ref()
                         .map(|m| {
                             let proj_dir = self.project_path.as_ref().and_then(|p| std::path::Path::new(p).parent().map(|d| d.to_path_buf()));
@@ -788,6 +795,7 @@ impl App {
                                 None => String::new(),
                             }
                         })
+                        .or_else(|| self.missing.get(&i).map(|(_, rel)| rel.clone()))
                         .unwrap_or_default()
                 })
                 .collect(),
@@ -870,7 +878,12 @@ fn sanitize_floats(pf: &mut ProjectFile) {
 }
 
 impl App {
-    pub fn save_project(&mut self, path: &str) {
+    /// Writes the .bimr. False when it was not written (the reason is shown).
+    pub fn save_project(&mut self, path: &str) -> bool {
+        if self.still_loading() {
+            self.toast(STILL_LOADING);
+            return false;
+        }
         let mut path = path.to_string();
         if !path.to_lowercase().ends_with(".bimr") {
             path.push_str(".bimr");
@@ -881,8 +894,18 @@ impl App {
                 self.toast(format!("Project saved: {}", crate::file_name(&path)));
                 self.settings.add_recent(&path);
                 self.project_path = Some(path);
+                // Save goes on writing into this file, not into the .bimd the project came from
+                // (nor into one that is still being published)
+                self.bimd_path = None;
+                for j in self.bimd_jobs.iter_mut().filter(|j| j.kind == crate::app::BimdKind::Publish) {
+                    j.current = false;
+                }
+                true
             }
-            Err(e) => self.error(format!("Cannot save the project: {e}")),
+            Err(e) => {
+                self.error(format!("Cannot save the project: {e}"));
+                false
+            }
         }
     }
 
@@ -934,6 +957,7 @@ impl App {
                     self.error(format!("Model not found: {mp}"));
                 }
             }
+            self.missing.insert(i, (real.clone(), pf.models_rel.get(i).cloned().unwrap_or_default()));
             self.start_load(i, real, false, None);
         }
         self.project_path = Some(path.to_string());
@@ -1124,8 +1148,8 @@ impl App {
 
     /// Publishes the project into a single .bimd file and waits for it (the window uses `publish_bimd_bg`).
     pub fn publish_bimd(&mut self, path: &str) -> Result<String, String> {
-        if self.still_loading() {
-            return Err(STILL_LOADING.into());
+        if let Some(why) = self.cannot_publish() {
+            return Err(why);
         }
         let pf_json = serde_json::to_string(&self.project_file()).map_err(|e| e.to_string())?;
         let msg = Self::publish_bimd_with_progress(path, &|_, _| {}, pf_json, self.models.clone(), self.base_models.clone(), self.origin_f64())?;
@@ -1146,6 +1170,16 @@ impl App {
         !self.loads.is_empty() || self.pending_project.is_some()
     }
 
+    /// Why a .bimd cannot be written now: it holds the models themselves, so each of them must be loaded.
+    fn cannot_publish(&self) -> Option<String> {
+        if self.still_loading() {
+            return Some(STILL_LOADING.into());
+        }
+        let mut names: Vec<String> = self.missing.values().map(|(p, _)| crate::file_name(p)).collect();
+        names.sort();
+        (!names.is_empty()).then(|| format!("Not saved: the .bimd would lose the models that did not load ({}). Open the project again when the files are available, or remove them in the Project panel.", names.join(", ")))
+    }
+
     /// Save (Ctrl+S): the .bimd it was opened from, or the .bimr. False when nothing was started.
     pub fn save_now(&mut self) -> bool {
         // project opened from a .bimd: it is published there again (like NWD)
@@ -1153,14 +1187,7 @@ impl App {
             return self.publish_bimd_bg(&p);
         }
         match self.project_path.clone() {
-            Some(_) if self.still_loading() => {
-                self.toast(STILL_LOADING);
-                false
-            }
-            Some(p) => {
-                self.save_project(&p);
-                true
-            }
+            Some(p) => self.save_project(&p),
             None => {
                 self.request_path(Purpose::SaveProject);
                 true
@@ -1455,8 +1482,8 @@ OS: {} {}
     // ------------------------------------------------------------------ Background .bimd (publish / open)
     /// Starts publishing the project to a .bimd file in the background.
     pub fn publish_bimd_bg(&mut self, path: &str) -> bool {
-        if self.still_loading() {
-            self.toast(STILL_LOADING);
+        if let Some(why) = self.cannot_publish() {
+            self.error(why);
             return false;
         }
         if self.bimd_jobs.iter().any(|j| j.kind == crate::app::BimdKind::Publish) {
@@ -1726,14 +1753,14 @@ OS: {} {}
         let json = serde_json::to_string_pretty(&pf).map_err(|e| e.to_string())?;
         zip.add("project.bimr", json.as_bytes());
         let (file, size) = zip.finish_into().map_err(|e| format!("Cannot write {path}: {e}"))?;
+        // on the disk before it takes the place of the old one: a power cut must not leave an empty file
+        file.get_ref().sync_all().map_err(|e| format!("Cannot write {path}: {e}"))?;
         drop(file);
-        // the file being replaced is kept in the application's folder (a move; a copy when that is another disk)
-        let backup = bimd_backup(&path);
-        if let Some(b) = backup.as_ref().filter(|_| std::path::Path::new(&path).is_file()) {
-            let _ = std::fs::create_dir_all(b.parent().unwrap_or(b));
-            let _ = std::fs::rename(&path, b).or_else(|_| std::fs::copy(&path, b).map(|_| ()));
+        let backup = bimd_backup(&path).ok_or("Not saved: the application data folder was not found.")?;
+        replace_keeping_backup(part.0.as_ref(), path.as_ref(), &backup)?;
+        if let Some(dir) = backup.parent() {
+            prune_backups(dir);
         }
-        std::fs::rename(&part.0, &path).map_err(|e| format!("Cannot write {path}: {e}{}", backup.map(|b| format!(" (the previous file is {})", b.display())).unwrap_or_default()))?;
         Ok(format!("Published {} ({n} models, {:.1} MB)", crate::file_name(&path), size as f64 / 1e6))
     }
 

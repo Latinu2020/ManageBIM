@@ -272,10 +272,7 @@ impl App {
                     self.request_path(Purpose::OpenModel { append: true });
                 }
                 if ui.button("💾 Save").clicked() {
-                    match self.project_path.clone() {
-                        Some(p) => self.save_project(&p),
-                        None => self.request_path(Purpose::SaveProject),
-                    }
+                    self.save_now();
                 }
                 if ui.button("Save As…").clicked() {
                     self.request_path(Purpose::SaveProject);
@@ -306,6 +303,18 @@ impl App {
                 }
                 for j in &self.loads {
                     ui.label(RichText::new(format!("⏳ {} - {:.0}%", crate::file_name(&j.path), j.progress * 100.0)).weak());
+                }
+                let mut forget = None;
+                for (i, (path, _)) in self.missing.iter().filter(|(i, _)| !self.loads.iter().any(|j| j.slot == **i)) {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(format!("⚠ {} - not loaded", crate::file_name(path))).weak()).on_hover_text(path);
+                        if ui.small_button("🗑").on_hover_text("Remove from the project").clicked() {
+                            forget = Some(*i);
+                        }
+                    });
+                }
+                if let Some(i) = forget {
+                    self.remove_model(i);
                 }
                 if rows.is_empty() && self.loads.is_empty() {
                     ui.label(RichText::new("No models. Use ➕ Append.").weak());

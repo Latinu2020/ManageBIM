@@ -105,8 +105,11 @@ fn changed_source_invalidates_the_cache() {
     bimc::write(&model(), &cache).unwrap();
     assert!(bimc::cache_status(&src).fresh);
 
-    // the same number of bytes, another model: the date is what catches it
+    // the same number of bytes, another model: the date is what catches it (set explicitly: on Linux two writes
+    // a few microseconds apart get the same modification time)
     std::fs::write(&src, b"v2").unwrap();
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(10);
+    std::fs::File::options().write(true).open(&src).unwrap().set_modified(later).unwrap();
     let st = bimc::cache_status(&src);
     assert!(!st.fresh, "{st:?}");
     assert_eq!(bimc::fresh_cache(&src), None);

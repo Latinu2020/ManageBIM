@@ -83,7 +83,7 @@ fn egress_reports_level_without_exit() {
 
 /// The demo project (Block A): headroom and egress on the real model (manual: cargo test --test egress -- --ignored --nocapture)
 #[test]
-#[ignore]
+#[ignore = "manual demo, prints the result"]
 fn demo_block_a() {
     let root = env!("CARGO_MANIFEST_DIR");
     let mut models = Vec::new();

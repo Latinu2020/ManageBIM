@@ -31,7 +31,7 @@ fn grid(raw: &RawModel, n: usize, dx: f64, dy: f64) -> RawModel {
 }
 
 #[test]
-#[ignore]
+#[ignore = "heavy benchmark, run on demand"]
 fn large_federated_scene() {
     let n: usize = std::env::var("MB_COPIES").ok().and_then(|s| s.parse().ok()).unwrap_or(24);
     let t = Instant::now();

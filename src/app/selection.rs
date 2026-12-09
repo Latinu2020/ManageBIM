@@ -141,6 +141,7 @@ impl App {
 
     pub fn clear_selection(&mut self) {
         self.selected.clear();
+        self.picked_models.clear();
         self.primary = None;
         self.clash.focus = None;
         self.colors_dirty = true;

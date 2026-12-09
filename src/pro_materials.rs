@@ -121,7 +121,7 @@ mod tests {
 
     /// Network test (does not run by default): `MB_PRO_TEST_DIR=<folder> cargo test download_one -- --ignored`
     #[test]
-    #[ignore]
+    #[ignore = "network, needs MB_PRO_TEST_DIR"]
     fn download_one() {
         let dir = std::path::PathBuf::from(std::env::var("MB_PRO_TEST_DIR").expect("MB_PRO_TEST_DIR"));
         let m = install_one("Brick red", "Bricks104", 1.2, "1K", &dir).expect("install");

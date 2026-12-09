@@ -228,9 +228,43 @@ impl App {
     }
 
     // ------------------------------------------------------------------ actions
+    /// A click on a file in the Selection Tree: alone, with Ctrl (adds / takes out) or with Shift (all the files from
+    /// the last one clicked). The items of the picked files are selected.
+    pub fn pick_model(&mut self, slot: usize, ctrl: bool, shift: bool) {
+        let order: Vec<usize> = self.loaded_models().map(|(i, _)| i).collect();
+        let at = |x: usize| order.iter().position(|s| *s == x);
+        let before = self.picked_models.clone();
+        if !ctrl {
+            self.picked_models.clear();
+            self.selected.clear();
+        }
+        match (self.pick_anchor.filter(|_| shift).and_then(at), at(slot)) {
+            (Some(a), Some(b)) => self.picked_models.extend(&order[a.min(b)..=a.max(b)]),
+            _ => {
+                if !ctrl || !before.contains(&slot) {
+                    self.picked_models.insert(slot);
+                } else {
+                    self.picked_models.remove(&slot);
+                }
+                self.pick_anchor = Some(slot);
+            }
+        }
+        for s in before.difference(&self.picked_models) {
+            self.selected.retain(|i| i.m as usize != *s);
+        }
+        for s in &self.picked_models {
+            let n = self.models[*s].as_ref().map_or(0, |m| m.elements.len() as u32);
+            self.selected.extend((0..n).map(|e| ElemId { m: *s as u32, e }));
+        }
+        self.primary = self.selected.iter().rev().find(|i| i.m as usize == slot).copied();
+        self.colors_dirty = true;
+    }
+
     pub fn apply(&mut self, a: Action) {
         match a {
+            Action::PickModel(slot, ctrl, shift) => self.pick_model(slot, ctrl, shift),
             Action::Select(ids, add) => {
+                self.picked_models.clear();
                 if !add {
                     self.selected.clear();
                 }
@@ -275,16 +309,8 @@ impl App {
                 t.fit(&bb);
                 self.fly_to(t);
             }
-            Action::RemoveModel(slot) => {
-                let name = self.models.get(slot).and_then(|m| m.as_ref()).map(|m| m.name.clone()).unwrap_or_default();
-                self.remove_model(slot);
-                self.hist.clear();
-                self.hist_pos = 0;
-                self.hist_sig = 0;
-                self.refresh_caches();
-                self.toast(format!("Removed from the project: {name} (the file is not deleted)."));
-            }
             Action::RemoveModels(slots) => {
+                let names: Vec<String> = slots.iter().filter_map(|s| self.models.get(*s)?.as_ref().map(|m| m.name.clone())).collect();
                 for slot in &slots {
                     self.remove_model(*slot);
                 }
@@ -292,7 +318,10 @@ impl App {
                 self.hist_pos = 0;
                 self.hist_sig = 0;
                 self.refresh_caches();
-                self.toast(format!("Removed {} models from the project (the files are not deleted).", slots.len()));
+                self.toast(match names.as_slice() {
+                    [name] => format!("Removed from the project: {name} (the file is not deleted)."),
+                    _ => format!("Removed {} models from the project (the files are not deleted).", slots.len()),
+                });
             }
             Action::FocusClash(t, r) => self.apply(Action::FocusClashes(t, vec![r])),
             Action::FocusClashes(t, rs) => {

@@ -99,7 +99,7 @@
 - [ ] **Step 1: Add the button** `rbtn(ui, "◫", "Reconstruction", "Point cloud only, cut with the section box (reconstruction preview)", self.recon.on, has_cloud)`; on click: `if self.recon.on { self.recon_exit() } else { self.recon_enter(); }`.
 - [ ] **Step 2: Add the window** `egui::Window::new("◫ Reconstruction")`, shown while `recon.on`: a checkbox bound to `section.enabled`, a button *Fit to cloud* calling `recon_fit_box`, the point size slider and the density slider copied from the Point Cloud window (same fields `self.cloud.point_size`, `self.cloud.density`), and a weak line "Preview of the point cloud; planes and 2D extraction come in the next stages." Closing the window with the X calls `recon_exit`.
 - [ ] **Step 3: Verify** `cargo build --release` succeeds, then `cargo clippy --release` shows 0 warnings and `bash packaging/ci/quality.sh` passes.
-- [ ] **Step 4: Manual check** (not automatable): run the app, open `Palac_Moszna.laz` from `C:\Users\florin\Documents\Sample`, click *Reconstruction*: only points are drawn, the section box wraps the cloud and its handles cut it; click again: the model and the previous view return.
+- [ ] **Step 4: Manual check** (not automatable): run the app, open `Palac_Moszna.laz`, click *Reconstruction*: only points are drawn, the section box wraps the cloud and its handles cut it; click again: the model and the previous view return.
 - [ ] **Step 5: Commit** `git add src/ui.rs src/ui/ribbon.rs src/app.rs` and `git commit -m "feat(recon): ribbon button and side window"`.
 
 ### Task 5: Roadmap and changelog

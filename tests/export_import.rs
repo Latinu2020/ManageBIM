@@ -13,6 +13,11 @@ static ENV_LOCK: Mutex<()> = Mutex::new(());
 
 fn tmp(name: &str) -> String {
     let d = std::env::temp_dir().join(format!("managebim_xio_{}", std::process::id()));
+    // Windows hands the same process number to a later run: the settings it left (a custom tree) must not be read
+    static FRESH: std::sync::Once = std::sync::Once::new();
+    FRESH.call_once(|| {
+        let _ = std::fs::remove_dir_all(&d);
+    });
     std::fs::create_dir_all(&d).unwrap();
     // the settings (the tree) are written here, not in the user's %APPDATA%
     std::env::set_var("APPDATA", &d);
