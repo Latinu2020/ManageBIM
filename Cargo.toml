@@ -82,7 +82,7 @@ opt-level = 1
 opt-level = 1
 lto = false
 codegen-units = 256
-strip = "debuginfo"
+debug = 0
 
 [[bin]]
 name = "ManageBIM-Revit-AddIn"
