@@ -1903,6 +1903,12 @@ pub fn published_dir() -> Option<std::path::PathBuf> {
     crate::formats::data_root().map(|d| d.join("ManageBIM").join("Published"))
 }
 
+/// Where the .bimd it replaces is kept when a project is saved: the application's folder, so that nothing is left
+/// beside the user's own files.
+pub fn bimd_backup(path: &str) -> Option<std::path::PathBuf> {
+    crate::formats::data_root().map(|d| d.join("ManageBIM").join("Backups").join(format!("{}.bak", crate::file_name(path))))
+}
+
 impl App {
 
 }

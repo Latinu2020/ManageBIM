@@ -1124,6 +1124,9 @@ impl App {
 
     /// Publishes the project into a single .bimd file and waits for it (the window uses `publish_bimd_bg`).
     pub fn publish_bimd(&mut self, path: &str) -> Result<String, String> {
+        if self.still_loading() {
+            return Err(STILL_LOADING.into());
+        }
         let pf_json = serde_json::to_string(&self.project_file()).map_err(|e| e.to_string())?;
         let msg = Self::publish_bimd_with_progress(path, &|_, _| {}, pf_json, self.models.clone(), self.base_models.clone(), self.origin_f64())?;
         self.bimd_published(path);
@@ -1136,6 +1139,39 @@ impl App {
             Ok(bimr) => self.bimd_opened(path, &bimr),
             Err(e) => self.error(e),
         }
+    }
+
+    /// Models still loading, or the saved state not yet applied: the project in memory is not the whole project.
+    pub fn still_loading(&self) -> bool {
+        !self.loads.is_empty() || self.pending_project.is_some()
+    }
+
+    /// Save (Ctrl+S): the .bimd it was opened from, or the .bimr. False when nothing was started.
+    pub fn save_now(&mut self) -> bool {
+        // project opened from a .bimd: it is published there again (like NWD)
+        if let Some(p) = self.bimd_path.clone() {
+            return self.publish_bimd_bg(&p);
+        }
+        match self.project_path.clone() {
+            Some(_) if self.still_loading() => {
+                self.toast(STILL_LOADING);
+                false
+            }
+            Some(p) => {
+                self.save_project(&p);
+                true
+            }
+            None => {
+                self.request_path(Purpose::SaveProject);
+                true
+            }
+        }
+    }
+
+    /// Save before the window closes or another project replaces this one: a publish still running holds an older
+    /// state, so it ends first and a new one follows. False when the project was not saved - stay.
+    pub fn save_before_leaving(&mut self) -> bool {
+        self.wait_bimd_publish() && self.save_now()
     }
 
     /// After a publish: Save goes on writing into this .bimd.
@@ -1418,10 +1454,14 @@ OS: {} {}
 
     // ------------------------------------------------------------------ Background .bimd (publish / open)
     /// Starts publishing the project to a .bimd file in the background.
-    pub fn publish_bimd_bg(&mut self, path: &str) {
+    pub fn publish_bimd_bg(&mut self, path: &str) -> bool {
+        if self.still_loading() {
+            self.toast(STILL_LOADING);
+            return false;
+        }
         if self.bimd_jobs.iter().any(|j| j.kind == crate::app::BimdKind::Publish) {
             self.toast("A .bimd publish is already in progress.");
-            return;
+            return false;
         }
         // Snapshot the data needed for background publish (cheap Arc clones)
         let models_snapshot: Vec<Option<std::sync::Arc<model::Model>>> = self.models.clone();
@@ -1430,7 +1470,7 @@ OS: {} {}
             Ok(s) => s,
             Err(e) => {
                 self.error(format!("Cannot prepare the project for publish: {e}"));
-                return;
+                return false;
             }
         };
         let origin = self.origin_f64();
@@ -1471,6 +1511,7 @@ OS: {} {}
             rx,
             cancel,
         });
+        true
     }
 
     /// Starts opening a .bimd file in the background.
@@ -1541,7 +1582,7 @@ OS: {} {}
                 Ok(msg) => {
                     if job.kind == crate::app::BimdKind::Publish {
                         self.bimd_publish_done(&job, msg);
-                    } else {
+                    } else if job.current {
                         // Open: msg is the path to the unpacked project.bimr
                         self.bimd_opened(&job.path, &msg);
                     }
@@ -1686,7 +1727,13 @@ OS: {} {}
         zip.add("project.bimr", json.as_bytes());
         let (file, size) = zip.finish_into().map_err(|e| format!("Cannot write {path}: {e}"))?;
         drop(file);
-        std::fs::rename(&part.0, &path).map_err(|e| format!("Cannot write {path}: {e}"))?;
+        // the file being replaced is kept in the application's folder (a move; a copy when that is another disk)
+        let backup = bimd_backup(&path);
+        if let Some(b) = backup.as_ref().filter(|_| std::path::Path::new(&path).is_file()) {
+            let _ = std::fs::create_dir_all(b.parent().unwrap_or(b));
+            let _ = std::fs::rename(&path, b).or_else(|_| std::fs::copy(&path, b).map(|_| ()));
+        }
+        std::fs::rename(&part.0, &path).map_err(|e| format!("Cannot write {path}: {e}{}", backup.map(|b| format!(" (the previous file is {})", b.display())).unwrap_or_default()))?;
         Ok(format!("Published {} ({n} models, {:.1} MB)", crate::file_name(&path), size as f64 / 1e6))
     }
 
@@ -1743,6 +1790,8 @@ OS: {} {}
         Ok(bimr.to_string_lossy().to_string())
     }
 }
+
+const STILL_LOADING: &str = "The models are still loading - save when they have finished.";
 
 /// The half-written archive: removed unless it was renamed to the real file.
 struct PartFile(String);

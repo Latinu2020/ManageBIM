@@ -943,18 +943,6 @@ impl App {
         }
     }
 
-    fn save_now(&mut self) {
-        // project opened from a .bimd: it is published there again (like NWD)
-        if let Some(p) = self.bimd_path.clone() {
-            self.publish_bimd_bg(&p);
-            return;
-        }
-        match self.project_path.clone() {
-            Some(p) => self.save_project(&p),
-            None => self.request_path(Purpose::SaveProject),
-        }
-    }
-
     /// One row of the File menu: a vector icon, the label and the shortcut at the right. `text` is the (translated)
     /// label as it was in the old menu: "📂 Open Model…  (Ctrl+O)" -> icon + "Open Model…" + "Ctrl+O". A long
     /// parenthetical ("(project + models in one file)") is not a shortcut: it moves to the tooltip.
@@ -1722,8 +1710,9 @@ impl App {
                 match action {
                     1 => {
                         if self.project_path.is_some() || self.bimd_path.is_some() {
-                            self.save_now();
-                            self.run_start_action(pending);
+                            if self.save_before_leaving() {
+                                self.run_start_action(pending);
+                            }
                         } else {
                             // no file yet: Save As; the action then resumes from the start page
                             self.confirm_start = false;
@@ -2088,7 +2077,7 @@ impl App {
                 ui.add_space(8.0);
                 ui.horizontal_wrapped(|ui| {
                     let has = self.project_path.is_some() || self.bimd_path.is_some();
-                    if ui.add_enabled(has, egui::Button::new(crate::i18n::tr("💾 Save and close"))).clicked() {
+                    if ui.add_enabled(has && !self.still_loading(), egui::Button::new(crate::i18n::tr("💾 Save and close"))).clicked() {
                         save = true;
                     }
                     if ui.button(crate::i18n::tr("Close without saving")).clicked() {
@@ -2106,8 +2095,7 @@ impl App {
             self.exit_ask = false;
         }
         if save {
-            self.save_now();
-            close = true;
+            close = self.save_before_leaving();
         }
         if close {
             self.exit_ask = false;

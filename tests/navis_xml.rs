@@ -648,3 +648,70 @@ fn clash_matrix_counts_pairs_of_models() {
     assert!(rows.iter().any(|r| r.first().map(|s| s == "Block_A_Architecture_Structure").unwrap_or(false)));
     let _ = std::fs::remove_file(&p);
 }
+
+// Models that are still loading are not in the project yet: a Save then would write it without them
+#[test]
+fn saving_while_the_models_load_does_not_touch_the_bimd() {
+    let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    let path = std::env::temp_dir().join(format!("mb_pub_early_{}.bimd", std::process::id()));
+    let p = path.to_string_lossy().to_string();
+    app().publish_bimd(&p).unwrap();
+    let before = std::fs::read(&path).unwrap();
+
+    let mut b = App::new(vec![]);
+    b.open_bimd(&p); // the loads have started, none has arrived
+    assert!(!b.loads.is_empty());
+    assert!(b.publish_bimd(&p).is_err());
+    b.publish_bimd_bg(&p);
+    assert!(b.bimd_jobs.is_empty(), "no publish was started");
+    assert_eq!(std::fs::read(&path).unwrap(), before, "the file is untouched");
+
+    finish_bimd_jobs(&mut b);
+    b.publish_bimd(&p).unwrap();
+    let backup = bimrust::app::bimd_backup(&p).unwrap();
+    assert_eq!(std::fs::read(&backup).unwrap(), before, "the previous file is kept in the application's folder");
+    assert!(!std::path::Path::new(&format!("{p}.bak")).exists(), "nothing is left beside the file");
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(&backup);
+}
+
+#[test]
+fn a_bimd_that_finishes_opening_late_does_not_replace_the_project_in_use() {
+    let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    let path = std::env::temp_dir().join(format!("mb_pub_late_{}.bimd", std::process::id()));
+    let p = path.to_string_lossy().to_string();
+    app().publish_bimd(&p).unwrap();
+
+    let mut b = App::new(vec![]);
+    b.open_bimd_bg(&p);
+    b.close_to_start(); // the user moved on before the file was unpacked
+    finish_bimd_jobs(&mut b);
+    assert!(b.loaded_models().next().is_none(), "the late .bimd did not load over it");
+    assert_eq!(b.bimd_path, None);
+    let _ = std::fs::remove_file(&path);
+}
+
+// "Save and close" while an earlier Save is still being written: the changes made since must reach the file
+#[test]
+fn leaving_waits_for_the_running_publish_and_saves_again() {
+    let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    let path = std::env::temp_dir().join(format!("mb_pub_leave_{}.bimd", std::process::id()));
+    let p = path.to_string_lossy().to_string();
+    let mut a = app();
+    a.publish_bimd(&p).unwrap(); // from now on Save goes into this file
+    assert!(a.save_now(), "a publish is running");
+    a.save_viewpoint();
+    a.viewpoints[0].name = "late".into();
+    assert!(a.save_before_leaving());
+    assert!(a.wait_bimd_publish());
+
+    let mut b = App::new(vec![]);
+    b.open_bimd(&p);
+    finish_bimd_jobs(&mut b);
+    assert_eq!(b.viewpoints.first().map(|v| v.name.as_str()), Some("late"));
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(bimrust::app::bimd_backup(&p).unwrap());
+}

@@ -152,7 +152,9 @@ impl App {
             Purpose::OpenModel { .. } | Purpose::OpenProject if self.open_in_new_window => self.open_in_new_window(&path),
             Purpose::OpenModel { append } => self.open_path(&path, append),
             Purpose::OpenProject => self.open_path(&path, false),
-            Purpose::PublishBimd => self.publish_bimd_bg(&path),
+            Purpose::PublishBimd => {
+                self.publish_bimd_bg(&path);
+            }
             Purpose::SaveProject => self.save_project(&path),
             Purpose::ExportClashHtml => {
                 let c = self.clash_report_html(self.cur_test);

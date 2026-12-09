@@ -3,6 +3,43 @@
 What is planned next. What is already done is in the [changelog](CHANGELOG.md); the features are described in the [README](README.md).
 Priorities change with user feedback: bug reports and requests are welcome in [GitHub Issues](https://github.com/Latinu2020/ManageBIM/issues).
 
+## First: before the stable 0.31.0
+
+Nothing else comes before this list. 0.31.0 stays a release candidate until every box is ticked.
+
+**Bugs found in the review of 0.31.0-rc4** (read in the code, not yet reproduced). Each is fixed with a test that fails first.
+
+- [x] **1. Saving while models load empties the `.bimd`.** Ctrl+S or *Save and close* before every model has loaded writes the file without the missing models, the viewpoints and the clash tests. Fix: refuse to save while loading, disable *Save and close*, keep the previous file as `.bimd.bak` (also covers a model that failed to load). `.bimr` has the same weakness (it does keep a `.bak`).
+- [x] **2. *Save and close* during a running publish loses the last changes.** The second save is ignored and the window closes after the older one. Fix: wait for the running publish, then save again; the same for "save first" before opening another project.
+- [x] **3. A slow `.bimd` open replaces a project opened in the meantime.** Fix: ignore an open job that is no longer current.
+
+**Checks on the installed application** (on the release candidate that contains the fixes)
+
+- [ ] Install on a clean user and over 0.30.26; settings and recent files are kept; uninstall works.
+- [ ] `.bimd`: publish, open, change, Save, close, reopen; Save and close; opened on a second computer without the source files.
+- [ ] `.bimr`: save, reopen, autosave recovery after the process is ended.
+- [ ] Real models, small to very large: IFC, RVT, DWG / DXF, NWD, E57, STEP, FCStd - load time and memory compared with 0.30.26.
+- [ ] Drawings: the new AutoCAD colours in 3D and rotated texts in the 2D window.
+- [ ] Clash detection, Dashboard, PDF / Word / Excel / BCF exports open in their programs.
+- [ ] Add-ins in Revit, Navisworks and AutoCAD / Plant 3D: send, issues back, Live Link.
+- [ ] In-app update from the previous release candidate (checksum verified).
+- [ ] The release run on GitHub is green on Windows, Linux and FreeBSD, and every package starts.
+- [ ] Decide: code signing (needs a certificate) or publish unsigned.
+
+**Security** (before the stable tag)
+
+- [ ] `cargo deny check` (advisories, licences, sources) passes on the release commit; no known-vulnerable dependency is left.
+- [ ] Files from outside (damaged IFC / E57 / LAZ / DWG / `.bimd`) are rejected without a crash or a huge allocation: the fuzz and budget tests pass.
+- [ ] The updater accepts only a package with a matching `.sha256`; the add-ins and the MCP server listen on localhost only.
+- [ ] No secret or personal path in the release assets or the repository.
+
+**Maintenance** (before the stable tag)
+
+- [ ] CI is green on every job (windows, linux, freebsd, quality, licences) and `tools\release.ps1` runs from a clean checkout.
+- [ ] `CHANGELOG.md`, `README.md`, `docs\BUILDING.md` and `ROADMAP.md` match the released version; no dead links.
+- [ ] Clippy baseline 0 and rustfmt clean; no test left ignored without a reason written next to it.
+- [ ] The way back is written: how to go back to 0.30.26 and where the old installers are.
+
 ## Current release - 0.31.0
 
 Design & polish: OS-following theme, density, frequency-sorted palette, shortcut sheet, task layouts, accessibility, user tabs → IFC PropertySets and a DWG/DXF layer filter; the complete single-file installer carries OpenCascade, the PBR library, OIDN, Mesa and all three add-in installers (unsigned build - code signing needs a certificate). Before it: 0.30.25 / 0.30.26 (application bar, direct `.rvt` reading, editable levels and grids, 19 workflow nodes, LandXML, background loading) and 0.30.24:
