@@ -162,7 +162,7 @@ namespace ManageBIM.Navis
                 tWrite += sw.ElapsedMilliseconds - tw0;
             }
             long tTotal = sw.ElapsedMilliseconds;
-            res.Timing = $"count {tCount} ms ({totalNodes} nodes, {totalPrims} primitives), walk {tTotal - tCount - tMeta - tGeo - tWrite} ms, properties {tMeta} ms ({nprops} values), geometry {tGeo} ms, encode+write {tWrite} ms; {geoNodes} geometry nodes, {objects} objects, {split} large groups split into their parts; fragments: {gs.Enumerated} enumerated, {gs.Used} used, {gs.CacheHits} paths from the instance cache";
+            res.Timing = $"count {tCount} ms ({totalNodes} nodes, {totalPrims} primitives), walk {tTotal - tCount - tMeta - tGeo - tWrite} ms, properties {tMeta} ms ({nprops} values), geometry {tGeo} ms, encode+write {tWrite} ms; {geoNodes} geometry nodes, {objects} objects, {split} large groups split into their parts; fragments: {gs.Enumerated} enumerated, {gs.Used} used, {gs.CacheHits} paths from the instance cache, {gs.Reused} reused from another instance";
             return res;
         }
 
@@ -442,6 +442,24 @@ namespace ManageBIM.Navis
             /// Fragments() of an instance returns the fragments of EVERY instance, so N instances cost N x N calls
             /// without this; with it each fragment is enumerated about once.
             public readonly Dictionary<string, List<object>> Pending = new Dictionary<string, List<object>>();
+            /// the vertices held by the SharedGeo of the instances still to come, and the fragments served from them
+            public long SharedVertices, Reused;
+        }
+
+        /// the triangles of a fragment that several instances share, in its local coordinates: read from Navisworks
+        /// once (~2 us per triangle), only transformed for the other instances
+        private sealed class SharedGeo
+        {
+            public const long MaxVertices = 6000000; // ~150 MB in all; above it the fragments are read one by one
+            public List<V3> Local;
+            public bool Mirrored;
+            public int Left;
+        }
+
+        private sealed class SharedFrag
+        {
+            public INwOaFragment3 Frag;
+            public SharedGeo Geo;
         }
 
         private static string PathKey(int[] p) => string.Join(",", p);
@@ -494,25 +512,52 @@ namespace ManageBIM.Navis
                 mine = new List<object>();
                 INwNodeFragsColl frags = path.Fragments();
                 int n = frags.get_Count();
+                var byPath = new Dictionary<string, List<SharedFrag>>();
                 for (int i = 1; i <= n; i++)
                 {
                     st.Enumerated++;
-                    var frag = (INwOaFragment3)frags.get_Item(i);
+                    var frag = new SharedFrag { Frag = (INwOaFragment3)frags.get_Item(i) };
                     // the instanced geometry is shared between several paths: we keep only the fragments of this element
-                    int[] fp = NwCom.Ints(frag.get_path().get_ArrayData());
+                    int[] fp = NwCom.Ints(frag.Frag.get_path().get_ArrayData());
                     if (own.SequenceEqual(fp)) mine.Add(frag);
                     else Park(st, fp, frag);
+                    string k = PathKey(fp);
+                    if (!byPath.TryGetValue(k, out var l)) byPath[k] = l = new List<SharedFrag>();
+                    l.Add(frag);
                 }
+                // the k-th fragment of every instance is the same geometry (only its matrix differs)
+                if (byPath.Count > 1 && byPath.Values.All(l => l.Count == n / byPath.Count))
+                    for (int k = 0; k < n / byPath.Count; k++)
+                    {
+                        var g = new SharedGeo { Left = byPath.Count };
+                        foreach (var l in byPath.Values) l[k].Geo = g;
+                    }
             }
             foreach (object o in mine)
             {
                 st.Used++;
-                var frag = (INwOaFragment3)o;
+                var shared = o as SharedFrag;
+                var frag = shared != null ? shared.Frag : (INwOaFragment3)o;
+                SharedGeo geo = shared?.Geo;
                 var tr = (INwLTransform3f3)frag.GetLocalToWorldMatrix();
                 double[] m = NwCom.Doubles(tr.get_Matrix(), 16);
                 var sink = new TriangleSink(e, color, m, toM, st.Reader);
-                // 0 = eNONE: no normals (ManageBIM recomputes them) - less data through COM per vertex
-                frag.GenerateSimplePrimitives(0, sink);
+                bool mirrored = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]) < 0;
+                if (geo != null) geo.Left--;
+                if (geo?.Local != null && geo.Mirrored == mirrored)
+                {
+                    st.Reused++;
+                    sink.Replay(geo.Local);
+                }
+                else
+                {
+                    bool keep = geo != null && geo.Local == null && geo.Left > 0 && st.SharedVertices < SharedGeo.MaxVertices;
+                    if (keep) sink.Local = new List<V3>();
+                    // 0 = eNONE: no normals (ManageBIM recomputes them) - less data through COM per vertex
+                    frag.GenerateSimplePrimitives(0, sink);
+                    if (keep) { geo.Local = sink.Local; geo.Mirrored = mirrored; st.SharedVertices += geo.Local.Count; }
+                }
+                if (geo != null && geo.Left == 0 && geo.Local != null) { st.SharedVertices -= geo.Local.Count; geo.Local = null; }
             }
         }
 
@@ -533,8 +578,9 @@ namespace ManageBIM.Navis
                     else Park(st, fp, frag);
                 }
             }
-            foreach (dynamic frag in mine)
+            foreach (object o in mine)
             {
+                dynamic frag = o is SharedFrag s ? s.Frag : o;
                 st.Used++;
                 double[] m = NwCom.Doubles((object)frag.GetLocalToWorldMatrix().Matrix, 16);
                 var sink = new TriangleSink(e, color, m, toM, st.Reader);
@@ -557,11 +603,27 @@ namespace ManageBIM.Navis
 
             internal TriangleSink(BimcElement e, uint color, double[] m, double toM, VertexReader rd) { this.e = e; this.color = color; this.m = m; s = toM; this.rd = rd; }
 
+            /// when set, it also receives the local (untransformed) vertices
+            internal List<V3> Local;
+
+            /// the triangles read for another instance of the same geometry
+            internal void Replay(List<V3> local)
+            {
+                for (int i = 0; i + 2 < local.Count; i += 3) e.AddTriangle(World(local[i]), World(local[i + 1]), World(local[i + 2]), color);
+            }
+
             private V3 P(IntPtr v)
             {
                 rd.Read(v, c);
+                var p = new V3(c[0], c[1], c[2]);
+                Local?.Add(p);
+                return World(p);
+            }
+
+            private V3 World(V3 p)
+            {
                 // column matrix (the translation in elements 12..14)
-                double x = c[0], y = c[1], z = c[2];
+                double x = p.X, y = p.Y, z = p.Z;
                 return new V3((m[0] * x + m[4] * y + m[8] * z + m[12]) * s, (m[1] * x + m[5] * y + m[9] * z + m[13]) * s, (m[2] * x + m[6] * y + m[10] * z + m[14]) * s);
             }
 

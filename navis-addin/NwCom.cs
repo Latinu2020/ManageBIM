@@ -99,58 +99,47 @@ namespace ManageBIM.Navis
     /// Reads InwSimpleVertex.coord straight through the vtable from the raw interface pointer the callback receives:
     /// QueryInterface + the get_coord slot + the SAFEARRAY, without a managed wrapper per vertex.
     /// </summary>
-    internal sealed class VertexReader : IDisposable
+    internal sealed unsafe class VertexReader : IDisposable
     {
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate int GetCoordFn(IntPtr self, IntPtr variant);
-
-        [DllImport("oleaut32.dll")] private static extern int SafeArrayAccessData(IntPtr psa, out IntPtr data);
-        [DllImport("oleaut32.dll")] private static extern int SafeArrayUnaccessData(IntPtr psa);
-        [DllImport("oleaut32.dll")] private static extern int VariantClear(IntPtr variant);
+        [System.Security.SuppressUnmanagedCodeSecurity]
+        [DllImport("oleaut32.dll")] private static extern int VariantClear(byte* variant);
 
         private static Guid iid = new Guid("3ef67071-eeb7-4e23-bacd-6a7251492a37");
         // IUnknown (3) + IDispatch (4) + the 15 InwBase members declared in INwSimpleVertex = slot of get_coord
         private const int CoordSlot = 3 + 4 + 15;
-        private static IntPtr cachedFn;
-        private static GetCoordFn fn;
+        /// the vtable for which QueryInterface has returned the same pointer: the call is not repeated for every vertex
+        private void** known;
         private IntPtr variant = Marshal.AllocHGlobal(24);
-        private readonly float[] f = new float[3];
-        private readonly double[] d = new double[3];
 
         /// the vertex coordinates (x, y, z) into c
         public void Read(IntPtr vertex, double[] c)
         {
+            if (*(void***)vertex == known) { Coord(vertex, c); return; }
             Guid g = iid;
             int hr = Marshal.QueryInterface(vertex, ref g, out IntPtr q);
             if (hr < 0) Marshal.ThrowExceptionForHR(hr);
             try
             {
-                IntPtr vtbl = Marshal.ReadIntPtr(q);
-                IntPtr fp = Marshal.ReadIntPtr(vtbl, CoordSlot * IntPtr.Size);
-                if (fp != cachedFn) { fn = (GetCoordFn)Marshal.GetDelegateForFunctionPointer(fp, typeof(GetCoordFn)); cachedFn = fp; }
-                Marshal.WriteInt64(variant, 0, 0); Marshal.WriteInt64(variant, 8, 0); Marshal.WriteInt64(variant, 16, 0);
-                hr = fn(q, variant);
-                if (hr < 0) Marshal.ThrowExceptionForHR(hr);
-                try
-                {
-                    int vt = (ushort)Marshal.ReadInt16(variant);
-                    if ((vt & 0x2000) == 0) throw new InvalidCastException("coord is not an array (VARTYPE " + vt + ")");
-                    IntPtr psa = Marshal.ReadIntPtr(variant, 8);
-                    if (SafeArrayAccessData(psa, out IntPtr data) < 0) throw new InvalidOperationException("SafeArrayAccessData");
-                    try
-                    {
-                        switch (vt & 0x0FFF)
-                        {
-                            case 4: Marshal.Copy(data, f, 0, 3); c[0] = f[0]; c[1] = f[1]; c[2] = f[2]; break; // VT_R4
-                            case 5: Marshal.Copy(data, d, 0, 3); c[0] = d[0]; c[1] = d[1]; c[2] = d[2]; break; // VT_R8
-                            default: throw new InvalidCastException("coord element type " + (vt & 0x0FFF));
-                        }
-                    }
-                    finally { SafeArrayUnaccessData(psa); }
-                }
-                finally { VariantClear(variant); }
+                Coord(q, c);
+                if (q == vertex) known = *(void***)vertex;
             }
             finally { Marshal.Release(q); }
+        }
+
+        private void Coord(IntPtr q, double[] c)
+        {
+            byte* v = (byte*)variant;
+            ((long*)v)[0] = 0; ((long*)v)[1] = 0; ((long*)v)[2] = 0;
+            int hr = ((delegate* unmanaged[Stdcall]<IntPtr, byte*, int>)(*(void***)q)[CoordSlot])(q, v);
+            if (hr < 0) Marshal.ThrowExceptionForHR(hr);
+            int vt = *(ushort*)v;
+            byte* psa = *(byte**)(v + 8);
+            // SAFEARRAY (x64): cDims u16 @0, cbElements u32 @4, pvData @16, the first bound (cElements u32) @24
+            bool ok = (vt & 0x6000) == 0x2000 && psa != null && *(ushort*)psa == 1 && *(uint*)(psa + 24) >= 3;
+            if (ok && (vt & 0x0FFF) == 4) { float* f = *(float**)(psa + 16); c[0] = f[0]; c[1] = f[1]; c[2] = f[2]; } // VT_R4
+            else if (ok && (vt & 0x0FFF) == 5) { double* d = *(double**)(psa + 16); c[0] = d[0]; c[1] = d[1]; c[2] = d[2]; } // VT_R8
+            else { VariantClear(v); throw new InvalidCastException("unexpected vertex coordinates (VARTYPE " + vt + ")"); }
+            VariantClear(v);
         }
 
         public void Dispose()

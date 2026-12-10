@@ -31,7 +31,8 @@ namespace ManageBIM.Navis
             Progress pr = NwApp.BeginProgress("ManageBIM", "Sending to ManageBIM");
             try
             {
-                NwExporter.Export(doc, tmp, (f, msg) => pr.Update(f));
+                NwExporter.Result r = NwExporter.Export(doc, tmp, (f, msg) => pr.Update(f));
+                ManageBimLink.Log("Navisworks", $"sent: {r.Elements} elements, {r.Triangles} triangles; {r.Timing}");
                 NwApp.EndProgress();
                 pr = null;
                 ManageBimLink.Commit(tmp, path);
