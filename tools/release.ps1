@@ -4,8 +4,9 @@
 #   powershell -ExecutionPolicy Bypass -File tools\release.ps1             # checks only, changes nothing on GitHub
 #   powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Publish    # checks, then tag + push
 #
-# The version comes from Cargo.toml. -SkipClippy leaves out the only slow check.
-param([switch]$Publish, [switch]$SkipClippy)
+# The version comes from Cargo.toml. -SkipClippy leaves out the slowest check; -SkipDeps leaves out cargo deny / audit
+# (they need cargo-deny and cargo-audit installed, and the internet for the advisory database).
+param([switch]$Publish, [switch]$SkipClippy, [switch]$SkipDeps)
 
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
@@ -77,6 +78,24 @@ if (-not (Test-Path $bash)) {
     $name = 'clippy and rustfmt'
     if ($SkipClippy) { $name = 'rustfmt (clippy skipped)' }
     Test-Step ($quality -eq 0) $name 'see the messages above'
+}
+
+# ---- dependencies: advisories, licences, sources (cargo-deny) and known vulnerabilities (cargo-audit)
+# warnings (unmaintained or yanked crates, duplicate versions) do not stop a release; errors do
+if ($SkipDeps) {
+    Write-Host '  skip  dependency checks (-SkipDeps)' -ForegroundColor Yellow
+} else {
+    $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
+    foreach ($tool in @(@{ cmd = 'deny'; args = @('check'); name = 'cargo deny (advisories, licences, sources)' },
+                        @{ cmd = 'audit'; args = @(); name = 'cargo audit (known vulnerabilities)' })) {
+        cargo $tool.cmd --version 2>$null | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Test-Step $false $tool.name "not installed: cargo install cargo-$($tool.cmd) --locked  (or -SkipDeps)"
+            continue
+        }
+        cargo $tool.cmd @($tool.args) 2>$null | Out-Null
+        Test-Step ($LASTEXITCODE -eq 0) $tool.name "run it for the details: cargo $($tool.cmd) $($tool.args -join ' ')"
+    }
 }
 
 Write-Host ''
