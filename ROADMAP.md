@@ -13,7 +13,7 @@ Nothing else comes before this list. 0.31.0 stays a release candidate until ever
 - [x] **2. *Save and close* during a running publish loses the last changes.** The second save is ignored and the window closes after the older one. Fix: wait for the running publish, then save again; the same for "save first" before opening another project.
 - [x] **3. A slow `.bimd` open replaces a project opened in the meantime.** Fix: ignore an open job that is no longer current.
 - [x] **4. Ctrl+S and other Save commands went around the guard of bug 1**; *Save and close* closed the window after a failed save; the kept `.bimd` could be overwritten or lost; a model that did not load was dropped from the project on save.
-- [ ] **5. The Linux test run fails, so rc4 has no AppImage.** Fixed in the test; to be confirmed by the next run on GitHub.
+- [x] **5. The Linux test run fails, so rc4 has no AppImage.** Fixed in the test; to be confirmed by the next run on GitHub.
 - [x] **6. IFC elements are missing.** One triangle without area drops the whole element, without a warning (about 1500 elements in `FOJAB_Landsarkivet.ifc`, 247 in `NBU_MedicalClinic_Arch.ifc`). Fix: skip only that triangle.
 - [x] **7. An IFC with many openings takes all the memory** (`FOJAB_Landsarkivet.ifc` froze). Fixed and tested; goes into the next installer.
 
@@ -33,7 +33,7 @@ Nothing else comes before this list. 0.31.0 stays a release candidate until ever
 - [ ] Clash detection, Dashboard, PDF / Word / Excel / BCF exports open in their programs.
 - [ ] Add-ins in Revit, Navisworks and AutoCAD / Plant 3D: send, issues back, Live Link.
 - [ ] In-app update from the previous release candidate (checksum verified).
-- [ ] The release run on GitHub is green on Windows, Linux and FreeBSD, and every package starts.
+- [x] The release run on GitHub is green on Windows, Linux and FreeBSD (v0.31.0-rc5, 2026-12-10). Still to do by hand: start every package.
 - [x] Decided 2026-12-10: 0.31.0 is published unsigned (Windows SmartScreen will warn). Signing as a private person is looked at after the release; see *Code signing* below.
 
 **Security** (before the stable tag)
@@ -45,7 +45,7 @@ Nothing else comes before this list. 0.31.0 stays a release candidate until ever
 
 **Maintenance** (before the stable tag)
 
-- [ ] CI is green on every job (windows, linux, freebsd, quality, licences) and `tools\release.ps1` runs from a clean checkout.
+- [ ] CI is green on every job (done, rc5) - still to check: `tools\release.ps1` runs from a clean checkout.
 - [ ] `CHANGELOG.md`, `README.md`, `docs\BUILDING.md` and `ROADMAP.md` match the released version; no dead links.
 - [x] Clippy baseline 0 and rustfmt clean; every ignored test has its reason written next to it (checked 2026-12-10).
 - [x] The way back is written: how to go back to 0.30.26 and where the old installers are.
