@@ -23,7 +23,7 @@ Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open cit
 
 <img src="docs/images/main-window.png" alt="ManageBIM main window" width="920">
 
-<sub>Two federated IFC models (architecture + MEP) with levels, the selection tree and the ViewCube.</sub>
+<sub>Two federated IFC models (architecture + MEP) with levels, the selection tree and the ViewCube, on the dark theme.</sub>
 
 </div>
 
@@ -49,7 +49,7 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 </tr>
 <tr>
 <td width="50%"><img src="docs/gifs/walk-path-scan.gif" alt="Walk path on a point cloud"><br><sub><b>Walk paths on scans</b> — points snap onto the point cloud; segment lengths, directions and a live preview.</sub></td>
-<td width="50%"><img src="docs/gifs/viewcube.gif" alt="ViewCube"><br><sub><b>ViewCube</b> — 26 directions with a compass ring and arrows to the neighbouring faces.</sub></td>
+<td width="50%"><img src="docs/images/viewcube.png" alt="ViewCube on the dark and the light theme"><br><sub><b>ViewCube</b> — bevelled faces, 26 directions, the north on a plain disc and arrows to the neighbouring faces; dark and light theme.</sub></td>
 </tr>
 </table>
 
@@ -84,15 +84,17 @@ Open the **[latest stable release](https://github.com/Latinu2020/ManageBIM/relea
 
 ## What's new
 
-**0.31 series** (currently in preview)
+**0.31.0** (stable, December 2026)
 
 | Area | Changes |
 |---|---|
-| **Interface** | Theme follows the operating system, compact / comfortable density, smooth interface size, command palette sorted by use, task layouts, accessibility options |
-| **Reports** | Editable PDF / Word report templates: sections and their order, company, logo, footer, accent colour |
-| **Drawings** | Layer choice before DWG / DXF import, **Bring into 3D** from the 2D preview, overlays and grids read in the background |
-| **Reliability** | `.bimd` saving fixed, large `.bimd` and E57 files read from disk, real level elevations from `.rvt` files, updates installed only with a matching SHA-256 |
+| **Look** | Cleaner ribbon with larger icons in the colour of their group, a new dark ViewCube with bevelled edges, theme that follows the operating system, compact / comfortable density, accessibility options |
+| **Reliability** | A project can no longer be saved while its models are still loading, the previous `.bimd` is kept in the application data folder, a model that does not load stays in the project; updates are installed only with a matching SHA-256 |
+| **IFC** | Walls with many openings no longer exhaust the memory (a 177 MB sample that asked for 16 GB loads in seconds); elements with a single faulty triangle are no longer dropped (about 1 500 more elements in that sample) |
+| **Reports and drawings** | Editable PDF / Word report templates, layer choice before DWG / DXF import, **Bring into 3D** from the 2D preview |
 | **Privacy** | Private mode without recent files; one `.bimc` cache file, no sidecar files next to your models |
+
+The installer is not code-signed yet. To go back to 0.30.26 see [Going back](docs/ROLLBACK.md): projects, caches and settings stay valid.
 
 <table>
 <tr>
@@ -278,12 +280,12 @@ ManageBIM is written in Rust and builds with a single command:
 git clone https://github.com/Latinu2020/ManageBIM.git
 cd ManageBIM
 cargo build --release
-cargo test --release
+cargo test            # the fast way: no --release, a few minutes
 ```
 
 The repository is self-contained. The OpenCascade runtime (STEP / IGES / BREP) and the Autodesk add-ins are optional: without them the application builds and runs, and those formats report that the runtime is missing. The Windows installer, the add-ins, the Linux AppImage and the FreeBSD package, cross-compilation and the release checks are described in the **[developer guide](docs/BUILDING.md)**. Every push is built and tested on Windows, Linux and FreeBSD with [GitHub Actions](.github/workflows/ci.yml), together with static analysis and licence checks; [publishing a release](docs/BUILDING.md#publishing-a-release) is one command.
 
-Further documentation: [BIMC file format](BIMC_FORMAT.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Third-party components](THIRD_PARTY.md)
+Further documentation: [BIMC file format](BIMC_FORMAT.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Third-party components](THIRD_PARTY.md) · [Going back to 0.30.26](docs/ROLLBACK.md)
 
 ---
 
