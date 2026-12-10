@@ -497,149 +497,195 @@ fn read_element_v3(r: &mut R, strs: &[String], lim: usize, shared: &mut Vec<(Vec
 }
 
 /// v2: independent chunks, each compressed separately (written as the export goes).
-fn decode_v2(mut b: &[u8], budget: Option<usize>) -> Result<RawModel, String> {
-    // pass 1 (only for a model over the budget): the triangles of every element, to find the cap per element
+fn decode_v2(b: &[u8], budget: Option<usize>) -> Result<RawModel, String> {
+    let chunks = v2_chunks(b)?;
+    // pass 1 (only for a model over the budget): the triangles and the size of every element, to find its cap
     let plan = match budget {
-        Some(bud) => plan_cap(b, bud)?,
+        Some(bud) => plan_cap(&chunks, bud)?,
         None => None,
     };
     let mut strs: Vec<String> = Vec::new();
-    let mut elements = Vec::new();
+    let mut elements: Vec<RawElement> = Vec::new();
     let mut info = Vec::new();
     let mut warnings = Vec::new();
-    let mut verts: Vec<DVec3> = Vec::new();
-    loop {
-        if b.len() < 9 {
-            return Err("Incomplete .bimc (the export was interrupted or the file is truncated).".into());
-        }
-        let kind = b[0];
-        let raw = u32::from_le_bytes([b[1], b[2], b[3], b[4]]) as usize;
-        let comp = u32::from_le_bytes([b[5], b[6], b[7], b[8]]) as usize;
-        let body = b.get(9..9 + comp).ok_or("Incomplete .bimc chunk")?;
-        b = &b[9 + comp..];
-        if kind == 0 {
-            break;
-        }
-        let data = if raw == 0 { Vec::new() } else { miniz_oxide::inflate::decompress_to_vec_with_limit(body, raw).map_err(|e| format!("Corrupt .bimc chunk (deflate): {e:?}"))? };
+    // the strings first: an element chunk then needs nothing from the others and they are read in parallel
+    for &(_, raw, body) in chunks.iter().filter(|c| c.0 == 1) {
+        let data = inflate_chunk(raw, body)?;
         let lim = data.len();
         let mut r = R { b: &data, p: 0 };
-        match kind {
-            1 => {
-                let n = r.n(lim)?;
-                strs.reserve(n);
-                for _ in 0..n {
-                    let l = r.n(lim)?;
-                    let s = data.get(r.p..r.p + l).ok_or("Corrupt string table")?;
-                    strs.push(String::from_utf8_lossy(s).into_owned());
-                    r.p += l;
-                }
-            }
-            2 => {
-                let n = r.n(lim)?;
-                elements.reserve(n);
-                let first = elements.len();
-                for _ in 0..n {
-                    elements.push(read_element(&mut r, &strs, lim, &mut verts)?);
-                }
-                if let Some((cap, _)) = plan {
-                    use rayon::prelude::*;
-                    elements[first..].par_iter_mut().for_each(|e| simplify_element(e, cap));
-                }
-            }
-            3 => {
-                let s = |i: u64| -> Result<String, String> { strs.get(i as usize).cloned().ok_or_else(|| "Bad string index".to_string()) };
-                let ni = r.n(lim)?;
-                for _ in 0..ni {
-                    let k = s(r.u()?)?;
-                    let v = s(r.u()?)?;
-                    info.push((k, v));
-                }
-                let nw = r.n(lim)?;
-                for _ in 0..nw {
-                    warnings.push(s(r.u()?)?);
-                }
-            }
-            _ => {} // future types: ignored
+        let n = r.n(lim)?;
+        strs.reserve(n);
+        for _ in 0..n {
+            let l = r.n(lim)?;
+            let s = data.get(r.p..r.p + l).ok_or("Corrupt string table")?;
+            strs.push(String::from_utf8_lossy(s).into_owned());
+            r.p += l;
         }
     }
-    if let Some((cap, total)) = plan {
+    let of_kind = |k: u8| chunks.iter().filter(move |c| c.0 == k).copied().collect::<Vec<_>>();
+    // every element is simplified as soon as it is read: the full geometry of only one per core is in memory
+    use rayon::prelude::*;
+    let parts: Vec<Vec<RawElement>> = of_kind(2)
+        .par_iter()
+        .enumerate()
+        .with_max_len(1)
+        .map(|(ci, &(_, raw, body))| {
+            let data = inflate_chunk(raw, body)?;
+            let lim = data.len();
+            let mut r = R { b: &data, p: 0 };
+            let n = r.n(lim)?;
+            let mut verts = Vec::new();
+            let mut out = Vec::new();
+            for k in 0..n {
+                let mut e = read_element(&mut r, &strs, lim, &mut verts)?;
+                if let Some((caps, _)) = &plan {
+                    simplify_element(&mut e, caps[ci][k]);
+                }
+                out.push(e);
+            }
+            Ok(out)
+        })
+        .collect::<Result<_, String>>()?;
+    elements.extend(parts.into_iter().flatten());
+    for (_, raw, body) in of_kind(3) {
+        let data = inflate_chunk(raw, body)?;
+        let lim = data.len();
+        let mut r = R { b: &data, p: 0 };
+        let s = |i: u64| -> Result<String, String> { strs.get(i as usize).cloned().ok_or_else(|| "Bad string index".to_string()) };
+        let ni = r.n(lim)?;
+        for _ in 0..ni {
+            let k = s(r.u()?)?;
+            let v = s(r.u()?)?;
+            info.push((k, v));
+        }
+        let nw = r.n(lim)?;
+        for _ in 0..nw {
+            warnings.push(s(r.u()?)?);
+        }
+    }
+    if let Some((_, total)) = plan {
         let kept: u64 = elements.iter().map(|e| e.tris.len() as u64).sum();
-        info.push(("Simplified".into(), format!("{total} -> {kept} triangles (at most {cap} per element)")));
+        info.push(("Simplified".into(), format!("{total} -> {kept} triangles")));
         warnings.push(format!(
-            "Large model simplified to fit in memory: {total} triangles in the file, {kept} loaded (every element keeps at most {cap}). \
+            "Large model simplified to fit in memory: {total} triangles in the file, {kept} loaded (less detail, the same shapes). \
              Names, properties and positions are unchanged and the file on disk is untouched. MANAGEBIM_TRI_BUDGET=<millions of triangles> changes the limit."
         ));
     }
     Ok(RawModel { lines: None, elements, info, warnings })
 }
 
-/// Pass 1: the triangle count of every element (the chunks are decoded but no geometry is built), then the cap per
-/// element: the largest C with sum(min(triangles, C)) <= budget. None = the model fits, nothing to do.
-fn plan_cap(mut b: &[u8], budget: usize) -> Result<Option<(usize, u64)>, String> {
-    let mut counts: Vec<u32> = Vec::new();
+/// A chunk of a v2 file, still compressed: (type, uncompressed size, bytes).
+type Chunk<'a> = (u8, usize, &'a [u8]);
+/// The triangle cap of every element (by chunk) and the triangles of the whole file.
+type CapPlan = (Vec<Vec<usize>>, u64);
+
+/// The chunks of a v2 file, up to the end mark.
+fn v2_chunks(mut b: &[u8]) -> Result<Vec<Chunk<'_>>, String> {
+    let mut out = Vec::new();
     loop {
         if b.len() < 9 {
             return Err("Incomplete .bimc (the export was interrupted or the file is truncated).".into());
         }
-        let kind = b[0];
         let raw = u32::from_le_bytes([b[1], b[2], b[3], b[4]]) as usize;
         let comp = u32::from_le_bytes([b[5], b[6], b[7], b[8]]) as usize;
         let body = b.get(9..9 + comp).ok_or("Incomplete .bimc chunk")?;
+        if b[0] == 0 {
+            return Ok(out);
+        }
+        out.push((b[0], raw, body));
         b = &b[9 + comp..];
-        if kind == 0 {
-            break;
-        }
-        if kind != 2 {
-            continue;
-        }
-        let data = if raw == 0 { Vec::new() } else { miniz_oxide::inflate::decompress_to_vec_with_limit(body, raw).map_err(|e| format!("Corrupt .bimc chunk (deflate): {e:?}"))? };
-        let lim = data.len();
-        let mut r = R { b: &data, p: 0 };
-        let n = r.n(lim)?;
-        for _ in 0..n {
-            // the same layout as read_element, reading the numbers without building anything
-            for _ in 0..4 {
-                r.u()?;
-            }
-            r.u()?;
-            let np = r.n(lim)?;
-            for _ in 0..np * 3 {
-                r.u()?;
-            }
-            let nv = r.n(lim)?;
-            let nt = r.n(lim)?;
-            for _ in 0..nv * 3 + nt * 3 {
-                r.u()?;
-            }
-            let nr = r.n(lim)?;
-            for _ in 0..nr {
-                r.u()?;
-                r.n(nt)?;
-            }
-            counts.push(nt.min(u32::MAX as usize) as u32);
-        }
     }
-    let total: u64 = counts.iter().map(|&c| c as u64).sum();
+}
+
+fn inflate_chunk(raw: usize, body: &[u8]) -> Result<Vec<u8>, String> {
+    if raw == 0 {
+        return Ok(Vec::new());
+    }
+    miniz_oxide::inflate::decompress_to_vec_with_limit(body, raw).map_err(|e| format!("Corrupt .bimc chunk (deflate): {e:?}"))
+}
+
+/// Pass 1: the triangle count and the size of every element (no geometry is kept), then the cap of each one.
+/// The caps grow with the size of the element (the square root of its surface): the same precision everywhere, so a
+/// machine keeps its shape and a bolt does not cost as much as the machine. None = the model fits, nothing to do.
+fn plan_cap(chunks: &[Chunk], budget: usize) -> Result<Option<CapPlan>, String> {
+    use rayon::prelude::*;
+    let parts: Vec<Vec<(usize, f64)>> = chunks
+        .par_iter()
+        .filter(|c| c.0 == 2)
+        .map(|&(_, raw, body)| {
+            let data = inflate_chunk(raw, body)?;
+            let lim = data.len();
+            let mut r = R { b: &data, p: 0 };
+            let n = r.n(lim)?;
+            let mut out = Vec::new();
+            let mut verts: Vec<DVec3> = Vec::new();
+            for _ in 0..n {
+                // the same layout as read_element
+                for _ in 0..5 {
+                    r.u()?;
+                }
+                let np = r.n(lim)?;
+                for _ in 0..np * 3 {
+                    r.u()?;
+                }
+                let nv = r.n(lim)?;
+                let nt = r.n(lim)?;
+                verts.clear();
+                let mut prev = [0i64; 3];
+                for _ in 0..nv {
+                    for a in prev.iter_mut() {
+                        *a = a.checked_add(r.i()?).ok_or("Bad vertex delta")?;
+                    }
+                    verts.push(DVec3::new(prev[0] as f64 / Q, prev[1] as f64 / Q, prev[2] as f64 / Q));
+                }
+                let mut area = 0.0;
+                let mut pa = 0i64;
+                let g = |i: i64| verts.get(i as usize).copied().ok_or("Bad vertex index");
+                for _ in 0..nt {
+                    let a = pa.checked_add(r.i()?).ok_or("Bad triangle index")?;
+                    let b = a.checked_add(r.i()?).ok_or("Bad triangle index")?;
+                    let c = a.checked_add(r.i()?).ok_or("Bad triangle index")?;
+                    let o = g(a)?;
+                    area += (g(b)? - o).cross(g(c)? - o).length() * 0.5;
+                    pa = a;
+                }
+                let nr = r.n(lim)?;
+                for _ in 0..nr {
+                    r.u()?;
+                    r.n(nt)?;
+                }
+                out.push((nt, area.sqrt()));
+            }
+            Ok(out)
+        })
+        .collect::<Result<_, String>>()?;
+    let els: Vec<&(usize, f64)> = parts.iter().flatten().collect();
+    let total: u64 = els.iter().map(|e| e.0 as u64).sum();
     if total <= budget as u64 {
         return Ok(None);
     }
-    let (mut lo, mut hi) = (12usize, counts.iter().copied().max().unwrap_or(12).max(12) as usize);
-    let cost = |c: usize| -> u64 { counts.iter().map(|&n| (n as usize).min(c) as u64).sum() };
-    // the largest cap that fits (at least 12: a box)
-    while lo < hi {
-        let mid = lo + (hi - lo).div_ceil(2);
-        if cost(mid) <= budget as u64 {
+    // at least 16 triangles (a bar with a round-ish section); 12 (a box) when even that does not fit
+    let cap = |e: &(usize, f64), k: f64, least: usize| e.0.min(((e.1 * k) as usize).max(least));
+    let cost = |k: f64, least: usize| -> u64 { els.iter().map(|&e| cap(e, k, least) as u64).sum() };
+    let least = if cost(0.0, 16) <= budget as u64 { 16 } else { 12 };
+    let (mut lo, mut hi) = (0.0f64, 1e9f64);
+    for _ in 0..60 {
+        // the bisection is on a log scale: the useful values go from a few to thousands of triangles per metre
+        let mid = if lo == 0.0 { hi * 1e-3 } else { (lo * hi).sqrt() };
+        if cost(mid, least) <= budget as u64 {
             lo = mid;
         } else {
-            hi = mid - 1;
+            hi = mid;
+        }
+        if hi < 1e-6 {
+            break;
         }
     }
-    Ok(Some((lo, total)))
+    Ok(Some((parts.iter().map(|p| p.iter().map(|e| cap(e, lo, least)).collect()).collect(), total)))
 }
 
-/// Simplifies an element to about `cap` triangles by vertex clustering: the vertices are snapped to a grid, the
-/// ones in a cell become one (their mean), degenerate and duplicate triangles go. The grid is the finest one that
-/// stays within the cap; each kept triangle keeps the colour of the first source triangle in it. An element at or
+/// Simplifies an element to at most `cap` triangles by collapsing the edges that change its shape the least (quadric
+/// error): a long pipe stays a pipe, flat faces stay flat. Each kept triangle keeps its colour. An element at or
 /// under the cap is not touched.
 pub fn simplify_element(e: &mut RawElement, cap: usize) {
     let n = e.tris.len();
@@ -653,56 +699,18 @@ pub fn simplify_element(e: &mut RawElement, cap: usize) {
             hi = hi.max(*v);
         }
     }
-    let ext = hi - lo;
-    let size = ext.x.max(ext.y).max(ext.z);
+    let size = (hi - lo).max_element();
     if !(size.is_finite() && size > 0.0) {
         return;
     }
-    // the finest grid (largest N cells along the longest side) whose result stays within the cap. A surface of
-    // t triangles gives about t = c * N^2 clusters, so the first guess is close; the bracket around it is checked
-    // (the counts stop early once they pass the cap) and bisected: ~6 passes instead of 14.
-    let fits = |n: usize| cluster_count(&e.tris, lo, size / n as f64, cap) <= cap;
-    let guess = ((cap as f64 / 2.0).sqrt().round() as usize).clamp(2, 8192);
-    let (mut nlo, mut nhi);
-    if fits(guess) {
-        // grow until it no longer fits
-        nlo = guess;
-        nhi = guess;
-        while nhi < 8192 {
-            nhi = (nhi * 2).min(8192);
-            if fits(nhi) {
-                nlo = nhi;
-            } else {
-                break;
-            }
-        }
-        if nlo == nhi {
-            nhi = nlo; // fits even at the finest grid
-        }
-    } else {
-        nhi = guess - 1;
-        nlo = 2;
-        // shrink until it fits
-        let mut t = guess / 2;
-        while t > 2 {
-            if fits(t) {
-                nlo = t;
-                break;
-            }
-            nhi = t - 1;
-            t /= 2;
-        }
+    // a huge mesh is first thinned on a fine grid: the edge collapse is slower
+    let most = 20_000.max(cap * 8);
+    let mut cells = 2048.0;
+    while e.tris.len() > most && cells >= 64.0 {
+        (e.tris, e.colors) = cluster_build(&e.tris, &e.colors, lo, size / cells);
+        cells /= 2.0;
     }
-    while nlo < nhi {
-        let mid = nlo + (nhi - nlo).div_ceil(2);
-        if fits(mid) {
-            nlo = mid;
-        } else {
-            nhi = mid - 1;
-        }
-    }
-    let cell = size / nlo as f64;
-    let (tris, colors) = cluster_build(&e.tris, &e.colors, lo, cell);
+    let (tris, colors) = collapse_edges(&e.tris, &e.colors, lo, cap);
     if tris.is_empty() {
         // everything collapsed: the bounding box (12 triangles) keeps the element visible and clashable
         let c = |x: f64, y: f64, z: f64| DVec3::new(if x == 0.0 { lo.x } else { hi.x }, if y == 0.0 { lo.y } else { hi.y }, if z == 0.0 { lo.z } else { hi.z });
@@ -761,32 +769,278 @@ fn cell_of(v: DVec3, lo: DVec3, cell: f64) -> (i32, i32, i32) {
     (q.x as i32, q.y as i32, q.z as i32)
 }
 
-/// the number of triangles that survive the clustering with this cell size (no geometry built)
-fn cluster_count(tris: &[[DVec3; 3]], lo: DVec3, cell: f64, limit: usize) -> usize {
-    let mut ids: FastMap<(i32, i32, i32), u32> = FastMap::default();
-    let mut seen: FastSet<[u32; 3]> = FastSet::default();
-    for t in tris {
-        let mut k = [0u32; 3];
-        for (i, v) in t.iter().enumerate() {
-            let len = ids.len() as u32;
-            k[i] = *ids.entry(cell_of(*v, lo, cell)).or_insert(len);
-        }
-        if k[0] != k[1] && k[1] != k[2] && k[0] != k[2] {
-            k.sort_unstable();
-            seen.insert(k);
-            if seen.len() > limit {
-                return seen.len(); // already over the cap: the exact number does not matter
+/// the squared distance to a set of planes (the upper triangle of the symmetric 4 x 4 matrix)
+#[derive(Clone, Copy, Default)]
+struct Quadric([f64; 10]);
+
+impl Quadric {
+    fn add_plane(&mut self, n: DVec3, d: f64, w: f64) {
+        let p = [n.x, n.y, n.z, d];
+        let mut k = 0;
+        for i in 0..4 {
+            for j in i..4 {
+                self.0[k] += p[i] * p[j] * w;
+                k += 1;
             }
         }
     }
-    seen.len()
+    fn plus(mut self, o: &Quadric) -> Quadric {
+        for (a, b) in self.0.iter_mut().zip(o.0) {
+            *a += b;
+        }
+        self
+    }
+    fn error(&self, v: DVec3) -> f64 {
+        let q = &self.0;
+        let (x, y, z) = (v.x, v.y, v.z);
+        (q[0] * x * x + 2.0 * (q[1] * x * y + q[2] * x * z + q[3] * x) + q[4] * y * y + 2.0 * (q[5] * y * z + q[6] * y) + q[7] * z * z + 2.0 * q[8] * z + q[9]).max(0.0)
+    }
+}
+
+/// an edge waiting to be collapsed; the cheapest first. Stale when one of its ends has changed since (`stamp`).
+struct Collapse {
+    cost: f64,
+    a: u32,
+    b: u32,
+    stamp: (u32, u32),
+    at: DVec3,
+}
+
+impl PartialEq for Collapse {
+    fn eq(&self, o: &Self) -> bool {
+        self.cmp(o).is_eq()
+    }
+}
+impl Eq for Collapse {}
+impl PartialOrd for Collapse {
+    fn partial_cmp(&self, o: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(o))
+    }
+}
+impl Ord for Collapse {
+    fn cmp(&self, o: &Self) -> std::cmp::Ordering {
+        o.cost.total_cmp(&self.cost).then(o.a.cmp(&self.a)).then(o.b.cmp(&self.b))
+    }
+}
+
+/// The buffers of `collapse_edges` and `cluster_build`, kept by each thread: allocating them for every element made
+/// opening a 659 M triangle model about 1.5 times slower.
+#[derive(Default)]
+struct MeshScratch {
+    ids: FastMap<[u64; 3], u32>,
+    pos: Vec<DVec3>,
+    tri: Vec<[u32; 3]>,
+    src: Vec<usize>,
+    quad: Vec<Quadric>,
+    head: Vec<u32>,
+    tail: Vec<u32>,
+    next: Vec<u32>,
+    edges: Vec<(u32, u32, u32)>,
+    alive: Vec<bool>,
+    stamp: Vec<u32>,
+    near: Vec<u32>,
+    heap: std::collections::BinaryHeap<Collapse>,
+    cells: FastMap<(i32, i32, i32), u32>,
+    sum: Vec<(DVec3, u32)>,
+    seen: FastSet<[u32; 3]>,
+    kept: Vec<([u32; 3], usize)>,
+}
+
+thread_local! {
+    static MESH: std::cell::RefCell<MeshScratch> = std::cell::RefCell::default();
+}
+
+/// `v` with `n` copies of `x`
+fn refill<T: Clone>(v: &mut Vec<T>, n: usize, x: T) {
+    v.clear();
+    v.resize(n, x);
+}
+
+/// Quadric edge collapse down to `cap` triangles. `origin` is near the element (the precision of the quadrics).
+fn collapse_edges(tris: &[[DVec3; 3]], colors: &[[u8; 4]], origin: DVec3, cap: usize) -> (Vec<[DVec3; 3]>, Vec<[u8; 4]>) {
+    MESH.with(|m| collapse_edges_in(&mut m.borrow_mut(), tris, colors, origin, cap))
+}
+
+fn collapse_edges_in(m: &mut MeshScratch, tris: &[[DVec3; 3]], colors: &[[u8; 4]], origin: DVec3, cap: usize) -> (Vec<[DVec3; 3]>, Vec<[u8; 4]>) {
+    let MeshScratch { ids, pos, tri, src, quad, head, tail, next, edges, alive, stamp, near, heap, .. } = m;
+    // welded: the same position = the same vertex
+    ids.clear();
+    pos.clear();
+    tri.clear();
+    src.clear();
+    for (ti, t) in tris.iter().enumerate() {
+        let k = t.map(|v| {
+            *ids.entry(v.to_array().map(f64::to_bits)).or_insert_with(|| {
+                pos.push(v - origin);
+                pos.len() as u32 - 1
+            })
+        });
+        if k[0] != k[1] && k[1] != k[2] && k[0] != k[2] {
+            tri.push(k);
+            src.push(ti);
+        }
+    }
+    let normal = |pos: &[DVec3], t: &[u32; 3]| (pos[t[1] as usize] - pos[t[0] as usize]).cross(pos[t[2] as usize] - pos[t[0] as usize]);
+    refill(quad, pos.len(), Quadric::default());
+    // the triangles around a vertex: a linked list of corners (triangle * 3 + i), joined in one step by a collapse
+    const END: u32 = u32::MAX;
+    refill(head, pos.len(), END);
+    refill(tail, pos.len(), END);
+    refill(next, tri.len() * 3, END);
+    edges.clear(); // (a, b, triangle)
+    for (ti, t) in tri.iter().enumerate() {
+        let n = normal(pos, t);
+        let (len, u) = (n.length(), n.normalize_or_zero());
+        for i in 0..3 {
+            quad[t[i] as usize].add_plane(u, -u.dot(pos[t[0] as usize]), len);
+            let (v, corner) = (t[i] as usize, (ti * 3 + i) as u32);
+            next[corner as usize] = head[v];
+            if head[v] == END {
+                tail[v] = corner;
+            }
+            head[v] = corner;
+            edges.push((t[i].min(t[(i + 1) % 3]), t[i].max(t[(i + 1) % 3]), ti as u32));
+        }
+    }
+    // the open edges (a plate, a cut pipe) are held by a plane across them, otherwise the outline shrinks
+    edges.sort_unstable();
+    let same = |x: &(u32, u32, u32), y: &(u32, u32, u32)| (x.0, x.1) == (y.0, y.1);
+    for group in edges.chunk_by(same) {
+        if let &[(a, b, ti)] = group {
+            let d = pos[b as usize] - pos[a as usize];
+            let u = d.cross(normal(pos, &tri[ti as usize])).normalize_or_zero();
+            for v in [a, b] {
+                quad[v as usize].add_plane(u, -u.dot(pos[a as usize]), d.length_squared() * 10.0);
+            }
+        }
+    }
+    refill(alive, tri.len(), true);
+    let mut left = tri.len();
+    refill(stamp, pos.len(), 0);
+    let edge = |pos: &[DVec3], quad: &[Quadric], stamp: &[u32], a: u32, b: u32| -> Collapse {
+        let (a, b) = (a.min(b), a.max(b));
+        let (pa, pb) = (pos[a as usize], pos[b as usize]);
+        let q = quad[a as usize].plus(&quad[b as usize]);
+        let (mut cost, mut at) = (f64::INFINITY, pa);
+        for p in [(pa + pb) * 0.5, pa, pb] {
+            let c = q.error(p);
+            if c < cost {
+                (cost, at) = (c, p);
+            }
+        }
+        // between collapses that change nothing (a flat face) the shortest edge goes first
+        Collapse { cost: cost + pa.distance_squared(pb) * 1e-9, a, b, stamp: (stamp[a as usize], stamp[b as usize]), at }
+    };
+    // the first round refuses a collapse that turns a triangle over; the second one takes what is left
+    for guard in [true, false] {
+        if left <= cap {
+            break;
+        }
+        heap.clear();
+        if guard {
+            heap.extend(edges.chunk_by(same).map(|g| (g[0].0, g[0].1)).map(|(a, b)| edge(pos, quad, stamp, a, b)));
+        } else {
+            let mut all: FastSet<(u32, u32)> = FastSet::default();
+            for (t, _) in tri.iter().zip(alive.iter()).filter(|x| *x.1) {
+                for i in 0..3 {
+                    all.insert((t[i].min(t[(i + 1) % 3]), t[i].max(t[(i + 1) % 3])));
+                }
+            }
+            heap.extend(all.iter().map(|&(a, b)| edge(pos, quad, stamp, a, b)));
+        }
+        while left > cap {
+            let Some(c) = heap.pop() else { break };
+            let (a, b) = (c.a as usize, c.b as usize);
+            if c.stamp != (stamp[a], stamp[b]) {
+                continue;
+            }
+            let turns_over = |v: usize, other: u32| {
+                let mut k = head[v];
+                while k != END {
+                    let ti = k as usize / 3;
+                    k = next[k as usize];
+                    let t = &tri[ti];
+                    if !alive[ti] || t.contains(&other) {
+                        continue;
+                    }
+                    let q = t.map(|k| if k as usize == v { c.at } else { pos[k as usize] });
+                    let (n0, n1) = (normal(pos, t), (q[1] - q[0]).cross(q[2] - q[0]));
+                    if n0.dot(n1) < 0.2 * n0.length() * n1.length() {
+                        return true;
+                    }
+                }
+                false
+            };
+            if guard && (turns_over(a, c.b) || turns_over(b, c.a)) {
+                continue;
+            }
+            // b goes into a
+            pos[a] = c.at;
+            quad[a] = quad[a].plus(&quad[b]);
+            let mut k = head[b];
+            while k != END {
+                let ti = k as usize / 3;
+                if alive[ti] && tri[ti].contains(&c.a) {
+                    alive[ti] = false;
+                    left -= 1;
+                }
+                tri[ti][k as usize % 3] = c.a;
+                k = next[k as usize];
+            }
+            if head[b] != END {
+                if head[a] == END {
+                    head[a] = head[b];
+                } else {
+                    next[tail[a] as usize] = head[b];
+                }
+                tail[a] = tail[b];
+                head[b] = END;
+            }
+            // the neighbours, and the dead triangles out of the list
+            near.clear();
+            let (mut k, mut last) = (head[a], END);
+            while k != END {
+                let ti = k as usize / 3;
+                let following = next[k as usize];
+                if alive[ti] {
+                    near.extend(tri[ti].iter().filter(|&&v| v != c.a));
+                    last = k;
+                } else if last == END {
+                    head[a] = following;
+                } else {
+                    next[last as usize] = following;
+                }
+                k = following;
+            }
+            tail[a] = last;
+            stamp[a] += 1;
+            stamp[b] += 1;
+            near.sort_unstable();
+            near.dedup();
+            for &k in near.iter() {
+                heap.push(edge(pos, quad, stamp, c.a, k));
+            }
+        }
+    }
+    let mut t2 = Vec::with_capacity(left);
+    let mut c2 = Vec::with_capacity(left);
+    for (i, t) in tri.iter().enumerate().filter(|(i, _)| alive[*i]) {
+        t2.push(t.map(|k| pos[k as usize] + origin));
+        c2.push(colors.get(src[i]).copied().unwrap_or([200, 200, 200, 255]));
+    }
+    (t2, c2)
 }
 
 fn cluster_build(tris: &[[DVec3; 3]], colors: &[[u8; 4]], lo: DVec3, cell: f64) -> (Vec<[DVec3; 3]>, Vec<[u8; 4]>) {
-    let mut ids: FastMap<(i32, i32, i32), u32> = FastMap::default();
-    let mut sum: Vec<(DVec3, u32)> = Vec::new();
-    let mut seen: FastSet<[u32; 3]> = FastSet::default();
-    let mut out: Vec<([u32; 3], usize)> = Vec::new();
+    MESH.with(|m| cluster_build_in(&mut m.borrow_mut(), tris, colors, lo, cell))
+}
+
+fn cluster_build_in(m: &mut MeshScratch, tris: &[[DVec3; 3]], colors: &[[u8; 4]], lo: DVec3, cell: f64) -> (Vec<[DVec3; 3]>, Vec<[u8; 4]>) {
+    let MeshScratch { cells: ids, sum, seen, kept: out, .. } = m;
+    ids.clear();
+    sum.clear();
+    seen.clear();
+    out.clear();
     for (ti, t) in tris.iter().enumerate() {
         let mut k = [0u32; 3];
         for (i, v) in t.iter().enumerate() {
@@ -814,7 +1068,7 @@ fn cluster_build(tris: &[[DVec3; 3]], colors: &[[u8; 4]], lo: DVec3, cell: f64) 
     let pos: Vec<DVec3> = sum.iter().map(|(s, c)| *s / (*c).max(1) as f64).collect();
     let mut t2 = Vec::with_capacity(out.len());
     let mut c2 = Vec::with_capacity(out.len());
-    for (k, ti) in out {
+    for &(k, ti) in out.iter() {
         t2.push([pos[k[0] as usize], pos[k[1] as usize], pos[k[2] as usize]]);
         c2.push(colors.get(ti).copied().unwrap_or([200, 200, 200, 255]));
     }
@@ -1541,6 +1795,43 @@ mod budget_tests {
         assert!(m.info.iter().all(|(k, _)| k != "Simplified"));
         // and no budget at all
         assert_eq!(total(&decode(&bytes).unwrap()), total(&raw));
+    }
+
+    #[test]
+    fn a_long_thin_pipe_stays_a_pipe() {
+        // 10 m long, 5 cm radius, not along an axis; the grid simplification flattened it to nothing
+        let dir = DVec3::new(1.0, 0.7, 0.3).normalize();
+        let (u, w) = (dir.any_orthonormal_pair().0, dir.any_orthonormal_pair().1);
+        let p = |i: usize, j: usize| {
+            let a = std::f64::consts::TAU * (j % 32) as f64 / 32.0;
+            dir * (10.0 * i as f64 / 30.0) + (u * a.cos() + w * a.sin()) * 0.05
+        };
+        let mut t = Vec::new();
+        for i in 0..30 {
+            for j in 0..32 {
+                t.push([p(i, j), p(i + 1, j), p(i, j + 1)]);
+                t.push([p(i + 1, j), p(i + 1, j + 1), p(i, j + 1)]);
+            }
+        }
+        let area = |t: &[[DVec3; 3]]| t.iter().map(|t| (t[1] - t[0]).cross(t[2] - t[0]).length() * 0.5).sum::<f64>();
+        let full = area(&t);
+        let mut e = el("pipe", t, 7);
+        simplify_element(&mut e, 37);
+        assert!(e.tris.len() <= 37 && e.tris.len() == e.colors.len());
+        assert!(area(&e.tris) > full * 0.7, "{} of {full}", area(&e.tris));
+        for v in e.tris.iter().flatten() {
+            let along = v.dot(dir);
+            assert!((-0.1..10.1).contains(&along) && (*v - dir * along).length() < 0.08, "{v:?}");
+        }
+        assert!(e.tris.iter().flatten().any(|v| v.dot(dir) < 0.5) && e.tris.iter().flatten().any(|v| v.dot(dir) > 9.5));
+    }
+
+    #[test]
+    fn a_big_element_keeps_more_detail_than_a_small_one() {
+        let elements = vec![el("machine", sphere(20_000, 2.0, DVec3::ZERO), 1), el("bolt", sphere(20_000, 0.02, DVec3::new(9.0, 0.0, 0.0)), 2)];
+        let bytes = encode_v2(&RawModel { lines: None, elements, info: vec![], warnings: vec![] }, 50);
+        let m = decode_budget(&bytes, Some(8_000)).unwrap();
+        assert!(m.elements[0].tris.len() > 20 * m.elements[1].tris.len() && m.elements[1].tris.len() >= 12);
     }
 
     #[test]

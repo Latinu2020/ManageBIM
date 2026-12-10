@@ -10,6 +10,7 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 - **Headroom** no longer counts a provision for void as an obstacle.
 - **AutoCAD / Plant 3D add-in: drawings with references (xrefs)**: every object of a reference is sent on its own, with its class, name and Plant 3D properties, grouped by the referenced drawing. Before, each reference arrived as a single object without properties.
 - **AutoCAD / Plant 3D add-in**: the large *Send to ManageBIM* and *Reference* buttons run their command, and Plant 3D gratings are no longer mirrored below the ground.
+- **Very large models keep their shapes** (`src/bimc.rs`): a model that does not fit in memory was cut to the same few triangles per element on a coarse grid, which flattened pipes and deformed equipment. The elements are simplified by edge collapse now, and the triangles are shared by size: a machine keeps more than a bolt. Measured on a 659 M triangle model, 21 M kept: 221 s instead of 229 s.
 - **Reports** list the coordination objects: Dashboard (PDF, Word), clash HTML and clash Excel.
 - **Clash Detective**: the counts of each status are buttons that filter the list, a Find box, *Group* and *View* menus instead of two rows of controls, and the status of several clashes at once (right-click).
 - **The depth of a clash is measured across the elements**, not across their boxes, so elements placed at an angle no longer look deeper than they are. Run the tests again: some distances get smaller, and clashes that are now under the tolerance become Resolved.
