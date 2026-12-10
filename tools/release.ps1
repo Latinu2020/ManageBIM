@@ -52,7 +52,15 @@ if ($LASTEXITCODE -ne 0) {
 
 # ---- the same quality gate as CI (limited to 4 cores, low priority, so the computer stays usable)
 # Git's own bash: "bash" on the PATH can be WSL
-$bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Parent) 'bin\bash.exe'
+# git.exe can sit in cmd\, bin\, mingw64\bin or ucrt64\bin: go up until a bin\bash.exe is found
+$bash = $null
+$dir = Split-Path (Get-Command git).Source -Parent
+for ($i = 0; $i -lt 4 -and $dir; $i++) {
+    $cand = Join-Path $dir 'bin\bash.exe'
+    if (Test-Path $cand) { $bash = $cand; break }
+    $dir = Split-Path $dir -Parent
+}
+if (-not $bash) { $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Parent) 'bin\bash.exe' }
 if (-not (Test-Path $bash)) {
     Test-Step $false 'Git Bash found' "not at $bash - install Git for Windows"
 } else {
