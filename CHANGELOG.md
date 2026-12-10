@@ -58,7 +58,9 @@ Stabilization of 0.31.0 (pre-release). Everything from 0.31.0 below is included,
 - Focus / zoom / properties verified via MCP with several 2D and 3D files open at different positions.
 - Full test suite passes; complete installer verified with `-RequireComplete`. **Unsigned** — code signing needs a certificate.
 
-## 0.31.0 - 2026-12-07
+## 0.31.0 - 2026-12-10
+
+First stable release of the 0.31 cycle. It is built from the fifth release candidate; everything in `0.31.0-rc1` to `0.31.0-rc5` below is part of it. The installer is **unsigned** (Windows SmartScreen may ask for confirmation). To go back to 0.30.26 see `docs/ROLLBACK.md`: projects, caches and settings stay valid.
 
 **Design & polish** (the first release of the 0.31 cycle):
 - **Theme follows the operating system**: Settings › Appearance › *Follow the operating system* switches light / dark without a restart (the OS value is cached, the Auto theme follows it live).
