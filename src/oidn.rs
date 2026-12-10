@@ -84,8 +84,10 @@ mod ffi {
         let shown = dll.to_string_lossy().trim_start_matches(r"\\?\").to_string();
         let wide: Vec<u16> = shown.encode_utf16().chain(std::iter::once(0)).collect();
         // OpenImageDenoise_core.dll, _device_cpu.dll and tbb12.dll are looked up in the same folder
+        // SAFETY: `wide` is a NUL-terminated UTF-16 path that lives through the call; the flags are valid for LoadLibraryExW.
         let h = unsafe { LoadLibraryExW(wide.as_ptr(), std::ptr::null_mut(), LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS) };
         if h.is_null() {
+            // SAFETY: no pointers: reads the error code of the failed load on this thread.
             let code = unsafe { GetLastError() };
             let why = match code {
                 126 => "a dependent DLL is missing".to_string(),
@@ -97,10 +99,12 @@ mod ffi {
         }
         macro_rules! sym {
             ($n:literal) => {{
+                // SAFETY: `h` is the module handle just loaded (not null); the name is a NUL-terminated string literal.
                 let p = unsafe { GetProcAddress(h, concat!($n, "\0").as_ptr() as *const c_char) };
                 if p.is_null() {
                     return Err(format!("{shown} is not a supported version (missing {}).", $n));
                 }
+                // SAFETY: `p` is the address of the named OIDN export (not null); the target field type is that function's signature in the OIDN 2 C API.
                 unsafe { std::mem::transmute::<*mut c_void, _>(p) }
             }};
         }
@@ -123,10 +127,12 @@ mod ffi {
     impl Api {
         fn check(&self, dev: Handle) -> Result<(), String> {
             let mut msg: *const c_char = std::ptr::null();
+            // SAFETY: `dev` is a live device and `msg` a valid out-pointer for the call.
             let code = unsafe { (self.device_error)(dev, &mut msg) };
             if code == 0 {
                 return Ok(());
             }
+            // SAFETY: when not null, `msg` is a NUL-terminated string owned by the device, valid until the next call on it.
             let m = if msg.is_null() { String::new() } else { unsafe { CStr::from_ptr(msg) }.to_string_lossy().into_owned() };
             Err(format!("Open Image Denoise error {code}: {m}"))
         }
@@ -138,6 +144,7 @@ mod ffi {
                 return Err("Denoise: image buffers have the wrong size.".into());
             }
             let mut out = vec![0.0f32; n];
+            // SAFETY: every call gets the device / filter this block created and releases them once; the image pointers (`color`, `albedo`, `normal`, `out`) stay valid and sized w * h * 3 floats (checked above) until the filter is released; OIDN does not write to the inputs.
             unsafe {
                 let dev = (self.new_device)(DEVICE_CPU);
                 if dev.is_null() {
