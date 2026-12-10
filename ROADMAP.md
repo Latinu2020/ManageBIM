@@ -40,15 +40,15 @@ Nothing else comes before this list. 0.31.0 stays a release candidate until ever
 
 - [ ] `cargo deny check` (advisories, licences, sources) passes on the release commit; no known-vulnerable dependency is left.
 - [ ] Files from outside (damaged IFC / E57 / LAZ / DWG / `.bimd`) are rejected without a crash or a huge allocation: the fuzz and budget tests pass.
-- [ ] The updater accepts only a package with a matching `.sha256`; the add-ins and the MCP server listen on localhost only.
-- [ ] No secret or personal path in the release assets or the repository.
+- [x] The updater accepts only a package with a matching `.sha256` (`src/update.rs`); the MCP server listens on 127.0.0.1 only and the add-ins open no port (checked in the sources, 2026-12-10).
+- [ ] No secret or personal path in the release assets or the repository. (Sources and history checked on 2026-12-10: none. Still to check on the installer files themselves.)
 
 **Maintenance** (before the stable tag)
 
 - [ ] CI is green on every job (windows, linux, freebsd, quality, licences) and `tools\release.ps1` runs from a clean checkout.
 - [ ] `CHANGELOG.md`, `README.md`, `docs\BUILDING.md` and `ROADMAP.md` match the released version; no dead links.
 - [ ] Clippy baseline 0 and rustfmt clean; no test left ignored without a reason written next to it.
-- [ ] The way back is written: how to go back to 0.30.26 and where the old installers are.
+- [x] The way back is written: how to go back to 0.30.26 and where the old installers are.
 
 ## Current release - 0.31.0
 
