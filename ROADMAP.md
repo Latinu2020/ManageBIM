@@ -34,7 +34,7 @@ Nothing else comes before this list. 0.31.0 stays a release candidate until ever
 - [ ] Add-ins in Revit, Navisworks and AutoCAD / Plant 3D: send, issues back, Live Link.
 - [ ] In-app update from the previous release candidate (checksum verified).
 - [ ] The release run on GitHub is green on Windows, Linux and FreeBSD, and every package starts.
-- [ ] Decide: code signing (needs a certificate) or publish unsigned.
+- [x] Decided 2026-12-10: 0.31.0 is published unsigned (Windows SmartScreen will warn). Signing as a private person is looked at after the release; see *Code signing* below.
 
 **Security** (before the stable tag)
 
