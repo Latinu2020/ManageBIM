@@ -893,6 +893,8 @@ impl App {
             Ok(()) => {
                 self.toast(format!("Project saved: {}", crate::file_name(&path)));
                 self.settings.add_recent(&path);
+                keep_published(&pf.models);
+                self.remember_stamp(&path);
                 self.project_path = Some(path);
                 // Save goes on writing into this file, not into the .bimd the project came from
                 // (nor into one that is still being published)
@@ -912,6 +914,7 @@ impl App {
     /// False when the file cannot be read: the project in use then stays open.
     pub fn load_project(&mut self, path: &str) -> bool {
         let read = |p: &std::path::Path| -> Result<ProjectFile, String> { std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|s| serde_json::from_str(&s).map_err(|e| e.to_string())) };
+        let stamp = file_mtime(path);
         let pf: ProjectFile = match read(std::path::Path::new(path)) {
             Ok(p) => p,
             Err(e) => {
@@ -962,6 +965,7 @@ impl App {
             self.start_load(i, real, false, None);
         }
         self.project_path = Some(path.to_string());
+        self.disk_stamp = stamp.map(|t| (path.to_string(), t));
         // the autosaved project / unpacked from .bimd does not go into the Recent list
         let internal = autosave_dir().is_some_and(|d| std::path::Path::new(path).starts_with(&d)) || published_dir().is_some_and(|d| std::path::Path::new(path).starts_with(&d));
         if !internal {
@@ -1161,8 +1165,9 @@ impl App {
 
     /// Opens a .bimd and waits until it is unpacked (the window uses `open_bimd_bg`).
     pub fn open_bimd(&mut self, path: &str) {
+        let stamp = file_mtime(path);
         match Self::open_bimd_with_progress(path, &|_, _| {}) {
-            Ok(bimr) => self.bimd_opened(path, &bimr),
+            Ok(bimr) => self.bimd_opened(path, &bimr, stamp),
             Err(e) => self.error(e),
         }
     }
@@ -1184,6 +1189,12 @@ impl App {
 
     /// Save (Ctrl+S): the .bimd it was opened from, or the .bimr. False when nothing was started.
     pub fn save_now(&mut self) -> bool {
+        if let Some(target) = self.bimd_path.clone().or(self.project_path.clone()) {
+            if self.changed_on_disk(&target) {
+                self.confirm_overwrite = true;
+                return false;
+            }
+        }
         // project opened from a .bimd: it is published there again (like NWD)
         if let Some(p) = self.bimd_path.clone() {
             return self.publish_bimd_bg(&p);
@@ -1197,6 +1208,16 @@ impl App {
         }
     }
 
+    /// Another window or a colleague saved the file after it was opened or saved here.
+    fn changed_on_disk(&self, path: &str) -> bool {
+        let seen = self.disk_stamp.as_ref().filter(|(p, _)| p == path).map(|(_, t)| *t);
+        matches!((seen, file_mtime(path)), (Some(a), Some(b)) if a != b)
+    }
+
+    fn remember_stamp(&mut self, path: &str) {
+        self.disk_stamp = file_mtime(path).map(|t| (path.to_string(), t));
+    }
+
     /// Save before the window closes or another project replaces this one: a publish still running holds an older
     /// state, so it ends first and a new one follows. False when the project was not saved - stay.
     pub fn save_before_leaving(&mut self) -> bool {
@@ -1207,16 +1228,19 @@ impl App {
     fn bimd_published(&mut self, path: &str) {
         let path = with_ext(path, "bimd");
         self.settings.add_recent(&path);
+        self.remember_stamp(&path);
         self.bimd_path = Some(path);
     }
 
     /// After unpacking: the project is loaded from the unpacked copy, but it stays the .bimd for the user.
-    fn bimd_opened(&mut self, path: &str, bimr: &str) {
+    /// `stamp` = the date of the .bimd when its reading began.
+    fn bimd_opened(&mut self, path: &str, bimr: &str, stamp: Option<std::time::SystemTime>) {
         self.load_project(bimr);
         // an unreadable project leaves the current one open: its Save target must not change
         if self.project_path.as_deref() == Some(bimr) {
             self.project_path = None;
             self.bimd_path = Some(path.to_string());
+            self.disk_stamp = stamp.map(|t| (path.to_string(), t));
             self.settings.add_recent(path);
         }
     }
@@ -1533,6 +1557,7 @@ OS: {} {}
         });
         self.bimd_jobs.push(crate::app::BimdJob {
             kind: crate::app::BimdKind::Publish,
+            stamp: None,
             path: path_for_job,
             progress: 0.0,
             stage: "Starting".into(),
@@ -1570,6 +1595,7 @@ OS: {} {}
         });
         self.bimd_jobs.push(crate::app::BimdJob {
             kind: crate::app::BimdKind::Open,
+            stamp: file_mtime(&path_for_job),
             path: path_for_job,
             progress: 0.0,
             stage: "Starting".into(),
@@ -1613,7 +1639,7 @@ OS: {} {}
                         self.bimd_publish_done(&job, msg);
                     } else if job.current {
                         // Open: msg is the path to the unpacked project.bimr
-                        self.bimd_opened(&job.path, &msg);
+                        self.bimd_opened(&job.path, &msg, job.stamp);
                     }
                 }
                 Err(e) => self.error(e),
@@ -1666,11 +1692,15 @@ OS: {} {}
         origin: DVec3,
     ) -> Result<String, String> {
         let path = with_ext(path, "bimd");
-        let tmp = std::env::temp_dir().join(format!("mb_publish_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tmp);
-        std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
+        // its own names: a cancelled publish may still be running
+        static RUN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let run = format!("{}_{}", std::process::id(), RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+        let tmp = TempFolder(std::env::temp_dir().join(format!("mb_publish_{run}")));
+        let tmp = &tmp.0;
+        let _ = std::fs::remove_dir_all(tmp);
+        std::fs::create_dir_all(tmp).map_err(|e| e.to_string())?;
         // written next to the target as it is built: only one model at a time is in memory
-        let part = PartFile(format!("{path}.part"));
+        let part = PartFile(format!("{path}.{run}.part"));
         let file = std::fs::File::create(&part.0).map_err(|e| format!("Cannot write {path}: {e}"))?;
         let mut zip = crate::zip::Writer::new(std::io::BufWriter::new(file));
         let mut pf: ProjectFile = serde_json::from_str(&pf_json).map_err(|e| e.to_string())?;
@@ -1707,7 +1737,6 @@ OS: {} {}
             };
             total += data.len() as u64;
             if total > 3_900_000_000 {
-                let _ = std::fs::remove_dir_all(&tmp);
                 return Err("The models are larger than 4 GB together - .bimd cannot hold them (save a .bimr project instead).".into());
             }
             zip.add(&name, &data);
@@ -1716,10 +1745,10 @@ OS: {} {}
             }
             n += 1;
         }
-        let _ = std::fs::remove_dir_all(&tmp);
         // everything the project reads from other files goes into the package: the 2D drawings (overlay) and the textures
         // of the materials used - on another PC the original path does not exist
         let mut embedded: HashMap<String, String> = HashMap::new();
+        let mut not_packed = BTreeSet::new();
         let mut embed = |zip: &mut crate::zip::Writer<std::io::BufWriter<std::fs::File>>, total: &mut u64, dir: &str, src: &str| -> Option<String> {
             if src.trim().is_empty() {
                 return None;
@@ -1727,7 +1756,10 @@ OS: {} {}
             if let Some(n) = embedded.get(src) {
                 return Some(n.clone());
             }
-            let data = std::fs::read(src).ok()?;
+            let Ok(data) = std::fs::read(src) else {
+                not_packed.insert(crate::file_name(src));
+                return None;
+            };
             *total += data.len() as u64;
             let fname: String = crate::file_name(src).chars().map(|c| if "\\/:*?\"<>|".contains(c) { '_' } else { c }).collect();
             let name = format!("{dir}/{}_{fname}", embedded.len());
@@ -1752,6 +1784,7 @@ OS: {} {}
             return Err("The project is larger than 4 GB with its models and drawings - .bimd cannot hold it (save a .bimr project instead).".into());
         }
         progress(0.9, "Finalizing package");
+        let warn = if not_packed.is_empty() { String::new() } else { format!(" - not found, so not in the file: {}", not_packed.into_iter().collect::<Vec<_>>().join(", ")) };
         let json = serde_json::to_string_pretty(&pf).map_err(|e| e.to_string())?;
         zip.add("project.bimr", json.as_bytes());
         let (file, size) = zip.finish_into().map_err(|e| format!("Cannot write {path}: {e}"))?;
@@ -1763,17 +1796,33 @@ OS: {} {}
         if let Some(dir) = backup.parent() {
             prune_backups(dir);
         }
-        Ok(format!("Published {} ({n} models, {:.1} MB)", crate::file_name(&path), size as f64 / 1e6))
+        Ok(format!("Published {} ({n} models, {:.1} MB){warn}", crate::file_name(&path), size as f64 / 1e6))
     }
 
     /// Unpacks a .bimd into %LOCALAPPDATA%\ManageBIM\Published\<name> and returns the project.bimr in it.
     fn open_bimd_with_progress(path: &str, progress: &dyn Fn(f32, &str)) -> Result<String, String> {
         progress(0.1, "Reading .bimd archive");
         let zip = crate::zip::Archive::open(path).map_err(|e| if e.starts_with("Cannot read") { e } else { format!("{} is not a valid .bimd file.", crate::file_name(path)) })?;
-        let stamp = std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+        let stamp = {
+            // two files with the same name never share a folder
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            std::path::absolute(path).unwrap_or_else(|_| path.into()).hash(&mut h);
+            std::fs::metadata(path).map(|m| (m.len(), m.modified().ok())).ok().hash(&mut h);
+            format!("{:016x}", h.finish())
+        };
         let stem = std::path::Path::new(path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "project".into());
-        let dir = published_dir().ok_or("LOCALAPPDATA not set")?.join(format!("{stem}-{stamp}"));
+        let root = published_dir().ok_or("LOCALAPPDATA not set")?;
+        let dir = root.join(format!("{stem}-{stamp}"));
+        let new = !dir.exists();
         std::fs::create_dir_all(dir.join("models")).map_err(|e| e.to_string())?;
+        // the mark of a folder only the .bimd uses, with the date of its last use (see `prune_published`); it is not
+        // put back on a folder that a saved .bimr reads its models from (`keep_published`)
+        let mark = dir.join(PUBLISHED_MARK);
+        if new || mark.is_file() {
+            let _ = std::fs::write(&mark, "");
+        }
+        prune_published(&root);
         let txt = zip.text("project.bimr").ok_or("project.bimr missing in the .bimd file")?;
         let mut pf: ProjectFile = serde_json::from_str(&txt).map_err(|e| format!("Invalid project in the .bimd file: {e}"))?;
         // the coordination objects are not packed: their model is rebuilt from the project
@@ -1787,7 +1836,7 @@ OS: {} {}
             // unpacked only once (the same .bimd = the same folder)
             if !out.is_file() {
                 let data = zip.read(m).ok_or_else(|| format!("{m} missing in the .bimd file"))?;
-                std::fs::write(&out, data).map_err(|e| e.to_string())?;
+                crate::formats::write_atomic(&out, &data, false).map_err(|e| e.to_string())?;
             }
             *m = out.to_string_lossy().to_string();
         }
@@ -1802,7 +1851,7 @@ OS: {} {}
                     std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                 }
                 let data = zip.read(p).ok_or_else(|| format!("{p} missing in the .bimd file"))?;
-                std::fs::write(&out, data).map_err(|e| e.to_string())?;
+                crate::formats::write_atomic(&out, &data, false).map_err(|e| e.to_string())?;
             }
             *p = out.to_string_lossy().to_string();
             Ok(())
@@ -1830,5 +1879,37 @@ struct PartFile(String);
 impl Drop for PartFile {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// The folder of a publish: removed on every way out.
+struct TempFolder(std::path::PathBuf);
+
+impl Drop for TempFolder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+const PUBLISHED_MARK: &str = "unpacked.mark";
+
+/// Deletes the unpacked .bimd folders not opened for 30 days. Only those with the mark: the .bimd still holds
+/// everything that is in them.
+fn prune_published(root: &std::path::Path) {
+    for dir in std::fs::read_dir(root).into_iter().flatten().flatten().map(|e| e.path()) {
+        let age = std::fs::metadata(dir.join(PUBLISHED_MARK)).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+        if age.is_some_and(|a| a.as_secs() > 30 * 86_400) {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+}
+
+/// A project saved as .bimr reads its models from the unpacked folders: these are never deleted.
+fn keep_published(models: &[String]) {
+    let Some(root) = published_dir() else { return };
+    for m in models {
+        if let Some(first) = std::path::Path::new(m).strip_prefix(&root).ok().and_then(|r| r.components().next()) {
+            let _ = std::fs::remove_file(root.join(first).join(PUBLISHED_MARK));
+        }
     }
 }

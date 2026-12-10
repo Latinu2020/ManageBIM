@@ -2,6 +2,13 @@
 use bimrust::markup::{navis_viewpoints_xml, nw_quaternion, NwView, RedKind, Redline};
 
 // APPDATA is process-global: tests that redirect it must not run in parallel.
+/// The settings and the data of the tests stay out of the user's own folders (call it with ENV_LOCK held).
+fn test_folders() {
+    let d = std::env::temp_dir().join("mb_test_appdata");
+    std::env::set_var("APPDATA", &d);
+    std::env::set_var("LOCALAPPDATA", d.join("local"));
+}
+
 static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn rot(q: [f64; 4], v: [f64; 3]) -> [f64; 3] {
@@ -386,7 +393,7 @@ fn tools_grids_levels_sections_and_project_roundtrip() {
     let path = std::env::temp_dir().join(format!("mb_tools_{}.bimr", std::process::id()));
     let p = path.to_string_lossy().to_string();
     // the settings (Recent list) in a test folder, not in the user's
-    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    test_folders();
     app.save_project(&p);
     let mut b = App::new(vec![]);
     b.load_project(&p);
@@ -453,7 +460,7 @@ fn demo_grid_project() {
     app.grid_ext = 3.0;
     app.cam.fit(&bb);
     let out = std::env::var("MB_DEMO_PROJECT").unwrap_or_else(|_| std::env::temp_dir().join("mb_demo_grid.bimr").to_string_lossy().to_string());
-    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    test_folders();
     let abs = |p: &str| std::fs::canonicalize(p).unwrap().to_string_lossy().trim_start_matches(r"\\?\").to_string();
     let mut pf = app.project_file();
     pf.models = vec![abs("samples/Block_A_Architecture_Structure.ifc"), abs("samples/Block_A_MEP.ifc")];
@@ -463,7 +470,7 @@ fn demo_grid_project() {
 #[test]
 fn bimd_holds_project_and_models_in_one_file() {
     let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    test_folders();
     let mut a = app();
     a.save_viewpoint();
     a.viewpoints[0].name = "Check duct".into();
@@ -508,7 +515,7 @@ fn finish_bimd_jobs(a: &mut bimrust::app::App) {
 #[test]
 fn bimd_opened_in_the_window_saves_back_into_the_bimd() {
     let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    test_folders();
     let mut a = app();
     let typed = std::env::temp_dir().join(format!("mb_pub_bg_{}", std::process::id()));
     let path = typed.with_extension("bimd");
@@ -533,7 +540,7 @@ fn bimd_opened_in_the_window_saves_back_into_the_bimd() {
 #[test]
 fn a_publish_that_ends_after_the_project_closed_does_not_take_the_save_target() {
     let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    test_folders();
     let mut a = app();
     let path = std::env::temp_dir().join(format!("mb_pub_closed_{}.bimd", std::process::id()));
     let p = path.to_string_lossy().to_string();
@@ -550,7 +557,7 @@ fn a_publish_that_ends_after_the_project_closed_does_not_take_the_save_target() 
 #[test]
 fn closing_waits_for_the_publish_to_be_written() {
     let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    test_folders();
     let mut a = app();
     let path = std::env::temp_dir().join(format!("mb_pub_exit_{}.bimd", std::process::id()));
     a.publish_bimd_bg(&path.to_string_lossy());
@@ -653,7 +660,7 @@ fn clash_matrix_counts_pairs_of_models() {
 #[test]
 fn saving_while_the_models_load_does_not_touch_the_bimd() {
     let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    test_folders();
     let path = std::env::temp_dir().join(format!("mb_pub_early_{}.bimd", std::process::id()));
     let p = path.to_string_lossy().to_string();
     app().publish_bimd(&p).unwrap();
@@ -679,7 +686,7 @@ fn saving_while_the_models_load_does_not_touch_the_bimd() {
 #[test]
 fn a_bimd_that_finishes_opening_late_does_not_replace_the_project_in_use() {
     let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    test_folders();
     let path = std::env::temp_dir().join(format!("mb_pub_late_{}.bimd", std::process::id()));
     let p = path.to_string_lossy().to_string();
     app().publish_bimd(&p).unwrap();
@@ -697,7 +704,7 @@ fn a_bimd_that_finishes_opening_late_does_not_replace_the_project_in_use() {
 #[test]
 fn leaving_waits_for_the_running_publish_and_saves_again() {
     let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    test_folders();
     let path = std::env::temp_dir().join(format!("mb_pub_leave_{}.bimd", std::process::id()));
     let p = path.to_string_lossy().to_string();
     let mut a = app();
@@ -720,7 +727,7 @@ fn leaving_waits_for_the_running_publish_and_saves_again() {
 #[test]
 fn a_project_that_is_not_saved_keeps_the_window_open() {
     let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    test_folders();
     let path = std::env::temp_dir().join(format!("mb_save_{}.bimr", std::process::id()));
     let p = path.to_string_lossy().to_string();
     let mut a = app();
@@ -751,7 +758,7 @@ fn a_project_that_is_not_saved_keeps_the_window_open() {
 #[test]
 fn a_model_that_does_not_load_is_not_lost_on_save() {
     let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    test_folders();
     let path = std::env::temp_dir().join(format!("mb_missing_{}.bimr", std::process::id()));
     let p = path.to_string_lossy().to_string();
     let gone = std::env::temp_dir().join("mb_no_such_folder").join("gone.ifc").to_string_lossy().to_string();
@@ -817,7 +824,7 @@ fn the_previous_bimd_is_never_lost() {
 fn a_bimd_with_coordination_objects_opens() {
     use bimrust::coord_objects::{CoordKind, CoordObject};
     let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    test_folders();
     let path = std::env::temp_dir().join(format!("mb_pub_coord_{}.bimd", std::process::id()));
     let p = path.to_string_lossy().to_string();
     let mut a = App::new(vec![]);
@@ -834,4 +841,85 @@ fn a_bimd_with_coordination_objects_opens() {
     assert_eq!(b.coord_objects.len(), 1);
     assert_eq!(b.loaded_models().count(), 2, "the IFC and the coordination objects");
     let _ = std::fs::remove_file(&path);
+}
+
+// A .bimd whose unpacking stopped half way (no temporary file left as the real one), and the folders nobody uses
+#[test]
+fn unpacked_folders_are_whole_and_old_ones_are_deleted() {
+    let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    test_folders();
+    let root = bimrust::app::published_dir().unwrap();
+    let _ = std::fs::remove_dir_all(&root);
+    let mk = |n: &str, mark: bool| {
+        let d = root.join(n);
+        std::fs::create_dir_all(&d).unwrap();
+        if mark {
+            std::fs::write(d.join("unpacked.mark"), "").unwrap();
+            let old = std::time::SystemTime::now() - std::time::Duration::from_secs(31 * 86_400);
+            std::fs::File::options().write(true).open(d.join("unpacked.mark")).unwrap().set_modified(old).unwrap();
+        }
+        d
+    };
+    let (old, unknown) = (mk("old-1", true), mk("older-version-2", false));
+    let path = std::env::temp_dir().join(format!("mb_pub_clean_{}.bimd", std::process::id()));
+    let p = path.to_string_lossy().to_string();
+    app().publish_bimd(&p).unwrap();
+    let mut b = App::new(vec![]);
+    b.open_bimd(&p);
+    finish_bimd_jobs(&mut b);
+    assert!(!old.exists() && unknown.exists(), "only a folder known to belong to a .bimd is deleted");
+    let m = std::path::PathBuf::from(&b.loaded_models().next().unwrap().1.path);
+    let dir = m.parent().unwrap().parent().unwrap().to_path_buf();
+    assert!(dir.starts_with(&root) && dir.join("unpacked.mark").is_file());
+    // saved as a .bimr, the project reads its models from here: the folder is kept for good
+    let bimr = path.with_extension("bimr");
+    assert!(b.save_project(&bimr.to_string_lossy()));
+    assert!(!dir.join("unpacked.mark").exists());
+    let mut c = App::new(vec![]);
+    c.open_bimd(&p);
+    finish_bimd_jobs(&mut c);
+    assert!(!dir.join("unpacked.mark").exists(), "also after the .bimd is opened again");
+    for f in [&path, &bimr] {
+        let _ = std::fs::remove_file(f);
+    }
+}
+
+// A colleague saved the same file meanwhile: Save asks instead of replacing it
+#[test]
+fn save_asks_when_the_file_changed_on_the_disk() {
+    let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    test_folders();
+    let base = std::env::temp_dir().join(format!("mb_both_{}", std::process::id()));
+    let later = |p: &std::path::Path| {
+        let t = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        std::fs::File::options().write(true).open(p).unwrap().set_modified(t).unwrap();
+    };
+    // .bimr
+    let f = base.with_extension("bimr");
+    let p = f.to_string_lossy().to_string();
+    assert!(app().save_project(&p));
+    let mut a = App::new(vec![]);
+    a.load_project(&p);
+    finish_bimd_jobs(&mut a);
+    assert!(a.save_now() && a.save_now(), "its own saves do not count");
+    later(&f);
+    assert!(!a.save_before_leaving() && a.confirm_overwrite);
+    a.disk_stamp = None; // "Replace it"
+    assert!(a.save_now());
+    // .bimd
+    let f2 = base.with_extension("bimd");
+    let p2 = f2.to_string_lossy().to_string();
+    app().publish_bimd(&p2).unwrap();
+    let mut b = App::new(vec![]);
+    b.open_bimd_bg(&p2);
+    finish_bimd_jobs(&mut b);
+    assert!(b.save_now() && b.wait_bimd_publish() && b.save_now() && b.wait_bimd_publish());
+    later(&f2);
+    let before = std::fs::read(&f2).unwrap();
+    assert!(!b.save_now() && b.confirm_overwrite && b.bimd_jobs.is_empty());
+    assert_eq!(std::fs::read(&f2).unwrap(), before);
+    for f in [&f, &f2] {
+        let _ = std::fs::remove_file(f);
+        let _ = std::fs::remove_file(bimrust::formats::backup_path(f));
+    }
 }

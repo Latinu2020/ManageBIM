@@ -328,6 +328,8 @@ enum BimdMsg {
 
 pub struct BimdJob {
     pub kind: BimdKind,
+    /// opening: the date of the file when its reading began
+    pub stamp: Option<std::time::SystemTime>,
     pub path: String,
     pub progress: f32,
     pub stage: String,
@@ -620,6 +622,10 @@ pub struct App {
     pub section_b: crate::app::Section,
     /// the project opened from a .bimd: Save publishes it there again
     pub bimd_path: Option<String>,
+    /// the project file and its date when it was opened or saved here (see `save_now`)
+    pub disk_stamp: Option<(String, std::time::SystemTime)>,
+    /// the "changed on disk" question before Save replaces it
+    pub confirm_overwrite: bool,
     /// the "save?" question before returning to the start page
     pub confirm_start: bool,
     /// the start page shown over the open project (like Navisworks: back arrow to the project)
@@ -1082,6 +1088,8 @@ impl App {
             cam_b: crate::camera::Camera::default(),
             section_b: crate::app::Section::default(),
             bimd_path: None,
+            disk_stamp: None,
+            confirm_overwrite: false,
             confirm_start: false,
             show_start: false,
             start_pending: None,

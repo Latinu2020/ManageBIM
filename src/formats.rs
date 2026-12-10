@@ -1352,7 +1352,8 @@ pub fn data_root() -> Option<std::path::PathBuf> {
 /// either the old file or the new one intact - never a half-written one.
 pub fn write_atomic(path: &Path, data: &[u8], backup: bool) -> std::io::Result<()> {
     use std::io::Write;
-    let tmp = path.with_extension(format!("{}.tmp", path.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default()));
+    // the process id: two windows may save the same file (the settings) at the same time
+    let tmp = path.with_extension(format!("{}.{}.tmp", path.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default(), std::process::id()));
     {
         let mut f = std::fs::File::create(&tmp)?;
         f.write_all(data)?;

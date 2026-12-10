@@ -68,6 +68,7 @@ pub struct Server {
     pub port: u16,
     pub rx: Receiver<Call>,
     stop: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
     /// requests received (for the connection window)
     pub requests: Arc<AtomicUsize>,
     pub client: Arc<std::sync::Mutex<String>>,
@@ -78,6 +79,10 @@ pub struct Server {
 impl Drop for Server {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
+        // the thread holds the port: without waiting (at most 0.2 s), a restart finds it taken
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
         if self.info_written {
             if let Some(p) = info_path() {
                 let _ = std::fs::remove_file(p);
@@ -105,7 +110,7 @@ pub fn start(port: u16, token: &str, wake: impl Fn() + Send + Sync + 'static) ->
     #[cfg(not(test))]
     let token_file = token.clone();
     let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
-    std::thread::Builder::new()
+    let thread = std::thread::Builder::new()
         .name("mcp-server".into())
         .spawn(move || {
             while !st.load(Ordering::SeqCst) {
@@ -136,7 +141,7 @@ pub fn start(port: u16, token: &str, wake: impl Fn() + Send + Sync + 'static) ->
     };
     #[cfg(test)]
     let info_written = false;
-    Ok(Server { port, rx, stop, requests, client, info_written })
+    Ok(Server { port, rx, stop, thread: Some(thread), requests, client, info_written })
 }
 
 // ---------------------------------------------------------------- minimal HTTP
@@ -722,6 +727,15 @@ mod tests {
     fn only_pages_of_this_computer_may_call() {
         assert!(["http://localhost", "http://localhost:3000", "http://127.0.0.1:8080", "http://[::1]:80"].iter().all(|o| local_origin(o)));
         assert!(!["http://localhost.other.com", "http://127.0.0.1.other.com", "http://localhost@other.com", "https://other.com", "null", ""].iter().any(|o| local_origin(o)));
+    }
+
+    /// Restart: the port is free again as soon as the server is dropped.
+    #[test]
+    fn a_restart_finds_its_port_free() {
+        let mut port = 0;
+        for _ in 0..5 {
+            port = start(port, "t", || {}).expect("start").port;
+        }
     }
 
     #[test]

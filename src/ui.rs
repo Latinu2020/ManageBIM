@@ -1685,6 +1685,29 @@ impl App {
                 ui.label("Formats: IFC 2x3 / IFC4 (STEP), ManageBIM cache (.bimc) and glTF 2.0. Navisworks (NWD/NWC) and Revit (RVT) files are closed formats — export to IFC from Revit.");
             });
         }
+        if self.confirm_overwrite {
+            let target = self.bimd_path.clone().or(self.project_path.clone()).unwrap_or_default();
+            let (mut over, mut other, mut cancel) = (false, false, false);
+            egui::Window::new("The project was changed by someone else").collapsible(false).resizable(false).order(egui::Order::Foreground).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+                ui.label(format!("{} was saved from another window or computer after you opened it.\nSaving over it loses those changes.", crate::file_name(&target)));
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    other = ui.button("💾 Save as…").clicked();
+                    over = ui.button("Replace it").clicked();
+                    cancel = ui.button("Cancel").clicked();
+                });
+            });
+            if over || other || cancel {
+                self.confirm_overwrite = false;
+            }
+            if over {
+                self.disk_stamp = None;
+                self.save_now();
+            }
+            if other {
+                self.request_path(if self.bimd_path.is_some() { Purpose::PublishBimd } else { Purpose::SaveProject });
+            }
+        }
         if self.confirm_start {
             let pending = self.start_pending.clone().unwrap_or(crate::app::StartAction::Close);
             if !self.has_open_project() {

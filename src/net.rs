@@ -41,4 +41,14 @@ mod tests {
         let r = super::curl(&["--this-flag-does-not-exist"]);
         assert!(r.is_err(), "curl cu un argument invalid trebuie să dea Err");
     }
+
+    #[test]
+    fn only_https_addresses_are_read() {
+        let f = std::env::temp_dir().join(format!("mb_net_{}.txt", std::process::id()));
+        std::fs::write(&f, "x").unwrap();
+        let url = format!("file:///{}", f.to_string_lossy().replace('\\', "/"));
+        assert!(super::curl(&["-s", "-S", &url]).is_err(), "{url}");
+        assert!(super::curl(&["-s", "-S", "-m", "2", "http://127.0.0.1:9/"]).unwrap_err().contains("disabled"));
+        let _ = std::fs::remove_file(&f);
+    }
 }

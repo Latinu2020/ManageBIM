@@ -700,6 +700,7 @@ impl Settings {
             s.theme = if os_dark() { Theme::Dark } else { Theme::Light };
         }
         set_density(s.density);
+        s.remember();
         s
     }
     pub fn add_recent(&mut self, path: &str) {
@@ -720,12 +721,39 @@ impl Settings {
             if let Some(d) = p.parent() {
                 let _ = std::fs::create_dir_all(d);
             }
-            if let Ok(s) = serde_json::to_string_pretty(self) {
-                let _ = crate::formats::write_atomic(&p, s.as_bytes(), true);
+            let Ok(mine) = serde_json::to_value(self) else { return };
+            // only what this window changed is written: another window may have saved other settings meanwhile
+            let mut out = mine.clone();
+            let disk = std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(s.trim_start_matches('\u{feff}')).ok());
+            let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+            if let (Some((sp, base)), Some(disk), Some(o)) = (seen.as_ref(), disk, out.as_object_mut()) {
+                if *sp == p {
+                    for (k, v) in o.iter_mut() {
+                        if base.get(k) == Some(v) {
+                            if let Some(d) = disk.get(k) {
+                                *v = d.clone();
+                            }
+                        }
+                    }
+                }
+            }
+            if let Ok(s) = serde_json::to_string_pretty(&out) {
+                if crate::formats::write_atomic(&p, s.as_bytes(), true).is_ok() {
+                    *seen = Some((p, mine));
+                }
             }
         }
     }
+
+    /// The settings as this window knows them: at the next save, what differs from these was changed here.
+    fn remember(&self) {
+        if let (Some(p), Ok(v)) = (settings_path(), serde_json::to_value(self)) {
+            *SEEN.lock().unwrap_or_else(|e| e.into_inner()) = Some((p, v));
+        }
+    }
 }
+
+static SEEN: std::sync::Mutex<Option<(std::path::PathBuf, serde_json::Value)>> = std::sync::Mutex::new(None);
 
 /// Colours used by custom-painted parts of the UI (viewport, Gantt, overlays).
 #[derive(Clone, Copy)]
