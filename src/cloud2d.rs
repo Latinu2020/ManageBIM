@@ -28,11 +28,13 @@ pub struct Opts {
     pub max_lines: usize,
     /// ends of lines closer than this to the intersection of the two lines are joined there
     pub snap: f64,
+    /// lines that touch each other form a group; a group with less line than this in all is a stray piece (clutter)
+    pub min_group: f64,
 }
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { cell: 0.01, min_pts: 2, tol: 0.03, min_len: 0.30, max_gap: 0.25, max_lines: 400, snap: 0.15 }
+        Opts { cell: 0.01, min_pts: 2, tol: 0.03, min_len: 0.30, max_gap: 0.25, max_lines: 400, snap: 0.15, min_group: 0.60 }
     }
 }
 
@@ -470,6 +472,42 @@ pub fn snap_corners(lines: &mut [[f64; 4]], snap: f64) {
     }
 }
 
+/// Removes the small stray pieces: the lines are grouped when an end of one lies within `link` of another (a corner, a
+/// chord of a curve, a wall end on a wall), and a group with less than `min_total` of line in all is dropped. A column or
+/// a pipe is several lines that touch, so it stays; a lone short line from clutter goes.
+pub fn drop_small_groups(lines: Vec<[f64; 4]>, link: f64, min_total: f64) -> Vec<[f64; 4]> {
+    let n = lines.len();
+    let mut root: Vec<usize> = (0..n).collect();
+    fn find(r: &mut [usize], mut i: usize) -> usize {
+        while r[i] != i {
+            r[i] = r[r[i]];
+            i = r[i];
+        }
+        i
+    }
+    // distance from a point to a segment
+    let to_seg = |p: [f64; 2], l: &[f64; 4]| {
+        let (d, len2) = ([l[2] - l[0], l[3] - l[1]], (l[2] - l[0]).powi(2) + (l[3] - l[1]).powi(2));
+        let t = if len2 < 1e-12 { 0.0 } else { (((p[0] - l[0]) * d[0] + (p[1] - l[1]) * d[1]) / len2).clamp(0.0, 1.0) };
+        (p[0] - (l[0] + d[0] * t)).hypot(p[1] - (l[1] + d[1] * t))
+    };
+    for i in 0..n {
+        for j in 0..n {
+            if i != j && [[lines[i][0], lines[i][1]], [lines[i][2], lines[i][3]]].iter().any(|e| to_seg(*e, &lines[j]) <= link) {
+                let (a, b) = (find(&mut root, i), find(&mut root, j));
+                root[a] = b;
+            }
+        }
+    }
+    let mut total = vec![0.0f64; n];
+    for (i, l) in lines.iter().enumerate() {
+        let r = find(&mut root, i);
+        total[r] += (l[2] - l[0]).hypot(l[3] - l[1]);
+    }
+    let keep: Vec<bool> = (0..n).map(|i| total[find(&mut root, i)] >= min_total).collect();
+    lines.into_iter().zip(keep).filter(|(_, k)| *k).map(|(l, _)| l).collect()
+}
+
 fn unit(l: &[f64; 4]) -> [f64; 2] {
     let (dx, dy) = (l[2] - l[0], l[3] - l[1]);
     let n = (dx * dx + dy * dy).sqrt().max(1e-12);
@@ -501,7 +539,7 @@ pub fn draw(grid: &Grid, o: &Opts, want_dots: bool, want_lines: bool, max_dots: 
         snap_corners(&mut lines, eff.snap);
         // what no straight line explains: the curves
         lines.extend(trace_curves(&c, &in_line, &eff));
-        out.lines = lines;
+        out.lines = drop_small_groups(lines, eff.snap, eff.min_group);
     }
     out
 }
@@ -563,6 +601,25 @@ mod tests {
             let close = ends.iter().enumerate().any(|(j, f)| i != j && ((e[0] - f[0]).powi(2) + (e[1] - f[1]).powi(2)).sqrt() < 1e-3);
             assert!(close, "open end {e:?}");
         }
+    }
+
+    #[test]
+    fn a_lone_short_line_is_clutter_but_a_column_stays() {
+        let mut g = Grid::new(0.01);
+        let mut r = Lcg(5);
+        // a 0.4 m square column (4 lines that touch: 1.6 m in all) and, far from it, one stray 0.4 m line
+        for (a, b) in [([0.0, 0.0], [0.4, 0.0]), ([0.4, 0.0], [0.4, 0.4]), ([0.4, 0.4], [0.0, 0.4]), ([0.0, 0.4], [0.0, 0.0])] {
+            wall(&mut g, a, b, 800, 0.003, &mut r);
+        }
+        wall(&mut g, [3.0, 3.0], [3.4, 3.0], 800, 0.003, &mut r);
+        let lines = draw(&g, &Opts::default(), false, true, 0).lines;
+        assert!(lines.iter().all(|l| l[0] < 1.0 && l[2] < 1.0), "the stray line stayed: {lines:?}");
+        assert!(lines.len() >= 3, "the column went: {lines:?}");
+        // and the groups are judged by the total of their lines
+        let kept = drop_small_groups(vec![[0.0, 0.0, 0.3, 0.0], [5.0, 5.0, 5.2, 5.0], [5.2, 5.0, 5.5, 5.0]], 0.05, 0.6);
+        assert!(kept.is_empty(), "{kept:?}");
+        let kept = drop_small_groups(vec![[5.0, 5.0, 5.4, 5.0], [5.4, 5.0, 5.8, 5.0]], 0.05, 0.6);
+        assert_eq!(kept.len(), 2);
     }
 
     #[test]
