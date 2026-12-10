@@ -19,8 +19,8 @@ Nothing else comes before this list. 0.31.0 stays a release candidate until ever
 
 **Look** (agreed on the mockup, 2026-12-10; the buttons keep their place and what they do)
 
-- [ ] Cleaner ribbon: larger icons that keep their colours, without badges behind them; the cards stay, all of the same height and without shadow.
-- [ ] New view cube: dark faces, bevelled corners, the top face in the accent colour, a plain disc under it.
+- [x] Cleaner ribbon: larger icons that keep their colours, without badges behind them; the cards stay, all of the same height and without shadow.
+- [x] New view cube: dark faces, bevelled corners, the top face in the accent colour, a plain disc under it.
 - [ ] Screenshots on the light and dark themes approved before the installer is built.
 
 **Checks on the installed application** (on the release candidate that contains the fixes)

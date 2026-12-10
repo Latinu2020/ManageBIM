@@ -70,43 +70,33 @@ impl App {
         }
         let p = ui.painter();
         let dark = self.settings.theme.is_dark();
-        let base = if dark { Color32::from_rgb(232, 236, 242) } else { Color32::from_rgb(248, 249, 252) };
-        let edge_col = if dark { Color32::from_rgb(98, 106, 120) } else { Color32::from_rgb(128, 136, 150) };
+        // a dark cube on both themes, the top face in the accent colour
+        let base = if dark { Color32::from_rgb(86, 94, 108) } else { Color32::from_rgb(76, 84, 98) };
+        let edge_col = Color32::from_rgb(38, 42, 50);
         let ring_col = if dark { Color32::from_rgb(120, 130, 146) } else { Color32::from_rgb(150, 158, 172) };
-        // ---- compass under the cube (drawn first, the cube covers it): ring with ticks and N / E / S / W
+        // ---- under the cube (drawn first, the cube covers it): a plain disc and the north
         let ring_pt = |a: f32, rad: f32| proj(Vec3::new(a.cos() * rad, a.sin() * rad, -1.08));
         let outer: Vec<Pos2> = (0..64).map(|i| ring_pt(i as f32 / 64.0 * std::f32::consts::TAU, 1.78)).collect();
-        let inner: Vec<Pos2> = (0..64).map(|i| ring_pt(i as f32 / 64.0 * std::f32::consts::TAU, 1.52)).collect();
-        for i in 0..64 {
-            let j = (i + 1) % 64;
-            p.add(egui::Shape::convex_polygon(vec![outer[i], outer[j], inner[j], inner[i]], ring_col.gamma_multiply(0.22), Stroke::NONE));
-        }
-        p.add(egui::Shape::closed_line(outer, Stroke::new(1.0_f32, ring_col.gamma_multiply(0.8))));
-        p.add(egui::Shape::closed_line(inner, Stroke::new(0.8_f32, ring_col.gamma_multiply(0.5))));
-        for k in 0..16 {
-            let a = k as f32 / 16.0 * std::f32::consts::TAU;
-            let r0 = if k % 4 == 0 { 1.52 } else { 1.6 };
-            p.line_segment([ring_pt(a, r0), ring_pt(a, 1.70)], Stroke::new(0.8_f32, ring_col.gamma_multiply(0.8)));
-        }
+        p.add(egui::Shape::convex_polygon(outer, ring_col.gamma_multiply(0.22), Stroke::new(1.0_f32, ring_col.gamma_multiply(0.6))));
         // ---- cube faces: shaded by a fixed light (top-left), chamfers slightly darker
         let light = (u * 0.75 - r * 0.35 - f * 0.55).normalize();
         for (poly, dir, fi, center) in &cells {
             let n = faces[*fi].0;
             let k = 0.80 + 0.20 * n.dot(light).max(0.0);
-            let k = if *center { k } else { k * 0.95 };
-            let mut col = Color32::from_rgb((base.r() as f32 * k) as u8, (base.g() as f32 * k) as u8, (base.b() as f32 * k) as u8);
+            let k = if *center { k } else { k * 0.72 };
+            let top = *fi == 0;
+            let src = if top { accent() } else { base };
+            let mut col = Color32::from_rgb((src.r() as f32 * k) as u8, (src.g() as f32 * k) as u8, (src.b() as f32 * k) as u8);
             if hit.map(|h| (h - *dir).length() < 1e-4).unwrap_or(false) {
-                col = accent().gamma_multiply(0.9);
+                col = if top { col.lerp_to_gamma(Color32::WHITE, 0.3) } else { accent().gamma_multiply(0.9) };
             }
             p.add(egui::Shape::convex_polygon(poly.clone(), col, Stroke::NONE));
         }
         for &(_, fi) in &vis {
             let (n, fu, fv, label) = faces[fi];
-            // the thin lines of the chamfers
-            for e in [-edge, edge] {
-                p.line_segment([proj(n + fu * e - fv), proj(n + fu * e + fv)], Stroke::new(0.5_f32, edge_col.gamma_multiply(0.35)));
-                p.line_segment([proj(n - fu + fv * e), proj(n + fu + fv * e)], Stroke::new(0.5_f32, edge_col.gamma_multiply(0.35)));
-            }
+            // the edge of the flat part of the face: where the bevel starts
+            let flat: Vec<Pos2> = [(-edge, -edge), (edge, -edge), (edge, edge), (-edge, edge)].iter().map(|(a, b): &(f32, f32)| proj(n + fu * *a + fv * *b)).collect();
+            p.add(egui::Shape::closed_line(flat, Stroke::new(0.8_f32, Color32::from_white_alpha(38))));
             let pts: Vec<Pos2> = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].iter().map(|(a, b): &(f32, f32)| proj(n + fu * *a + fv * *b)).collect();
             p.add(egui::Shape::closed_line(pts, Stroke::new(1.2_f32, edge_col)));
             // label rotated together with the face (by the projected U axis), never upside down
@@ -118,7 +108,7 @@ impl App {
                     ang += std::f32::consts::PI;
                 }
                 let fs = (7.2 + 2.6 * vis_k).min(9.6);
-                let tcol = if hit.map(|h| (h - n).length() < 1e-4).unwrap_or(false) { Color32::WHITE } else { Color32::from_rgb(52, 58, 70).gamma_multiply(0.45 + 0.55 * vis_k) };
+                let tcol = Color32::WHITE.gamma_multiply(0.6 + 0.4 * vis_k);
                 let galley = p.layout_no_wrap(label.to_string(), FontId::proportional(fs), tcol);
                 let half = galley.size() * 0.5;
                 let (s, co) = ang.sin_cos();
@@ -130,16 +120,12 @@ impl App {
             let on = hit.map(|h| (h - *d).length() < 1e-4).unwrap_or(false);
             p.add(egui::Shape::convex_polygon(tri.clone(), if on { accent() } else { edge_col }, Stroke::NONE));
         }
-        for (txt, a, col) in [
-            ("N", std::f32::consts::FRAC_PI_2, Color32::from_rgb(232, 76, 64)),
-            ("E", 0.0, edge_col),
-            ("S", -std::f32::consts::FRAC_PI_2, edge_col),
-            ("W", std::f32::consts::PI, edge_col),
-        ] {
-            let q = ring_pt(a, 1.98);
+        {
+            let (txt, a, col) = ("N", std::f32::consts::FRAC_PI_2, accent());
+            let q = ring_pt(a, 2.3);
             // the letters fade out when the ring is seen almost edge-on
             let fade = (f.z.abs() * 1.6).clamp(0.35, 1.0);
-            p.text(q, Align2::CENTER_CENTER, txt, FontId::proportional(if txt == "N" { 10.0 } else { 8.5 }), col.gamma_multiply(fade));
+            p.text(q, Align2::CENTER_CENTER, txt, FontId::proportional(11.0), col.gamma_multiply(fade));
         }
         // Home button and menu
         let hr = Rect::from_center_size(c + EV::new(-size * 1.7, -size * 1.6), EV::splat(20.0));

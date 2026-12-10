@@ -2286,12 +2286,8 @@ fn ribbon_label_layout(bottom: f32, lines: usize) -> (f32, f32) {
     (bottom - 7.0, if lines > 1 { 10.0 } else { 11.0 })
 }
 
-fn badge_glyph_color(dark: bool, tint: Option<Color32>, base: Color32) -> Color32 {
-    match tint {
-        Some(_) if dark => Color32::from_white_alpha(235),
-        Some(t) => t,
-        None => base,
-    }
+fn badge_glyph_color(tint: Option<Color32>, base: Color32) -> Color32 {
+    tint.unwrap_or(base)
 }
 
 fn rbtn(ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, on: bool, enabled: bool) -> egui::Response {
@@ -2322,9 +2318,6 @@ fn rbtn(ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, on: bool, enabled
         // Active state = a soft accent tint + the accent outline below; no line drawn across the label
         p.rect_filled(rect, rounding, accent().gamma_multiply(0.14));
     } else if hov > 0.0 {
-        // soft drop shadow first, then the hover fill on top of it (the clickable rect is unchanged)
-        let shadow = egui::Shadow { offset: egui::vec2(0.0, 2.0), blur: 6.0, spread: 0.0, color: Color32::from_black_alpha((60.0 * hov) as u8) };
-        p.add(shadow.as_shape(rect, rounding));
         p.rect_filled(rect, rounding, ui.visuals().widgets.hovered.weak_bg_fill.gamma_multiply(hov));
     }
     // subtle outline: only when hover/active, so it does not clutter the ribbon
@@ -2346,17 +2339,10 @@ fn rbtn(ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, on: bool, enabled
     } else if compact {
         p.text(rect.center(), Align2::CENTER_CENTER, crate::theme::ph(icon), crate::theme::icon_font(17.0), icol);
     } else {
-        // Every icon gets the same rounded badge (uniform alignment), tinted with the icon's
-        // own colour when available, otherwise with a neutral surface tint. The glyph sits on top.
+        // a large flat glyph in the colour of its category (no badge behind it); grey when it is disabled or selected
         let tint = crate::theme::icon_tint(icon, ui.visuals().dark_mode)
             .filter(|_| enabled && !on && crate::theme::COLOR_ICONS.load(std::sync::atomic::Ordering::Relaxed));
-        let badge_col = tint.unwrap_or(col);
-        let badge = egui::Rect::from_center_size(icon_c, egui::vec2(26.0, 20.0));
-        // a stronger badge for coloured icons, a faint one for neutral / disabled ones
-        let badge_alpha = if tint.is_some() { 0.26 } else { 0.12 };
-        p.rect_filled(badge, egui::Rounding::same(7.0), badge_col.gamma_multiply(badge_alpha));
-        let glyph_col = badge_glyph_color(ui.visuals().dark_mode, tint, col);
-        p.text(icon_c, Align2::CENTER_CENTER, crate::theme::ph(icon), crate::theme::icon_font(17.0), glyph_col);
+        p.text(icon_c, Align2::CENTER_CENTER, crate::theme::ph(icon), crate::theme::icon_font(22.0), badge_glyph_color(tint, col));
     }
     if !compact {
         // full label (0.28): on one row if it fits, otherwise on two (split at the most
@@ -2426,7 +2412,6 @@ fn rgroup(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
     let fill = card_fill(ui.visuals());
     let avail_h = ui.available_height();
     egui::Frame::none().fill(fill).rounding(crate::theme::RADIUS_LG).stroke(egui::Stroke::new(1.0_f32, crate::theme::border()))
-        .shadow(egui::Shadow { offset: egui::vec2(0.0, 3.0), blur: 9.0, spread: 0.0, color: Color32::from_black_alpha(55) })
         .inner_margin(egui::Margin { left: if compact { 4.0 } else { 7.0 }, right: if compact { 4.0 } else { 7.0 }, top: 4.0, bottom: 3.0 }).show(ui, |ui| {
         ui.set_min_height(avail_h - 5.0);
         ui.vertical(|ui| {
@@ -3169,16 +3154,16 @@ mod ribbon_style_tests {
     #[test]
     fn coloured_icon_stays_visible_on_light_theme() {
         let tint = crate::theme::icon_tint("📁", false);
-        let glyph = badge_glyph_color(false, tint, Color32::BLACK);
+        let glyph = badge_glyph_color(tint, Color32::BLACK);
         assert!(luminance(glyph) < 0.6, "glyph too pale for a light ribbon: {glyph:?}");
     }
 
-    /// the icon badge (top 1..21 px of a 48 px button) and the label never overlap,
+    /// the icon (top 0..22 px of a 48 px button) and the label never overlap,
     /// and the label stays inside the button for one and two lines
     #[test]
     fn ribbon_label_clears_the_icon_badge() {
         let (top, bottom) = (0.0_f32, 48.0_f32);
-        let badge_bottom = top + 11.0 + 10.0;
+        let badge_bottom = top + 11.0 + 11.0;
         for lines in [1usize, 2] {
             let (last, line_h) = ribbon_label_layout(bottom, lines);
             let half = if lines > 1 { 9.5 * 0.62 } else { 10.5 * 0.62 };
@@ -3260,9 +3245,10 @@ mod ribbon_style_tests {
     }
 
     #[test]
-    fn coloured_icon_is_white_on_dark_theme() {
+    fn coloured_icon_keeps_its_colour_on_the_dark_theme() {
         let tint = crate::theme::icon_tint("📁", true);
-        assert_eq!(badge_glyph_color(true, tint, Color32::GRAY), Color32::from_white_alpha(235));
+        assert!(tint.is_some());
+        assert_eq!(badge_glyph_color(tint, Color32::GRAY), tint.unwrap());
     }
 
     /// every icon used by a ribbon button has a category colour (Settings › Coloured icons),
@@ -3289,7 +3275,6 @@ mod ribbon_style_tests {
     fn untinted_icon_follows_the_text_colour() {
         // disabled, selected and neutral commands have no tint: a disabled icon must stay grey
         let grey = Color32::from_gray(90);
-        assert_eq!(badge_glyph_color(true, None, grey), grey);
-        assert_eq!(badge_glyph_color(false, None, grey), grey);
+        assert_eq!(badge_glyph_color(None, grey), grey);
     }
 }
