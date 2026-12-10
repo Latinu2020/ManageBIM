@@ -736,9 +736,9 @@ impl App {
                     if !draw_area.expand(40.0).intersects(egui::Rect::from_two_pos(a, b)) {
                         continue;
                     }
-                    // point cloud contour lines: a clean blue line, over the dots
+                    // point cloud contour lines: drawn like the cut of a model (black, the same weight), over the dots
                     if layer == "CLOUD_LINES" {
-                        clip.line_segment([a, b], Stroke::new(1.4_f32, Color32::from_rgb(20, 90, 200)));
+                        clip.line_segment([a, b], Stroke::new(thick, Color32::BLACK));
                         continue;
                     }
                     // point cloud contour: a dot (a 4 mm dash has no visible length on screen)

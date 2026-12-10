@@ -2212,7 +2212,6 @@ pub fn cut_dxf_layers(segs: &[(String, [f64; 4])], extra: &[&str]) -> String {
                 "sheet" | "sheet_text" => 7, // border / title block: black
                 "tags" => 1, // labels: subtle red
                 "cloud" => 8,       // point cloud dots: grey
-                "cloud_lines" => 5, // point cloud contour: blue
                 "hatch" | "levels" | "levels_text" | "grids" | "grid_text" => 8, // hatch, levels, grids: gray
                 _ => 7, // the cut and the elements: black
             }
