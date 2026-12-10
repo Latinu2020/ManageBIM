@@ -140,8 +140,10 @@ mod ffi {
         let shown = dll.to_string_lossy().trim_start_matches(r"\\?\").to_string();
         let wide: Vec<u16> = shown.encode_utf16().chain(std::iter::once(0)).collect();
         // the dependencies (TK*.dll, msvcp140.dll) are searched first in the folder of mbocct.dll
+        // SAFETY: `wide` is a NUL-terminated UTF-16 path that lives through the call; the flags are valid for LoadLibraryExW.
         let h = unsafe { LoadLibraryExW(wide.as_ptr(), std::ptr::null_mut(), LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS) };
         if h.is_null() {
+            // SAFETY: no pointers: reads the error code of the failed load on this thread.
             let code = unsafe { GetLastError() };
             let why = match code {
                 126 => "a dependent OpenCascade DLL is missing".to_string(),
@@ -153,10 +155,12 @@ mod ffi {
         }
         macro_rules! sym {
             ($n:literal) => {{
+                // SAFETY: `h` is the module handle just loaded (not null); the name is a NUL-terminated string literal.
                 let p = unsafe { GetProcAddress(h, concat!($n, "\0").as_ptr() as *const c_char) };
                 if p.is_null() {
                     return Err(format!("{shown} is outdated (missing {}).", $n));
                 }
+                // SAFETY: `p` is the address of the named mbocct export (not null); the target type is that function's signature in mbocct.h.
                 unsafe { std::mem::transmute::<*mut c_void, _>(p) }
             }};
         }
@@ -197,6 +201,7 @@ mod ffi {
         if p.is_null() {
             return String::new();
         }
+        // SAFETY: `p` is not null (checked above) and points to a NUL-terminated string owned by the model, which the caller keeps alive while this copy is made.
         unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
     }
 }
@@ -251,6 +256,7 @@ pub fn brep_inprocess(ints: &[i32], reals: &[f64], q: MeshQuality) -> Result<Bre
     {
         let api = ffi::api()?;
         let f = api.brep_from_desc.ok_or("occt\\mbocct.dll is outdated (no ACIS support).")?;
+        // SAFETY: `ints` / `reals` are live slices with the lengths passed; the returned model (or null) is freed below.
         let m = unsafe { f(ints.as_ptr(), ints.len() as i32, reals.as_ptr(), reals.len() as i32, q.rel_deflection, q.ang_deflection) };
         if m.is_null() {
             return Err("OpenCascade returned no result.".into());
@@ -314,12 +320,14 @@ pub fn load_inprocess(path: &str, kind: CadKind, q: MeshQuality, progress: &dyn 
         let cpath = CString::new(path).map_err(|_| "Invalid file path".to_string())?;
         // progress callback: ctx = &&dyn Fn (thin pointer to the fat pointer)
         extern "C" fn tramp(ctx: *mut c_void, f: f64, msg: *const c_char) {
+            // SAFETY: `ctx` is the `&&dyn Fn` that `load` passes below and keeps alive until `api.load` returns; the callback is only called during that call.
             let cb = unsafe { &*(ctx as *const &dyn Fn(f32, &str)) };
             let m = ffi::s(msg);
             let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cb(f as f32, &m)));
         }
         let pref: &dyn Fn(f32, &str) = progress;
         let ctx = &pref as *const &dyn Fn(f32, &str) as *mut c_void;
+        // SAFETY: `cpath` is a NUL-terminated path and `ctx` outlives the call; a null result is handled just below. From here the model handle `m` is valid until `free`: every `api.*(m, i, ..)` call below uses an index in 0..count that the same API returned, and the pointers it gives back (strings, xyz, rgba) are read before `free` and copied.
         let m = unsafe { (api.load)(cpath.as_ptr(), kind as i32, q.rel_deflection, q.ang_deflection, Some(tramp), ctx) };
         if m.is_null() {
             return Err("OpenCascade returned no result.".into());
