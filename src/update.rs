@@ -71,10 +71,21 @@ pub fn parse_latest(json: &str, local: &str) -> Result<Option<UpdateInfo>, Strin
     Ok(Some(UpdateInfo {
         version: r.tag_name.trim_start_matches('v').to_string(),
         page: r.html_url,
-        setup_url: setup.map(|a| a.browser_download_url.clone()).unwrap_or_default(),
+        setup_url: setup.map(|a| https_only(&a.browser_download_url)).unwrap_or_default(),
         setup_name: setup.map(|a| a.name.clone()).unwrap_or_default(),
-        sha256_url: sha256.map(|a| a.browser_download_url.clone()).unwrap_or_default(),
+        sha256_url: sha256.map(|a| https_only(&a.browser_download_url)).unwrap_or_default(),
     }))
+}
+
+/// An address from the release data is used only when it is https (an empty one means: not available).
+fn https_only(url: &str) -> String {
+    if url.starts_with("https://") { url.to_string() } else { String::new() }
+}
+
+/// The file name of the installer, from the release data: only the last part, never a folder (`..\x.exe`, `C:\x.exe`).
+fn safe_setup_name(name: &str) -> String {
+    let last = name.rsplit(['/', '\\']).next().unwrap_or("");
+    if last.is_empty() || last == ".." || last.contains(':') { "ManageBIM-Setup.exe".to_string() } else { last.to_string() }
 }
 
 fn curl(args: &[&str]) -> Result<Vec<u8>, String> {
@@ -144,7 +155,7 @@ pub fn spawn_download_and_run(info: UpdateInfo) -> Receiver<Result<std::path::Pa
             let sums = curl(&["-s", "-S", "-f", "-L", "-m", "30", "-H", "User-Agent: ManageBIM", &info.sha256_url])?;
             let expected = parse_sha256(&String::from_utf8_lossy(&sums)).ok_or("The checksum published with this release is not valid - download the installer from the release page.")?;
             let dir = std::env::var_os("USERPROFILE").map(|h| std::path::PathBuf::from(h).join("Downloads")).filter(|d| d.is_dir()).unwrap_or_else(std::env::temp_dir);
-            let dest = dir.join(if info.setup_name.is_empty() { "ManageBIM-Setup.exe".to_string() } else { info.setup_name.clone() });
+            let dest = dir.join(safe_setup_name(&info.setup_name));
             let d = dest.to_string_lossy().to_string();
             curl(&["-s", "-S", "-f", "-L", "-m", "900", "-o", &d, &info.setup_url])?;
             if let Err(e) = verify_sha256(&dest, &expected) {
@@ -227,6 +238,25 @@ mod tests {
         let e = verify_sha256(&p, &"0".repeat(64)).unwrap_err();
         assert!(e.contains("mismatch"));
         let _ = std::fs::remove_file(&p);
+    }
+
+    /// the release data is not trusted: the installer name stays in the folder, only https addresses are used
+    #[test]
+    fn the_release_data_cannot_leave_the_folder_or_leave_https() {
+        for bad in ["..\\..\\evil.exe", "../evil.exe", "C:\\Windows\\evil.exe", "\\\\server\\share\\evil.exe", "", ".."] {
+            let n = safe_setup_name(bad);
+            assert!(!n.contains(['/', '\\', ':']) && n != ".." && !n.is_empty(), "{bad:?} -> {n:?}");
+        }
+        assert_eq!(safe_setup_name("ManageBIM-Setup-9.0.0.exe"), "ManageBIM-Setup-9.0.0.exe");
+        assert_eq!(safe_setup_name("..\\evil.exe"), "evil.exe");
+        // addresses: only https
+        assert_eq!(https_only("https://x/a.exe"), "https://x/a.exe");
+        for bad in ["http://x/a.exe", "file:///C:/a.exe", "-o C:\\a.exe", "ftp://x/a"] {
+            assert_eq!(https_only(bad), "", "{bad}");
+        }
+        let j = r#"{"tag_name":"v9.0.0","html_url":"https://x","draft":false,"prerelease":false,"assets":[{"name":"ManageBIM-Setup-9.0.0.exe","browser_download_url":"http://x/setup.exe"},{"name":"ManageBIM-Setup-9.0.0.exe.sha256","browser_download_url":"file:///etc/passwd"}]}"#;
+        let u = parse_latest(j, "0.28.0").unwrap().unwrap();
+        assert_eq!((u.setup_url.as_str(), u.sha256_url.as_str()), ("", ""));
     }
 
     /// no checksum published: refused before anything is downloaded or started

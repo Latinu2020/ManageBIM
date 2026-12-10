@@ -71,13 +71,17 @@ pub struct Server {
     /// requests received (for the connection window)
     pub requests: Arc<AtomicUsize>,
     pub client: Arc<std::sync::Mutex<String>>,
+    /// this server wrote mcp.json (never in the tests): only then does it remove it, so a test cannot delete the real one
+    info_written: bool,
 }
 
 impl Drop for Server {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        if let Some(p) = info_path() {
-            let _ = std::fs::remove_file(p);
+        if self.info_written {
+            if let Some(p) = info_path() {
+                let _ = std::fs::remove_file(p);
+            }
         }
     }
 }
@@ -90,6 +94,8 @@ pub fn info_path() -> Option<std::path::PathBuf> {
 pub fn start(port: u16, token: &str, wake: impl Fn() + Send + Sync + 'static) -> Result<Server, String> {
     let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| format!("Port {port}: {e}"))?;
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    // port 0 = the system picks a free one: report the real port
+    let port = listener.local_addr().map(|a| a.port()).unwrap_or(port);
     let (tx, rx) = channel::<Call>();
     let stop = Arc::new(AtomicBool::new(false));
     let requests = Arc::new(AtomicUsize::new(0));
@@ -120,13 +126,17 @@ pub fn start(port: u16, token: &str, wake: impl Fn() + Send + Sync + 'static) ->
         })
         .map_err(|e| e.to_string())?;
     #[cfg(not(test))]
-    if let Some(p) = info_path() {
+    let info_written = if let Some(p) = info_path() {
         if let Some(d) = p.parent() {
             let _ = std::fs::create_dir_all(d);
         }
-        let _ = std::fs::write(p, json!({ "port": port, "token": token_file, "url": format!("http://127.0.0.1:{port}/mcp") }).to_string());
-    }
-    Ok(Server { port, rx, stop, requests, client })
+        std::fs::write(p, json!({ "port": port, "token": token_file, "url": format!("http://127.0.0.1:{port}/mcp") }).to_string()).is_ok()
+    } else {
+        false
+    };
+    #[cfg(test)]
+    let info_written = false;
+    Ok(Server { port, rx, stop, requests, client, info_written })
 }
 
 // ---------------------------------------------------------------- minimal HTTP
@@ -718,13 +728,10 @@ mod tests {
     fn http_roundtrip() {
         let token = new_token();
         assert_eq!(token.len(), 32);
-        let srv = start(0, &token, || {}).err();
-        // port 0 is refused only by some systems; we use a known free port
-        drop(srv);
-        let l = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = l.local_addr().unwrap().port();
-        drop(l);
-        let srv = start(port, &token, || {}).expect("start");
+        // port 0: the system picks a free port and the server reports it (no bind, drop, bind again race)
+        let srv = start(0, &token, || {}).expect("start");
+        let port = srv.port;
+        assert_ne!(port, 0);
         // simulated UI thread
         std::thread::spawn(move || {
             while let Ok(c) = srv.rx.recv() {

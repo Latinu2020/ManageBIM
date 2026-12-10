@@ -9,7 +9,8 @@
 /// propriul mesaj dacă vrea.
 pub fn curl(args: &[&str]) -> Result<Vec<u8>, String> {
     let mut cmd = std::process::Command::new("curl");
-    cmd.args(args);
+    // https only, also after a redirect: no file://, ftp:// or plain http:// address, whatever the caller was given
+    cmd.args(["--proto", "=https", "--proto-redir", "=https"]).args(args);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
