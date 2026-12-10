@@ -230,7 +230,21 @@ pub struct IssueUpdate {
 
 /// The lines `UPD <tab> guid <tab> status <tab> author <tab> date <tab> source <tab> text` of an update file.
 pub fn parse_issue_updates(text: &str) -> Vec<IssueUpdate> {
-    let un = |s: &str| s.replace("\\n", "\n").replace("\\\\", "\\");
+    // in one pass: in `C:\\new` (a path, written with two backslashes) the `\n` is not a line break
+    let un = |s: &str| {
+        let (mut out, mut it) = (String::with_capacity(s.len()), s.chars());
+        while let Some(c) = it.next() {
+            match c {
+                '\\' => match it.next() {
+                    Some('n') => out.push('\n'),
+                    Some(x) => out.push(x),
+                    None => out.push('\\'),
+                },
+                c => out.push(c),
+            }
+        }
+        out
+    };
     text.lines()
         .filter(|l| l.starts_with("UPD\t"))
         .filter_map(|l| {
@@ -250,6 +264,12 @@ pub fn parse_issue_updates(text: &str) -> Vec<IssueUpdate> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_in_a_comment_stays_whole() {
+        let u = parse_issue_updates("UPD\tg\tOpen\tMaria\t\tRevit\tsee C:\\\\new\\nline 2\n");
+        assert_eq!(u[0].text, "see C:\\new\nline 2");
+    }
 
     /// The answers for a project that is not open are kept, and applied when it is.
     #[test]

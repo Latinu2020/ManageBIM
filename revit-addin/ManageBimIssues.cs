@@ -99,7 +99,7 @@ namespace ManageBIM
             return r;
         }
 
-        private static string Un(string s) => s.Replace("\\n", "\n").Replace("\\\\", "\\");
+        private static string Un(string s) => System.Text.RegularExpressions.Regex.Replace(s, @"\\(.)", m => m.Groups[1].Value == "n" ? "\n" : m.Groups[1].Value);
 
         public static List<MbIssue> Read(out string error, string file = null)
         {
