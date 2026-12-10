@@ -267,7 +267,9 @@ fn previous_location() -> Option<PathBuf> {
     let line = out.lines().find(|l| l.contains("InstallLocation"))?;
     let v = line.split("REG_SZ").nth(1)?.trim();
     let p = PathBuf::from(v);
-    p.join("ManageBIM.exe").is_file().then_some(p)
+    // never offered: a test installation in the temporary folder, which Windows may empty
+    let temp = std::env::temp_dir().to_string_lossy().to_lowercase();
+    (p.join("ManageBIM.exe").is_file() && !p.to_string_lossy().to_lowercase().starts_with(&temp)).then_some(p)
 }
 
 /// Folder in care un utilizator obisnuit (fara administrator) nu poate scrie.

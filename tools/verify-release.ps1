@@ -94,28 +94,18 @@ if (-not $SkipInstaller) {
     if ($sb.Length -lt 50MB) { throw "Installer suspiciously small: $($sb.Length) bytes" }
     Write-Host "installer: $($sb.Length) bytes, $version"
 
-    # silent install into an isolated profile (same switches used by the 0.29.5 verification)
-    $testRoot = Join-Path $env:TEMP 'bim-verify-install'
-    $testAppData = Join-Path $testRoot 'AppData\Roaming'
-    $testLocal = Join-Path $testRoot 'AppData\Local'
-    New-Item -ItemType Directory -Force $testAppData, $testLocal | Out-Null
-    $oldAppData = $env:APPDATA
-    $oldLocal = $env:LOCALAPPDATA
-    try {
-        $env:APPDATA = $testAppData
-        $env:LOCALAPPDATA = $testLocal
-        & $setup /S /NoAddins | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "silent install failed (exit $LASTEXITCODE)" }
-        $installed = Get-ChildItem $testLocal -Filter 'ManageBIM.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $installed) { throw 'silent install did not place ManageBIM.exe' }
-        $installedVer = (Get-Item $installed.FullName).VersionInfo.ProductVersion
-        Write-Host "installed app: $($installed.FullName) (version $installedVer)"
-        if ($installedVer -and $installedVer -ne $version) { throw "installed version $installedVer, expected $version" }
-        Write-Host 'Installer verified: silent install OK, application version matches'
-    } finally {
-        $env:APPDATA = $oldAppData
-        $env:LOCALAPPDATA = $oldLocal
-    }
+    # /TestRoot: everything goes into this folder, with no registry keys and no shortcuts (changing APPDATA alone would
+    # point this user's own shortcuts and file types at the temporary copy)
+    $testRoot = Join-Path $env:TEMP 'bim-verify-install-test'
+    if (Test-Path $testRoot) { Remove-Item $testRoot -Recurse -Force }
+    $p = Start-Process $setup -ArgumentList '/S', '/NoAddins', "/TestRoot=$testRoot" -Wait -PassThru
+    if ($p.ExitCode -ne 0) { throw "silent install failed (exit $($p.ExitCode))" }
+    $installed = Join-Path $testRoot 'LocalAppData\Programs\ManageBIM\ManageBIM.exe'
+    if (-not (Test-Path $installed)) { throw 'silent install did not place ManageBIM.exe' }
+    $built = Join-Path $root 'target\release\ManageBIM.exe'
+    if ((Get-FileHash $installed).Hash -ne (Get-FileHash $built).Hash) { throw 'the installed ManageBIM.exe is not the one just built' }
+    Remove-Item $testRoot -Recurse -Force
+    Write-Host 'Installer verified: silent install OK, the installed application is the one built'
 }
 
 Step 'Done - nothing was published'
