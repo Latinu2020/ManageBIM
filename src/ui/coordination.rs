@@ -2,6 +2,18 @@
 use super::*;
 
 /// where the text of the Find box of the clash results is kept
+/// The colours (with transparency) of the coordination objects and of the headroom / egress zones, and which of them
+/// are shown with the clashes.
+pub(super) fn zone_colors_ui(ui: &mut egui::Ui, p: &mut crate::theme::ClashUiPrefs) {
+    for (i, name) in crate::theme::ZONE_NAMES.iter().enumerate() {
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut p.zone_on[i], "").on_hover_text("Show them in their colour in the clash view and in the images of the reports");
+            ui.color_edit_button_srgba_unmultiplied(&mut p.zone_col[i]).on_hover_text("Colour and transparency");
+            ui.label(*name);
+        });
+    }
+}
+
 fn clash_find_id() -> egui::Id {
     egui::Id::new("clash_find")
 }
@@ -1760,14 +1772,21 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                             prefs.dim_alpha = (pct as f32 / 100.0 * 255.0).round() as u8;
                         }
                     });
+                    ui.separator();
+                    ui.label(RichText::new("Coordination objects and space checks").small().weak());
+                    zone_colors_ui(ui, &mut prefs);
+                    ui.separator();
                     if ui.button("↺ Default colours").clicked() {
+                        prefs.zone_col = crate::theme::zone_colors_default();
+                        prefs.zone_on = crate::theme::zone_on_default();
                         prefs.col_a = crate::theme::clash_col_a();
                         prefs.col_b = crate::theme::clash_col_b();
                         prefs.dim_alpha = crate::theme::dim_alpha_default();
                     }
                 });
                 if prefs != self.settings.clash_ui {
-                    let recolor = (prefs.col_a, prefs.col_b, prefs.dim_alpha) != (self.settings.clash_ui.col_a, self.settings.clash_ui.col_b, self.settings.clash_ui.dim_alpha);
+                    let look = |p: &crate::theme::ClashUiPrefs| (p.col_a, p.col_b, p.dim_alpha, p.zone_col, p.zone_on);
+                    let recolor = look(&prefs) != look(&self.settings.clash_ui);
                     self.settings.clash_ui = prefs;
                     self.settings.save();
                     if recolor {

@@ -31,6 +31,9 @@ pub struct ClashResult {
     /// the saved viewpoint of the result (as in Navisworks): on selection the camera goes here
     #[serde(default)]
     pub view: Option<crate::camera::Camera>,
+    /// headroom / egress: the space that does not pass, drawn in 3D and in the reports
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zone: Option<crate::egress::Zone>,
 }
 
 /// Navisworks-style rules: what the test must ignore.

@@ -521,6 +521,13 @@ impl App {
     /// opens in the browser with no install and no internet.
     pub fn export_web(&mut self, path: &str) {
         let path = with_ext(path, "html");
+        // the colours of the coordination objects changed since their model was made
+        let stale = self.coord_slot.and_then(|s| self.models.get(s)?.clone()).is_some_and(|m| {
+            m.elements.iter().zip(&self.coord_objects).any(|(e, o)| m.tri_color.get(e.tri_start as usize) != Some(&self.coord_color(o.kind)))
+        });
+        if stale {
+            self.rebuild_coord_model();
+        }
         let models: Vec<(usize, Arc<Model>)> = self.loaded_models().map(|(i, m)| (i, m.clone())).collect();
         let use_sel = self.web_selection && !self.selected.is_empty();
         let mut items: Vec<(&Model, &crate::model::Element)> = Vec::new();
@@ -573,10 +580,16 @@ impl App {
                 reds: v.redlines.clone(),
             })
             .collect();
+        // the headroom / egress zones, after the items of the models
+        let mut zones = if use_sel { Vec::new() } else { self.open_zones(None) };
+        zones.retain(|(ti, ri)| self.clash.tests[*ti].results[*ri].zone.as_ref().is_some_and(|z| !z.rects.is_empty()));
+        let zone_model = self.zone_model(&zones);
+        let first_zone = items.len();
+        items.extend(zone_model.elements.iter().map(|e| (&zone_model, e)));
         // the clashes of every test (all statuses: the viewer filters them)
         let mut clashes: Vec<crate::web::WebClash> = Vec::new();
-        for t in &self.clash.tests {
-            for r in &t.results {
+        for (ti, t) in self.clash.tests.iter().enumerate() {
+            for (ri, r) in t.results.iter().enumerate() {
                 let nm = |id: ElemId| self.elem(id).map(|(_, e)| e.name.clone()).unwrap_or_default();
                 clashes.push(crate::web::WebClash {
                     test: t.name.clone(),
@@ -592,6 +605,7 @@ impl App {
                     assigned: r.assigned.clone(),
                     comment: r.comment.clone(),
                     group: r.group.clone(),
+                    zone: zones.iter().position(|z| *z == (ti, ri)).map(|k| first_zone + k),
                 });
             }
         }

@@ -61,6 +61,8 @@ pub struct Found {
     pub b: ElemId,
     pub point: Vec3,
     pub dist: f32,
+    /// headroom / egress: the space that does not pass
+    pub zone: Option<crate::egress::Zone>,
 }
 
 pub struct Progress {
@@ -192,13 +194,13 @@ pub fn run(models: &[Option<Arc<Model>>], set_a: &[ElemId], set_b: &[ElemId], ty
                         if let Some(p) = bvh_intersect(&ea.bvh, ta, &eb.bvh, tb) {
                             let pen = penetration(ta, tb, &ea.aabb, &eb.aabb);
                             if pen > tol {
-                                out.push(Found { a: ia, b: ib, point: p, dist: -pen });
+                                out.push(Found { a: ia, b: ib, point: p, dist: -pen, zone: None });
                             }
                         }
                     }
                     ClashType::Clearance => {
                         if let Some((d, p)) = bvh_min_dist(&ea.bvh, ta, &eb.bvh, tb, tol) {
-                            out.push(Found { a: ia, b: ib, point: p, dist: d });
+                            out.push(Found { a: ia, b: ib, point: p, dist: d, zone: None });
                         }
                     }
                     ClashType::Duplicates => {
@@ -206,7 +208,7 @@ pub fn run(models: &[Option<Arc<Model>>], set_a: &[ElemId], set_b: &[ElemId], ty
                             && (ea.aabb.min - eb.aabb.min).abs().max_element() <= tol.max(1e-4)
                             && (ea.aabb.max - eb.aabb.max).abs().max_element() <= tol.max(1e-4)
                         {
-                            out.push(Found { a: ia, b: ib, point: ea.aabb.center(), dist: 0.0 });
+                            out.push(Found { a: ia, b: ib, point: ea.aabb.center(), dist: 0.0, zone: None });
                         }
                     }
                 }

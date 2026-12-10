@@ -295,6 +295,7 @@ impl App {
         }
         s.sets = self.sets.len();
         s.coord_objects = self.coord_objects.len();
+        s.coord_rows = self.coord_rows();
         s.materials = self.mats.assign.len();
         s.tasks = self.tasks.len();
         s.hidden = self.hidden.len();
@@ -785,6 +786,19 @@ impl App {
         self.section.mode = crate::app::SectionMode::Box;
         self.section.bmin = (p - Vec3::splat(half * 1.6)).to_array();
         self.section.bmax = (p + Vec3::splat(half * 1.6)).to_array();
+        // headroom / egress: the whole zone, seen from above for egress (without the ceiling)
+        if let Some((a, b)) = r.zone.as_ref().map(|z| z.bounds()) {
+            let (a, b) = (a.min(p), b.max(p));
+            let egress = self.clash.tests[ti].special.is_some_and(|s| s.0 == crate::egress::Check::Egress);
+            // under a long duct: the part near the point, else the image shows a thin line
+            let (a, b) = if egress { (a, b) } else { (a.max(p - 4.0), b.min(p + 4.0)) };
+            if egress {
+                self.cam.pitch = -1.0;
+            }
+            self.cam.fit(&crate::model::Aabb { min: a - 0.5, max: b + 0.5 });
+            self.section.bmin = (a - 1.0).to_array();
+            self.section.bmax = (b + if egress { Vec3::new(1.0, 1.0, 1.5) } else { Vec3::ONE }).to_array();
+        }
         self.colors_dirty = true;
     }
 
@@ -974,6 +988,13 @@ impl App {
             Sheet { name: "Summary".into(), title, headers: sh, widths: vec![18.0, 14.0, 14.0, 14.0, 14.0], rows: sum_rows, total_from: None },
         ];
         let out = if path.to_ascii_lowercase().ends_with(".xlsx") { path.to_string() } else { format!("{path}.xlsx") };
+        let coord = self.coord_rows();
+        let mut sheets = Vec::from(sheets);
+        if !coord.is_empty() {
+            let widths = vec![36.0, 20.0, 12.0, 24.0, 22.0, 30.0];
+            let rows = coord.into_iter().map(|r| r.into_iter().map(Cell::S).collect()).collect();
+            sheets.push(Sheet { name: "Coordination objects".into(), title: "Coordination objects".into(), headers: crate::dashboard::COORD_HEAD.map(String::from).to_vec(), widths, rows, total_from: None });
+        }
         let np = pics.len();
         let written = std::fs::write(&out, crate::qto::xlsx_with_images(&sheets, &[pics]));
         if crate::app::test_hook("clash-excel") {
@@ -987,6 +1008,18 @@ impl App {
             }
             Err(e) => self.error(format!("Cannot write {out}: {e} - is the file open in Excel?")),
         }
+    }
+
+    /// The coordination objects shown in the model, for the reports: the columns of `COORD_HEAD`.
+    pub(crate) fn coord_rows(&self) -> Vec<Vec<String>> {
+        self.coord_objects
+            .iter()
+            .filter(|o| o.visible)
+            .map(|o| {
+                let s = o.size() * 1000.0;
+                vec![o.name.clone(), o.kind.label().into(), o.status.clone(), format!("{:.0} x {:.0} x {:.0} mm", s.x, s.y, s.z), self.grid_location(o.center()), o.host.clone()]
+            })
+            .collect()
     }
 
     fn dashboard_write(&mut self, pdf: bool, path: &str, images: Vec<((usize, usize), Jpeg)>, view_images: Vec<(usize, Jpeg)>, filter: crate::dashboard::Filter) {

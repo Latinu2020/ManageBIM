@@ -33,7 +33,7 @@ impl App {
                 s
             }
         };
-        let raw = crate::coord_objects::to_raw(&self.coord_objects, origin);
+        let raw = crate::coord_objects::to_raw(&self.coord_objects, origin, |k| self.coord_color(k));
         let m = Arc::new(Model::from_raw(raw, COORD_NAME.into(), COORD_PATH.into(), origin));
         // the objects hidden in the panel stay hidden; the rest are visible
         self.hidden.retain(|id| id.m as usize != slot);
@@ -206,7 +206,7 @@ impl App {
         for c in &objs {
             let ctr = c.center().as_dvec3() + o;
             let sz = c.size();
-            let col = c.kind.color();
+            let col = self.coord_color(c.kind);
             let kind = match c.kind {
                 CoordKind::Clearance => "clearance",
                 CoordKind::ProvisionForVoid => "void",

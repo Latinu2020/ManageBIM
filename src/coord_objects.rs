@@ -159,7 +159,7 @@ fn box_tris(a: DVec3, b: DVec3) -> Vec<[DVec3; 3]> {
 }
 
 /// The virtual model with the visible objects (WORLD coordinates = local + origin).
-pub fn to_raw(objs: &[CoordObject], origin: DVec3) -> RawModel {
+pub fn to_raw(objs: &[CoordObject], origin: DVec3, color: impl Fn(CoordKind) -> [u8; 4]) -> RawModel {
     let mut elements = Vec::new();
     for o in objs {
         let a = Vec3::from(o.min).as_dvec3() + origin;
@@ -172,7 +172,7 @@ pub fn to_raw(objs: &[CoordObject], origin: DVec3) -> RawModel {
             DVec3::new(c.x + x * co - y * s, c.y + x * s + y * co, p.z)
         };
         let tris: Vec<[DVec3; 3]> = box_tris(a, b).into_iter().map(|t| t.map(rot)).collect();
-        let col = o.kind.color();
+        let col = color(o.kind);
         let s = o.size();
         let p = |g: &str, n: &str, v: String| Prop { group: g.into(), name: n.into(), value: v };
         let mut props = vec![
@@ -241,7 +241,7 @@ mod tests {
     #[test]
     fn raw_model_has_one_closed_box_per_object() {
         let o = CoordObject::new(7, CoordKind::ProvisionForVoid, Vec3::ZERO, Vec3::new(0.4, 0.2, 0.3), 1);
-        let raw = to_raw(&[o], DVec3::new(100.0, 200.0, 0.0));
+        let raw = to_raw(&[o], DVec3::new(100.0, 200.0, 0.0), CoordKind::color);
         assert_eq!(raw.elements.len(), 1);
         let e = &raw.elements[0];
         assert_eq!(e.tris.len(), 12);

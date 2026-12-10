@@ -39,8 +39,108 @@ impl Default for Params {
     }
 }
 
+/// The space of a result: the floor cells merged into rectangles, with a height, and the way out (egress).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Zone {
+    pub step: f32,
+    pub h: f32,
+    /// x0, y0, x1, y1, z of the floor
+    pub rects: Vec<[f32; 5]>,
+    #[serde(default)]
+    pub route: Vec<[f32; 3]>,
+}
+
+impl Zone {
+    /// `pts`: the centres of the floor cells (a grid of `step`).
+    fn new(pts: &[Vec3], step: f32, h: f32, route: Vec<[f32; 3]>) -> Option<Zone> {
+        let o = pts.iter().copied().reduce(|a, b| a.min(b))?;
+        let cells: std::collections::BTreeMap<(i32, i32), f32> = pts.iter().map(|p| ((((p.y - o.y) / step).round() as i32, ((p.x - o.x) / step).round() as i32), p.z)).collect();
+        // the runs of each row, joined with the same run of the row before
+        let mut runs: Vec<(i32, i32, i32, f32)> = Vec::new();
+        for (&(j, i), &z) in &cells {
+            match runs.last_mut() {
+                Some(r) if r.0 == j && r.2 == i - 1 && (r.3 - z).abs() < 0.02 => r.2 = i,
+                _ => runs.push((j, i, i, z)),
+            }
+        }
+        // (i0, i1) -> the index of the rectangle and its last row
+        let mut open: HashMap<(i32, i32), (usize, i32)> = HashMap::new();
+        let mut rects: Vec<[f32; 5]> = Vec::new();
+        let edge = |o: f32, i: i32| o + (i as f32 - 0.5) * step;
+        for (j, i0, i1, z) in runs {
+            match open.get_mut(&(i0, i1)) {
+                Some((k, last)) if *last == j - 1 && (rects[*k][4] - z).abs() < 0.02 => {
+                    rects[*k][3] = edge(o.y, j + 1);
+                    *last = j;
+                }
+                _ => {
+                    open.insert((i0, i1), (rects.len(), j));
+                    rects.push([edge(o.x, i0), edge(o.y, j), edge(o.x, i1 + 1), edge(o.y, j + 1), z]);
+                }
+            }
+        }
+        Some(Zone { step, h, rects, route })
+    }
+
+    /// (min, max) of the space, with the way out
+    pub fn bounds(&self) -> (Vec3, Vec3) {
+        let boxes = self.rects.iter().flat_map(|r| [Vec3::new(r[0], r[1], r[4]), Vec3::new(r[2], r[3], r[4] + self.h)]);
+        boxes.chain(self.route.iter().map(|p| Vec3::from(*p))).fold((Vec3::MAX, Vec3::MIN), |b, p| (b.0.min(p), b.1.max(p)))
+    }
+
+    /// The surfaces to draw: the skin of the space (no faces inside it, so that its transparency is even) and the way
+    /// out, a thin strip on the floor.
+    pub fn tris(&self) -> (Vec<[Vec3; 3]>, Vec<[Vec3; 3]>) {
+        fn quad(v: &mut Vec<[Vec3; 3]>, a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
+            v.extend([[a, b, c], [a, c, d]]);
+        }
+        let (mut skin, mut way) = (Vec::new(), Vec::new());
+        // above the floor, so that it does not flicker with it
+        let up = 0.02;
+        // relative to the first corner, so that every cell falls on the same grid
+        let at = |x: f32, o: f32| ((x - o) / self.step).round() as i32;
+        let (ox, oy) = self.rects.iter().fold((f32::MAX, f32::MAX), |a, r| (a.0.min(r[0]), a.1.min(r[1])));
+        let mut cells: HashMap<(i32, i32), f32> = HashMap::new();
+        for r in &self.rects {
+            for i in at(r[0], ox)..at(r[2], ox) {
+                for j in at(r[1], oy)..at(r[3], oy) {
+                    cells.insert((i, j), r[4]);
+                }
+            }
+            for (z, flip) in [(r[4] + up, true), (r[4] + up + self.h, false)] {
+                let p = [Vec3::new(r[0], r[1], z), Vec3::new(r[2], r[1], z), Vec3::new(r[2], r[3], z), Vec3::new(r[0], r[3], z)];
+                if flip {
+                    quad(&mut skin, p[3], p[2], p[1], p[0]);
+                } else {
+                    quad(&mut skin, p[0], p[1], p[2], p[3]);
+                }
+            }
+        }
+        let s = self.step;
+        for (&(i, j), &z) in &cells {
+            let (x0, y0) = (ox + i as f32 * s, oy + j as f32 * s);
+            let (x1, y1) = (x0 + s, y0 + s);
+            for (di, dj, a, b) in [(0, -1, [x0, y0], [x1, y0]), (1, 0, [x1, y0], [x1, y1]), (0, 1, [x1, y1], [x0, y1]), (-1, 0, [x0, y1], [x0, y0])] {
+                if cells.get(&(i + di, j + dj)).is_none_or(|n| (n - z).abs() > 0.02) {
+                    let (za, zb) = (z + up, z + up + self.h);
+                    quad(&mut skin, Vec3::new(a[0], a[1], za), Vec3::new(b[0], b[1], za), Vec3::new(b[0], b[1], zb), Vec3::new(a[0], a[1], zb));
+                }
+            }
+        }
+        for w in self.route.windows(2) {
+            let (a, b) = (Vec3::from(w[0]), Vec3::from(w[1]));
+            let lift = Vec3::Z * (up + self.h + 0.01);
+            let n = Vec3::new(a.y - b.y, b.x - a.x, 0.0).normalize_or_zero() * 0.06;
+            quad(&mut way, a - n + lift, b - n + lift, b + n + lift, a + n + lift);
+        }
+        (skin, way)
+    }
+}
+
 /// what is ignored for headroom: obstacles starting below this height above the floor
 const LOW_CUT: f32 = 1.2;
+/// the height of the zones drawn on the floor (egress)
+const FLAT: f32 = 0.05;
 /// the height at which walls are cut for the walking map (egress)
 const CUT: f32 = 1.0;
 
@@ -56,7 +156,7 @@ pub fn is_floor(e: &crate::model::Element) -> bool {
 }
 
 fn not_physical(t: &str) -> bool {
-    t.contains("space") || t.contains("opening") || t.contains("annotation") || t.contains("site") || t.contains("grid") || t.contains("zone") || t.contains("virtual")
+    t.contains("space") || t.contains("opening") || t.contains("annotation") || t.contains("site") || t.contains("grid") || t.contains("zone") || t.contains("virtual") || t.contains("void")
 }
 
 fn is_door(t: &str) -> bool {
@@ -145,8 +245,8 @@ pub fn headroom(models: &[Option<Arc<Model>>], items: &[ElemId], p: &Params) -> 
         })
         .collect();
     let grid = Grid2::new(models, &obstacles);
-    // (obstacle, slab) -> (minimum height, the point)
-    let mut worst: HashMap<(ElemId, ElemId), (f32, Vec3)> = HashMap::new();
+    // (obstacle, slab) -> (minimum height, the point, the floor under the obstacle)
+    let mut worst: HashMap<(ElemId, ElemId), (f32, Vec3, Vec<Vec3>)> = HashMap::new();
     let d = Vec3::new(1e-6, 1e-6, 1.0);
     for s in &samples {
         let o = s.p + Vec3::new(0.0, 0.0, 0.005);
@@ -176,14 +276,15 @@ pub fn headroom(models: &[Option<Arc<Model>>], items: &[ElemId], p: &Params) -> 
         }
         if let Some((h, ob)) = best {
             if h < p.min_headroom {
-                let w = worst.entry((ob, s.floor)).or_insert((f32::MAX, s.p));
+                let w = worst.entry((ob, s.floor)).or_insert((f32::MAX, s.p, Vec::new()));
+                w.2.push(s.p);
                 if h < w.0 {
-                    *w = (h, s.p + Vec3::new(0.0, 0.0, h));
+                    (w.0, w.1) = (h, s.p + Vec3::new(0.0, 0.0, h));
                 }
             }
         }
     }
-    let mut out: Vec<Found> = worst.into_iter().map(|((a, b), (h, pt))| Found { a, b, point: pt, dist: h - p.min_headroom }).collect();
+    let mut out: Vec<Found> = worst.into_iter().map(|((a, b), (h, pt, floor))| Found { a, b, point: pt, dist: h - p.min_headroom, zone: Zone::new(&floor, p.step, p.min_headroom, Vec::new()) }).collect();
     out.sort_by(|x, y| x.dist.total_cmp(&y.dist));
     out
 }
@@ -385,13 +486,15 @@ pub fn egress(models: &[Option<Arc<Model>>], items: &[ElemId], p: &Params) -> Ve
             let (sx, sy) = pts.iter().fold((0.0f32, 0.0f32), |a, s| (a.0 + s.p.x, a.1 + s.p.y));
             let (cx, cy) = (sx / pts.len() as f32, sy / pts.len() as f32);
             if let Some(s) = pts.iter().min_by(|a, b| ((a.p.x - cx).powi(2) + (a.p.y - cy).powi(2)).total_cmp(&((b.p.x - cx).powi(2) + (b.p.y - cy).powi(2)))) {
-                out.push(Found { a: s.floor, b: s.floor, point: s.p + Vec3::new(0.0, 0.0, 0.1), dist: -p.max_travel });
+                out.push(Found { a: s.floor, b: s.floor, point: s.p + Vec3::new(0.0, 0.0, 0.1), dist: -p.max_travel, zone: Zone::new(&pts.iter().map(|s| s.p).collect::<Vec<_>>(), step, FLAT, Vec::new()) });
             }
             continue;
         }
         // Dijkstra on 8 neighbours from all exits
         let mut dist = vec![f32::INFINITY; nx * ny];
         let mut via: Vec<Option<ElemId>> = vec![None; nx * ny];
+        // the cell before, on the way from the exit
+        let mut prev = vec![u32::MAX; nx * ny];
         let mut heap = std::collections::BinaryHeap::new();
         #[derive(PartialEq)]
         struct Q(f32, usize);
@@ -434,6 +537,7 @@ pub fn egress(models: &[Option<Arc<Model>>], items: &[ElemId], p: &Params) -> Ve
                 if nd < dist[kk] {
                     dist[kk] = nd;
                     via[kk] = via[k];
+                    prev[kk] = k as u32;
                     heap.push(Q(nd, kk));
                 }
             }
@@ -448,19 +552,39 @@ pub fn egress(models: &[Option<Arc<Model>>], items: &[ElemId], p: &Params) -> Ve
                 .or(floor_of[k])
                 .unwrap_or(ElemId { m: 0, e: 0 })
         };
-        let mut worst: HashMap<ElemId, (f32, usize, Option<ElemId>)> = HashMap::new();
+        let mut worst: HashMap<ElemId, (f32, usize, Option<ElemId>, Vec<Vec3>)> = HashMap::new();
         for k in 0..nx * ny {
             if g[k] != 1 || floor_of[k].is_none() || !dist[k].is_finite() {
                 continue;
             }
-            let w = worst.entry(owner_of(k)).or_insert((0.0, k, None));
+            let w = worst.entry(owner_of(k)).or_insert((0.0, k, None, Vec::new()));
+            if dist[k] > p.max_travel {
+                w.3.push(center(k));
+            }
             if dist[k] > w.0 {
-                *w = (dist[k], k, via[k]);
+                (w.0, w.1, w.2) = (dist[k], k, via[k]);
             }
         }
-        for (owner, (d, k, exit)) in worst {
+        for (owner, (d, k, exit, far)) in worst {
             if d > p.max_travel {
-                out.push(Found { a: owner, b: exit.unwrap_or(owner), point: center(k) + Vec3::new(0.0, 0.0, 0.1), dist: p.max_travel - d });
+                // the way out, with only the points where it turns
+                let mut route: Vec<Vec3> = Vec::new();
+                let mut at = k;
+                loop {
+                    let c = center(at);
+                    let n = route.len();
+                    if n >= 2 && (route[n - 1] - route[n - 2]).normalize().dot((c - route[n - 1]).normalize()) > 0.999 {
+                        route[n - 1] = c;
+                    } else {
+                        route.push(c);
+                    }
+                    if prev[at] == u32::MAX {
+                        break;
+                    }
+                    at = prev[at] as usize;
+                }
+                let zone = Zone::new(&far, step, FLAT, route.iter().map(|p| p.to_array()).collect());
+                out.push(Found { a: owner, b: exit.unwrap_or(owner), point: center(k) + Vec3::new(0.0, 0.0, 0.1), dist: p.max_travel - d, zone });
             }
         }
         // floor areas with no path to an exit: only the large ones (>= 4 m2); pieces of slab
@@ -499,7 +623,7 @@ pub fn egress(models: &[Option<Arc<Model>>], items: &[ElemId], p: &Params) -> Ve
                     ((pa.x - cx).powi(2) + (pa.y - cy).powi(2)).total_cmp(&((pb.x - cx).powi(2) + (pb.y - cy).powi(2)))
                 }).unwrap_or(&start);
                 let owner = owner_of(k);
-                out.push(Found { a: owner, b: owner, point: center(k) + Vec3::new(0.0, 0.0, 0.1), dist: -p.max_travel });
+                out.push(Found { a: owner, b: owner, point: center(k) + Vec3::new(0.0, 0.0, 0.1), dist: -p.max_travel, zone: Zone::new(&comp.iter().map(|k| center(*k)).collect::<Vec<_>>(), step, FLAT, Vec::new()) });
             }
         }
     }

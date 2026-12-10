@@ -32,6 +32,8 @@ mod autosave;
 mod sync;
 mod userprops;
 mod coord;
+mod zones;
+pub use zones::ZONE_PATH;
 mod mcp_tools;
 mod review_actions;
 mod workflow_actions;
@@ -422,6 +424,8 @@ pub struct App {
     /// the coordination objects (clearance / provision for void / placeholder) and their virtual model
     pub coord_objects: Vec<crate::coord_objects::CoordObject>,
     pub coord_slot: Option<usize>,
+    /// what the headroom / egress zones on the GPU were made from (0 = none)
+    pub zones_key: u64,
     pub coord_sel: Option<usize>,
     pub coord_open: bool,
     /// the type chosen from the ribbon, waits for the user confirmation in the window (not created automatically)
@@ -963,6 +967,7 @@ impl App {
             class_search: String::new(),
             coord_objects: Vec::new(),
             coord_slot: None,
+            zones_key: 0,
             coord_sel: None,
             coord_open: false,
             coord_pending: None,

@@ -90,6 +90,8 @@ pub struct Summary {
     pub check: Option<(usize, usize, usize)>,
     pub sets: usize,
     pub coord_objects: usize,
+    /// the coordination objects shown in the model (the columns of `COORD_HEAD`)
+    pub coord_rows: Vec<Vec<String>>,
     pub materials: usize,
     pub tasks: usize,
     pub hidden: usize,
@@ -460,6 +462,7 @@ impl Summary {
     }
 }
 
+pub const COORD_HEAD: [&str; 6] = ["Object", "Kind", "Status", "Size", "Location", "Host"];
 const PRIORITY_HEAD: [&str; 7] = ["#", "Severity", "Depth mm", "Item A", "Item B", "Location", "Assigned"];
 const BREAKDOWN_HEAD: [&str; 6] = ["Responsible", "Open", "Location", "Open", "Models", "Open"];
 
@@ -794,6 +797,10 @@ pub fn pdf_with(s: &Summary, t: &crate::report_template::ReportTemplate) -> Vec<
                         .collect();
                     p.table(&["Test", "Type", "Total", "New", "Active", "Reviewed", "Approved", "Resolved", "Crit/Maj/Min"], &[108.0, 82.0, 34.0, 32.0, 38.0, 48.0, 50.0, 48.0, 64.0], &rows);
                 }
+                if !s.coord_rows.is_empty() {
+                    p.heading("Coordination objects");
+                    p.table(&COORD_HEAD, &[130.0, 82.0, 52.0, 104.0, 60.0, 80.0], &s.coord_rows);
+                }
             }
             Section::Priority => {
                 let prio = s.priority_rows(15);
@@ -1079,6 +1086,10 @@ pub fn docx_with(s: &Summary, t: &crate::report_template::ReportTemplate) -> Vec
                         })
                         .collect();
                     b.push_str(&w_table(&["Test", "Type", "Total", "New", "Active", "Reviewed", "Approved", "Resolved", "Critical / Major / Minor", "Last run"], &rows));
+                }
+                if !s.coord_rows.is_empty() {
+                    b.push_str(&w_par("Coordination objects", "Heading2"));
+                    b.push_str(&w_table(&COORD_HEAD, &s.coord_rows));
                 }
             }
             Section::Priority => {
@@ -1467,6 +1478,7 @@ pub(crate) fn tests_sample() -> Summary {
         check: Some((6, 450, 23)),
         sets: 5,
         coord_objects: 3,
+        coord_rows: Vec::new(),
         materials: 8,
         tasks: 14,
         hidden: 0,

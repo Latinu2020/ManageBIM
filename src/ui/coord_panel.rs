@@ -104,6 +104,15 @@ impl App {
                     if ui.button("⚠ Clash test").on_hover_text("New Clash Detective test: coordination objects vs all models (what enters a clearance zone, what a void hits...)").clicked() {
                         self.coord_clash_test();
                     }
+                    ui.menu_button("🎨 Colours ⏷", |ui| {
+                        let mut p = self.settings.clash_ui.clone();
+                        super::coordination::zone_colors_ui(ui, &mut p);
+                        if p != self.settings.clash_ui {
+                            self.settings.clash_ui = p;
+                            self.settings.save();
+                            self.colors_dirty = true;
+                        }
+                    });
                     ui.separator();
                     ui.label(RichText::new("Margins").small().weak());
                     ui.add(egui::DragValue::new(&mut self.coord_margin).range(0.0..=5.0).speed(0.01).max_decimals(2).suffix(" m")).on_hover_text("Clearance zone: distance around the selected equipment");
@@ -118,7 +127,7 @@ impl App {
                     } else {
                         "at the centre of the view (select elements first to wrap them)".to_string()
                     };
-                    let c = k.color();
+                    let c = self.coord_color(k);
                     egui::Frame::none()
                         .fill(Color32::from_rgba_unmultiplied(c[0], c[1], c[2], 34))
                         .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(c[0], c[1], c[2])))
@@ -164,7 +173,7 @@ impl App {
                 egui::ScrollArea::vertical().id_salt("coord_list").max_height(list_h).auto_shrink([false, true]).show(ui, |ui| {
                     for i in 0..self.coord_objects.len() {
                         let sel = self.coord_sel == Some(i);
-                        let c = self.coord_objects[i].kind.color();
+                        let c = self.coord_color(self.coord_objects[i].kind);
                         ui.horizontal(|ui| {
                             let (r, _) = ui.allocate_exact_size(EV::new(10.0, 16.0), Sense::hover());
                             ui.painter().rect_filled(r, 2.0, Color32::from_rgb(c[0], c[1], c[2]));

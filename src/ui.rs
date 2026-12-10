@@ -370,6 +370,44 @@ impl eframe::App for App {
                 }
                 // the Clash Detective with its results (screenshot)
                 "clash" if !self.loads.is_empty() || self.loaded_models().next().is_none() => self.test_window = w,
+                // the headroom / egress test with its zones; MANAGEBIM_TEST_FOCUS=1 goes to the first result
+                "headroom" | "egress" if !self.loads.is_empty() || self.loaded_models().next().is_none() => self.test_window = w,
+                k @ ("headroom" | "egress") => {
+                    let (_, _, mut t) = crate::app::ClashTest::templates().into_iter().find(|(n, _, _)| n.to_lowercase().starts_with(k)).unwrap();
+                    if let Some((_, p)) = t.special.as_mut() {
+                        (p.min_headroom, p.max_travel) = (2.9, 8.0);
+                    }
+                    self.clash.tests.push(t);
+                    self.cur_test = self.clash.tests.len() - 1;
+                    self.run_clash_blocking(self.cur_test);
+                    self.clash.subtab = 0;
+                    self.open_panel(crate::layout::Panel::Clash);
+                    if std::env::var_os("MANAGEBIM_TEST_FOCUS").is_some() {
+                        self.apply(Action::FocusClash(self.cur_test, 0));
+                    }
+                    if let Ok(out) = std::env::var("MANAGEBIM_TEST_DASH_OUT") {
+                        if out.ends_with(".html") {
+                            self.auto_voids();
+                            self.export_web(&out);
+                            std::process::exit(0);
+                        }
+                        std::env::set_var("MANAGEBIM_TEST_WINDOW", "clash-excel");
+                        self.export_clash_excel(crate::app::ClashRows::All, &out);
+                    }
+                }
+                // the voids proposed, in a clash test against the model
+                "voids" if !self.loads.is_empty() || self.loaded_models().next().is_none() => self.test_window = w,
+                "voids" => {
+                    self.auto_voids();
+                    self.coord_open = false;
+                    self.coord_clash_test();
+                    self.run_clash_blocking(self.cur_test);
+                    self.apply(Action::FocusClash(self.cur_test, 0));
+                    if let Ok(out) = std::env::var("MANAGEBIM_TEST_DASH_OUT") {
+                        std::env::set_var("MANAGEBIM_TEST_WINDOW", "clash-excel");
+                        self.export_clash_excel(crate::app::ClashRows::All, &out);
+                    }
+                }
                 "clash" => {
                     self.run_clash_blocking(0);
                     self.clash.subtab = 0;
@@ -601,6 +639,7 @@ impl eframe::App for App {
         self.toasts_ui(ctx);
         self.update_mode();
         self.rebuild_colors();
+        self.sync_zones();
         if self.still_wait > 0 {
             self.still_wait -= 1;
             ctx.request_repaint();

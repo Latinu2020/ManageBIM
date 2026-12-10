@@ -205,9 +205,27 @@ pub struct ClashUiPrefs {
     /// the opacity of the other elements with "Dim other" (0 = invisible, 255 = opaque)
     #[serde(default = "dim_alpha_default")]
     pub dim_alpha: u8,
+    /// the colour (with its transparency) of the clearance zones, voids, placeholders, headroom and egress zones
+    #[serde(default = "zone_colors_default")]
+    pub zone_col: [[u8; 4]; 5],
+    /// which of them are shown in their colour with the clashes
+    #[serde(default = "zone_on_default")]
+    pub zone_on: [bool; 5],
     /// safety margin (m) used when suggesting a clash-free position
     #[serde(default = "default_move_margin")]
     pub move_margin: f32,
+}
+
+/// the names, in the order of `ClashUiPrefs::zone_col`
+pub const ZONE_NAMES: [&str; 5] = ["Clearance zones", "Voids", "Placeholders", "Headroom", "Egress"];
+
+pub fn zone_colors_default() -> [[u8; 4]; 5] {
+    let [a, b, c] = crate::coord_objects::CoordKind::ALL.map(|k| k.color());
+    [a, b, c, [235, 60, 60, 90], [60, 140, 255, 110]]
+}
+
+pub fn zone_on_default() -> [bool; 5] {
+    [true; 5]
 }
 
 fn default_move_margin() -> f32 {
@@ -262,6 +280,8 @@ impl Default for ClashUiPrefs {
             col_a: clash_col_a(),
             col_b: clash_col_b(),
             dim_alpha: dim_alpha_default(),
+            zone_col: zone_colors_default(),
+            zone_on: zone_on_default(),
             move_margin: default_move_margin(),
         }
     }

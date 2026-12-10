@@ -41,6 +41,15 @@ fn headroom_finds_low_duct_not_walls_or_furniture() {
     assert_eq!(hits, vec!["Duct"], "{hits:?}");
     assert!((r[0].dist + 0.15).abs() < 0.02, "missing ~15 cm: {}", r[0].dist);
     assert_eq!(names[r[0].b.e as usize], "Floor");
+    // the zone is the floor under the duct (10 x 0.4 m, on a 0.25 m grid) up to the clear height
+    let z = r[0].zone.as_ref().expect("zone");
+    let area: f32 = z.rects.iter().map(|r| (r[2] - r[0]) * (r[3] - r[1])).sum();
+    assert!((area - 4.0).abs() < 1.6, "{area}");
+    let (a, b) = z.bounds();
+    assert!(a.z.abs() < 0.01 && (b.z - 2.1).abs() < 0.01 && b.x - a.x > 9.5, "{a} {b}");
+    // its skin is closed: every edge has a face on each side, so no face is drawn inside it
+    let vol: f32 = z.tris().0.iter().map(|t| t[0].dot(t[1].cross(t[2])) / 6.0).sum();
+    assert!((vol - area * 2.1).abs() < 0.05 * vol.abs(), "{vol} {area}");
 }
 
 #[test]
@@ -62,6 +71,10 @@ fn egress_measures_walking_distance_around_walls() {
     // the opposite end is at ~60 m: ~15 m over the limit
     assert!(r[0].dist < -13.0 && r[0].dist > -17.0, "{}", r[0].dist);
     assert!(r[0].point.x > 55.0);
+    // the zone is the end of the corridor over the limit, and the way out goes from there to the door
+    let z = r[0].zone.as_ref().expect("zone");
+    assert!(z.bounds().1.x > 59.0 && z.rects.iter().all(|r| r[0] > 40.0), "{:?}", z.rects);
+    assert!(z.route.len() >= 2 && z.route[0][0] > 55.0 && z.route.last().unwrap()[0] < 1.0, "{:?}", z.route);
     // with a 70 m limit there is nothing anymore
     let p = Params { max_travel: 70.0, ..Params::default() };
     assert!(egress(&models, &ids, &p).is_empty());

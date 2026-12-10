@@ -411,6 +411,7 @@ impl App {
                 resolved_at: String::new(),
                 b_is_scan: true,
                 view: None,
+                zone: None,
             });
             added += 1;
         }

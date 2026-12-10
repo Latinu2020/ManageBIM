@@ -346,12 +346,13 @@ impl App {
                     p.b = f.b;
                     p.point = f.point.into();
                     p.dist = f.dist;
+                    p.zone = f.zone;
                     p
                 }
                 None => {
                     let n = format!("Clash{next}");
                     next += 1;
-                    ClashResult { name: n, a: f.a, b: f.b, ga, gb, point: f.point.into(), dist: f.dist, status: ClashStatus::New, assigned: String::new(), comment: String::new(), found: now.clone(), group: String::new(), approved_by: String::new(), approved_at: String::new(), resolved_by: String::new(), resolved_at: String::new(), b_is_scan: false, view: None }
+                    ClashResult { name: n, a: f.a, b: f.b, ga, gb, point: f.point.into(), dist: f.dist, status: ClashStatus::New, assigned: String::new(), comment: String::new(), found: now.clone(), group: String::new(), approved_by: String::new(), approved_at: String::new(), resolved_by: String::new(), resolved_at: String::new(), b_is_scan: false, view: None, zone: f.zone }
                 }
             };
             if r.status == ClashStatus::New {
@@ -562,7 +563,21 @@ impl App {
                 r.point[0], r.point[1], r.point[2], esc(&r.found), esc(&r.assigned), esc(&r.comment)
             ));
         }
-        h.push_str("</table></body></html>");
+        h.push_str("</table>");
+        let coord = self.coord_rows();
+        if !coord.is_empty() {
+            h.push_str("<h2>Coordination objects</h2><table><tr>");
+            for c in crate::dashboard::COORD_HEAD {
+                h.push_str(&format!("<th>{c}</th>"));
+            }
+            h.push_str("</tr>");
+            for r in coord {
+                let cells: String = r.iter().map(|c| format!("<td>{}</td>", esc(c))).collect();
+                h.push_str(&format!("<tr>{cells}</tr>"));
+            }
+            h.push_str("</table>");
+        }
+        h.push_str("</body></html>");
         h
     }
 
@@ -832,7 +847,7 @@ mod tests {
             ga: String::new(), gb: String::new(), point: [0.0; 3], dist: 0.0,
             status, assigned: String::new(), comment: String::new(), found: String::new(),
             group: String::new(), approved_by: String::new(), approved_at: String::new(),
-            resolved_by: String::new(), resolved_at: String::new(), b_is_scan: false, view: None,
+            resolved_by: String::new(), resolved_at: String::new(), b_is_scan: false, view: None, zone: None,
         }
     }
 

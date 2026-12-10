@@ -127,7 +127,7 @@ const FS=`#version 300 es
 precision highp float;
 in vec3 wp;flat in vec4 vc;flat in uint vid;flat in float vf;
 uniform int pass;uniform vec3 eye;uniform float xray;uniform float clipZ;out vec4 o;
-void main(){if(wp.z>clipZ)discard;float a=vc.a*(xray>0.5&&vf<0.9?0.18:1.);
+void main(){if(wp.z>clipZ)discard;float a=vc.a*(xray>0.5&&vf<0.7?0.18:1.);
  if(pass==0&&a<0.99)discard; if(pass==1&&a>=0.99)discard;
  vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));vec3 v=normalize(eye-wp);if(dot(n,v)<0.)n=-n;
  float l=0.42+0.38*max(dot(n,normalize(vec3(0.35,0.25,0.9))),0.)+0.25*max(dot(n,v),0.);
@@ -136,7 +136,7 @@ void main(){if(wp.z>clipZ)discard;float a=vc.a*(xray>0.5&&vf<0.9?0.18:1.);
 const PVS=VS;
 const PFS=`#version 300 es
 precision highp float;in vec3 wp;flat in uint vid;flat in float vf;flat in vec4 vc;uniform float xray;uniform float clipZ;out vec4 o;
-void main(){if(wp.z>clipZ)discard;if(xray>0.5&&vf<0.9)discard;uint v=vid+1u;o=vec4(float(v&255u),float((v>>8)&255u),float((v>>16)&255u),255.)/255.;}`;
+void main(){if(wp.z>clipZ)discard;if(xray>0.5&&vf<0.7)discard;uint v=vid+1u;o=vec4(float(v&255u),float((v>>8)&255u),float((v>>16)&255u),255.)/255.;}`;
 
 function sh(t,s){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(x);return x;}
 function mk(v,f){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,v));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw gl.getProgramInfoLog(p);return p;}
@@ -148,13 +148,15 @@ function initGL(col){
   const b=(data,loc,size,type,norm,int)=>{const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);gl.enableVertexAttribArray(loc);if(int)gl.vertexAttribIPointer(loc,size,type,0,0);else gl.vertexAttribPointer(loc,size,type,norm,0,0);};
   b(pos,0,3,gl.FLOAT,false,false);b(col,1,4,gl.UNSIGNED_BYTE,true,false);b(ids,2,1,gl.UNSIGNED_INT,false,true);
   const n=meta.elems.length,h=Math.max(1,Math.ceil(n/4096));
-  flags=new Uint8Array(4096*h).fill(0);for(let i=0;i<n;i++)flags[i]=128;
+  flags=new Uint8Array(4096*h).fill(0);for(let i=0;i<n;i++)flags[i]=base(i);
   flagsTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,flagsTex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,4096,h,0,gl.RED,gl.UNSIGNED_BYTE,flags);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
   pickFbo=gl.createFramebuffer();pickTex=gl.createTexture();pickDepth=gl.createRenderbuffer();
   new ResizeObserver(()=>draw()).observe($("view"));
 }
+// the zones (coordination objects, headroom, egress) have a value of their own: X-ray does not fade them
+function base(i){return meta.elems[i][6]?192:128;}
 function upFlags(){gl.bindTexture(gl.TEXTURE_2D,flagsTex);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,4096,flags.length/4096,gl.RED,gl.UNSIGNED_BYTE,flags);draw();}
 
 // ---------- matrice
@@ -217,7 +219,7 @@ cv.addEventListener("wheel",e=>{e.preventDefault();cam.d*=Math.pow(1.0015,e.delt
 
 // ---------- selectie si vizibilitate
 function select(id,scroll){
-  if(sel>=0&&flags[sel]===255)flags[sel]=128;
+  if(sel>=0&&flags[sel]===255)flags[sel]=base(sel);
   sel=id;if(sel>=0)flags[sel]=255;upFlags();
   $("bHide").disabled=$("bIso").disabled=sel<0;
   document.querySelectorAll(".row.sel").forEach(r=>r.classList.remove("sel"));
@@ -232,9 +234,9 @@ function showProps(){
   for(const [gr,rows] of groups){h+=`<div class="card"><h3 onclick="this.nextElementSibling.hidden=!this.nextElementSibling.hidden">${esc(gr.toUpperCase())}<span>${rows.length}</span></h3><table>${rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table></div>`;}
   p.innerHTML=h;
 }
-function setVis(list,on){for(const e of list){if(on){if(flags[e]===0)flags[e]=128;}else{flags[e]=0;if(e===sel)sel=-1;}}upFlags();refreshEyes();}
+function setVis(list,on){for(const e of list){if(on){if(flags[e]===0)flags[e]=base(e);}else{flags[e]=0;if(e===sel)sel=-1;}}upFlags();refreshEyes();}
 $("bFit").onclick=fit;
-$("bAll").onclick=()=>{for(let i=0;i<meta.elems.length;i++)if(flags[i]===0)flags[i]=128;upFlags();refreshEyes();};
+$("bAll").onclick=()=>{for(let i=0;i<meta.elems.length;i++)if(flags[i]===0)flags[i]=base(i);upFlags();refreshEyes();};
 $("bHide").onclick=()=>{if(sel>=0){setVis([sel],false);select(-1);}};
 $("bIso").onclick=()=>{if(sel<0)return;for(let i=0;i<meta.elems.length;i++)if(i!==sel)flags[i]=0;upFlags();refreshEyes();frame(boxOf([sel]));};
 $("bXray").onclick=()=>{xray=!xray;$("bXray").style.borderColor=xray?"var(--accent)":"";draw();};
@@ -333,7 +335,7 @@ function goView(i){
   cam.t=v.target.slice();cam.d=Math.max(d,0.5);
   cam.yaw=Math.atan2(v.eye[1]-v.target[1],v.eye[0]-v.target[0]);cam.pitch=Math.asin(Math.max(-1,Math.min(1,(v.eye[2]-v.target[2])/d)));
   // what was hidden at the time is hidden again, what the issue is about is highlighted
-  for(let k=0;k<meta.elems.length;k++)flags[k]=128;
+  for(let k=0;k<meta.elems.length;k++)flags[k]=base(k);
   for(const k of v.hidden)flags[k]=0;
   sel=-1;for(const k of v.selected){flags[k]=255;}
   upFlags();refreshEyes();
@@ -407,15 +409,20 @@ function drawMarks(g,c){
 const CL_ST=["New","Active","Reviewed","Approved","Resolved"];
 function clKey(c){return "clash:"+c.test+"#"+c.name;}
 function clStatus(c){const n=notes[clKey(c)];return (n&&n.status)||c.status;}
+let zHid=[];
 function goClash(i){
   const c=meta.clashes[i];clSel=i;issSel=-1;redView=null;cam.fov=0.8;
   // the clashing elements are often inside a wall or a slab: see-through, like Navisworks dims the rest
   xray=true;$("bXray").style.borderColor="var(--accent)";
-  for(let k=0;k<meta.elems.length;k++)if(flags[k]===255)flags[k]=128;
+  for(let k=0;k<meta.elems.length;k++)if(flags[k]===255)flags[k]=base(k);
   const both=[c.a,c.b].filter(x=>x!==null&&x!==undefined);
-  for(const k of both){if(flags[k]===0)flags[k]=128;flags[k]=255;}
+  // headroom / egress: its own zone, without the other ones over it, and the low item (not the floor) in colour
+  for(const k of zHid)flags[k]=base(k);zHid=[];
+  if(c.z!=null){for(const x of meta.clashes)if(x.z!=null&&x.z!==c.z&&flags[x.z]!==0){flags[x.z]=0;zHid.push(x.z);}flags[c.z]=192;}
+  const lit=c.z==null?both:meta.elems[c.z][1]==="Headroom zone"?[c.a].filter(x=>x!=null):[];
+  for(const k of lit)flags[k]=meta.elems[k][6]?192:255;
   sel=-1;upFlags();refreshEyes();
-  const b=both.length?boxOf(both):null;
+  const b=c.z!=null?boxOf([c.z]):both.length?boxOf(both):null;
   frame(b||[c.p[0]-1,c.p[1]-1,c.p[2]-1,c.p[0]+1,c.p[1]+1,c.p[2]+1]);
   renderClashes();draw();document.body.classList.remove("showIss");
 }

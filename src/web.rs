@@ -54,6 +54,8 @@ pub struct WebClash {
     pub assigned: String,
     pub comment: String,
     pub group: String,
+    /// the headroom / egress zone of the result
+    pub zone: Option<usize>,
 }
 
 /// `items`: the elements to export (model, element); `origin` is not needed - the positions are already local.
@@ -98,7 +100,9 @@ pub fn html_full(items: &[(&Model, &Element)], title: &str, date: &str, views: &
             }
         }
         let props: Vec<[&str; 3]> = e.props.iter().map(|p| [p.group.as_str(), p.name.as_str(), p.value.as_str()]).collect();
-        elems.push(serde_json::json!([e.name, e.ifc_type, e.guid, e.storey, mi, props]));
+        // 1 = a zone (coordination object, headroom, egress): it stays transparent, also when X-ray fades the rest
+        let zone = (m.path == crate::coord_objects::COORD_PATH || m.path == crate::app::ZONE_PATH) as u8;
+        elems.push(serde_json::json!([e.name, e.ifc_type, e.guid, e.storey, mi, props, zone]));
     }
     let vjson: Vec<serde_json::Value> = views
         .iter()
@@ -120,7 +124,7 @@ pub fn html_full(items: &[(&Model, &Element)], title: &str, date: &str, views: &
             serde_json::json!({
                 "test": c.test, "name": c.name, "status": c.status, "severity": c.severity, "depth": c.depth_mm,
                 "p": c.point, "a": c.a, "b": c.b, "an": c.a_name, "bn": c.b_name, "assigned": c.assigned,
-                "comment": c.comment, "group": c.group
+                "comment": c.comment, "group": c.group, "z": c.zone
             })
         })
         .collect();

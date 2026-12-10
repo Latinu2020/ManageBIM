@@ -794,7 +794,7 @@ impl App {
             let ey = Vec3::new(-rot.sin(), rot.cos(), 0.0);
             let ez = Vec3::Z;
             let local = [ex, ey, ez];
-            let kc = self.coord_objects[ci].kind.color();
+            let kc = self.coord_color(self.coord_objects[ci].kind);
             let base = Color32::from_rgb(kc[0], kc[1], kc[2]);
             let mode = self.coord_mode;
             // outline of the rotated box (visible through walls too)

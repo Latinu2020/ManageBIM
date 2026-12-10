@@ -262,6 +262,7 @@ fn export_sample_web_viewer_with_issues() {
         assigned: if status == "New" { String::new() } else { "Structure".into() },
         comment: if status == "Active" { "Move the beam 50 mm up".into() } else { String::new() },
         group: String::new(),
+        zone: None,
     };
     let clashes = vec![cl(10, 11, "New", "Critical", 120.0, "Structure vs Architecture"), cl(20, 21, "Active", "Major", 40.0, "Structure vs Architecture"), cl(30, 31, "Resolved", "Minor", 5.0, "Walls vs Doors")];
     let (html, _) = bimrust::web::html_full(&items, "Block A", "2026-12-02", &views, &clashes);

@@ -237,6 +237,7 @@ fn site_notes_from_the_web_viewer_reach_the_clashes() {
         resolved_at: String::new(),
         b_is_scan: false,
         view: None,
+        zone: None,
     });
     app.clash.tests.push(t);
     let file = r#"{"managebim_notes":1,"author":"Ion","notes":[

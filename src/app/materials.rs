@@ -311,6 +311,8 @@ impl App {
         let pale = |c: [u8; 3]| [((c[0] as u16 + 255) / 2) as u8, ((c[1] as u16 + 255) / 2) as u8, ((c[2] as u16 + 255) / 2) as u8, 235];
         let (role_a, role_b, role_pa, role_pb) = ([ca[0], ca[1], ca[2], 255], [cb[0], cb[1], cb[2], 255], pale(ca), pale(cb));
         let sim = self.sim_view();
+        // the coordination objects: their colour, and whether they keep it in the clash view
+        let coord = self.coord_slot.map(|s| (s, self.coord_objects.iter().map(|o| (self.coord_color(o.kind), self.settings.clash_ui.zone_on[o.kind as usize])).collect::<Vec<_>>()));
         let empty = HashMap::new();
         let empty_p: HashMap<ElemId, u16> = HashMap::new();
         let matmap = if self.materials_on { self.mats.cache.as_ref().unwrap_or(&empty) } else { &empty };
@@ -358,7 +360,10 @@ impl App {
                     ovr = Some(*c);
                 }
             }
-            if ghost {
+            let zone = coord.as_ref().filter(|c| c.0 == id.m as usize).and_then(|c| c.1.get(id.e as usize).copied());
+            if let (true, Some((c, true))) = (ghost, zone) {
+                ovr = Some(c);
+            } else if ghost {
                 match roles.get(&id) {
                     Some(1) => ovr = Some(role_a),
                     Some(2) => ovr = Some(role_b),
@@ -378,6 +383,7 @@ impl App {
             let sel = selected.contains(&id) && !ghost;
             let (col, gpu) = match (ovr, matmap.get(&id)) {
                 (None, Some(k)) => (Some(materials[*k as usize].rgba()), mat_gpu[*k as usize]),
+                (None, None) if zone.is_some() => (zone.map(|z| z.0), [0u8; 4]),
                 _ => (ovr, [0u8; 4]),
             };
             Look { col, gpu, sel, hidden }
