@@ -3,6 +3,21 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## 0.31.1 - 2026-12-10
+
+Fixes for lost work found after 0.31.0, and a cleaner point cloud contour. Everyone on 0.31.0 should update:
+- **Projects with coordination objects open again.** A `.bimd` that holds provisions for voids, clearance zones or placeholders could not be opened after it was saved. Files already saved this way open too.
+- **Save asks before it replaces someone else's work.** When the project file was saved from another window or computer after you opened it, Save offers *Save as*, *Replace it* or *Cancel*.
+- **Autosave recovery is safe.** A second window no longer takes the copy of a window that is still running; after two crashes both copies are offered, one at each start; a copy is deleted only once the recovered project has been autosaved again, and a damaged copy no longer lets Save empty the original project.
+- **Answers from Revit and Navisworks are no longer lost.** The status and comments of issues wait until their project is opened; a path such as `C:\new` in a comment is no longer broken into two lines.
+- **Point cloud in the 2D View**: the contour is drawn in black like the cut of a 3D model, the dots are off by default, and small stray groups of lines are dropped; the PDF and the DXF follow.
+- A `.bimd` whose unpacking was interrupted no longer stays damaged, and a published `.bimd` names the textures and drawings that could not be found.
+- Two windows no longer overwrite each other's settings.
+- The *Restart* button of the AI connection works.
+- Unpacked `.bimd` folders not opened for 30 days are deleted (those made by earlier versions, or used by a saved `.bimr`, stay).
+- Updates are downloaded over https only. The setup no longer offers a test installation in the temporary folder.
+- For developers: loading times of real models against a baseline (`tests/reference_models.rs`), dependency checks before a release.
+
 ## 0.31.0-rc5 - 2026-12-09
 
 Fifth release candidate of 0.31.0 (test build). Saving bugs found in the reviews of rc4, several files at once in the tree, and security updates:

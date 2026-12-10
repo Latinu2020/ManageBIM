@@ -84,7 +84,7 @@ Open the **[latest stable release](https://github.com/Latinu2020/ManageBIM/relea
 
 ## What's new
 
-**0.31.0** (stable, December 2026)
+**0.31.1** (stable, December 2026)
 
 | Area | Changes |
 |---|---|
