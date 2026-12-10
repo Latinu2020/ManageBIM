@@ -281,9 +281,8 @@ pub fn section_sheet(segs: &[(String, [f64; 4])], texts: &[crate::app::CadText],
             let (layer, p) = &segs[i];
             let (ax, ay) = map(p[0], p[1]);
             let (bx, by) = map(p[2], p[3]);
-            let style: String = if layer.eq_ignore_ascii_case("CLOUD_LINES") {
-                "[] 0 d 0.08 0.35 0.78 RG 0.5 w ".to_string()
-            } else if layer.eq_ignore_ascii_case("CLOUD") {
+            // the cloud contour (CLOUD_LINES) is a cut line: black, like on screen
+            let style: String = if layer.eq_ignore_ascii_case("CLOUD") {
                 "[] 0 d 0.55 0.60 0.70 RG 0.3 w ".to_string()
             } else if layer.to_ascii_uppercase().starts_with("CLASH_") {
                 let (r, g, b) = clash_pdf_color(layer);
