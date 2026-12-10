@@ -1451,7 +1451,7 @@ impl App {
         let Some(job) = &self.cad_import else { return };
         match job.rx.try_recv() {
             Ok(result) => {
-                let job = self.cad_import.take().unwrap();
+                let Some(job) = self.cad_import.take() else { return };
                 match result {
                     crate::app::CadImportResult::Overlay(r) => self.apply_overlay_cad(&job.path, r),
                     crate::app::CadImportResult::Grids(r) => self.apply_grids_cad(&job.path, r),
@@ -1459,7 +1459,7 @@ impl App {
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => {}
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                let job = self.cad_import.take().unwrap();
+                let Some(job) = self.cad_import.take() else { return };
                 self.error(format!("{}: the drawing reader stopped without a result.", crate::file_name(&job.path)));
             }
         }

@@ -374,11 +374,11 @@ pub fn run_worker() -> i32 {
                 std::thread::sleep(Duration::from_secs(3600));
             },
             "garbage" => {
-                let mut o = out.lock().unwrap();
+                let mut o = out.lock().unwrap_or_else(|e| e.into_inner());
                 let _ = o.write_all(b"\nOCCT says hello \x00\xff\x01 MBOCC\n");
             }
             "cut" => {
-                let mut o = out.lock().unwrap();
+                let mut o = out.lock().unwrap_or_else(|e| e.into_inner());
                 let _ = o.write_all(&MARK);
                 let _ = o.write_all(&[RES_RAW, 255, 255, 255, 127, 1, 2, 3]);
                 let _ = o.flush();
@@ -423,7 +423,7 @@ pub fn run_worker() -> i32 {
             _ => (RES_ERR, b"unknown request".to_vec()),
         }))
         .unwrap_or_else(|_| (RES_ERR, b"internal error in the OpenCascade reader".to_vec()));
-        let mut o = out.lock().unwrap();
+        let mut o = out.lock().unwrap_or_else(|e| e.into_inner());
         if write_frame(&mut *o, reply.0, &reply.1).is_err() {
             return 2;
         }

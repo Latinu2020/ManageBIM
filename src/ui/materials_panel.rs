@@ -463,7 +463,7 @@ impl App {
         // completion
         let finished = self.pro_lib_job.as_ref().map(|j| j.lock().unwrap_or_else(|e| e.into_inner()).finished).unwrap_or(false);
         if finished {
-            let job = self.pro_lib_job.take().unwrap();
+            let Some(job) = self.pro_lib_job.take() else { return };
             let g = job.lock().unwrap_or_else(|e| e.into_inner());
             let mats = g.installed.clone();
             let errors = g.errors.clone();

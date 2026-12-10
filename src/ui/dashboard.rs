@@ -766,7 +766,7 @@ impl App {
         }
         let total = j.queue.len() + j.views.len();
         if j.idx >= total {
-            let j = self.dash_job.take().unwrap();
+            let Some(j) = self.dash_job.take() else { return };
             self.cam = j.saved_cam;
             self.cam_anim = None;
             self.section = j.saved_section;

@@ -626,7 +626,7 @@ impl App {
                 _ => None,
             };
             if let Some(r) = res {
-                let j = self.render_job.take().unwrap();
+                let Some(j) = self.render_job.take() else { return };
                 self.selected = j.saved_sel;
                 if let Some((style, mat)) = j.saved_style {
                     self.settings.visual_style = style;
