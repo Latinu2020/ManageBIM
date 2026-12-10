@@ -21,7 +21,7 @@ Nothing else comes before this list. 0.31.0 stays a release candidate until ever
 
 - [x] Cleaner ribbon: larger icons that keep their colours, without badges behind them; the cards stay, all of the same height and without shadow.
 - [x] New view cube: dark faces, bevelled corners, the top face in the accent colour, a plain disc under it.
-- [ ] Screenshots on the light and dark themes approved before the installer is built.
+- [x] Screenshots on the light and dark themes approved before the installer is built.
 
 **Checks on the installed application** (on the release candidate that contains the fixes)
 
@@ -47,7 +47,7 @@ Nothing else comes before this list. 0.31.0 stays a release candidate until ever
 
 - [ ] CI is green on every job (windows, linux, freebsd, quality, licences) and `tools\release.ps1` runs from a clean checkout.
 - [ ] `CHANGELOG.md`, `README.md`, `docs\BUILDING.md` and `ROADMAP.md` match the released version; no dead links.
-- [ ] Clippy baseline 0 and rustfmt clean; no test left ignored without a reason written next to it.
+- [x] Clippy baseline 0 and rustfmt clean; every ignored test has its reason written next to it (checked 2026-12-10).
 - [x] The way back is written: how to go back to 0.30.26 and where the old installers are.
 
 ## Current release - 0.31.0

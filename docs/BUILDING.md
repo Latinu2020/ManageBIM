@@ -105,6 +105,6 @@ GitHub then builds the Windows setup, the portable zip, the Linux AppImage and t
 | `tests/` | Integration, robustness and endurance tests |
 | `tools/` | Build, packaging and add-in test scripts |
 
-Further documentation: [BIMC file format](BIMC_FORMAT.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Third-party components](THIRD_PARTY.md)
+Further documentation: [BIMC file format](../BIMC_FORMAT.md) · [Changelog](../CHANGELOG.md) · [Roadmap](../ROADMAP.md) · [Third-party components](../THIRD_PARTY.md) · [Going back to 0.30.26](ROLLBACK.md)
 
 ---
