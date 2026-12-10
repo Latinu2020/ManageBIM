@@ -897,7 +897,7 @@ impl Tree {
         }
         r.f64s(3)?;
         r.i32()?;
-        let unit = file_source(r)?;
+        let (unit, _) = file_source(r)?;
         self.unit = unit.or(self.unit);
         if r.i32()? == 0
             && (r.next_is(32)
@@ -958,24 +958,38 @@ impl Tree {
     }
 }
 
-/// The source of a file in the tree: loader, version, units ... -> metres per unit.
-fn file_source(r: &mut Rd) -> Result<Option<f64>, String> {
+/// The source of a file in the tree: loader, version, units ... -> metres per unit, and the up and front
+/// directions of the file.
+fn file_source(r: &mut Rd) -> Result<(Option<f64>, [f64; 6]), String> {
     r.str()?;
     r.i32()?;
     let unit = unit_scale(r.i32()?);
     r.i32()?;
-    r.f64s(6)?;
+    let mut dirs = [0.0; 6];
+    for d in dirs.iter_mut() {
+        *d = r.f64()?;
+    }
     r.i32()?;
     r.str()?;
     r.i32()?;
     r.str()?;
     r.f64s(7)?;
-    Ok(unit)
+    Ok((unit, dirs))
+}
+
+/// The turn that puts a model with another axis up (Y in many CAD programs) on its feet; None = Z is up already.
+fn upright(dirs: [f64; 6]) -> Option<glam::DMat3> {
+    let (up, front) = (DVec3::from_slice(&dirs[..3]), DVec3::from_slice(&dirs[3..]));
+    let unit = |v: DVec3| (v.length() - 1.0).abs() < 1e-6;
+    if !unit(up) || !unit(front) || up.dot(front).abs() > 1e-6 || up.z > 1.0 - 1e-9 {
+        return None;
+    }
+    Some(glam::DMat3::from_cols(front.cross(up), front, up).transpose())
 }
 
 /// The length unit of the whole file: the record at the end of `LcOpNwdPartition`. The record starts with the name of
 /// the loader; what comes before it changes with the version, so the only place where it parses to the end is searched.
-fn partition_unit(b: Vec<u8>) -> Option<f64> {
+fn partition_unit(b: Vec<u8>) -> Option<(f64, [f64; 6])> {
     let n = b.len();
     let mut r = Rd::new(b, "LcOpNwdPartition");
     let mut found = None;
@@ -996,14 +1010,14 @@ fn partition_unit(b: Vec<u8>) -> Option<f64> {
             continue;
         }
         r.p = p;
-        let Ok(Some(u)) = file_source(&mut r) else {
+        let Ok((Some(u), dirs)) = file_source(&mut r) else {
             continue;
         };
         if r.i32().is_ok() && r.i32().is_ok() && r.end().is_ok() {
             if found.is_some() {
                 return None;
             }
-            found = Some(u);
+            found = Some((u, dirs));
         }
     }
     found
@@ -1943,14 +1957,12 @@ pub fn load(
         geo.count(),
     )?;
     let mut unit_known = true;
-    let unit = nwd
-        .stream("LcOpNwdPartition")?
-        .and_then(partition_unit)
-        .or(t.unit)
-        .unwrap_or_else(|| {
-            unit_known = false;
-            1.0
-        });
+    let source = nwd.stream("LcOpNwdPartition")?.and_then(partition_unit);
+    let turn = source.and_then(|s| upright(s.1));
+    let unit = source.map(|s| s.0).or(t.unit).unwrap_or_else(|| {
+        unit_known = false;
+        1.0
+    });
     // the path starts with the file itself, as in the Selection Tree
     let title = t.intern(&crate::file_name(path));
     let mut w = Walk {
@@ -2057,8 +2069,10 @@ pub fn load(
                     let pl = &frags.places[f.place as usize];
                     let m = glam::DMat3::from_cols_array(&pl.m.map(|v| v as f64));
                     let o = DVec3::from(pl.t);
-                    let at =
-                        |k: u32| (m * glam::Vec3::from(s.verts[k as usize]).as_dvec3() + o) * unit;
+                    let at = |k: u32| {
+                        let p = (m * glam::Vec3::from(s.verts[k as usize]).as_dvec3() + o) * unit;
+                        turn.map_or(p, |w| w * p)
+                    };
                     let mirror = m.determinant() < 0.0;
                     e.tris.extend(s.tris.iter().map(|t| {
                         if mirror {
@@ -2211,6 +2225,19 @@ mod tests {
             assert!(load(&p, None, &|_, _| {}).is_err());
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_model_with_y_up_is_turned() {
+        let w = upright([0., 1., 0., 0., 0., -1.]).unwrap();
+        assert_eq!(w * DVec3::Y, DVec3::Z);
+        assert_eq!(w * DVec3::X, DVec3::X);
+        assert_eq!(w.determinant(), 1.0);
+        assert!(
+            upright([0., 0., 1., 0., 1., 0.]).is_none(),
+            "Z is up already"
+        );
+        assert!(upright([0.; 6]).is_none());
     }
 
     #[test]
