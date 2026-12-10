@@ -13,7 +13,7 @@ Fixes for lost work found after 0.31.0, and a cleaner point cloud contour. Every
 - **Point cloud in the 2D View**: the contour is drawn in black like the cut of a 3D model, the dots are off by default, and small stray groups of lines are dropped; the PDF and the DXF follow.
 - A `.bimd` whose unpacking was interrupted no longer stays damaged, and a published `.bimd` names the textures and drawings that could not be found.
 - Two windows no longer overwrite each other's settings.
-- The *Restart* button of the AI connection works.
+- The *Restart* button of the AI connection works, and its answers are no longer cut off when another program starts at the same moment.
 - Unpacked `.bimd` folders not opened for 30 days are deleted (those made by earlier versions, or used by a saved `.bimr`, stay).
 - Updates are downloaded over https only. The setup no longer offers a test installation in the temporary folder.
 - For developers: loading times of real models against a baseline (`tests/reference_models.rs`), dependency checks before a release.

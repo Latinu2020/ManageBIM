@@ -121,7 +121,13 @@ pub fn start(port: u16, token: &str, wake: impl Fn() + Send + Sync + 'static) ->
                         }
                         let (tx, token, wake, rq, cl) = (tx.clone(), token.clone(), wake.clone(), rq.clone(), cl.clone());
                         std::thread::spawn(move || {
+                            let end = s.try_clone();
                             let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| handle_conn(s, &token, &tx, &*wake, &rq, &cl)));
+                            // a program started meanwhile (curl, a converter) inherits the connection on Windows: dropping it
+                            // here would not close it, and the client would get a reset when that program ends
+                            if let Ok(e) = end {
+                                let _ = e.shutdown(std::net::Shutdown::Both);
+                            }
                         });
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(40)),
