@@ -811,3 +811,27 @@ fn the_previous_bimd_is_never_lost() {
     assert_ne!(at("a"), at("b"));
     let _ = std::fs::remove_dir_all(&d);
 }
+
+// The coordination objects are not packed in a .bimd (their model is rebuilt): opening must not look for it
+#[test]
+fn a_bimd_with_coordination_objects_opens() {
+    use bimrust::coord_objects::{CoordKind, CoordObject};
+    let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("APPDATA", std::env::temp_dir().join("mb_test_appdata"));
+    let path = std::env::temp_dir().join(format!("mb_pub_coord_{}.bimd", std::process::id()));
+    let p = path.to_string_lossy().to_string();
+    let mut a = App::new(vec![]);
+    a.open_path("samples/Block_A_Architecture_Structure.ifc", true);
+    finish_bimd_jobs(&mut a);
+    a.coord_objects.push(CoordObject::new(1, CoordKind::Clearance, glam::Vec3::ZERO, glam::Vec3::ONE, 1));
+    a.rebuild_coord_model();
+    a.publish_bimd(&p).unwrap();
+
+    let mut b = App::new(vec![]);
+    b.open_bimd(&p);
+    finish_bimd_jobs(&mut b);
+    assert_eq!(b.bimd_path.as_deref(), Some(p.as_str()), "{:?}", b.log.last());
+    assert_eq!(b.coord_objects.len(), 1);
+    assert_eq!(b.loaded_models().count(), 2, "the IFC and the coordination objects");
+    let _ = std::fs::remove_file(&path);
+}

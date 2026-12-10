@@ -1735,31 +1735,57 @@ pub struct Autosave {
     pub sig: u64,
     /// (the autosaved file, the original project if any, the date)
     pub recover: Option<(String, Option<String>, String)>,
+    /// the lock of the session that `recover` belongs to: held, so that another window does not offer the same copy
+    pub recover_lock: Option<std::fs::File>,
+    /// the copy being recovered: deleted only after this session has made its own
+    pub recovered: Option<String>,
 }
 
 impl Autosave {
     /// At startup: a lock left by a session that did not close normally = that session stopped abruptly.
-    /// The locks of sessions still running cannot be deleted (the file is open), so they stay untouched.
+    /// A running session holds an exclusive lock on its file (an open file alone can be deleted, even on Windows).
     pub fn start() -> Autosave {
+        autosave_dir().map(|d| Self::start_in(&d)).unwrap_or_default()
+    }
+
+    pub fn start_in(dir: &std::path::Path) -> Autosave {
         let mut a = Autosave::default();
-        let Some(dir) = autosave_dir() else { return a };
-        let _ = std::fs::create_dir_all(&dir);
-        if let Ok(rd) = std::fs::read_dir(&dir) {
+        let _ = std::fs::create_dir_all(dir);
+        if let Ok(rd) = std::fs::read_dir(dir) {
             for e in rd.flatten() {
                 let n = e.file_name().to_string_lossy().to_string();
                 let Some(pid) = n.strip_prefix("session-").and_then(|s| s.strip_suffix(".lock")) else { continue };
-                if std::fs::remove_file(e.path()).is_ok() {
-                    let save = dir.join(format!("autosave-{pid}.bimr"));
-                    if save.is_file() && a.recover.is_none() {
-                        let orig = std::fs::read_to_string(dir.join(format!("autosave-{pid}.txt"))).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-                        let when = std::fs::metadata(&save).and_then(|m| m.modified()).map(crate::app::fmt_time).unwrap_or_default();
-                        a.recover = Some((save.to_string_lossy().to_string(), orig, when));
-                    }
+                let Ok(lock) = std::fs::File::options().write(true).open(e.path()) else { continue };
+                if lock.try_lock().is_err() {
+                    continue; // still running
+                }
+                let save = dir.join(format!("autosave-{pid}.bimr"));
+                if !save.is_file() {
+                    drop(lock);
+                    let _ = std::fs::remove_file(e.path());
+                } else if a.recover.is_none() {
+                    // one copy at a time: the lock file stays until the copy is recovered or discarded, so this one
+                    // and the others are offered again at the next start
+                    let orig = std::fs::read_to_string(dir.join(format!("autosave-{pid}.txt"))).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+                    let when = std::fs::metadata(&save).and_then(|m| m.modified()).map(crate::app::fmt_time).unwrap_or_default();
+                    a.recover = Some((save.to_string_lossy().to_string(), orig, when));
+                    a.recover_lock = Some(lock);
                 }
             }
         }
-        a.lock = std::fs::File::create(dir.join(format!("session-{}.lock", std::process::id()))).ok();
+        a.lock = std::fs::File::create(dir.join(format!("session-{}.lock", std::process::id()))).ok().filter(|f| f.try_lock().is_ok());
         a
+    }
+
+    /// Deletes an autosaved copy and the files of its session.
+    pub fn forget(&mut self, file: &str) {
+        self.recover_lock = None;
+        let p = std::path::Path::new(file);
+        let _ = std::fs::remove_file(p);
+        let _ = std::fs::remove_file(p.with_extension("txt"));
+        if let Some(pid) = p.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("autosave-")) {
+            let _ = std::fs::remove_file(p.with_file_name(format!("session-{pid}.lock")));
+        }
     }
 
     /// On a normal exit: the session lock and autosave are deleted.

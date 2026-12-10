@@ -88,20 +88,36 @@ impl App {
     ///   MBUPDATES 1
     ///   UPD <tab> issue guid <tab> status <tab> author <tab> date (ISO) <tab> source <tab> text (\n encoded)
     /// The file is consumed (renamed, read, deleted); each update sets the status of the issue and adds the comment
-    /// (a comment already there is not added twice).
+    /// (a comment already there is not added twice). The updates of issues that are not in this project wait in
+    /// issue-updates.waiting until their project is opened.
     pub(super) fn scan_issue_updates(&mut self) {
-        let Some(dir) = crate::formats::data_root().map(|d| d.join("ManageBIM").join("Return")) else { return };
-        let file = dir.join("issue-updates.txt");
-        if !file.exists() {
-            return;
+        if let Some(dir) = crate::formats::data_root().map(|d| d.join("ManageBIM").join("Return")) {
+            self.scan_issue_updates_in(&dir);
         }
-        let taken = dir.join("issue-updates.reading");
-        if std::fs::rename(&file, &taken).is_err() {
-            return; // the add-in is still writing: next time
+    }
+
+    fn scan_issue_updates_in(&mut self, dir: &std::path::Path) {
+        let (taken, waiting) = (dir.join("issue-updates.reading"), dir.join("issue-updates.waiting"));
+        // one still there was not finished (a crash): it goes first; a rename that fails = the add-in is writing: next time
+        if !taken.exists() {
+            let _ = std::fs::rename(dir.join("issue-updates.txt"), &taken);
         }
-        let text = std::fs::read_to_string(&taken).unwrap_or_default();
+        let read = |p: &std::path::Path| std::fs::read(p).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+        let (old, new) = (read(&waiting), read(&taken));
+        // shortcut: the updates of issues deleted from their project wait forever; limit by date if the file ever grows
+        let (mut mine, mut rest) = (String::new(), String::new());
+        for l in old.lines().chain(new.lines()) {
+            if let Some(u) = parse_issue_updates(l).first() {
+                let to = if self.viewpoints.iter().any(|v| v.issue.guid == u.guid) { &mut mine } else { &mut rest };
+                to.push_str(l);
+                to.push('\n');
+            }
+        }
+        if rest != old && crate::formats::write_atomic(&waiting, rest.as_bytes(), false).is_err() {
+            return; // nothing is deleted: tried again at the next check
+        }
         let _ = std::fs::remove_file(&taken);
-        let updates = parse_issue_updates(&text);
+        let updates = parse_issue_updates(&mine);
         let applied: Vec<IssueUpdate> = updates.iter().filter(|u| self.apply_issue_update(u)).cloned().collect();
         let n = applied.len();
         if n > 0 {
@@ -229,4 +245,35 @@ pub fn parse_issue_updates(text: &str) -> Vec<IssueUpdate> {
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The answers for a project that is not open are kept, and applied when it is.
+    #[test]
+    fn updates_for_another_project_wait_for_it() {
+        let d = std::env::temp_dir().join(format!("mb_return_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let file = d.join("issue-updates.txt");
+        std::fs::write(&file, "MBUPDATES 1\nUPD\tg1\tResolved\tMaria\t2026-12-10\tRevit\tdone\nUPD\tg2\tOpen\tIon\t\tRevit\tno\n").unwrap();
+        // no project: nothing is lost, however often it is checked
+        let mut none = App::new(vec![]);
+        none.scan_issue_updates_in(&d);
+        none.scan_issue_updates_in(&d);
+        assert!(!file.exists());
+        // the project of g1 is opened, and another answer arrives meanwhile
+        std::fs::write(&file, "UPD\tg3\tOpen\tAna\t\tNavisworks\tlater\n").unwrap();
+        let mut app = App::new(vec![]);
+        app.save_viewpoint();
+        app.viewpoints[0].issue.guid = "g1".into();
+        app.scan_issue_updates_in(&d);
+        assert_eq!(app.viewpoints[0].issue.status, "Resolved");
+        assert!(app.viewpoints[0].comments.iter().any(|c| c.text == "done"));
+        let left = std::fs::read_to_string(d.join("issue-updates.waiting")).unwrap();
+        assert!(!left.contains("\tg1\t") && left.contains("\tg2\t") && left.contains("\tg3\t"), "{left}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }

@@ -909,7 +909,8 @@ impl App {
         }
     }
 
-    pub fn load_project(&mut self, path: &str) {
+    /// False when the file cannot be read: the project in use then stays open.
+    pub fn load_project(&mut self, path: &str) -> bool {
         let read = |p: &std::path::Path| -> Result<ProjectFile, String> { std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|s| serde_json::from_str(&s).map_err(|e| e.to_string())) };
         let pf: ProjectFile = match read(std::path::Path::new(path)) {
             Ok(p) => p,
@@ -923,7 +924,7 @@ impl App {
                     }
                     Err(_) => {
                         self.error(format!("Invalid project: {e}"));
-                        return;
+                        return false;
                     }
                 }
             }
@@ -972,6 +973,7 @@ impl App {
                 self.apply_project_state(p);
             }
         }
+        true
     }
 
     pub(super) fn apply_project_state(&mut self, pf: ProjectFile) {
@@ -1774,9 +1776,11 @@ OS: {} {}
         std::fs::create_dir_all(dir.join("models")).map_err(|e| e.to_string())?;
         let txt = zip.text("project.bimr").ok_or("project.bimr missing in the .bimd file")?;
         let mut pf: ProjectFile = serde_json::from_str(&txt).map_err(|e| format!("Invalid project in the .bimd file: {e}"))?;
-        let model_count = pf.models.iter().filter(|m| !m.is_empty()).count();
+        // the coordination objects are not packed: their model is rebuilt from the project
+        let packed = |m: &String| !m.is_empty() && m != COORD_PATH;
+        let model_count = pf.models.iter().filter(|m| packed(m)).count();
         let mut idx = 0;
-        for m in pf.models.iter_mut().filter(|m| !m.is_empty()) {
+        for m in pf.models.iter_mut().filter(|m| packed(m)) {
             idx += 1;
             progress(0.2 + 0.5 * (idx as f32 / model_count.max(1) as f32), &format!("Unpacking model {} of {}", idx, model_count));
             let out = dir.join(packed_rel(m)?);
