@@ -391,7 +391,7 @@ fn make_element(c: &mut Ctx, sh: &Shared, id: u32) -> Option<RawElement> {
             continue;
         }
         if (p[1] - p[0]).cross(p[2] - p[0]).length_squared() < 1e-18 {
-            return None;
+            continue; // no area: only this triangle goes, not the element
         }
         tris.push(p);
         colors.push(col.unwrap_or(def_col));
@@ -404,7 +404,7 @@ fn make_element(c: &mut Ctx, sh: &Shared, id: u32) -> Option<RawElement> {
             let oxf = sh.scale_m * c.placement(opl, 0);
             let ot: Vec<[DVec3; 3]> = c.product_tris(orep).iter().map(|(t, _)| [oxf.transform_point3(t[0]), oxf.transform_point3(t[1]), oxf.transform_point3(t[2])]).collect();
             if !subtract_convex(&mut tris, &mut colors, &ot) {
-                c.warn.insert("Some openings are not convex and were not cut from their walls.".into());
+                c.warn.insert("Some openings are not convex, or too complex, and were not cut from their walls.".into());
             }
         }
         // the very small pieces left after cutting
@@ -1851,7 +1851,8 @@ pub fn pretty_type(upper: &str) -> String {
 
 /// Subtracts a convex opening (given as triangles in real coordinates) from the host triangles: each triangle
 /// is cut by the opening's planes (the part outside each plane stays, what is inside all of them disappears).
-/// Returns false if the opening is not convex (then the host stays untouched).
+/// Returns false if the opening is not convex, or if cutting it would blow the host up into too many pieces
+/// (then the host stays untouched: a wall with a hundred openings must not take all the memory).
 pub fn subtract_convex(tris: &mut Vec<[DVec3; 3]>, colors: &mut Vec<[u8; 4]>, opening: &[[DVec3; 3]]) -> bool {
     if opening.len() < 4 {
         return true;
@@ -1890,6 +1891,7 @@ pub fn subtract_convex(tris: &mut Vec<[DVec3; 3]>, colors: &mut Vec<[u8; 4]>, op
         return false;
     }
     let (blo, bhi) = (lo - DVec3::splat(eps), hi + DVec3::splat(eps));
+    let limit = (tris.len() * 16).clamp(10_000, 2_000_000);
     let mut out_t = Vec::with_capacity(tris.len());
     let mut out_c = Vec::with_capacity(colors.len());
     for (t, col) in tris.iter().zip(colors.iter()) {
@@ -1901,6 +1903,7 @@ pub fn subtract_convex(tris: &mut Vec<[DVec3; 3]>, colors: &mut Vec<[u8; 4]>, op
         }
         // what is outside plane k (and inside the previous planes) stays
         let mut remaining: Vec<Tri> = vec![(*t, Some(*col))];
+        let start = out_t.len();
         for (n, d) in &planes {
             let o = *n * *d;
             for (p, cc) in clip_tris(remaining.clone(), o, *n) {
@@ -1911,6 +1914,16 @@ pub fn subtract_convex(tris: &mut Vec<[DVec3; 3]>, colors: &mut Vec<[u8; 4]>, op
             if remaining.is_empty() {
                 break;
             }
+        }
+        // nothing of it is inside the opening: it stays whole (the pieces would multiply with every opening)
+        if remaining.is_empty() {
+            out_t.truncate(start);
+            out_c.truncate(start);
+            out_t.push(*t);
+            out_c.push(*col);
+        }
+        if out_t.len() > limit {
+            return false;
         }
     }
     *tris = out_t;
@@ -1959,5 +1972,80 @@ mod storey_tests {
         assert!(storey_levels(&s, Some((0.0, 9.0)))[0].1.is_sign_positive());
         let s = [st("A", None, Some(3.0)), st("", Some(1.0), None)];
         assert_eq!(storey_levels(&s, Some((0.0, 9.0))), vec![("A".into(), 3.0)]);
+    }
+}
+
+#[cfg(test)]
+mod opening_tests {
+    use super::*;
+
+    fn cuboid(lo: DVec3, hi: DVec3) -> Vec<[DVec3; 3]> {
+        let p = |i: usize| DVec3::new(if i & 1 == 0 { lo.x } else { hi.x }, if i & 2 == 0 { lo.y } else { hi.y }, if i & 4 == 0 { lo.z } else { hi.z });
+        let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+        quads.iter().flat_map(|q| [[p(q[0]), p(q[1]), p(q[2])], [p(q[0]), p(q[2]), p(q[3])]]).collect()
+    }
+
+    fn area(t: &[[DVec3; 3]]) -> f64 {
+        t.iter().map(|t| (t[1] - t[0]).cross(t[2] - t[0]).length() / 2.0).sum()
+    }
+
+    /// A wall with a hundred openings: every one is cut, and the number of triangles does not explode.
+    #[test]
+    fn many_openings_do_not_multiply_the_triangles() {
+        let mut t = cuboid(DVec3::ZERO, DVec3::new(100.0, 0.3, 3.0));
+        let mut c = vec![[0u8; 4]; t.len()];
+        let before = area(&t);
+        for i in 0..100 {
+            let x = i as f64 + 0.2;
+            assert!(subtract_convex(&mut t, &mut c, &cuboid(DVec3::new(x, -0.1, 1.0), DVec3::new(x + 0.5, 0.4, 2.0))));
+        }
+        assert_eq!(t.len(), c.len());
+        // each opening takes 0.5 x 1 m out of the two faces
+        assert!((before - area(&t) - 100.0).abs() < 1e-6, "{}", before - area(&t));
+        assert!(t.len() < 100_000, "{} triangles", t.len());
+    }
+
+    /// The bounding boxes meet, the shapes do not: the triangle is not split.
+    #[test]
+    fn a_triangle_beside_the_opening_stays_whole() {
+        let one = vec![[DVec3::ZERO, DVec3::new(10.0, 0.0, 0.0), DVec3::new(0.0, 10.0, 0.0)]];
+        let (mut t, mut c) = (one.clone(), vec![[0u8; 4]]);
+        assert!(subtract_convex(&mut t, &mut c, &cuboid(DVec3::new(8.0, 8.0, -1.0), DVec3::new(9.0, 9.0, 1.0))));
+        assert_eq!(t, one);
+    }
+
+    /// A triangle without area goes alone: the element stays, with its other faces.
+    #[test]
+    fn a_degenerate_triangle_does_not_drop_the_element() {
+        let ifc = "ISO-10303-21;
+HEADER;
+FILE_SCHEMA(('IFC2X3'));
+ENDSEC;
+DATA;
+            #1=IFCCARTESIANPOINT((0.,0.,0.));
+#2=IFCCARTESIANPOINT((1.,0.,0.));
+#3=IFCCARTESIANPOINT((0.,1.,0.));
+#4=IFCCARTESIANPOINT((2.,0.,0.));
+            #5=IFCPOLYLOOP((#1,#2,#3));
+#6=IFCPOLYLOOP((#1,#2,#4));
+#7=IFCFACEOUTERBOUND(#5,.T.);
+#8=IFCFACEOUTERBOUND(#6,.T.);
+            #9=IFCFACE((#7));
+#10=IFCFACE((#8));
+#11=IFCCLOSEDSHELL((#9,#10));
+#12=IFCFACETEDBREP(#11);
+            #13=IFCSHAPEREPRESENTATION($,'Body','Brep',(#12));
+#14=IFCPRODUCTDEFINITIONSHAPE($,$,(#13));
+            #15=IFCAXIS2PLACEMENT3D(#1,$,$);
+#16=IFCLOCALPLACEMENT($,#15);
+            #17=IFCBUILDINGELEMENTPROXY('0000000000000000000001',$,'P',$,$,#16,#14,$,$);
+ENDSEC;
+END-ISO-10303-21;
+";
+        let p = std::env::temp_dir().join(format!("managebim_degenerate_{}.ifc", std::process::id()));
+        std::fs::write(&p, ifc).unwrap();
+        let m = load_ifc(p.to_str().unwrap(), &|_, _| {});
+        let _ = std::fs::remove_file(&p);
+        assert_eq!(m.unwrap().elements.iter().map(|e| e.tris.len()).collect::<Vec<_>>(), [1]);
     }
 }

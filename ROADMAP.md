@@ -12,8 +12,16 @@ Nothing else comes before this list. 0.31.0 stays a release candidate until ever
 - [x] **1. Saving while models load empties the `.bimd`.** Ctrl+S or *Save and close* before every model has loaded writes the file without the missing models, the viewpoints and the clash tests. Fix: refuse to save while loading, disable *Save and close*, keep the previous file as `.bimd.bak` (also covers a model that failed to load). `.bimr` has the same weakness (it does keep a `.bak`).
 - [x] **2. *Save and close* during a running publish loses the last changes.** The second save is ignored and the window closes after the older one. Fix: wait for the running publish, then save again; the same for "save first" before opening another project.
 - [x] **3. A slow `.bimd` open replaces a project opened in the meantime.** Fix: ignore an open job that is no longer current.
-- [ ] **4. Ctrl+S and other Save commands went around the guard of bug 1**; *Save and close* closed the window after a failed save; the kept `.bimd` could be overwritten or lost; a model that did not load was dropped from the project on save.
+- [x] **4. Ctrl+S and other Save commands went around the guard of bug 1**; *Save and close* closed the window after a failed save; the kept `.bimd` could be overwritten or lost; a model that did not load was dropped from the project on save.
 - [ ] **5. The Linux test run fails, so rc4 has no AppImage.** Fixed in the test; to be confirmed by the next run on GitHub.
+- [x] **6. IFC elements are missing.** One triangle without area drops the whole element, without a warning (about 1500 elements in `FOJAB_Landsarkivet.ifc`, 247 in `NBU_MedicalClinic_Arch.ifc`). Fix: skip only that triangle.
+- [x] **7. An IFC with many openings takes all the memory** (`FOJAB_Landsarkivet.ifc` froze). Fixed and tested; goes into the next installer.
+
+**Look** (agreed on the mockup, 2026-12-10; the buttons keep their place and what they do)
+
+- [ ] Cleaner ribbon: larger icons that keep their colours, without badges behind them; the cards stay, all of the same height and without shadow.
+- [ ] New view cube: dark faces, bevelled corners, the top face in the accent colour, a plain disc under it.
+- [ ] Screenshots on the light and dark themes approved before the installer is built.
 
 **Checks on the installed application** (on the release candidate that contains the fixes)
 
@@ -92,6 +100,16 @@ Also planned, smaller:
 - **Bring into 3D from 2D preview** - imports the drawing directly with all layers (no layer dialog when bringing into the 3D view); layer dialog remains for the normal Open DWG/DXF path. **Done in 0.31.0.**
 - **Ribbon** - clean text-only tabs with aligned, professional look (small unaligned icons removed). **Done in 0.31.0.**
 - **Single-file cache** - the reader stamp and the drawing lines/texts are stored in an `MBXT` trailer inside the `.bimc` itself, so opening a file leaves **one** cache file instead of three (no more `.bimc.meta` / `.bimc.lines` sidecars). Old sidecars are still read and `remove_cache` still cleans them. **Done in 0.31.0.**
+
+## After 0.31.0: pipes from a point cloud (separate program)
+
+An idea to try out, kept apart from ManageBIM (it continues `las2mesh`). For pipes the useful result is not a 2D outline but the **3D centre lines with their diameter**, for Plant 3D, which makes the plans, sections and isometrics from its own model.
+
+- [ ] **1. Try what AutoCAD / Plant 3D already does** on 5-10 pipes of a real scan: `POINTCLOUDATTACH`, `PCEXTRACTCENTERLINE`, then *Line to Pipe* (commands to be checked in the installed version). If it is good enough, stop here.
+- [ ] **2. Trial on the same scan, without an interface:** from a picked point, follow the pipe through its elbows and find its diameter. Compared with the pipes of step 1; go on only if it is better or faster.
+- [ ] **3. The program:** open a cloud, click a pipe, the nearest DN is proposed and the user confirms it (a cloud measures the insulation, not the pipe); a DWG with the 3D centre lines, one layer per DN. Valves and flanges stay in Plant 3D.
+
+Later, in the same program: the 2D outline (PDF / DWG) of buildings and terrain, with corrections by mouse.
 
 ## 0.31 - Design & polish (in progress)
 - **Visual depth pass** - **Done in 0.31.0-rc1**. Soft shadows under the ribbon and the group cards (egui `Frame::shadow`), a subtle vertical gradient on the ribbon, a hover shadow on ribbon buttons, and coloured rounded badges behind every icon (Phosphor glyph on top, uniform for all commands) for a professional, app-like look. Every ribbon icon now has a category colour (a test fails if a new command is added without one); the glyph stays white on the dark themes and keeps its colour on the light one. Ribbon labels are anchored to a fixed bottom band so 1-line and 2-line labels share a baseline, two-line labels never touch the icon badge, and the active button no longer draws a line across its label (both covered by tests). The interface zoom slider was replaced by `− 100% +` steppers (in the ribbon's *View* tab and in Settings) so changing the scale no longer makes the UI jitter. Layout unchanged: the ribbon stays horizontal, windows/status stay panels. Verified by window screenshots. The 3D-view radial background was deliberately left out (touchier: rendering / ray trace).
