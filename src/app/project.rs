@@ -512,6 +512,7 @@ impl App {
         self.health_compare = None;
         self.recent_issue_updates.clear();
         self.workflow = Default::default();
+        self.wf_undo = Default::default();
         self.wf_results.clear();
         self.selected.clear();
         self.primary = None;
@@ -998,6 +999,7 @@ impl App {
         self.clash_clearances = pf.clash_clearances.sane();
         self.health_history = pf.health_history;
         self.workflow = pf.workflow;
+        self.wf_undo = Default::default();
         self.wf_results.clear();
         // the limits from the interface (the project may come damaged or from another version)
         self.render.width = self.render.width.clamp(64, 7680);

@@ -29,6 +29,64 @@ fn kind_color(k: Kind) -> Color32 {
     }
 }
 
+fn kind_icon(k: Kind) -> &'static str {
+    match k {
+        Kind::Pick => P::CURSOR_CLICK,
+        Kind::Find => P::MAGNIFYING_GLASS,
+        Kind::Filter => P::FUNNEL,
+        Kind::Limit => P::LIST_NUMBERS,
+        Kind::Sort => P::SORT_ASCENDING,
+        Kind::ExpandType => P::STACK,
+        Kind::Count => P::CHART_BAR,
+        Kind::Report => P::LIST_BULLETS,
+        Kind::SetProperty => P::PENCIL_SIMPLE,
+        Kind::Select => P::CHECK_SQUARE,
+        Kind::Hide => P::EYE_SLASH,
+        Kind::Zoom => P::FRAME_CORNERS,
+        Kind::Color => P::PAINT_BRUSH,
+        Kind::ClearColor => P::ERASER,
+        Kind::Section => P::CUBE,
+        Kind::Viewpoint => P::CAMERA,
+        Kind::ShowAll => P::EYE,
+        Kind::Issue => P::FLAG,
+        Kind::ExportCsv => P::TABLE,
+    }
+}
+
+/// The list of nodes to add: a box to search, then the nodes by category. Returns the one chosen.
+fn add_menu(ui: &mut egui::Ui) -> Option<Kind> {
+    ui.set_min_width(230.0);
+    let id = egui::Id::new("wf_add_find");
+    let mut text: String = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    ui.add(egui::TextEdit::singleline(&mut text).hint_text(crate::i18n::tr("🔍 Search a node")).desired_width(f32::INFINITY)).request_focus();
+    let t = text.trim().to_lowercase();
+    let mut hit: Vec<Kind> = Kind::ALL.into_iter().filter(|k| t.is_empty() || [k.title(), crate::i18n::tr(k.title()), k.category(), k.about()].iter().any(|s| s.to_lowercase().contains(&t))).collect();
+    // the order of the categories, not of the list (Issue and Export CSV are apart in it)
+    let cats = ["Input", "Filter & order", "Inspect", "Act on the model", "Output"];
+    hit.sort_by_key(|k| cats.iter().position(|c| *c == k.category()));
+    let mut chosen = if !t.is_empty() && ui.input(|i| i.key_pressed(Key::Enter)) { hit.first().copied() } else { None };
+    let mut cat = "";
+    egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+        for k in hit {
+            if k.category() != cat {
+                cat = k.category();
+                ui.add_space(4.0);
+                ui.label(RichText::new(crate::i18n::tr(cat)).small().weak());
+            }
+            let text = crate::theme::icon_job(kind_icon(k), crate::i18n::tr(k.title()), 13.5, ui.visuals().text_color());
+            if ui.add(egui::Button::new(text).frame(false).min_size(egui::vec2(220.0, 22.0))).on_hover_text(crate::i18n::tr(k.about())).clicked() {
+                chosen = Some(k);
+            }
+        }
+    });
+    if chosen.is_some() {
+        text.clear();
+        ui.close_menu();
+    }
+    ui.data_mut(|d| d.insert_temp(id, text));
+    chosen
+}
+
 /// the height of a node: the title, a row per parameter, and the lines of its result
 fn node_height(k: Kind, res: Option<&NodeResult>) -> f32 {
     let lines = res.map(|r| if r.error.is_some() { 2 } else if r.text.is_empty() { 1 } else { r.text.lines().count().min(10) + 1 }).unwrap_or(0);
@@ -43,7 +101,8 @@ impl App {
         let mut open = true;
         let mut run: Option<bool> = None;
         let mut add: Option<Kind> = None;
-        let mut example = false;
+        let mut undo: Option<bool> = None;
+        let mut template: Option<crate::workflow::Graph> = None;
         let mut clear = false;
         let mut save_library = false;
         let mut save_as = false;
@@ -61,18 +120,19 @@ impl App {
             .show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.menu_button(crate::i18n::tr("+ Add node"), |ui| {
-                        for k in Kind::ALL {
-                            if ui.button(crate::i18n::tr(k.title())).on_hover_text(crate::i18n::tr(k.about())).clicked() {
-                                add = Some(k);
-                                ui.close_menu();
-                            }
-                        }
+                        add = add_menu(ui);
                     });
                     if ui.button(crate::i18n::tr("Preview")).on_hover_text(crate::i18n::tr("Runs the finding and the filtering and says what each action would do - nothing in the model changes")).clicked() {
                         run = Some(false);
                     }
-                    if ui.button(RichText::new(crate::i18n::tr("▶ Run")).strong()).on_hover_text(crate::i18n::tr("Runs the workflow: the actions change the model (properties, selection, visibility, issues)")).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(crate::i18n::tr("▶ Run")).strong().color(Color32::WHITE)).fill(accent())).on_hover_text(crate::i18n::tr("Runs the workflow: the actions change the model (properties, selection, visibility, issues)")).clicked() {
                         run = Some(true);
+                    }
+                    ui.separator();
+                    for (redo, icon, tip) in [(false, P::ARROW_U_UP_LEFT, "Undo (Ctrl+Z with the pointer over this window)"), (true, P::ARROW_U_UP_RIGHT, "Redo (Ctrl+Y)")] {
+                        if ui.add_enabled(self.wf_undo.can(redo), egui::Button::new(RichText::new(icon).font(crate::theme::icon_font(14.0)))).on_hover_text(crate::i18n::tr(tip)).clicked() {
+                            undo = Some(redo);
+                        }
                     }
                     ui.separator();
                     ui.add(egui::TextEdit::singleline(&mut self.workflow.name).hint_text(crate::i18n::tr("Name of the workflow")).desired_width(150.0));
@@ -122,14 +182,19 @@ impl App {
                         self.wf_fit = true;
                     }
                     ui.separator();
-                    if ui.button(crate::i18n::tr("Example")).on_hover_text(crate::i18n::tr("The walls of Level 2: find, filter, select, issue, report")).clicked() {
-                        example = true;
-                    }
+                    ui.menu_button(crate::i18n::tr("Templates"), |ui| {
+                        for (name, about, g) in crate::workflow::Graph::templates() {
+                            if ui.button(name).on_hover_text(about).clicked() {
+                                template = Some(g);
+                                ui.close_menu();
+                            }
+                        }
+                    });
                     if ui.button(crate::i18n::tr("Clear")).clicked() {
                         clear = true;
                     }
+                    ui.label(RichText::new(P::QUESTION).font(crate::theme::icon_font(15.0))).on_hover_text(crate::i18n::tr("Drag a node by its title; drag the background to move the canvas, the wheel zooms. Draw a wire from the dot on the right of a node to the dot on the left of the next one; click a left dot to remove the wire. The small arrows choose from what the model has. A Selection node takes the elements you selected in the model."));
                 });
-                ui.label(RichText::new(crate::i18n::tr("Drag a node by its title; drag the background to move the canvas, the wheel zooms. Draw a wire from the dot on the right of a node to the dot on the left of the next one; click a left dot to remove the wire. The small arrows choose from what the model has. A Selection node takes the elements you selected in the model.")).small().weak());
                 ui.separator();
                 self.workflow_canvas(ui);
             });
@@ -148,8 +213,8 @@ impl App {
             let mid = [self.wf_canvas[0] * 0.5, self.wf_canvas[1] * 0.5];
             self.wf_view = ([mid[0] - (mid[0] - pan[0]) / old * z, mid[1] - (mid[1] - pan[1]) / old * z], z);
         }
-        if example {
-            self.workflow = crate::workflow::Graph::example();
+        if let Some(g) = template {
+            self.workflow = g;
             self.wf_results.clear();
             self.wf_fit = true;
         }
@@ -177,6 +242,13 @@ impl App {
         }
         if let Some(id) = self.wf_show.take() {
             self.workflow_show_pick(id);
+        }
+        if let Some(redo) = undo {
+            self.workflow_undo(redo);
+        }
+        // one step of the history per edit: not in the middle of a drag or of a word
+        if !ctx.input(|i| i.pointer.any_down()) && ctx.memory(|m| m.focused().is_none()) {
+            self.wf_undo.see(&self.workflow);
         }
         if let Some(apply) = run {
             self.workflow_run(apply);
@@ -233,6 +305,21 @@ impl App {
         ctx.set_transform_layer(inner.response.layer_id, tf);
         ctx.set_sublayer(parent, inner.response.layer_id);
         let bg = inner.inner;
+        self.wf_undo.hover = ctx.pointer_hover_pos().is_some_and(|p| rect.contains(p));
+        let spot = egui::Id::new("wf_add_at");
+        if bg.secondary_clicked() {
+            if let Some(p) = ctx.pointer_interact_pos() {
+                let p = inv * p;
+                ctx.data_mut(|d| d.insert_temp(spot, [p.x, p.y]));
+            }
+        }
+        bg.context_menu(|ui| {
+            if let Some(k) = add_menu(ui) {
+                let at = ctx.data(|d| d.get_temp(spot)).unwrap_or([40.0, 40.0]);
+                self.workflow.add(k, at);
+                self.wf_results.clear();
+            }
+        });
         if bg.hovered() {
             // the wheel zooms around the pointer, like Dynamo or Grasshopper (Ctrl + wheel and a pinch too); the canvas
             // moves by dragging its background
@@ -252,22 +339,55 @@ impl App {
             view.0 = [view.0[0] + d.x, view.0[1] + d.y];
         }
         self.wf_view = view;
+        self.workflow_overview(ui, rect);
+    }
+
+    /// The overview in the corner of the canvas: every node and what is on screen; a click goes there.
+    fn workflow_overview(&mut self, ui: &egui::Ui, canvas: Rect) {
+        if self.workflow.nodes.len() < 2 || canvas.width() < 420.0 {
+            return;
+        }
+        let (pan, z) = self.wf_view;
+        let seen = Rect::from_min_size(Pos2::new(-pan[0] / z, -pan[1] / z), canvas.size() / z);
+        let nodes: Vec<(Kind, Rect)> = self.workflow.nodes.iter().map(|n| (n.kind, Rect::from_min_size(Pos2::new(n.pos[0], n.pos[1]), egui::vec2(W, node_height(n.kind, self.wf_results.get(&n.id)))))).collect();
+        let all = nodes.iter().fold(Rect::NOTHING, |r, n| r.union(n.1)).expand(40.0);
+        // all the nodes are on screen: nothing to look for
+        if seen.contains_rect(all.shrink(40.0)) {
+            return;
+        }
+        let size = egui::vec2(170.0, 100.0);
+        egui::Area::new(egui::Id::new("wf_overview")).order(egui::Order::Foreground).fixed_pos(canvas.max - size - egui::vec2(12.0, 12.0)).show(ui.ctx(), |ui| {
+            let (r, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
+            let p = ui.painter_at(r);
+            p.rect_filled(r, 6.0, ui.visuals().extreme_bg_color.gamma_multiply(0.92));
+            p.rect_stroke(r.shrink(0.5), 6.0, ui.visuals().widgets.noninteractive.bg_stroke);
+            let k = (size.x / all.width()).min(size.y / all.height());
+            let to = |q: Pos2| r.center() + (q - all.center()) * k;
+            for (kind, n) in &nodes {
+                p.rect_filled(Rect::from_min_max(to(n.min), to(n.max)), 1.5, kind_color(*kind));
+            }
+            p.rect_stroke(Rect::from_min_max(to(seen.min), to(seen.max)), 2.0, Stroke::new(1.2_f32, accent()));
+            if let Some(q) = resp.interact_pointer_pos().filter(|_| resp.clicked() || resp.dragged()) {
+                let at = all.center() + (q - r.center()) / k;
+                self.wf_view.0 = [canvas.width() * 0.5 - at.x * z, canvas.height() * 0.5 - at.y * z];
+            }
+        });
     }
 
     /// The nodes, the wires and the grid, in canvas units (the area of the canvas scales them).
     fn workflow_nodes(&mut self, ui: &mut egui::Ui, local: Rect, zoom: f32, inv: TSTransform) {
         let painter = ui.painter().clone();
-        // a grid
-        let grid = ui.visuals().widgets.noninteractive.bg_stroke.color.gamma_multiply(0.35);
-        let mut x = (local.left() / 40.0).floor() * 40.0;
+        // a grid of dots
+        let grid = ui.visuals().widgets.noninteractive.bg_stroke.color.gamma_multiply(1.6);
+        let step = if zoom < 0.6 { 80.0 } else { 40.0 };
+        let mut x = (local.left() / step).floor() * step;
         while x < local.right() {
-            painter.line_segment([Pos2::new(x, local.top()), Pos2::new(x, local.bottom())], Stroke::new(1.0_f32 / zoom.max(0.5), grid));
-            x += 40.0;
-        }
-        let mut y = (local.top() / 40.0).floor() * 40.0;
-        while y < local.bottom() {
-            painter.line_segment([Pos2::new(local.left(), y), Pos2::new(local.right(), y)], Stroke::new(1.0_f32 / zoom.max(0.5), grid));
-            y += 40.0;
+            let mut y = (local.top() / step).floor() * step;
+            while y < local.bottom() {
+                painter.circle_filled(Pos2::new(x, y), 1.2 / zoom.max(0.5), grid);
+                y += step;
+            }
+            x += step;
         }
         // the geometry of every node
         struct Geo {
@@ -294,11 +414,21 @@ impl App {
         for (a, b) in &self.workflow.links {
             if let (Some(ga), Some(gb)) = (find(*a), find(*b)) {
                 let failed = self.wf_results.get(b).is_some_and(|r| r.error.is_some());
-                wire(&painter, ga.output, gb.input, if failed { Color32::from_rgb(210, 70, 70) } else { kind_color(ga.kind) });
+                let col = if failed { Color32::from_rgb(210, 70, 70) } else { kind_color(ga.kind) };
+                wire(&painter, ga.output, gb.input, col);
+                // how many elements go through, after a run
+                if let Some(r) = self.wf_results.get(a).filter(|r| r.error.is_none()) {
+                    let mid = ga.output.lerp(gb.input, 0.5);
+                    let g = painter.layout_no_wrap(r.count.to_string(), FontId::proportional(11.0), Color32::WHITE);
+                    let pill = Rect::from_center_size(mid, g.size() + egui::vec2(12.0, 4.0));
+                    painter.rect_filled(pill, pill.height() * 0.5, col);
+                    painter.galley(Align2::CENTER_CENTER.anchor_size(mid, g.size()).min, g, Color32::WHITE);
+                }
             }
         }
         let mut moves: Vec<(u32, egui::Vec2)> = Vec::new();
         let mut remove: Option<u32> = None;
+        let mut copy: Option<u32> = None;
         let mut unlink: Option<u32> = None;
         let mut link_to: Option<(u32, u32)> = None;
         let mut edited = false;
@@ -306,20 +436,41 @@ impl App {
         let pointer = ui.input(|i| i.pointer.interact_pos()).map(|p| inv * p);
         for g in &geos {
             let col = kind_color(g.kind);
-            let fill = ui.visuals().window_fill();
-            painter.rect_filled(g.rect, 8.0, fill);
-            painter.rect_stroke(g.rect, 8.0, Stroke::new(1.5_f32, col));
+            let dark = ui.visuals().dark_mode;
+            let fill = if dark { Color32::from_rgb(38, 43, 52) } else { Color32::WHITE };
+            let failed = self.wf_results.get(&g.id).is_some_and(|r| r.error.is_some());
+            let loose = g.kind.has_input() && self.workflow.input_of(g.id).is_none();
+            let over = pointer.is_some_and(|p| g.rect.contains(p));
+            let edge = if failed { Color32::from_rgb(230, 80, 70) } else if over { col } else { ui.visuals().widgets.noninteractive.bg_stroke.color };
+            painter.add(egui::Shadow { offset: egui::vec2(0.0, 4.0), blur: 14.0, spread: 0.0, color: Color32::from_black_alpha(if dark { 90 } else { 40 }) }.as_shape(g.rect, 10.0));
+            painter.rect_filled(g.rect, 10.0, fill);
             let head = Rect::from_min_size(g.rect.min, egui::vec2(W, HEAD));
-            painter.rect_filled(head, egui::Rounding { nw: 8.0, ne: 8.0, sw: 0.0, se: 0.0 }, col);
-            painter.text(head.left_center() + egui::vec2(14.0, 0.0), Align2::LEFT_CENTER, crate::i18n::tr(g.kind.title()), FontId::proportional(13.5), Color32::WHITE);
+            painter.rect_filled(head, egui::Rounding { nw: 10.0, ne: 10.0, sw: 0.0, se: 0.0 }, fill.lerp_to_gamma(col, if dark { 0.28 } else { 0.16 }));
+            painter.rect_filled(Rect::from_min_size(Pos2::new(head.left(), head.bottom() - 2.0), egui::vec2(W, 2.0)), 0.0, col);
+            painter.rect_stroke(g.rect, 10.0, Stroke::new(if over || failed { 1.6_f32 } else { 1.0_f32 }, edge));
+            painter.text(head.left_center() + egui::vec2(13.0, -1.0), Align2::LEFT_CENTER, kind_icon(g.kind), crate::theme::icon_font(15.0), col);
+            painter.text(head.left_center() + egui::vec2(35.0, -1.0), Align2::LEFT_CENTER, crate::i18n::tr(g.kind.title()), FontId::proportional(13.5), ui.visuals().strong_text_color());
+            if loose {
+                painter.text(head.right_center() + egui::vec2(-48.0, -1.0), Align2::RIGHT_CENTER, crate::i18n::tr("not connected"), FontId::proportional(10.5), Color32::from_rgb(230, 150, 40));
+            }
             // move: the title (the drag is in screen points: divided by the zoom it is canvas units)
-            let drag = ui.interact(Rect::from_min_max(head.min + egui::vec2(10.0, 0.0), head.max - egui::vec2(46.0, 0.0)), ui.id().with(("wf_head", g.id)), Sense::drag());
+            let drag = ui.interact(Rect::from_min_max(head.min + egui::vec2(10.0, 0.0), head.max - egui::vec2(46.0, 0.0)), ui.id().with(("wf_head", g.id)), Sense::click_and_drag());
             if drag.dragged() {
                 moves.push((g.id, drag.drag_delta() / zoom));
             }
-            drag.on_hover_text(crate::i18n::tr(g.kind.about()));
+            let drag = drag.on_hover_text(crate::i18n::tr(g.kind.about()));
+            drag.context_menu(|ui| {
+                if ui.button(crate::i18n::tr("Duplicate")).clicked() {
+                    copy = Some(g.id);
+                    ui.close_menu();
+                }
+                if ui.button(crate::i18n::tr("Delete")).clicked() {
+                    remove = Some(g.id);
+                    ui.close_menu();
+                }
+            });
             let x_rect = Rect::from_center_size(head.right_center() - egui::vec2(34.0, 0.0), egui::vec2(18.0, 18.0));
-            if ui.put(x_rect, egui::Button::new(RichText::new("×").color(Color32::WHITE)).frame(false)).clicked() {
+            if ui.put(x_rect, egui::Button::new(RichText::new("×")).frame(false)).clicked() {
                 remove = Some(g.id);
             }
             let Some(node) = self.workflow.nodes.iter_mut().find(|n| n.id == g.id) else { continue };
@@ -374,14 +525,18 @@ impl App {
             }
             // the result of the last run
             if let Some(r) = self.wf_results.get(&g.id) {
+                let inside = painter.with_clip_rect(g.rect.shrink(6.0).intersect(local));
                 let mut y = g.rect.top() + HEAD + g.kind.rows() as f32 * ROW + 10.0;
                 if let Some(e) = &r.error {
-                    painter.text(Pos2::new(g.rect.left() + 12.0, y), Align2::LEFT_TOP, format!("⚠ {e}"), FontId::proportional(11.5), Color32::from_rgb(235, 90, 80));
+                    let red = Color32::from_rgb(235, 90, 80);
+                    inside.galley(Pos2::new(g.rect.left() + 12.0, y), inside.layout(format!("⚠ {e}"), FontId::proportional(11.5), red, W - 24.0), red);
                 } else {
-                    painter.text(Pos2::new(g.rect.left() + 12.0, y), Align2::LEFT_TOP, format!("{} {}", r.count, crate::i18n::tr("elements")), FontId::proportional(12.5), col);
+                    inside.text(Pos2::new(g.rect.left() + 12.0, y), Align2::LEFT_TOP, format!("{} {}", r.count, crate::i18n::tr("elements")), FontId::proportional(12.5), col);
                     y += 15.0;
                     for l in r.text.lines().take(10) {
-                        painter.text(Pos2::new(g.rect.left() + 12.0, y), Align2::LEFT_TOP, l, FontId::proportional(11.0), ui.visuals().weak_text_color());
+                        let mut job = egui::text::LayoutJob::simple_singleline(l.to_string(), FontId::proportional(11.0), ui.visuals().weak_text_color());
+                        job.wrap = egui::text::TextWrapping::truncate_at_width(W - 24.0);
+                        inside.galley(Pos2::new(g.rect.left() + 12.0, y), ui.fonts(|f| f.layout_job(job)), ui.visuals().weak_text_color());
                         y += 15.0;
                     }
                 }
@@ -401,7 +556,7 @@ impl App {
             let r = Rect::from_center_size(g.output, egui::vec2(18.0, 18.0));
             let resp = ui.interact(r, ui.id().with(("wf_out", g.id)), Sense::drag());
             painter.circle_filled(g.output, 6.5, col);
-            painter.circle_stroke(g.output, 6.5, Stroke::new(2.0_f32, Color32::WHITE));
+            painter.circle_stroke(g.output, 6.5, Stroke::new(2.0_f32, fill));
             if resp.drag_started() {
                 self.wf_link = Some(g.id);
             }
@@ -437,6 +592,10 @@ impl App {
                 self.wf_results.clear();
             }
         }
+        if let Some(id) = copy {
+            self.workflow.duplicate(id);
+            self.wf_results.clear();
+        }
         if let Some(id) = remove {
             self.workflow.remove(id);
             self.wf_results.clear();
@@ -448,7 +607,7 @@ impl App {
             self.wf_results.clear();
         }
         if self.workflow.nodes.is_empty() {
-            painter.text(local.center(), Align2::CENTER_CENTER, crate::i18n::tr("Empty - press Example, or Add node"), FontId::proportional(15.0), ui.visuals().weak_text_color());
+            painter.text(local.center(), Align2::CENTER_CENTER, crate::i18n::tr("Right-click to add a node, or start from Templates"), FontId::proportional(15.0), ui.visuals().weak_text_color());
         }
     }
 

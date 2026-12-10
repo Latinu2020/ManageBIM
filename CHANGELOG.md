@@ -3,6 +3,15 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## Unreleased
+
+- **Clashes in Excel with images.** Clash Detective › *Excel with images*: one row per clash with its picture, status, severity, distance, both elements, level, position, person and comment, and a summary sheet. Open clashes, the selected rows or all.
+- **Clash Detective**: the counts of each status are buttons that filter the list, a Find box, *Group* and *View* menus instead of two rows of controls, and the status of several clashes at once (right-click).
+- **The depth of a clash is measured across the elements**, not across their boxes, so elements placed at an angle no longer look deeper than they are. Run the tests again: some distances get smaller, and clashes that are now under the tolerance become Resolved.
+- **2D section view**: a scale bar, *Measure* (two points, with snap to the ends of the lines) and the scale of the sheet, which the PDF now follows too. A PDF on A2, A1 or A0 fills the whole sheet (it used to fill only an A3 corner).
+- **Workflow**: a new look, Undo / Redo, search when adding a node, right-click to add, duplicate, an overview of large graphs, the number of elements on the wires, and five templates.
+- **Ribbon**: *2D preview* (Home) is now *Draft preview*; *Dashboard*, *Review* and *Health* moved to Coordination; *Workflow* is in Script only.
+
 ## 0.31.1 - 2026-12-10
 
 Fixes for lost work found after 0.31.0, and a cleaner point cloud contour. Everyone on 0.31.0 should update:

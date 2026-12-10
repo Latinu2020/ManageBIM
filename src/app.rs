@@ -192,6 +192,16 @@ pub enum NavMode {
     Pan,
 }
 
+/// Which clashes of the test go in the Excel report.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ClashRows {
+    /// New, Active and Reviewed
+    Open,
+    /// the rows selected in the results
+    Selected,
+    All,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Purpose {
     OpenModel { append: bool },
@@ -199,6 +209,8 @@ pub enum Purpose {
     SaveProject,
     ExportClashHtml,
     ExportClashPdf,
+    /// the clashes of the current test in Excel, each with its picture
+    ExportClashExcel(ClashRows),
     ExportClashCsv,
     ExportClashBcf,
     ExportIfc,
@@ -790,6 +802,7 @@ pub struct App {
     pub wf_take: Option<u32>,
     pub wf_show: Option<u32>,
     pub wf_fit: bool,
+    pub wf_undo: crate::workflow::History,
     pub health_sel: usize,
     pub health_label: String,
     pub health_history: Vec<crate::health::HealthSnapshot>,
@@ -1196,6 +1209,7 @@ impl App {
             wf_take: None,
             wf_show: None,
             wf_fit: true,
+            wf_undo: Default::default(),
             health_sel: 0,
             health_label: String::new(),
             health_history: Vec::new(),
@@ -1305,6 +1319,10 @@ impl App {
         }
         crate::i18n::set_romanian(app.settings.romanian);
         // tests: open a panel at startup for the screenshots (MANAGEBIM_TEST_OPEN=levels|grids|workflow|models)
+        // tests: MANAGEBIM_TEST_TAB=<index> opens that ribbon tab (7 = Coordination)
+        if let Some(t) = std::env::var("MANAGEBIM_TEST_TAB").ok().and_then(|v| v.parse().ok()) {
+            app.ribbon_tab = t;
+        }
         match std::env::var("MANAGEBIM_TEST_OPEN").as_deref() {
             Ok("levels") => app.level.show_editor = true,
             Ok("grids") => app.show_grids_editor = true,

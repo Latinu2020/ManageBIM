@@ -318,6 +318,15 @@ impl App {
         }
     }
 
+    /// One step back (or forward) in the edits of the workflow.
+    pub fn workflow_undo(&mut self, redo: bool) {
+        if let Some(g) = self.wf_undo.step(&self.workflow, redo) {
+            self.workflow = g;
+            self.wf_results.clear();
+            self.wf_picker = None;
+        }
+    }
+
     /// Runs the workflow: `apply` false = a preview (nothing is changed).
     pub fn workflow_run(&mut self, apply: bool) {
         if self.workflow.nodes.is_empty() {

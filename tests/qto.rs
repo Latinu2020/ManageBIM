@@ -145,3 +145,17 @@ fn regex_first_wall(txt: &str) -> String {
     }
     panic!("no wall in sample");
 }
+
+#[test]
+fn a_sheet_with_images_holds_them_in_their_rows() {
+    use bimrust::qto::{xlsx_with_images, Cell, CellImage, Sheet};
+    let sheet = Sheet { name: "Clashes".into(), title: "T".into(), headers: vec!["#".into(), "Image".into(), "Status".into()], widths: vec![5.0, 40.0, 10.0], rows: (1..=2).map(|i| vec![Cell::N(i as f64), Cell::Empty, Cell::S("New".into())]).collect(), total_from: None };
+    let x = xlsx_with_images(&[sheet], &[vec![CellImage { row: 1, col: 1, jpg: b"jpg".to_vec(), w: 320, h: 180 }]]);
+    let z = bimrust::zip::Archive::parse(x).unwrap();
+    assert_eq!(z.read("xl/media/image1.jpg").unwrap(), b"jpg");
+    // the second data row is row 4 of the sheet (3 counted from 0)
+    let d = z.text("xl/drawings/drawing1.xml").unwrap();
+    assert!(d.contains("<xdr:row>3</xdr:row>") && d.contains("<xdr:col>1</xdr:col>"));
+    let s = z.text("xl/worksheets/sheet1.xml").unwrap();
+    assert!(s.contains("<row r=\"4\" ht=\"141.0\"") && s.contains("<drawing r:id=\"rId1\"/>"));
+}

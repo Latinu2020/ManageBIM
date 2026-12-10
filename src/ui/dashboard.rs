@@ -697,6 +697,36 @@ impl App {
         if (queue.is_empty() && views.is_empty()) || self.loaded_models().next().is_none() {
             return self.dashboard_write(pdf, &path, Vec::new(), Vec::new(), filter);
         }
+        self.start_captures(pdf, None, path, queue, views, filter);
+    }
+
+    /// The clashes of the current test in Excel, each with its picture: first the captures, then the file.
+    pub(crate) fn export_clash_excel(&mut self, rows: crate::app::ClashRows, path: &str) {
+        use crate::app::ClashRows;
+        let ti = self.cur_test;
+        let Some(t) = self.clash.tests.get(ti) else { return };
+        let queue: Vec<(usize, usize)> = t
+            .results
+            .iter()
+            .enumerate()
+            .filter(|(i, r)| match rows {
+                ClashRows::Open => matches!(r.status, ClashStatus::New | ClashStatus::Active | ClashStatus::Reviewed),
+                ClashRows::Selected => self.sel_results.contains(i),
+                ClashRows::All => true,
+            })
+            .map(|(i, _)| (ti, i))
+            .collect();
+        if queue.is_empty() {
+            return self.error("No clashes to export - run the test first, or choose All.");
+        }
+        self.start_captures(false, Some(ti), path.to_string(), queue, Vec::new(), Default::default());
+    }
+
+    fn start_captures(&mut self, pdf: bool, clash_xlsx: Option<usize>, path: String, queue: Vec<(usize, usize)>, views: Vec<usize>, filter: crate::dashboard::Filter) {
+        // a second job would take the camera of the first one for the user's
+        if self.dash_job.is_some() {
+            return self.error("Another report is being made - wait for it to finish.");
+        }
         let saved_bottom = self.settings.layout.bottom_open;
         if !queue.is_empty() {
             // Clash Detective mode visible during the clash captures (the elements coloured, the rest dimmed)
@@ -704,11 +734,13 @@ impl App {
         }
         self.dash_job = Some(crate::dashboard::CaptureJob {
             pdf,
+            clash_xlsx,
             path,
             queue,
             idx: 0,
             wait: 0,
             waiting: false,
+            stopped: false,
             images: Vec::new(),
             saved_cam: self.cam,
             saved_bottom,
@@ -722,7 +754,6 @@ impl App {
             saved_clash_view: (self.clash.others, self.clash.auto_zoom, self.settings.clash_ui.animate),
             filter,
         });
-        self.toast("Dashboard: capturing the clash and viewpoint images…");
     }
 
     /// Puts ONE clash in front of the camera for its report image, whatever the user's clash
@@ -761,6 +792,25 @@ impl App {
     pub(super) fn dashboard_step(&mut self, ctx: &egui::Context) {
         let Some(j) = self.dash_job.as_mut() else { return };
         ctx.request_repaint();
+        let n = j.queue.len() + j.views.len();
+        egui::Area::new(egui::Id::new("capture_progress")).order(egui::Order::Foreground).anchor(egui::Align2::CENTER_BOTTOM, [0.0, -40.0]).show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add(egui::ProgressBar::new(j.idx as f32 / n.max(1) as f32).desired_width(200.0));
+                    ui.label(format!("Images for the report: {} / {n}", j.idx));
+                    if ui.button("Stop").on_hover_text("Writes the report now; the rest of the rows have no image").clicked() {
+                        j.idx = n;
+                        j.waiting = false;
+                        j.stopped = true;
+                    }
+                });
+            });
+        });
+        if std::mem::take(&mut j.stopped) {
+            // a capture on its way would arrive after the job: forget it
+            self.pending_capture = None;
+        }
+        let Some(j) = self.dash_job.as_mut() else { return };
         if j.waiting {
             return;
         }
@@ -778,7 +828,10 @@ impl App {
             (self.clash.others, self.clash.auto_zoom, self.settings.clash_ui.animate) = j.saved_clash_view;
             self.clash.focus = None;
             self.colors_dirty = true;
-            self.dashboard_write(j.pdf, &j.path, j.images, j.view_images, j.filter);
+            match j.clash_xlsx {
+                Some(ti) => self.clash_excel_write(ti, &j.path, &j.queue, j.images),
+                None => self.dashboard_write(j.pdf, &j.path, j.images, j.view_images, j.filter),
+            }
             return;
         }
         if j.wait == 0 {
@@ -844,6 +897,8 @@ impl App {
                     f.draw_line([x - dx * rad * 0.45, y - dy * rad * 0.45], [x + dx * rad * 0.45, y + dy * rad * 0.45], 2.5, red);
                 }
             }
+            // small in a table: 640 x 360, shown at half size
+            let f = if j.clash_xlsx.is_some() { f.downscale(2) } else { f };
             let rgb = f.rgb();
             let mut jpg = Vec::new();
             if jpeg_encoder::Encoder::new(&mut jpg, 82).encode(&rgb, f.w as u16, f.h as u16, jpeg_encoder::ColorType::Rgb).is_ok() {
@@ -857,6 +912,81 @@ impl App {
         j.waiting = false;
         j.wait = 0;
         true
+    }
+
+    /// One row per clash with its picture, and a summary sheet: how many of every status and severity.
+    fn clash_excel_write(&mut self, ti: usize, path: &str, rows: &[(usize, usize)], images: Vec<((usize, usize), Jpeg)>) {
+        use crate::qto::{Cell, CellImage, Sheet};
+        let Some(t) = self.clash.tests.get(ti) else { return };
+        let grids = self.scene_grids();
+        let headers = ["#", "Image", "Clash", "Status", "Severity", "Distance (mm)", "Item A", "Type A", "Model A", "GUID A", "Item B", "Type B", "Model B", "GUID B", "Level", "Location", "X (m)", "Y (m)", "Z (m)", "Group", "Assigned to", "Comment", "Found"];
+        let widths = [5.0, 47.0, 14.0, 12.0, 11.0, 14.0, 30.0, 18.0, 24.0, 26.0, 30.0, 18.0, 24.0, 26.0, 16.0, 18.0, 12.0, 12.0, 12.0, 22.0, 18.0, 36.0, 18.0];
+        let mut table = Vec::new();
+        let mut pics = Vec::new();
+        let mut images: std::collections::HashMap<(usize, usize), Jpeg> = images.into_iter().collect();
+        let mut counts: std::collections::HashMap<(&str, &str), usize> = Default::default();
+        for key in rows {
+            let Some(r) = t.results.get(key.1) else { continue };
+            let side = |id: ElemId, scan: bool| -> Vec<Cell> {
+                let v = match self.elem(id) {
+                    _ if scan => ["Point cloud (scan)".into(), String::new(), String::new(), String::new()],
+                    Some((m, e)) => [e.name.clone(), e.ifc_type.clone(), m.name.clone(), e.guid.clone()],
+                    None => Default::default(),
+                };
+                v.into_iter().map(Cell::S).collect()
+            };
+            let sev = t.severity(r.dist).label();
+            *counts.entry((r.status.label(), sev)).or_default() += 1;
+            if let Some((jpg, w, h)) = images.remove(key) {
+                pics.push(CellImage { row: table.len(), col: 1, jpg, w: w / 2, h: h / 2 });
+            }
+            let p = self.world(Vec3::from(r.point)).to_array();
+            let mut row = vec![Cell::N(table.len() as f64 + 1.0), Cell::Empty, Cell::S(r.name.clone()), Cell::S(r.status.label().into()), Cell::S(sev.into()), Cell::N((r.dist as f64 * 1000.0).round())];
+            row.extend(side(r.a, false));
+            row.extend(side(r.b, r.b_is_scan));
+            row.push(Cell::S(self.clash_level_name(r)));
+            row.push(Cell::S(crate::app::grid_location_in(&grids, Vec3::from(r.point))));
+            row.extend(p.iter().map(|v| Cell::N((v * 1000.0).round() / 1000.0)));
+            row.extend([&r.group, &r.assigned, &r.comment, &r.found].map(|s| Cell::S(s.clone())));
+            table.push(row);
+        }
+        let n = table.len();
+        let sevs = crate::app::Severity::ALL;
+        let labels: Vec<&str> = ClashStatus::ALL.iter().map(|s| s.label()).collect();
+        let sum_rows: Vec<Vec<Cell>> = labels
+            .iter()
+            .map(|l| (*l, vec![*l]))
+            .chain([("Total", labels.clone())])
+            .map(|(name, of)| {
+                let k: Vec<usize> = sevs.iter().map(|sv| of.iter().filter_map(|st| counts.get(&(*st, sv.label()))).sum()).collect();
+                let mut row = vec![Cell::S(name.into())];
+                row.extend(k.iter().map(|v| Cell::N(*v as f64)));
+                row.push(Cell::N(k.iter().sum::<usize>() as f64));
+                row
+            })
+            .collect();
+        let mut sh: Vec<String> = vec!["Status".into()];
+        sh.extend(sevs.iter().map(|s| s.label().to_string()));
+        sh.push("Total".into());
+        let title = format!("{} - {} clashes - {} {} mm - {}", t.name, n, t.ty.label(), t.tol_mm, crate::app::now_string());
+        let sheets = [
+            Sheet { name: "Clashes".into(), title: title.clone(), headers: headers.map(String::from).to_vec(), widths: widths.to_vec(), rows: table, total_from: None },
+            Sheet { name: "Summary".into(), title, headers: sh, widths: vec![18.0, 14.0, 14.0, 14.0, 14.0], rows: sum_rows, total_from: None },
+        ];
+        let out = if path.to_ascii_lowercase().ends_with(".xlsx") { path.to_string() } else { format!("{path}.xlsx") };
+        let np = pics.len();
+        let written = std::fs::write(&out, crate::qto::xlsx_with_images(&sheets, &[pics]));
+        if crate::app::test_hook("clash-excel") {
+            eprintln!("clash excel test: {out} ({n} clashes, {np} images) - {written:?}");
+            std::process::exit(if written.is_ok() { 0 } else { 1 });
+        }
+        match written {
+            Ok(()) => {
+                self.toast(format!("Clashes exported: {} ({n} clashes, {np} images)", crate::file_name(&out)));
+                crate::formats::open_with_system(std::path::Path::new(&out));
+            }
+            Err(e) => self.error(format!("Cannot write {out}: {e} - is the file open in Excel?")),
+        }
     }
 
     fn dashboard_write(&mut self, pdf: bool, path: &str, images: Vec<((usize, usize), Jpeg)>, view_images: Vec<(usize, Jpeg)>, filter: crate::dashboard::Filter) {

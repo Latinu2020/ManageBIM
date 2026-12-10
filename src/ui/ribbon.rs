@@ -270,7 +270,7 @@ impl App {
             if rbtn(ui, "📂", "Open", "Open a model (replaces the scene)  Ctrl+O", false, true).clicked() {
                 self.request_path(Purpose::OpenModel { append: false });
             }
-            if rbtn(ui, "📐", "2D preview", "Preview a DWG or DXF drawing in its own window before bringing it into the 3D view (layers, zoom, pan)", self.cad2d.open, true).clicked() {
+            if rbtn(ui, "📐", "Draft preview", "Preview a DWG or DXF drawing in its own window before bringing it into the 3D view (layers, zoom, pan)", self.cad2d.open, true).clicked() {
                 self.cad2d.open = !self.cad2d.open;
             }
             if rbtn(ui, "➕", "Append", "Append a model to the federated scene", false, true).clicked() {
@@ -298,21 +298,6 @@ impl App {
                 self.refresh_models(force);
             }
             self.panel_btn(ui, Panel::Project, "📁", "Models", "Project & Model Properties (location, files, history)");
-            if rbtn(ui, "📊", "Dashboard", "Project summary: models, clashes, issues, checks, levels - export as a PDF or Word report", self.dash_open, true).clicked() {
-                self.dash_open = !self.dash_open;
-                self.dash = None;
-                self.dash_view = None;
-                self.dash_opts = None;
-            }
-            if rbtn(ui, "🧭", "Review", "Assistant review: the steps proposed by the rules of the application or by an AI assistant wait here for your approval - nothing changes until you approve", self.review_open || self.review.pending() > 0, has_models).clicked() {
-                self.review_open = !self.review_open;
-            }
-            if rbtn(ui, "🕸", "Workflow", "Workflow (prototype): nodes - Find, Filter, Set property, Select, Hide, Create issue, Report - connected with wires; Preview, then Run", self.wf_open, has_models).clicked() {
-                self.wf_open = !self.wf_open;
-            }
-            if rbtn(ui, "🩺", "Health", "Model health: a score from 0 to 100 and a grade for every model, what to fix first, and the trend between versions", self.health_open, has_models).clicked() {
-                self.health_open = !self.health_open;
-            }
         });
     }
 
@@ -804,6 +789,21 @@ impl App {
             }
             self.panel_btn(ui, Panel::Check, "✔", "Checker", "Model Checker: check properties and data against rules or a buildingSMART IDS file - results to Excel / BCF");
             self.panel_btn(ui, Panel::TimeLiner, "📅", "TimeLiner", "4D schedule and simulation");
+        });
+        rgroup(ui, "Project status", |ui| {
+            let has_models = self.loaded_models().next().is_some();
+            if rbtn(ui, "📊", "Dashboard", "Project summary: models, clashes, issues, checks, levels - export as a PDF or Word report", self.dash_open, true).clicked() {
+                self.dash_open = !self.dash_open;
+                self.dash = None;
+                self.dash_view = None;
+                self.dash_opts = None;
+            }
+            if rbtn(ui, "🧭", "Review", "Assistant review: the steps proposed by the rules of the application or by an AI assistant wait here for your approval - nothing changes until you approve", self.review_open || self.review.pending() > 0, has_models).clicked() {
+                self.review_open = !self.review_open;
+            }
+            if rbtn(ui, "🩺", "Health", "Model health: a score from 0 to 100 and a grade for every model, what to fix first, and the trend between versions", self.health_open, has_models).clicked() {
+                self.health_open = !self.health_open;
+            }
         });
         self.coord_ribbon(ui);
     }

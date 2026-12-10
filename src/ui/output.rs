@@ -1,6 +1,15 @@
 //! Section of `impl App` (see the parent file for the rest).
 use super::*;
 
+/// Measuring on the sheet of the 2D section window: the points clicked, in the coordinates of the drawing.
+#[derive(Clone, Default)]
+struct SheetMeasure {
+    on: bool,
+    pts: Vec<[f64; 2]>,
+    /// the limits of the drawing the points were clicked on
+    bounds: [f64; 4],
+}
+
 impl App {
     /// The title block editor (PDF sheets and DWG on sheet): fields, format, scale.
     pub(super) fn title_block_window(&mut self, ctx: &egui::Context) {
@@ -630,32 +639,44 @@ impl App {
             .show(ctx, |ui| {
                 // ---- the toolbar
                 let mut changed = false;
+                let mid = egui::Id::new("sec_measure");
+                let mut ms: SheetMeasure = ui.data(|d| d.get_temp(mid)).unwrap_or_default();
                 ui.horizontal_wrapped(|ui| {
                     let view = self.settings.cad_view;
                     ui.label(RichText::new(match view { crate::app::CadView::Current => "Plan / section".to_string(), v => format!("{} view", v.label()) }).strong());
                     ui.separator();
-                    changed |= ui.toggle_value(&mut self.cad_visible_edges, "▭ Visible edges").on_hover_text("Edges of the shapes seen beyond the cut (like an Inventor drawing view)").changed();
-                    changed |= ui.toggle_value(&mut self.cad_hidden_edges, "┄ Hidden lines").on_hover_text("Edges behind other faces, dashed").changed();
-                    changed |= ui.toggle_value(&mut self.cad_hatch, "▨ Hatch").changed();
+                    changed |= ui.toggle_value(&mut self.cad_visible_edges, "Visible edges").on_hover_text("Edges of the shapes seen beyond the cut (like an Inventor drawing view)").changed();
+                    changed |= ui.toggle_value(&mut self.cad_hidden_edges, "Hidden lines").on_hover_text("Edges behind other faces, dashed").changed();
+                    changed |= ui.toggle_value(&mut self.cad_hatch, "Hatch").changed();
                     changed |= ui.toggle_value(&mut self.cad_dims, "↔ Dimensions").changed();
                     ui.separator();
+                    ui.toggle_value(&mut ms.on, "📏 Measure").on_hover_text("Click two points of the drawing (it snaps to the ends of the lines): the distance and its horizontal and vertical parts. Esc clears.");
+                    egui::ComboBox::from_id_salt("sec_scale").width(74.0).selected_text(if self.title_block.scale > 0 { format!("1:{}", self.title_block.scale) } else { "Auto scale".into() }).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.title_block.scale, 0, "Auto scale");
+                        for n in [5, 10, 20, 25, 50, 100, 200, 500] {
+                            ui.selectable_value(&mut self.title_block.scale, n, format!("1:{n}"));
+                        }
+                    }).response.on_hover_text("The scale in the PDF and on the DWG sheet (Cut on Sheet). A drawing that does not fit on the PDF page is made smaller.");
                     if ui.button("⛶ Fit").on_hover_text("Fit the drawing in the window (double-click the sheet does the same)").clicked() {
                         self.prev_zoom = 1.0;
                         self.prev_pan = [0.0, 0.0];
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("📐 DWG…").on_hover_text("Export this drawing to DWG / DXF in real coordinates (attach it back as an overlay and it lands exactly in place)").clicked() {
-                            self.cad_sheet = false;
-                            export = Some(Purpose::ExportSectionCad);
-                        }
-                        if ui.button(RichText::new("📄 PDF…").strong()).on_hover_text("Vector PDF sheet with title block").clicked() {
-                            export = Some(Purpose::ExportSectionPdf);
-                        }
-                    });
+                    ui.separator();
+                    if ui.button("📐 DWG…").on_hover_text("Export this drawing to DWG / DXF in real coordinates (attach it back as an overlay and it lands exactly in place)").clicked() {
+                        self.cad_sheet = false;
+                        export = Some(Purpose::ExportSectionCad);
+                    }
+                    if ui.button(RichText::new("📄 PDF…").strong()).on_hover_text("Vector PDF sheet with title block").clicked() {
+                        export = Some(Purpose::ExportSectionPdf);
+                    }
                 });
                 if changed {
                     self.settings.save();
                 }
+                if !ms.on || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    ms.pts.clear();
+                }
+                ui.data_mut(|d| d.insert_temp(mid, ms.clone()));
                 // ---- the sheet
                 let (area, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
                 let painter = ui.painter_at(area);
@@ -700,7 +721,7 @@ impl App {
                     self.prev_pan[0] += d.x;
                     self.prev_pan[1] += d.y;
                 }
-                if resp.double_clicked() {
+                if resp.double_clicked() && !ms.on {
                     self.prev_zoom = 1.0;
                     self.prev_pan = [0.0, 0.0];
                 }
@@ -766,20 +787,77 @@ impl App {
                     let size = (t.mm as f32 * 2.2 * self.prev_zoom.sqrt()).clamp(7.0, 18.0);
                     clip.text(pt(t.x, t.y), Align2::LEFT_BOTTOM, &t.s, FontId::proportional(size), Color32::from_rgb(25, 30, 40));
                 }
+                // ---- the scale bar: a round length, about 120 pixels
+                {
+                    let target = 120.0 / sc.max(1e-6) as f64;
+                    let p10 = 10f64.powf(target.log10().floor());
+                    let len = [5.0, 2.0, 1.0].iter().map(|k| k * p10).find(|v| *v <= target).unwrap_or(p10);
+                    let w = len as f32 * sc;
+                    let o = egui::pos2(frame.left() + 16.0, frame.bottom() - 40.0);
+                    for k in 0..4 {
+                        let r = egui::Rect::from_min_size(o + egui::vec2(w * k as f32 / 4.0, 0.0), egui::vec2(w / 4.0, 5.0));
+                        painter.rect_filled(r, 0.0, if k % 2 == 0 { ink } else { paper });
+                        painter.rect_stroke(r, 0.0, Stroke::new(0.8_f32, ink));
+                    }
+                    painter.text(o + egui::vec2(0.0, -2.0), Align2::CENTER_BOTTOM, "0", FontId::proportional(9.0), ink);
+                    painter.text(o + egui::vec2(w, -2.0), Align2::CENTER_BOTTOM, crate::app::fmt_len(len), FontId::proportional(9.0), ink);
+                }
+                // ---- measuring: two points, caught at the ends of the lines
+                let bounds = [x0, y0, x1, y1];
+                if ms.on && ms.bounds != bounds {
+                    // another drawing (the cut or the view changed): the points mean nothing on it
+                    ms.pts.clear();
+                    ms.bounds = bounds;
+                }
+                if ms.on {
+                    let blue = Color32::from_rgb(20, 90, 220);
+                    let here = resp.hover_pos().map(|h| {
+                        let ends = segs.iter().filter(|(l, _)| l != "CLOUD" && !l.eq_ignore_ascii_case("HATCH")).flat_map(|(_, s)| [[s[0], s[1]], [s[2], s[3]]]);
+                        let near = ends.map(|e| (pt(e[0], e[1]).distance(h), e)).filter(|(d, _)| *d < 10.0).min_by(|a, b| a.0.total_cmp(&b.0));
+                        (near.map(|n| n.1).unwrap_or([cx + ((h.x - c.x) / sc) as f64, cy - ((h.y - c.y) / sc) as f64]), near.is_some())
+                    });
+                    if let Some((q, snapped)) = here {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+                        if snapped {
+                            clip.rect_stroke(egui::Rect::from_center_size(pt(q[0], q[1]), egui::vec2(9.0, 9.0)), 0.0, Stroke::new(1.5_f32, blue));
+                        }
+                        if resp.clicked() {
+                            if ms.pts.len() >= 2 {
+                                ms.pts.clear();
+                            }
+                            ms.pts.push(q);
+                        }
+                    }
+                    let end = ms.pts.get(1).copied().or(here.map(|h| h.0));
+                    if let (Some(a), Some(b)) = (ms.pts.first().copied(), end) {
+                        let (pa, pb) = (pt(a[0], a[1]), pt(b[0], b[1]));
+                        clip.line_segment([pa, pb], Stroke::new(1.8_f32, blue));
+                        for q in [pa, pb] {
+                            clip.circle_filled(q, 3.0, blue);
+                        }
+                        let (dx, dy) = ((b[0] - a[0]).abs(), (b[1] - a[1]).abs());
+                        let len = crate::app::fmt_len;
+                        let g = painter.layout_no_wrap(format!("{}   ↔ {}   ↕ {}", len(dx.hypot(dy)), len(dx), len(dy)), FontId::proportional(13.0), Color32::WHITE);
+                        let r = Align2::CENTER_BOTTOM.anchor_size(pa.lerp(pb, 0.5) - egui::vec2(0.0, 10.0), g.size());
+                        painter.rect_filled(r.expand2(egui::vec2(7.0, 3.0)), 4.0, blue);
+                        painter.galley(r.min, g, Color32::WHITE);
+                    }
+                    ui.data_mut(|d| d.insert_temp(mid, ms));
+                }
                 // ---- the title block, like in Inventor (project / title / scale / date / number)
                 painter.rect_filled(tb, 0.0, paper);
                 painter.rect_stroke(tb, 0.0, Stroke::new(1.2_f32, ink));
-                let mid = tb.left() + 160.0;
+                let split = tb.left() + 160.0;
                 painter.line_segment([egui::pos2(tb.left(), tb.top() + 26.0), egui::pos2(tb.right(), tb.top() + 26.0)], Stroke::new(0.8_f32, ink));
-                painter.line_segment([egui::pos2(mid, tb.top() + 26.0), egui::pos2(mid, tb.bottom())], Stroke::new(0.8_f32, ink));
+                painter.line_segment([egui::pos2(split, tb.top() + 26.0), egui::pos2(split, tb.bottom())], Stroke::new(0.8_f32, ink));
                 let project = self.project_path.as_ref().map(|p| crate::file_name(p)).unwrap_or_else(|| "ManageBIM".into());
                 let title = match self.settings.cad_view { crate::app::CadView::Current => "Section".to_string(), v => format!("{} view", v.label()) };
                 painter.text(tb.left_top() + egui::vec2(6.0, 5.0), Align2::LEFT_TOP, self.title_block.project_or(&project), FontId::proportional(13.0), ink);
                 painter.text(egui::pos2(tb.left() + 6.0, tb.top() + 31.0), Align2::LEFT_TOP, "TITLE", FontId::proportional(8.0), Color32::from_rgb(90, 90, 90));
                 painter.text(egui::pos2(tb.left() + 6.0, tb.top() + 41.0), Align2::LEFT_TOP, &title, FontId::proportional(12.0), ink);
                 let scale = if self.title_block.scale > 0 { format!("1:{}", self.title_block.scale) } else { "Fit".into() };
-                painter.text(egui::pos2(mid + 6.0, tb.top() + 31.0), Align2::LEFT_TOP, format!("SCALE {scale}"), FontId::proportional(9.0), ink);
-                painter.text(egui::pos2(mid + 6.0, tb.top() + 44.0), Align2::LEFT_TOP, self.title_block.paper.clone(), FontId::proportional(9.0), ink);
+                painter.text(egui::pos2(split + 6.0, tb.top() + 31.0), Align2::LEFT_TOP, format!("SCALE {scale}"), FontId::proportional(9.0), ink);
+                painter.text(egui::pos2(split + 6.0, tb.top() + 44.0), Align2::LEFT_TOP, self.title_block.paper.clone(), FontId::proportional(9.0), ink);
                 // the zoom indicator, subtle
                 painter.text(egui::pos2(frame.left() + 6.0, frame.bottom() - 6.0), Align2::LEFT_BOTTOM, format!("{:.0}%  ·  wheel: zoom  ·  drag: pan  ·  double-click: fit", self.prev_zoom * 100.0), FontId::proportional(10.0), Color32::from_rgb(110, 110, 110));
             });
@@ -829,9 +907,9 @@ impl App {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("Lines").strong());
                     let mut changed = false;
-                    changed |= ui.toggle_value(&mut self.cad_visible_edges, "▭ Visible edges").changed();
-                    changed |= ui.toggle_value(&mut self.cad_hidden_edges, "┄ Hidden lines").changed();
-                    changed |= ui.toggle_value(&mut self.cad_hatch, "▨ Hatch").changed();
+                    changed |= ui.toggle_value(&mut self.cad_visible_edges, "Visible edges").changed();
+                    changed |= ui.toggle_value(&mut self.cad_hidden_edges, "Hidden lines").changed();
+                    changed |= ui.toggle_value(&mut self.cad_hatch, "Hatch").changed();
                     changed |= ui.toggle_value(&mut self.cad_dims, "↔ Dimensions").changed();
                     if changed {
                         self.settings.save();

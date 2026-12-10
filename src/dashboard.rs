@@ -1532,12 +1532,16 @@ fn sample_results() -> Vec<ResultRow> {
 /// The export with images: the clashes to photograph (test, result), one by one, one capture per frame.
 pub struct CaptureJob {
     pub pdf: bool,
+    /// the Excel report of this clash test instead of the Dashboard report
+    pub clash_xlsx: Option<usize>,
     pub path: String,
     pub queue: Vec<(usize, usize)>,
     pub idx: usize,
     /// 0 = the next clash to show, >0 = frames to wait, then the capture
     pub wait: u32,
     pub waiting: bool,
+    /// Stop was pressed: the report is written with the images made so far
+    pub stopped: bool,
     pub images: Vec<((usize, usize), Jpeg)>,
     pub saved_cam: crate::camera::Camera,
     pub saved_bottom: bool,

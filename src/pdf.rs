@@ -243,7 +243,10 @@ fn clash_pdf_color(layer: &str) -> (f32, f32, f32) {
 /// Uses the same segments and texts as `cut_dxf_annot`, so the position of the annotations
 /// is exactly the one in the DWG. `CLASH_*` layers (exported Clash Map) get the status colour.
 pub fn section_sheet(segs: &[(String, [f64; 4])], texts: &[crate::app::CadText], tb: &TitleBlock, project: &str, title: &str, date: &str) -> Vec<u8> {
-    let mut c: Vec<u8> = Vec::new();
+    // everything below is laid out on A3; a larger paper is the same page enlarged
+    let s = (paper_mm(&tb.paper).0 / 420.0) as f32;
+    let mut c: Vec<u8> = format!("{s:.4} 0 0 {s:.4} 0 0 cm\n").into_bytes();
+    let mut scale = "Fit".to_string();
     // the sheet border and the line above the bottom band
     c.extend_from_slice(format!("0.15 0.17 0.2 RG 1.2 w {M} {M} {:.1} {:.1} re S\n", W - 2.0 * M, H - 2.0 * M).as_bytes());
     c.extend_from_slice(format!("0.6 w {M} {:.1} m {:.1} {:.1} l S\n", M + STRIP, W - M, M + STRIP).as_bytes());
@@ -258,7 +261,15 @@ pub fn section_sheet(segs: &[(String, [f64; 4])], texts: &[crate::app::CadText],
     if !segs.is_empty() {
         let aw = (W - 2.0 * M - 32.0) as f64;
         let ah = (H - 2.0 * M - STRIP - 32.0) as f64;
-        let sc = (aw / (x1 - x0).max(1e-6)).min(ah / (y1 - y0).max(1e-6));
+        let fit = (aw / (x1 - x0).max(1e-6)).min(ah / (y1 - y0).max(1e-6));
+        // the scale chosen in the title block (points per metre), unless the drawing would not fit on the page
+        let want = 72000.0 / 25.4 / tb.scale.max(1) as f64 / s as f64;
+        let sc = if tb.scale > 0 && want <= fit {
+            scale = format!("1:{}", tb.scale);
+            want
+        } else {
+            fit
+        };
         let ox = M as f64 + 16.0 + (aw - (x1 - x0) * sc) / 2.0 - x0 * sc;
         let oy = (M + STRIP) as f64 + 16.0 + (ah - (y1 - y0) * sc) / 2.0 - y0 * sc;
         let map = |x: f64, y: f64| -> (f32, f32) { ((x * sc + ox) as f32, (y * sc + oy) as f32) };
@@ -306,7 +317,7 @@ pub fn section_sheet(segs: &[(String, [f64; 4])], texts: &[crate::app::CadText],
         // the labels: CadText.mm is the height on paper (1 mm = 72/25.4 pt)
         for t in texts {
             let (x, y) = map(t.x, t.y);
-            let size = (t.mm * 72.0 / 25.4) as f32;
+            let size = (t.mm * 72.0 / 25.4) as f32 / s;
             let r = (t.rot as f32).to_radians();
             let (co, si) = (r.cos(), r.sin());
             c.extend_from_slice(format!("BT /F1 {size:.1} Tf {co:.4} {si:.4} {:.4} {co:.4} {x:.1} {y:.1} Tm (", -si).as_bytes());
@@ -332,7 +343,7 @@ pub fn section_sheet(segs: &[(String, [f64; 4])], texts: &[crate::app::CadText],
     text(&mut c, tx + 10.0, M + STRIP - 52.0, 7.5, false, "SECTION");
     text(&mut c, tx + 10.0, M + STRIP - 67.0, 12.0, true, &wrap(title, 12.0, tb_w - 20.0).into_iter().next().unwrap_or_default());
     text(&mut c, tx + 10.0, M + 64.0, 8.0, false, &format!("Drawn: {}   Checked: {}", if tb.drawn.is_empty() { "-" } else { &tb.drawn }, if tb.checked.is_empty() { "-" } else { &tb.checked }));
-    text(&mut c, tx + 10.0, M + 46.0, 8.0, false, &format!("Date: {}   Rev: {}", date.get(..10).unwrap_or(date), if tb.revision.is_empty() { "-" } else { &tb.revision }));
+    text(&mut c, tx + 10.0, M + 46.0, 8.0, false, &format!("Scale: {scale}   Date: {}   Rev: {}", date.get(..10).unwrap_or(date), if tb.revision.is_empty() { "-" } else { &tb.revision }));
     if !tb.notes.trim().is_empty() {
         text(&mut c, tx + 10.0, M + 25.0, 7.0, false, &wrap(&tb.notes, 7.0, 260.0).into_iter().next().unwrap_or_default());
     } else {
@@ -340,7 +351,6 @@ pub fn section_sheet(segs: &[(String, [f64; 4])], texts: &[crate::app::CadText],
     }
     text(&mut c, W - M - 45.0, M + 18.0, 16.0, true, &format!("{}{:02}", tb.number_prefix, 1));
 
-    let s = (paper_mm(&tb.paper).0 / 420.0) as f32;
     write_pdf(&[Page { content: c, image: None }], tb.project_or(project), W * s, H * s)
 }
 
@@ -416,6 +426,23 @@ mod tests {
         assert_eq!(super::ansi("a(b)"), b"a\\(b\\)".to_vec());
         assert_eq!(super::ansi("ș"), b"s".to_vec());
         assert!(super::wrap("one two three four five six", 9.0, 40.0).len() > 1);
+    }
+
+    /// a 10 m line at 1:100 is 100 mm on paper, on any paper size; what does not fit is made smaller and says so
+    #[test]
+    fn section_sheet_follows_the_scale() {
+        let segs = [("CUT".to_string(), [0.0, 0.0, 10.0, 0.0])];
+        for paper in ["A3", "A1"] {
+            for (scale, ok) in [(100, true), (5, false)] {
+                let tb = super::TitleBlock { paper: paper.into(), scale, ..Default::default() };
+                let pdf = String::from_utf8_lossy(&super::section_sheet(&segs, &[], &tb, "P", "T", "2026-12-10")).to_string();
+                assert_eq!(pdf.contains(&format!("Scale: 1:{scale}")), ok, "{paper} 1:{scale}");
+                let k: f32 = pdf.split(" 0 0 ").next().unwrap().rsplit('\n').next().unwrap().parse().unwrap();
+                let l: Vec<f32> = pdf.lines().find(|l| l.contains("1.1 w")).unwrap().split("1.1 w ").nth(1).unwrap().split(' ').filter_map(|v| v.parse().ok()).collect();
+                let mm = (l[2] - l[0]) * k * 25.4 / 72.0;
+                assert_eq!((mm - 100.0).abs() < 0.1, ok, "{paper} 1:{scale}: {mm}");
+            }
+        }
     }
 
     /// the clash report continues on new pages (before, it stopped after the first page)

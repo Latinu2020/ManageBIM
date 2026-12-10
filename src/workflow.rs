@@ -338,15 +338,115 @@ impl Graph {
         let i = g.add(Kind::Issue, [1180.0, 150.0]);
         g.node_mut(i).params[0] = "Walls of Level 2 to check".into();
         let c = g.add(Kind::Count, [1180.0, 300.0]);
-        let r = g.add(Kind::Report, [1470.0, 30.0]);
+        let r = g.add(Kind::Report, [1180.0, 440.0]);
         for (a, b) in [(f, fl), (fl, so), (so, li), (li, s), (li, i), (li, c), (li, r)] {
             g.connect(a, b);
         }
         g
     }
 
+    /// A copy of a node beside it, with the same parameters and no wires.
+    pub fn duplicate(&mut self, id: u32) -> Option<u32> {
+        let n = self.node(id)?.clone();
+        let new = self.add(n.kind, [n.pos[0] + 30.0, n.pos[1] + 30.0]);
+        self.node_mut(new).params = n.params;
+        Some(new)
+    }
+
+    /// Workflows to start from: (name, what it does, the graph).
+    pub fn templates() -> Vec<(&'static str, &'static str, Graph)> {
+        // a chain from left to right; the nodes after the last link of `row` all hang from its end
+        let chain = |row: &[(Kind, &[(usize, &str)])], ends: &[(Kind, &[(usize, &str)])]| {
+            let mut g = Graph::default();
+            let mut prev = None;
+            let mut x = 20.0;
+            let put = |g: &mut Graph, k: Kind, params: &[(usize, &str)], at: [f32; 2], from: Option<u32>| {
+                let id = g.add(k, at);
+                for (i, v) in params {
+                    g.node_mut(id).params[*i] = v.to_string();
+                }
+                if let Some(p) = from {
+                    g.connect(p, id);
+                }
+                id
+            };
+            for (k, params) in row {
+                prev = Some(put(&mut g, *k, params, [x, 60.0], prev));
+                x += 300.0;
+            }
+            for (i, (k, params)) in ends.iter().enumerate() {
+                put(&mut g, *k, params, [x, 30.0 + i as f32 * 150.0], prev);
+            }
+            g
+        };
+        vec![
+            (
+                "Elements without a level",
+                "Finds the elements that have no level, paints them red and makes an issue of them",
+                chain(&[(Kind::Find, &[(3, "Level =")])], &[(Kind::Report, &[]), (Kind::Color, &[(0, "Red")]), (Kind::Issue, &[(0, "Elements without a level"), (1, "High")])]),
+            ),
+            (
+                "Walls without a fire rating",
+                "Finds the walls whose Fire Rating is empty, selects them and makes an issue",
+                chain(&[(Kind::Find, &[(0, "IfcWall")]), (Kind::Filter, &[(0, "Fire Rating =")])], &[(Kind::Report, &[]), (Kind::Select, &[]), (Kind::Issue, &[(0, "Walls without a fire rating")])]),
+            ),
+            (
+                "Door schedule",
+                "The doors, counted by level and written to a CSV file for Excel",
+                chain(&[(Kind::Find, &[(0, "IfcDoor")]), (Kind::Sort, &[(0, "Level")])], &[(Kind::Count, &[(0, "Level")]), (Kind::ExportCsv, &[(0, "doors.csv")])]),
+            ),
+            (
+                "Isolate the MEP",
+                "Shows only the ducts, pipes and cable trays, in colour, and saves a viewpoint",
+                chain(&[(Kind::Find, &[(0, "IfcDuct; IfcPipe; IfcCableCarrier; IfcFlow")])], &[(Kind::Hide, &[(0, "isolate")]), (Kind::Color, &[(0, "Cyan")]), (Kind::Viewpoint, &[(0, "MEP only")])]),
+            ),
+            ("Walls of a level", "The walls of Level 2: find, filter, sort, select, issue, report", Graph::example()),
+        ]
+    }
+
     pub fn node_mut(&mut self, id: u32) -> &mut Node {
         self.nodes.iter_mut().find(|n| n.id == id).expect("node")
+    }
+}
+
+/// Undo / Redo of the graph in the Workflow window.
+#[derive(Default)]
+pub struct History {
+    undo: Vec<Graph>,
+    redo: Vec<Graph>,
+    /// the graph at the last step; None = the next one seen is the start, not a change
+    last: Option<Graph>,
+    /// the pointer is over the Workflow window: Ctrl+Z belongs to it
+    pub hover: bool,
+}
+
+impl History {
+    /// Call it when the user is not in the middle of a drag or of typing: a change since the last call is one step.
+    pub fn see(&mut self, g: &Graph) {
+        if self.last.as_ref() == Some(g) {
+            return;
+        }
+        if let Some(l) = self.last.replace(g.clone()) {
+            self.undo.push(l);
+            self.redo.clear();
+            if self.undo.len() > 100 {
+                self.undo.remove(0);
+            }
+        }
+    }
+
+    pub fn can(&self, redo: bool) -> bool {
+        !if redo { &self.redo } else { &self.undo }.is_empty()
+    }
+
+    /// The graph to go to, or None when there is none.
+    pub fn step(&mut self, now: &Graph, redo: bool) -> Option<Graph> {
+        self.see(now);
+        let (from, to) = if redo { (&mut self.redo, &mut self.undo) } else { (&mut self.undo, &mut self.redo) };
+        let g = from.pop()?;
+        to.push(now.clone());
+        self.last = Some(g.clone());
+        Some(g)
     }
 }
 
@@ -1259,5 +1359,45 @@ Door 1");
         let mut b2 = back;
         let n = b2.add(Kind::Report, [0.0, 0.0]);
         assert!(g.node(n).is_none());
+    }
+}
+
+#[cfg(test)]
+mod history_tests {
+    use super::*;
+
+    #[test]
+    fn undo_and_redo_walk_the_edits_and_a_new_edit_drops_the_redo() {
+        let mut h = History::default();
+        let mut g = Graph::default();
+        h.see(&g);
+        assert!(!h.can(false));
+        g.add(Kind::Find, [0.0, 0.0]);
+        h.see(&g);
+        g.add(Kind::Report, [0.0, 0.0]);
+        // the last edit was not seen yet: undo still goes back one edit, not two
+        g = h.step(&g, false).unwrap();
+        assert_eq!(g.nodes.len(), 1);
+        g = h.step(&g, true).unwrap();
+        assert_eq!(g.nodes.len(), 2);
+        g = h.step(&g, false).unwrap();
+        g.add(Kind::Select, [0.0, 0.0]);
+        h.see(&g);
+        assert!(!h.can(true));
+        g = h.step(&g, false).unwrap();
+        g = h.step(&g, false).unwrap();
+        assert!(g.nodes.is_empty() && h.step(&g, false).is_none());
+    }
+
+    #[test]
+    fn every_template_is_connected_and_a_copy_keeps_the_parameters() {
+        for (name, _, mut g) in Graph::templates() {
+            assert!(g.nodes.iter().all(|n| !n.kind.has_input() || g.input_of(n.id).is_some()), "{name}");
+            assert!(g.nodes.iter().all(|n| n.params.len() == n.kind.default_params().len()), "{name}");
+            let id = g.nodes[0].id;
+            let new = g.duplicate(id).unwrap();
+            assert_eq!(g.node(new).unwrap().params, g.node(id).unwrap().params);
+            assert!(g.input_of(new).is_none());
+        }
     }
 }

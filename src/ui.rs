@@ -269,6 +269,18 @@ impl eframe::App for App {
                     }
                     self.sec.preview_open = true;
                 }
+                // the 2D drawing of a section box over the model
+                "section-2d" if !self.loads.is_empty() || self.loaded_models().next().is_none() => self.test_window = w,
+                "section-2d" => {
+                    let bb = self.scene_aabb();
+                    self.section.enabled = true;
+                    self.section.mode = crate::app::SectionMode::Box;
+                    self.section.bmin = (bb.min - glam::Vec3::splat(1.0)).to_array();
+                    self.section.bmax = (bb.max + glam::Vec3::splat(1.0)).to_array();
+                    self.settings.cad_view = crate::app::CadView::Top;
+                    self.settings.cad_view_pos = 0.45;
+                    self.sec.preview_open = true;
+                }
                 "clash-map" => {
                     self.show_clash_map = true;
                     if self.clash.tests.first().is_some_and(|t| t.results.is_empty()) {
@@ -348,6 +360,20 @@ impl eframe::App for App {
                     let out = std::env::var("MANAGEBIM_TEST_DASH_OUT").unwrap_or_else(|_| std::env::temp_dir().join("bim-dashboard.pdf").to_string_lossy().to_string());
                     self.apply_test_dash_filter();
                     self.dashboard_export(true, out);
+                }
+                // the Excel report of the first clash test with its images, then exit (MANAGEBIM_TEST_DASH_OUT=<file.xlsx>)
+                "clash-excel" if !self.loads.is_empty() || self.loaded_models().next().is_none() => self.test_window = w,
+                "clash-excel" => {
+                    self.run_clash_blocking(0);
+                    let out = std::env::var("MANAGEBIM_TEST_DASH_OUT").unwrap_or_default();
+                    self.export_clash_excel(crate::app::ClashRows::All, &out);
+                }
+                // the Clash Detective with its results (screenshot)
+                "clash" if !self.loads.is_empty() || self.loaded_models().next().is_none() => self.test_window = w,
+                "clash" => {
+                    self.run_clash_blocking(0);
+                    self.clash.subtab = 0;
+                    self.open_panel(crate::layout::Panel::Clash);
                 }
                 // the workflow window with the example graph; MANAGEBIM_TEST_WORKFLOW=preview|run runs it first
                 "workflow" if !self.loads.is_empty() || self.loaded_models().next().is_none() => self.test_window = w,
@@ -756,6 +782,11 @@ impl App {
         }
         // Undo / Redo of the view: selection, hidden, section, camera
         let (kz, ky) = ctx.input(|i| (i.key_pressed(Key::Z), i.key_pressed(Key::Y)));
+        if (ctrl && (kz || ky)) && self.wf_open && self.wf_undo.hover {
+            // the pointer is over the Workflow window: its own history
+            self.workflow_undo(ky || ctx.input(|i| i.modifiers.shift));
+            return;
+        }
         if ctrl && kz {
             if ctx.input(|i| i.modifiers.shift) {
                 self.redo_view();
@@ -1543,6 +1574,7 @@ impl App {
                 Purpose::ExportClashHtml => "Export HTML Report",
                 Purpose::ExportClashCsv => "Export CSV Report",
                 Purpose::ExportClashPdf => "Export PDF Report",
+                Purpose::ExportClashExcel(_) => "Clashes with images (Excel)",
                 Purpose::ExportClashBcf => "Export clashes as BCF",
                 Purpose::ExportIfc => "Export to IFC4",
                 Purpose::ExportGlb => "Export to glTF (GLB)",

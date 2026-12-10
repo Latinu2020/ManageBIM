@@ -268,12 +268,32 @@ pub struct Sheet {
     pub total_from: Option<usize>,
 }
 
+/// A JPEG in a cell of a sheet, shown at `w` x `h` pixels (`row` counts the data rows from 0).
+pub struct CellImage {
+    pub row: usize,
+    pub col: usize,
+    pub jpg: Vec<u8>,
+    pub w: u32,
+    pub h: u32,
+}
+
+/// The words coloured in a sheet with images, and their style: 0 red, 1 orange, 2 blue, 3 green, 4 grey.
+const BADGES: [(&str, u32); 8] = [("New", 0), ("Active", 1), ("Reviewed", 2), ("Approved", 3), ("Resolved", 4), ("Critical", 0), ("Major", 1), ("Minor", 4)];
+
 /// .xlsx file with several sheets: title, blue header, filters, a total row with SUM formulas.
 pub fn xlsx(sheets: &[Sheet]) -> Vec<u8> {
+    xlsx_with_images(sheets, &[])
+}
+
+/// The same, with images: `images[k]` go on sheet k. A sheet with images has tall rows, wrapped text, coloured
+/// "Status" / "Severity" cells and prints landscape, one page wide.
+pub fn xlsx_with_images(sheets: &[Sheet], images: &[Vec<CellImage>]) -> Vec<u8> {
+    let mut n_img = 0;
+    let n_img_total: usize = images.iter().map(|v| v.len()).sum();
     use crate::markup::{col_name, esc};
     use crate::zip::Writer as Zip;
     let mut zip = Zip::default();
-    let mut ct = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>");
+    let mut ct = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"jpg\" ContentType=\"image/jpeg\"/><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>");
     let mut wb = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets>");
     let mut rels = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
     for (k, sh) in sheets.iter().enumerate() {
@@ -285,7 +305,13 @@ pub fn xlsx(sheets: &[Sheet]) -> Vec<u8> {
         rels.push_str(&format!("<Relationship Id=\"rId{n}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet{n}.xml\"/>"));
 
         let ncol = sh.headers.len().max(1);
-        let mut x = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"2\" topLeftCell=\"A3\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews><cols>");
+        let imgs = images.get(k).map(|v| v.as_slice()).unwrap_or(&[]);
+        let pictures = !imgs.is_empty();
+        let mut x = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
+        if pictures {
+            x.push_str("<sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr>");
+        }
+        x.push_str("<sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"2\" topLeftCell=\"A3\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews><cols>");
         for c in 0..ncol {
             let w = sh.widths.get(c).copied().unwrap_or(14.0);
             x.push_str(&format!("<col min=\"{0}\" max=\"{0}\" width=\"{1}\" customWidth=\"1\"/>", c + 1, w));
@@ -299,10 +325,15 @@ pub fn xlsx(sheets: &[Sheet]) -> Vec<u8> {
         x.push_str("</row>");
         for (i, row) in sh.rows.iter().enumerate() {
             let r = i + 3;
-            x.push_str(&format!("<row r=\"{r}\">"));
+            match imgs.iter().filter(|m| m.row == i).map(|m| m.h).max() {
+                Some(h) => x.push_str(&format!("<row r=\"{r}\" ht=\"{:.1}\" customHeight=\"1\">", (h as f64 + 8.0) * 0.75)),
+                None => x.push_str(&format!("<row r=\"{r}\">")),
+            }
             for (c, cell) in row.iter().enumerate() {
                 match cell {
-                    Cell::S(v) => x.push_str(&s_cell(r, c, v, 2)),
+                    Cell::S(v) => x.push_str(&s_cell(r, c, v, if pictures { 7 } else { 2 })),
+                    // whole numbers (a distance in mm) without decimals
+                    Cell::N(v) if n_img_total > 0 && v.fract() == 0.0 => x.push_str(&format!("<c r=\"{}{r}\" s=\"8\"><v>{v}</v></c>", col_name(c))),
                     Cell::N(v) if v.is_finite() => x.push_str(&format!("<c r=\"{}{r}\" s=\"5\"><v>{v}</v></c>", col_name(c))),
                     _ => x.push_str(&format!("<c r=\"{}{r}\" s=\"2\"/>", col_name(c))),
                 }
@@ -323,7 +354,43 @@ pub fn xlsx(sheets: &[Sheet]) -> Vec<u8> {
             }
             x.push_str("</row>");
         }
-        x.push_str(&format!("</sheetData><autoFilter ref=\"A2:{}{}\"/></worksheet>", col_name(ncol - 1), last.max(2)));
+        x.push_str(&format!("</sheetData><autoFilter ref=\"A2:{}{}\"/>", col_name(ncol - 1), last.max(2)));
+        if pictures {
+            // the colours follow the cell: change the status in Excel and the colour changes too
+            let mut pr = 0;
+            for (c, _) in sh.headers.iter().enumerate().filter(|(_, h)| matches!(h.as_str(), "Status" | "Severity")) {
+                let col = col_name(c);
+                x.push_str(&format!("<conditionalFormatting sqref=\"{col}3:{col}{}\">", last.max(3)));
+                for (word, dxf) in BADGES {
+                    pr += 1;
+                    x.push_str(&format!("<cfRule type=\"cellIs\" dxfId=\"{dxf}\" priority=\"{pr}\" operator=\"equal\"><formula>\"{word}\"</formula></cfRule>"));
+                }
+                x.push_str("</conditionalFormatting>");
+            }
+            x.push_str("<pageMargins left=\"0.4\" right=\"0.4\" top=\"0.5\" bottom=\"0.5\" header=\"0.3\" footer=\"0.3\"/><pageSetup paperSize=\"8\" orientation=\"landscape\" fitToWidth=\"1\" fitToHeight=\"0\"/><drawing r:id=\"rId1\"/>");
+            let mut dr = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
+            let mut drels = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
+            for (j, m) in imgs.iter().enumerate() {
+                n_img += 1;
+                let id = j + 1;
+                zip.add(&format!("xl/media/image{n_img}.jpg"), &m.jpg);
+                drels.push_str(&format!("<Relationship Id=\"rId{id}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"../media/image{n_img}.jpg\"/>"));
+                let (cx, cy) = (m.w as u64 * 9525, m.h as u64 * 9525);
+                dr.push_str(&format!(
+                    "<xdr:oneCellAnchor><xdr:from><xdr:col>{}</xdr:col><xdr:colOff>38100</xdr:colOff><xdr:row>{}</xdr:row><xdr:rowOff>38100</xdr:rowOff></xdr:from><xdr:ext cx=\"{cx}\" cy=\"{cy}\"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"{}\" name=\"Image {id}\"/><xdr:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed=\"rId{id}\"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>",
+                    m.col,
+                    m.row + 2,
+                    id + 1
+                ));
+            }
+            dr.push_str("</xdr:wsDr>");
+            drels.push_str("</Relationships>");
+            zip.add(&format!("xl/drawings/drawing{n}.xml"), dr.as_bytes());
+            zip.add(&format!("xl/drawings/_rels/drawing{n}.xml.rels"), drels.as_bytes());
+            zip.add(&format!("xl/worksheets/_rels/sheet{n}.xml.rels"), format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing\" Target=\"../drawings/drawing{n}.xml\"/></Relationships>").as_bytes());
+            ct.push_str(&format!("<Override PartName=\"/xl/drawings/drawing{n}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawing+xml\"/>"));
+        }
+        x.push_str("</worksheet>");
         zip.add(&format!("xl/worksheets/sheet{n}.xml"), x.as_bytes());
     }
     ct.push_str("</Types>");
@@ -334,8 +401,9 @@ pub fn xlsx(sheets: &[Sheet]) -> Vec<u8> {
     zip.add("_rels/.rels", b"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
     zip.add("xl/workbook.xml", wb.as_bytes());
     zip.add("xl/_rels/workbook.xml.rels", rels.as_bytes());
-    // styles: 0 normal, 1 header, 2 bordered text, 3 title, 4 TOTAL text, 5 number 0.000, 6 TOTAL number
-    zip.add("xl/styles.xml", b"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"#,##0.000\"/></numFmts><fonts count=\"4\"><font><sz val=\"10\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"10\"/><color rgb=\"FFFFFFFF\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"14\"/><color rgb=\"FF1E3A8A\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"10\"/><name val=\"Calibri\"/></font></fonts><fills count=\"4\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF3B82F6\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFE2E8F0\"/><bgColor indexed=\"64\"/></patternFill></fill></fills><borders count=\"2\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color rgb=\"FFCBD5E1\"/></left><right style=\"thin\"><color rgb=\"FFCBD5E1\"/></right><top style=\"thin\"><color rgb=\"FFCBD5E1\"/></top><bottom style=\"thin\"><color rgb=\"FFCBD5E1\"/></bottom><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"7\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/><xf numFmtId=\"0\" fontId=\"3\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"164\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyNumberFormat=\"1\" applyBorder=\"1\"/><xf numFmtId=\"164\" fontId=\"3\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>");
+    // styles: 0 normal, 1 header, 2 bordered text, 3 title, 4 TOTAL text, 5 number 0.000, 6 TOTAL number, 7 wrapped text, 8 whole number
+    let dxfs: String = ["FFFECACA", "FFFED7AA", "FFBFDBFE", "FFBBF7D0", "FFE5E7EB"].iter().map(|c| format!("<dxf><font><b/></font><fill><patternFill patternType=\"solid\"><fgColor rgb=\"{c}\"/><bgColor rgb=\"{c}\"/></patternFill></fill></dxf>")).collect();
+    zip.add("xl/styles.xml", ["<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"#,##0.000\"/></numFmts><fonts count=\"4\"><font><sz val=\"10\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"10\"/><color rgb=\"FFFFFFFF\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"14\"/><color rgb=\"FF1E3A8A\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"10\"/><name val=\"Calibri\"/></font></fonts><fills count=\"4\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF3B82F6\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFE2E8F0\"/><bgColor indexed=\"64\"/></patternFill></fill></fills><borders count=\"2\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color rgb=\"FFCBD5E1\"/></left><right style=\"thin\"><color rgb=\"FFCBD5E1\"/></right><top style=\"thin\"><color rgb=\"FFCBD5E1\"/></top><bottom style=\"thin\"><color rgb=\"FFCBD5E1\"/></bottom><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"9\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/><xf numFmtId=\"0\" fontId=\"3\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"164\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyNumberFormat=\"1\" applyBorder=\"1\"/><xf numFmtId=\"164\" fontId=\"3\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyBorder=\"1\" applyAlignment=\"1\"><alignment vertical=\"center\" wrapText=\"1\"/></xf><xf numFmtId=\"1\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyNumberFormat=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"center\"/></xf></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles><dxfs count=\"5\">", &dxfs, "</dxfs></styleSheet>"].concat().as_bytes());
     zip.finish()
 }
 

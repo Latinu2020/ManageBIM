@@ -175,6 +175,7 @@ impl App {
                 let c = self.clash_report_csv(self.cur_test);
                 write(self, c, "CSV report");
             }
+            Purpose::ExportClashExcel(rows) => self.export_clash_excel(rows, &path),
             Purpose::ExportClashBcf => self.export_clash_bcf(&path),
             Purpose::ExportIfc => self.export_ifc(&path),
             Purpose::ExportGlb => self.export_glb(&path),
@@ -722,6 +723,7 @@ impl App {
                     let name = self.bimd_path.as_ref().or(self.project_path.as_ref()).and_then(|p| std::path::Path::new(p).file_stem().map(|s| s.to_string_lossy().to_string())).unwrap_or_else(|| "reference".into());
                     d.set_title("Reference for Revit / AutoCAD / Plant 3D").add_filter("ManageBIM reference", &["mbref"]).set_directory(dir).set_file_name(format!("{name}.mbref")).save_file().map(|p| vec![p.to_string_lossy().to_string()])
                 }
+                Purpose::ExportClashExcel(_) => d.set_title("Clashes with images (Excel)").add_filter("Excel workbook", &["xlsx"]).set_file_name("clashes.xlsx").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportClashMatrix => d.set_title("Clash matrix (Excel)").add_filter("Excel workbook", &["xlsx"]).set_file_name("clash_matrix.xlsx").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ImportUserProps => d.set_title("Import properties onto elements").add_filter("Excel / CSV", &["xlsx", "csv", "txt"]).pick_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportUserProps => d.set_title("Export properties (Excel template)").add_filter("Excel workbook", &["xlsx"]).set_file_name("properties.xlsx").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
@@ -874,6 +876,7 @@ Purpose::ExportPathTrace => d.set_title("Export path trace").add_filter("PNG ima
                 Purpose::ExportGrids => "grids.dxf".into(),
                 Purpose::ImportGridsCad => String::new(),
                 Purpose::ExportReference => "reference.mbref".into(),
+                Purpose::ExportClashExcel(_) => "clashes.xlsx".into(),
                 Purpose::ExportClashMatrix => "clash_matrix.xlsx".into(),
                 Purpose::ImportClashTests => "clash_tests.xml".into(),
                 Purpose::ImportUserProps => String::new(),

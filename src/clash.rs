@@ -190,8 +190,7 @@ pub fn run(models: &[Option<Arc<Model>>], set_a: &[ElemId], set_b: &[ElemId], ty
                 match ty {
                     ClashType::Hard => {
                         if let Some(p) = bvh_intersect(&ea.bvh, ta, &eb.bvh, tb) {
-                            let ov_min = ea.aabb.max.min(eb.aabb.max) - ea.aabb.min.max(eb.aabb.min);
-                            let pen = ov_min.x.min(ov_min.y).min(ov_min.z).max(0.0);
+                            let pen = penetration(ta, tb, &ea.aabb, &eb.aabb);
                             if pen > tol {
                                 out.push(Found { a: ia, b: ib, point: p, dist: -pen });
                             }
@@ -217,6 +216,62 @@ pub fn run(models: &[Option<Arc<Model>>], set_a: &[ElemId], set_b: &[ElemId], ty
         .collect();
     res.sort_by(|x, y| x.dist.total_cmp(&y.dist).then(x.a.cmp(&y.a)).then(x.b.cmp(&y.b)));
     res
+}
+
+/// How deep two meshes that intersect go into each other: the smallest overlap of the two along the world axes, the
+/// main directions of their faces, and the directions across both. The world axes alone (the boxes) overstate it for
+/// anything placed at an angle: two parallel walls at 45° in plan share a box of metres.
+pub fn penetration(ta: &[Vec3], tb: &[Vec3], ba: &Aabb, bb: &Aabb) -> f32 {
+    let ov = ba.max.min(bb.max) - ba.min.max(bb.min);
+    let mut best = ov.min_element();
+    let mut dirs = face_dirs(ta);
+    dirs.extend(face_dirs(tb));
+    if let (Some(x), Some(y)) = (long_axis(ta), long_axis(tb)) {
+        // across both: the depth of two pipes that cross
+        dirs.extend(x.cross(y).try_normalize());
+        // across each one: the side of a round pipe has no main face
+        for d in [x, y] {
+            let u = d.any_orthonormal_vector();
+            let v = d.cross(u);
+            dirs.extend((0..8).map(|k| (k as f32 * std::f32::consts::PI / 8.0).sin_cos()).map(|(s, c)| u * c + v * s));
+        }
+    }
+    let span = |t: &[Vec3], d: Vec3| t.iter().map(|p| p.dot(d)).fold((f32::MAX, f32::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)));
+    for d in dirs {
+        let ((a0, a1), (b0, b1)) = (span(ta, d), span(tb, d));
+        best = best.min(a1.min(b1) - a0.max(b0));
+    }
+    best.max(0.0)
+}
+
+/// the (at most 4) directions with the most face area
+fn face_dirs(t: &[Vec3]) -> Vec<Vec3> {
+    let mut dirs: Vec<(Vec3, f32)> = Vec::new();
+    for k in t.as_chunks::<3>().0 {
+        let n = (k[1] - k[0]).cross(k[2] - k[0]);
+        let Some(u) = n.try_normalize() else { continue };
+        // shortcut: the first 32 directions only, raise it if a detailed mesh hides its main faces after them
+        match dirs.iter().position(|(d, _)| d.dot(u).abs() > 0.999) {
+            Some(i) => dirs[i].1 += n.length(),
+            None if dirs.len() < 32 => dirs.push((u, n.length())),
+            None => {}
+        }
+    }
+    dirs.sort_by(|a, b| b.1.total_cmp(&a.1));
+    dirs.into_iter().take(4).map(|d| d.0).collect()
+}
+
+/// the direction in which the points spread the most (a pipe, a beam)
+fn long_axis(t: &[Vec3]) -> Option<Vec3> {
+    let c = t.iter().sum::<Vec3>() / t.len().max(1) as f32;
+    let far = |from: Vec3| t.iter().copied().max_by(|a, b| a.distance_squared(from).total_cmp(&b.distance_squared(from)));
+    let a = far(c)?;
+    let mut v = (far(a)? - a).try_normalize()?;
+    for _ in 0..16 {
+        let w: Vec3 = t.iter().map(|p| (*p - c) * (*p - c).dot(v)).sum();
+        v = w.try_normalize()?;
+    }
+    Some(v)
 }
 
 fn tri_bb(t: &[Vec3], i: u32) -> Aabb {
@@ -481,4 +536,45 @@ pub fn tri_tri_dist(a: &[Vec3], b: &[Vec3]) -> (f32, Vec3, Vec3) {
         }
     }
     (best, bp.0, bp.1)
+}
+
+#[cfg(test)]
+mod penetration_tests {
+    use super::*;
+
+    /// a box of `size` turned `deg` around Z, as triangles
+    fn bar(size: Vec3, deg: f32, at: Vec3) -> Vec<Vec3> {
+        let q = glam::Quat::from_rotation_z(deg.to_radians());
+        let c = |(x, y, z): (f32, f32, f32)| q * (Vec3::new(x, y, z) * size * 0.5) + at;
+        let quads = [
+            [(-1., -1., -1.), (1., -1., -1.), (1., 1., -1.), (-1., 1., -1.)],
+            [(-1., -1., 1.), (1., -1., 1.), (1., 1., 1.), (-1., 1., 1.)],
+            [(-1., -1., -1.), (1., -1., -1.), (1., -1., 1.), (-1., -1., 1.)],
+            [(-1., 1., -1.), (1., 1., -1.), (1., 1., 1.), (-1., 1., 1.)],
+            [(-1., -1., -1.), (-1., 1., -1.), (-1., 1., 1.), (-1., -1., 1.)],
+            [(1., -1., -1.), (1., 1., -1.), (1., 1., 1.), (1., -1., 1.)],
+        ];
+        quads.iter().flat_map(|k| [0, 1, 2, 0, 2, 3].map(|i| c(k[i]))).collect()
+    }
+
+    fn pen(a: &[Vec3], b: &[Vec3]) -> f32 {
+        let bb = |t: &[Vec3]| {
+            let mut bb = Aabb::EMPTY;
+            t.iter().for_each(|p| bb.grow(*p));
+            bb
+        };
+        penetration(a, b, &bb(a), &bb(b))
+    }
+
+    #[test]
+    fn the_penetration_is_measured_across_the_elements_not_across_their_boxes() {
+        // straight beams: 20 mm in height, the same as the boxes say
+        let a = bar(Vec3::new(4.0, 0.2, 0.3), 0.0, Vec3::ZERO);
+        assert!((pen(&a, &bar(Vec3::new(0.2, 4.0, 0.3), 0.0, Vec3::new(0.0, 0.0, 0.28))) - 0.02).abs() < 1e-3);
+        // two parallel walls at 45 degrees, 0.2 thick and 2 m high, that overlap by 10 mm: the boxes share metres
+        let d = Vec3::new(-1.0, 1.0, 0.0).normalize() * 0.19;
+        let (a, b) = (bar(Vec3::new(4.0, 0.2, 2.0), 45.0, Vec3::ZERO), bar(Vec3::new(4.0, 0.2, 2.0), 45.0, d));
+        let p = pen(&a, &b);
+        assert!((p - 0.01).abs() < 1e-3, "{p}");
+    }
 }

@@ -1,6 +1,11 @@
 //! Section of `impl App` (see the parent file for the rest).
 use super::*;
 
+/// where the text of the Find box of the clash results is kept
+fn clash_find_id() -> egui::Id {
+    egui::Id::new("clash_find")
+}
+
 impl App {
     pub(super) fn clash_ui(&mut self, ui: &mut egui::Ui) {
         use crate::clash_io::{status_counts, test_state, TestState};
@@ -258,7 +263,7 @@ impl App {
                 self.clash_update_all();
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button("⇅ Import / Export ⏷", |ui| {
+                ui.menu_button("Import / Export ⏷", |ui| {
                     if ui.button("📥 Import Clash Tests…").on_hover_text("Navisworks XML (Clash Detective > Import / Export > Export Clash Tests), CSV or Excel").clicked() {
                         self.request_path(Purpose::ImportClashTests);
                         ui.close_menu();
@@ -273,12 +278,12 @@ impl App {
                         ui.close_menu();
                     }
                     ui.separator();
-                    if ui.button("▦ Clash Matrix…").clicked() {
+                    if ui.button("Clash Matrix…").clicked() {
                         self.show_clash_matrix = true;
                         ui.close_menu();
                     }
                 });
-                if ui.selectable_label(self.show_clash_matrix, "▦ Matrix").on_hover_text("Clash matrix: Selection A × Selection B, the results of each test").clicked() {
+                if ui.selectable_label(self.show_clash_matrix, "Matrix").on_hover_text("Clash matrix: Selection A × Selection B, the results of each test").clicked() {
                     self.show_clash_matrix = !self.show_clash_matrix;
                 }
                             });
@@ -325,7 +330,7 @@ impl App {
         let mut export = false;
         type NewTest = (Vec<(Selector, Selector)>, ClashType, f32);
         let mut create: Option<NewTest> = None;
-        egui::Window::new("▦ Clash Matrix").open(&mut open).default_width(720.0).default_height(520.0).show(ctx, |ui| {
+        egui::Window::new("Clash Matrix").open(&mut open).default_width(720.0).default_height(520.0).show(ctx, |ui| {
             const VIEWS: [&str; 8] = ["Open (New + Active)", "Total", "New", "Active", "Reviewed", "Approved", "Resolved", "Tests"];
             ui.horizontal(|ui| {
                 ui.label("Show");
@@ -1507,11 +1512,32 @@ Move it with the top blue arrow of the cube in 3D.");
         });
     }
 
+    /// Excel with a picture of every clash: the open ones, the selected rows or all of them.
+    fn clash_excel_menu(&mut self, ui: &mut egui::Ui, ti: usize) {
+        use crate::app::ClashRows;
+        let res = &self.clash.tests[ti].results;
+        let open = res.iter().filter(|r| matches!(r.status, ClashStatus::New | ClashStatus::Active | ClashStatus::Reviewed)).count();
+        let (sel, all) = (self.sel_results.len(), res.len());
+        ui.add_enabled_ui(all > 0 && self.dash_job.is_none(), |ui| {
+            ui.menu_button(RichText::new("📊 Excel with images ⏷").strong(), |ui| {
+                for (rows, label, n) in [(ClashRows::Open, "Open clashes", open), (ClashRows::Selected, "Selected rows", sel), (ClashRows::All, "All clashes", all)] {
+                    if ui.add_enabled(n > 0, egui::Button::new(format!("{label} ({n})"))).clicked() {
+                        self.request_path(Purpose::ExportClashExcel(rows));
+                        ui.close_menu();
+                    }
+                }
+            })
+            .response
+            .on_hover_text("One row per clash with its picture, status, severity, elements, level and position, and a summary sheet");
+        });
+    }
+
 pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
         let has = !self.clash.tests[ti].results.is_empty();
         egui::Grid::new("creport").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
             ui.strong("Current test");
             ui.horizontal_wrapped(|ui| {
+                self.clash_excel_menu(ui, ti);
                 if ui.add_enabled(has, egui::Button::new("HTML report")).clicked() {
                     self.request_path(Purpose::ExportClashHtml);
                 }
@@ -1528,7 +1554,7 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
             ui.end_row();
             ui.strong("All tests");
             ui.horizontal_wrapped(|ui| {
-                if ui.button("▦ Clash matrix (Excel)").on_hover_text("Selection A × Selection B with the results of each test, one sheet per status").clicked() {
+                if ui.button("Clash matrix (Excel)").on_hover_text("Selection A × Selection B with the results of each test, one sheet per status").clicked() {
                     self.request_path(Purpose::ExportClashMatrix);
                 }
                 if ui.button("Tests (Navisworks XML)").clicked() {
@@ -1630,107 +1656,50 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
     }
 
     pub(super) fn clash_results(&mut self, ui: &mut egui::Ui, ti: usize) {
-        // ---- display options
+        // ---- the summary: a click on a status shows only its clashes
         ui.horizontal_wrapped(|ui| {
-            ui.label("Display:");
-            let before = (self.clash.others, self.clash.highlight_all);
-            egui::ComboBox::from_id_salt("others").width(190.0).selected_text(self.clash.others.label()).show_ui(ui, |ui| {
-                for o in [Others::Dim, Others::Hide, Others::Normal] {
-                    ui.selectable_value(&mut self.clash.others, o, o.label());
-                }
-            });
-            ui.checkbox(&mut self.clash.highlight_all, "Highlight all clashes").on_hover_text("Colour the items of every open clash (A light red, B light green)");
-            ui.checkbox(&mut self.clash.auto_zoom, "Auto-zoom");
-            let mut prefs = self.settings.clash_ui.clone();
-            ui.checkbox(&mut prefs.animate, "Animate").on_hover_text("The camera flies smoothly to each clash (Animate transitions)");
-            ui.checkbox(&mut prefs.items_panel, "Items").on_hover_text("Show Item 1 / Item 2 with their properties under the results");
-            ui.menu_button("🎨 Colours ⏷", |ui| {
-                ui.label(RichText::new("Highlight colours of the current clash").small().weak());
-                for (lbl, col) in [("Item 1 (A)", &mut prefs.col_a), ("Item 2 (B)", &mut prefs.col_b)] {
-                    ui.horizontal(|ui| {
-                        let mut c = Color32::from_rgb(col[0], col[1], col[2]);
-                        if ui.color_edit_button_srgba(&mut c).changed() {
-                            *col = [c.r(), c.g(), c.b()];
-                        }
-                        ui.label(lbl);
-                    });
-                }
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.label("Dim other: opacity");
-                    let mut pct = (prefs.dim_alpha as f32 / 255.0 * 100.0).round() as i32;
-                    if ui.add(egui::Slider::new(&mut pct, 3..=80).suffix("%")).on_hover_text("How visible the other elements stay when Display = Dim other (lower = more transparent)").changed() {
-                        prefs.dim_alpha = (pct as f32 / 100.0 * 255.0).round() as u8;
-                    }
-                });
-                if ui.button("↺ Default colours").clicked() {
-                    prefs.col_a = crate::theme::clash_col_a();
-                    prefs.col_b = crate::theme::clash_col_b();
-                    prefs.dim_alpha = crate::theme::dim_alpha_default();
-                }
-            });
-            if prefs != self.settings.clash_ui {
-                let recolor = (prefs.col_a, prefs.col_b, prefs.dim_alpha) != (self.settings.clash_ui.col_a, self.settings.clash_ui.col_b, self.settings.clash_ui.dim_alpha);
-                self.settings.clash_ui = prefs;
-                self.settings.save();
-                if recolor {
-                    self.colors_dirty = true;
-                }
+            let before = self.clash.filter;
+            let total = self.clash.tests[ti].results.len();
+            if ui.selectable_label(before.is_none(), RichText::new(format!("All {total}")).strong()).clicked() {
+                self.clash.filter = None;
             }
-            if before != (self.clash.others, self.clash.highlight_all) {
-                self.colors_dirty = true;
-            }
-            if ui.button("Show all clashes").on_hover_text("Select every open clash in the list and show only them").clicked() {
-                let idx: Vec<usize> = self.clash.tests[ti].results.iter().enumerate().filter(|(_, r)| r.status != ClashStatus::Resolved && self.clash.filter.is_none_or(|f| r.status == f)).map(|(i, _)| i).collect();
-                self.sel_results = idx.iter().copied().collect();
-                self.clash.others = Others::Hide;
-                self.apply(Action::FocusClashes(ti, idx));
-            }
-            if ui.button("⚑ Issue").on_hover_text("Create an issue from this clash (camera + the two elements + position). It appears in Viewpoints and as a flag on the Clash Map").clicked() {
-                self.clash_issue(false);
-            }
-            if ui.button("⇄ SwitchBack").on_hover_text("Send this clash back to Revit / Navisworks: camera + the two elements, as a ManageBIM issue viewpoint").clicked() {
-                self.switchback();
-            }
-            });
-        // ---- status / grouping / export
-        ui.horizontal_wrapped(|ui| {
             for s in ClashStatus::ALL {
                 let n = self.clash.tests[ti].count(s);
-                ui.label(RichText::new(format!("{} {}", s.label(), n)).color(c32(s.color())));
-            }
-            ui.separator();
-            let fl = self.clash.filter.map(|s| s.label()).unwrap_or("All statuses");
-            let before = self.clash.filter;
-            egui::ComboBox::from_id_salt("cfilter").selected_text(fl).show_ui(ui, |ui| {
-                ui.selectable_value(&mut self.clash.filter, None, "All statuses");
-                for s in ClashStatus::ALL {
-                    ui.selectable_value(&mut self.clash.filter, Some(s), s.label());
+                let text = RichText::new(format!("● {} {n}", s.label())).color(c32(s.color()));
+                if ui.selectable_label(before == Some(s), text).on_hover_text("Show only these (click again: all)").clicked() {
+                    self.clash.filter = if before == Some(s) { None } else { Some(s) };
                 }
-            });
+            }
             if before != self.clash.filter {
                 self.colors_dirty = true;
             }
-            ui.separator();
-            ui.label("Filter by selection:").on_hover_text("Show only clashes involving the elements selected in the model / tree");
-            for (m, lbl, tip) in [
-                (0, "None", "Show all clashes"),
-                (1, "Inclusive", "Clashes involving at least one selected item"),
-                (2, "Exclusive", "Clashes involving ALL the selected items"),
-            ] {
-                if ui.selectable_value(&mut self.clash.filter_sel, m, lbl).on_hover_text(tip).clicked() {
-                    self.colors_dirty = true;
+            if self.clash.filter_sel != 0 && ui.button("Filtered by selection  ×").on_hover_text("Only the clashes of the selected elements - click to show all").clicked() {
+                self.clash.filter_sel = 0;
+                self.colors_dirty = true;
+            }
+            let lr = &self.clash.tests[ti].last_run;
+            let mut find: String = ui.data(|d| d.get_temp(clash_find_id())).unwrap_or_default();
+            if ui.add(egui::TextEdit::singleline(&mut find).hint_text("🔍 Find: element, level, person, comment").desired_width(230.0)).changed() {
+                ui.data_mut(|d| d.insert_temp(clash_find_id(), find));
+            }
+            if !lr.is_empty() {
+                ui.label(RichText::new(format!("Last run: {lr}")).weak().small());
+            }
+        });
+        // ---- the actions
+        ui.horizontal_wrapped(|ui| {
+            ui.menu_button("📁 Group ⏷", |ui| {
+                let sel: Vec<usize> = self.sel_results.iter().copied().collect();
+                if ui.add_enabled(!sel.is_empty(), egui::Button::new("📁 New Group")).on_hover_text("Group the selected clashes (Ctrl / Shift + click to select several)").clicked() {
+                    self.new_group(ti, &sel);
+                    ui.close_menu();
                 }
-            }
-            ui.separator();
-            let sel: Vec<usize> = self.sel_results.iter().copied().collect();
-            if ui.add_enabled(!sel.is_empty(), egui::Button::new("📁 New Group")).on_hover_text("Group the selected clashes (Ctrl / Shift + click to select several)").clicked() {
-                self.new_group(ti, &sel);
-            }
-            if ui.add_enabled(!sel.is_empty(), egui::Button::new("Ungroup")).clicked() {
-                self.ungroup(ti, &sel);
-            }
-            ui.menu_button("Auto-group ⏷", |ui| {
+                if ui.add_enabled(!sel.is_empty(), egui::Button::new("Ungroup")).clicked() {
+                    self.ungroup(ti, &sel);
+                    ui.close_menu();
+                }
+                ui.separator();
+                ui.label(RichText::new("Auto-group").small().weak());
                 for g in GroupBy::ALL {
                     if g == GroupBy::Proximity {
                         ui.horizontal(|ui| {
@@ -1751,17 +1720,90 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                     self.ungroup(ti, &all);
                     ui.close_menu();
                 }
+                ui.separator();
+                if ui.button("Expand all").clicked() {
+                    self.open_groups = self.group_names(ti).into_iter().collect();
+                    ui.close_menu();
+                }
+                if ui.button("Collapse all").clicked() {
+                    self.open_groups.clear();
+                    ui.close_menu();
+                }
             });
-            if ui.small_button("Expand all").clicked() {
-                self.open_groups = self.group_names(ti).into_iter().collect();
+            ui.menu_button("👁 View ⏷", |ui| {
+                ui.label(RichText::new("Other elements").small().weak());
+                let before = (self.clash.others, self.clash.highlight_all);
+                for o in [Others::Dim, Others::Hide, Others::Normal] {
+                    ui.selectable_value(&mut self.clash.others, o, o.label());
+                }
+                ui.checkbox(&mut self.clash.highlight_all, "Highlight all clashes").on_hover_text("Colour the items of every open clash (A light red, B light green)");
+                ui.checkbox(&mut self.clash.auto_zoom, "Auto-zoom");
+                let mut prefs = self.settings.clash_ui.clone();
+                ui.checkbox(&mut prefs.animate, "Animate").on_hover_text("The camera flies smoothly to each clash (Animate transitions)");
+                ui.checkbox(&mut prefs.items_panel, "Items").on_hover_text("Show Item 1 / Item 2 with their properties under the results");
+                ui.menu_button("🎨 Colours ⏷", |ui| {
+                    ui.label(RichText::new("Highlight colours of the current clash").small().weak());
+                    for (lbl, col) in [("Item 1 (A)", &mut prefs.col_a), ("Item 2 (B)", &mut prefs.col_b)] {
+                        ui.horizontal(|ui| {
+                            let mut c = Color32::from_rgb(col[0], col[1], col[2]);
+                            if ui.color_edit_button_srgba(&mut c).changed() {
+                                *col = [c.r(), c.g(), c.b()];
+                            }
+                            ui.label(lbl);
+                        });
+                    }
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        ui.label("Dim other: opacity");
+                        let mut pct = (prefs.dim_alpha as f32 / 255.0 * 100.0).round() as i32;
+                        if ui.add(egui::Slider::new(&mut pct, 3..=80).suffix("%")).on_hover_text("How visible the other elements stay when Display = Dim other (lower = more transparent)").changed() {
+                            prefs.dim_alpha = (pct as f32 / 100.0 * 255.0).round() as u8;
+                        }
+                    });
+                    if ui.button("↺ Default colours").clicked() {
+                        prefs.col_a = crate::theme::clash_col_a();
+                        prefs.col_b = crate::theme::clash_col_b();
+                        prefs.dim_alpha = crate::theme::dim_alpha_default();
+                    }
+                });
+                if prefs != self.settings.clash_ui {
+                    let recolor = (prefs.col_a, prefs.col_b, prefs.dim_alpha) != (self.settings.clash_ui.col_a, self.settings.clash_ui.col_b, self.settings.clash_ui.dim_alpha);
+                    self.settings.clash_ui = prefs;
+                    self.settings.save();
+                    if recolor {
+                        self.colors_dirty = true;
+                    }
+                }
+                if before != (self.clash.others, self.clash.highlight_all) {
+                    self.colors_dirty = true;
+                }
+                ui.separator();
+                ui.label("Filter by selection:").on_hover_text("Show only clashes involving the elements selected in the model / tree");
+                for (m, lbl, tip) in [
+                    (0, "None", "Show all clashes"),
+                    (1, "Inclusive", "Clashes involving at least one selected item"),
+                    (2, "Exclusive", "Clashes involving ALL the selected items"),
+                ] {
+                    if ui.selectable_value(&mut self.clash.filter_sel, m, lbl).on_hover_text(tip).clicked() {
+                        self.colors_dirty = true;
+                    }
+                }
+            });
+            ui.separator();
+            if ui.button("Show all clashes").on_hover_text("Select every open clash in the list and show only them").clicked() {
+                let idx: Vec<usize> = self.clash.tests[ti].results.iter().enumerate().filter(|(_, r)| r.status != ClashStatus::Resolved && self.clash.filter.is_none_or(|f| r.status == f)).map(|(i, _)| i).collect();
+                self.sel_results = idx.iter().copied().collect();
+                self.clash.others = Others::Hide;
+                self.apply(Action::FocusClashes(ti, idx));
             }
-            if ui.small_button("Collapse all").clicked() {
-                self.open_groups.clear();
+            if ui.button("⚑ Issue").on_hover_text("Create an issue from this clash (camera + the two elements + position). It appears in Viewpoints and as a flag on the Clash Map").clicked() {
+                self.clash_issue(false);
             }
-            let lr = self.clash.tests[ti].last_run.clone();
-            if !lr.is_empty() {
-                ui.label(RichText::new(format!("Last run: {lr}")).weak().small());
+            if ui.button("SwitchBack").on_hover_text("Send this clash back to Revit / Navisworks: camera + the two elements, as a ManageBIM issue viewpoint").clicked() {
+                self.switchback();
             }
+            ui.separator();
+            self.clash_excel_menu(ui, ti);
         });
         ui.separator();
         self.clash_table(ui, ti);
@@ -1778,16 +1820,6 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
         let sel_mode = self.clash.filter_sel;
         let picked: std::collections::BTreeSet<ElemId> = self.selected.iter().copied().collect();
         let res_len = self.clash.tests[ti].results.len();
-        let pass = |r: &ClashResult| {
-            if filter.is_some_and(|f| r.status != f) {
-                return false;
-            }
-            match sel_mode {
-                1 => !picked.is_empty() && (picked.contains(&r.a) || picked.contains(&r.b)),
-                2 => !picked.is_empty() && picked.contains(&r.a) && picked.contains(&r.b),
-                _ => true,
-            }
-        };
         // the location: grids + level (C-4 / Level 2) when there are grids, otherwise the level of element A
         let grids = self.scene_grids();
         let use_grid = !grids.grids.is_empty();
@@ -1800,6 +1832,20 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                 (la, lb, lv)
             })
             .collect();
+        let find = ui.data(|d| d.get_temp::<String>(clash_find_id())).unwrap_or_default().trim().to_lowercase();
+        let pass = |i: usize, r: &ClashResult| {
+            if !find.is_empty() && ![&r.name, &r.group, &r.assigned, &r.comment, &labels[i].0, &labels[i].1, &labels[i].2].iter().any(|t| t.to_lowercase().contains(&find)) {
+                return false;
+            }
+            if filter.is_some_and(|f| r.status != f) {
+                return false;
+            }
+            match sel_mode {
+                1 => !picked.is_empty() && (picked.contains(&r.a) || picked.contains(&r.b)),
+                2 => !picked.is_empty() && picked.contains(&r.a) && picked.contains(&r.b),
+                _ => true,
+            }
+        };
         // ---- the order: by the column chosen in the header (click on the header), otherwise the test order
         let (sort_col, sort_asc) = (self.settings.clash_ui.sort_col, self.settings.clash_ui.sort_asc);
         let mut order: Vec<usize> = (0..res_len).collect();
@@ -1836,11 +1882,11 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
             for &i in &order {
                 let r = &results[i];
                 if r.group.is_empty() {
-                    if pass(r) {
+                    if pass(i, r) {
                         rows.push(Row::Item(i, false));
                     }
                 } else if seen.insert(r.group.clone()) {
-                    let members: Vec<usize> = order.iter().copied().filter(|&k| results[k].group == r.group && pass(&results[k])).collect();
+                    let members: Vec<usize> = order.iter().copied().filter(|&k| results[k].group == r.group && pass(k, &results[k])).collect();
                     if !members.is_empty() {
                         rows.push(Row::Group(r.group.clone(), members.clone()));
                         if self.open_groups.contains(&r.group) {
@@ -1877,6 +1923,7 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
         let mods = ui.input(|i| i.modifiers);
         let mut clicked: Option<Row> = None;
         let mut like_this: Option<(usize, u8)> = None;
+        let mut set_status: Option<(usize, ClashStatus)> = None;
         let mut toggle: Option<String> = None;
         let mut rename: Option<(String, String)> = None;
         let (sty, stol, ssev) = (self.clash.tests[ti].ty, self.clash.tests[ti].tol_mm, self.clash.tests[ti].sev_mm);
@@ -2051,6 +2098,16 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                                 clicked = Some(Row::Item(i, indent));
                             }
                             rr.context_menu(|ui| {
+                                let n = if sel.contains(&i) { sel.len() } else { 1 };
+                                ui.menu_button(if n > 1 { format!("Status of the {n} selected") } else { "Status".to_string() }, |ui| {
+                                    for s in ClashStatus::ALL {
+                                        if ui.button(RichText::new(s.label()).color(c32(s.color()))).clicked() {
+                                            set_status = Some((i, s));
+                                            ui.close_menu();
+                                        }
+                                    }
+                                });
+                                ui.separator();
                                 for (which, label) in [(0u8, "Ignore everything like Item A…"), (1, "Ignore everything like Item B…"), (2, "Ignore everything like both…")] {
                                     if ui.button(label).on_hover_text("Opens Smart set with these items selected: tick what they share (type, system, level…) and save it as an exclusion of this test").clicked() {
                                         like_this = Some((i, which));
@@ -2062,6 +2119,15 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                     }
                 });
             });
+        if let Some((i, st)) = set_status {
+            let ids = if sel.contains(&i) { sel } else { [i].into_iter().collect() };
+            for k in ids {
+                if let Some(r) = self.clash.tests[ti].results.get_mut(k) {
+                    crate::app::clash_logic::apply_status(r, st);
+                }
+            }
+            self.colors_dirty = true;
+        }
         if let Some((i, which)) = like_this {
             if let Some(r) = self.clash.tests[ti].results.get(i) {
                 let ids: Vec<ElemId> = match which {

@@ -91,7 +91,7 @@ Open the **[latest stable release](https://github.com/Latinu2020/ManageBIM/relea
 | **Look** | Cleaner ribbon with larger icons in the colour of their group, a new dark ViewCube with bevelled edges, theme that follows the operating system, compact / comfortable density, accessibility options |
 | **Reliability** | A project can no longer be saved while its models are still loading, the previous `.bimd` is kept in the application data folder, a model that does not load stays in the project; updates are installed only with a matching SHA-256 |
 | **IFC** | Walls with many openings no longer exhaust the memory (a 177 MB sample that asked for 16 GB loads in seconds); elements with a single faulty triangle are no longer dropped (about 1 500 more elements in that sample) |
-| **Reports and drawings** | Editable PDF / Word report templates, layer choice before DWG / DXF import, **Bring into 3D** from the 2D preview |
+| **Reports and drawings** | Editable PDF / Word report templates, layer choice before DWG / DXF import, **Bring into 3D** from the Draft preview |
 | **Privacy** | Private mode without recent files; one `.bimc` cache file, no sidecar files next to your models |
 
 The installer is not code-signed yet. To go back to 0.30.26 see [Going back](docs/ROLLBACK.md): projects, caches and settings stay valid.
