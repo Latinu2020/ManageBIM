@@ -566,10 +566,7 @@ fn decode_v2(b: &[u8], budget: Option<usize>) -> Result<RawModel, String> {
     if let Some((_, total)) = plan {
         let kept: u64 = elements.iter().map(|e| e.tris.len() as u64).sum();
         info.push(("Simplified".into(), format!("{total} -> {kept} triangles")));
-        warnings.push(format!(
-            "Large model simplified to fit in memory: {total} triangles in the file, {kept} loaded (less detail, the same shapes). \
-             Names, properties and positions are unchanged and the file on disk is untouched. MANAGEBIM_TRI_BUDGET=<millions of triangles> changes the limit."
-        ));
+        warnings.push(simplified_warning(total, kept));
     }
     Ok(RawModel { lines: None, elements, info, warnings })
 }
@@ -659,14 +656,27 @@ fn plan_cap(chunks: &[Chunk], budget: usize) -> Result<Option<CapPlan>, String> 
             Ok(out)
         })
         .collect::<Result<_, String>>()?;
-    let els: Vec<&(usize, f64)> = parts.iter().flatten().collect();
+    let els: Vec<(usize, f64)> = parts.iter().flatten().copied().collect();
     let total: u64 = els.iter().map(|e| e.0 as u64).sum();
     if total <= budget as u64 {
         return Ok(None);
     }
+    let mut caps = element_caps(&els, budget).into_iter();
+    Ok(Some((parts.iter().map(|p| caps.by_ref().take(p.len()).collect()).collect(), total)))
+}
+
+pub fn simplified_warning(total: u64, kept: u64) -> String {
+    format!(
+        "Large model simplified to fit in memory: {total} triangles in the file, {kept} loaded (less detail, the same shapes). \
+         Names, properties and positions are unchanged and the file on disk is untouched. MANAGEBIM_TRI_BUDGET=<millions of triangles> changes the limit."
+    )
+}
+
+/// How many triangles each element (triangles, square root of its surface) may keep so that they fit in the budget.
+pub fn element_caps(els: &[(usize, f64)], budget: usize) -> Vec<usize> {
     // at least 16 triangles (a bar with a round-ish section); 12 (a box) when even that does not fit
     let cap = |e: &(usize, f64), k: f64, least: usize| e.0.min(((e.1 * k) as usize).max(least));
-    let cost = |k: f64, least: usize| -> u64 { els.iter().map(|&e| cap(e, k, least) as u64).sum() };
+    let cost = |k: f64, least: usize| -> u64 { els.iter().map(|e| cap(e, k, least) as u64).sum() };
     let least = if cost(0.0, 16) <= budget as u64 { 16 } else { 12 };
     let (mut lo, mut hi) = (0.0f64, 1e9f64);
     for _ in 0..60 {
@@ -681,7 +691,7 @@ fn plan_cap(chunks: &[Chunk], budget: usize) -> Result<Option<CapPlan>, String> 
             break;
         }
     }
-    Ok(Some((parts.iter().map(|p| p.iter().map(|e| cap(e, lo, least)).collect()).collect(), total)))
+    els.iter().map(|e| cap(e, lo, least)).collect()
 }
 
 /// Simplifies an element to at most `cap` triangles by collapsing the edges that change its shape the least (quadric

@@ -74,7 +74,7 @@ Open the **[latest stable release](https://github.com/Latinu2020/ManageBIM/relea
 - For a silent installation run the installer with `/S`; add `/NoAddins` to install the application only.
 - Installing over an older version replaces the application and the add-ins and keeps your settings.
 
-**Do I need Revit, Navisworks or Plant 3D?** No. ManageBIM is a standalone application: IFC, DWG / DXF, STEP / IGES, glTF, OBJ, FBX, point clouds (E57, LAS / LAZ) and `.bimc` open without any Autodesk program, and clash detection, the Clash Map, the Dashboard reports, 2D drawings, renders, 4D and model checks all work on their own. Only the closed Autodesk formats (**NWD / NWC / NWF / RVT**) need an installed Navisworks to be opened — or export IFC from Revit — and the add-ins naturally need their host program. The installer offers each add-in only when that program is found.
+**Do I need Revit, Navisworks or Plant 3D?** No. ManageBIM is a standalone application: IFC, DWG / DXF, STEP / IGES, glTF, OBJ, FBX, Navisworks NWD / NWC (recent versions), point clouds (E57, LAS / LAZ) and `.bimc` open without any Autodesk program, and clash detection, the Clash Map, the Dashboard reports, 2D drawings, renders, 4D and model checks all work on their own. Only NWF and older NWD / NWC files need an installed Navisworks to be opened — or export IFC from Revit — and the add-ins naturally need their host program. The installer offers each add-in only when that program is found.
 
 **Linux / FreeBSD notes** — the Autodesk add-ins and the native STEP / IGES reader are Windows-only; everything else is identical.
 

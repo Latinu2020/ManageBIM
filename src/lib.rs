@@ -57,6 +57,7 @@ pub mod ifc_schema;
 pub mod ifc_convert;
 pub mod ifc;
 pub mod ifc_export;
+pub mod nwd;
 pub mod model;
 pub mod occt;
 pub mod occt_worker;
@@ -147,6 +148,11 @@ fn load_by_ext(path: &str, ext: &str, progress: &dyn Fn(f32, &str), layer_filter
         "json" | "jsonl" | "cjson" | "cityjson" | "cjseq" => open_formats::load_json(path, progress),
         "b3dm" | "cmpt" => open_formats::load_tile_file(path, progress),
         "dgn" => Err("DGN (MicroStation) is a closed Bentley format. In MicroStation / OpenRoads use File > Export > IFC (or DWG) and open that file.".into()),
+        // Navisworks: the built-in reader first; what it does not know opens through the installed Navisworks
+        "nwd" | "nwc" => nwd::load(path, Some(bimc::triangle_budget()), progress).or_else(|e| {
+            progress(0.05, "Trying Navisworks");
+            formats::convert_navisworks(path, progress).map_err(|n| format!("{}: {e}.\n\nThrough Navisworks: {n}", file_name(path)))
+        }),
         e if formats::NAVIS_EXT.contains(&e) => formats::convert_navisworks(path, progress),
         "rfa" => Err("RFA is a Revit family. Load it into a project and export IFC / .bimc (ManageBIM add-in for Revit).".into()),
         "blend" => Err("Blender files (.blend) are not read directly. In Blender use File > Export > glTF 2.0 (.glb) and tick Include > Custom Properties: object names, the collection hierarchy, colours and your Custom Properties open in ManageBIM. FBX works too (names and colours, no properties). With Bonsai (BlenderBIM) you can also save IFC.".into()),

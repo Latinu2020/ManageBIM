@@ -4,7 +4,7 @@
 //! polyface / polygon meshes, MESH, extruded lines and polylines, blocks).
 //! STEP / IGES / BREP: built-in OpenCascade reader (`crate::occt`, DLLs in `occt\` next to the exe).
 //! FreeCAD .FCStd: built-in reader (`crate::fcstd`, ZIP + BREP through OpenCascade) - FreeCAD is not needed.
-//! DWG / DXF are read by the built-in reader (acadrust); NWD / NWC / RVT through the installed Navisworks.
+//! DWG / DXF, RVT and NWD / NWC have built-in readers; NWF, and what those cannot read, go through the installed Navisworks.
 //! (OBJ comments `#@...` carry element metadata written by ManageBIM exporters.)
 use crate::model::{Prop, RawElement, RawModel};
 use glam::{DMat4, DVec3};
