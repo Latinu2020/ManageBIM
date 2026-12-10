@@ -1,0 +1,44 @@
+{
+  "block_a_arch": {
+    "elements": 120,
+    "triangles": 1872,
+    "load_s": 0.0274515,
+    "peak_mb": 7.69140625
+  },
+  "building_architecture": {
+    "elements": 14,
+    "triangles": 1167,
+    "load_s": 0.0323872,
+    "peak_mb": 7.08203125
+  },
+  "fojab": {
+    "elements": 10056,
+    "triangles": 4212299,
+    "load_s": 3.6038926,
+    "peak_mb": 801.26953125
+  },
+  "infra_road": {
+    "elements": 65,
+    "triangles": 2580,
+    "load_s": 0.0281757,
+    "peak_mb": 8.13671875
+  },
+  "nbu_arch": {
+    "elements": 2855,
+    "triangles": 245061,
+    "load_s": 0.1975951,
+    "peak_mb": 113.4375
+  },
+  "nbu_mep": {
+    "elements": 16538,
+    "triangles": 4597498,
+    "load_s": 1.8345081,
+    "peak_mb": 865.44140625
+  },
+  "snowdon_structural_rvt": {
+    "elements": 1274,
+    "triangles": 30780,
+    "load_s": 3.4354139,
+    "peak_mb": 236.578125
+  }
+}
