@@ -92,6 +92,9 @@ namespace ManageBIM.Acad
             };
             foreach (var i in items) sb.Items.Add(i);
             sb.Current = items[0];
+            // not synchronized with the current item, the top half runs only its own command
+            sb.CommandParameter = items[0].CommandParameter;
+            sb.CommandHandler = items[0].CommandHandler;
             return sb;
         }
     }

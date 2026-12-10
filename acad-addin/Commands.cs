@@ -201,6 +201,28 @@ namespace ManageBIM.Acad
 
         public void Run(Transaction tr, IList<ObjectId> ids)
         {
+            ExportAll(tr, ids, Matrix3d.Identity, DefaultColor, null, 0);
+            // the diagnostics summary at the start of the warnings list (visible in ManageBIM > Project > Log)
+            var head = new List<string>();
+            // what model space contains, by class (diagnostics for "empty" drawings)
+            var hist = new Dictionary<string, int>();
+            foreach (ObjectId id in ids) { string c = id.ObjectClass?.DxfName ?? "?"; hist[c] = hist.TryGetValue(c, out int k) ? k + 1 : 1; }
+            head.Add("Model space: " + string.Join(", ", hist.OrderByDescending(h => h.Value).Select(h => h.Value + " " + h.Key)));
+            foreach (var kv in _skipped.OrderByDescending(k => k.Value))
+                head.Add($"Skipped {kv.Value} x {kv.Key}");
+            foreach (var kv in _noGeometry.OrderByDescending(k => k.Value.count))
+                head.Add($"No geometry for {kv.Value.count} x {kv.Key}: {kv.Value.reason}");
+            foreach (var kv in _plantErrors.OrderByDescending(k => k.Value))
+                head.Add($"Plant 3D data not read for {kv.Value} x {kv.Key}");
+            Warnings.InsertRange(0, head);
+        }
+
+        /// <summary>The referenced drawing (xref) the objects come from.</summary>
+        private sealed class XrefSource { public string Name, File, Guid; }
+
+        /// <summary>One element per entity; a reference (xref) gives one per object inside it, with its own properties.</summary>
+        private void ExportAll(Transaction tr, IList<ObjectId> ids, Matrix3d xf, uint byBlock, XrefSource src, int depth)
+        {
             int n = 0;
             foreach (ObjectId id in ids)
             {
@@ -213,12 +235,26 @@ namespace ManageBIM.Acad
                 if (!ent.Visible) { Skip(ecls, "invisible"); continue; }
                 var layer = (LayerTableRecord)tr.GetObject(ent.LayerId, OpenMode.ForRead);
                 if (layer.IsOff || layer.IsFrozen) { Skip(ecls, $"layer '{layer.Name}' is {(layer.IsFrozen ? "frozen" : "off")}"); continue; }
-                var el = Describe(tr, ent, layer);
+                uint col0 = Resolve(tr, ent, byBlock);
+                if (ent is BlockReference xr && depth < 12)
+                {
+                    var xb = (BlockTableRecord)tr.GetObject(xr.BlockTableRecord, OpenMode.ForRead);
+                    if (xb.IsFromExternalReference)
+                    {
+                        if (!xb.IsResolved) { Skip("XREF " + xb.Name, "not loaded"); continue; }
+                        string file = xb.PathName;
+                        try { file = xb.GetXrefDatabase(true)?.Filename ?? file; } catch { }
+                        var from = new XrefSource { Name = xb.Name.Substring(xb.Name.LastIndexOf('|') + 1), File = file, Guid = (src?.Guid ?? "acad:") + xr.Handle + "/" };
+                        ExportAll(tr, xb.Cast<ObjectId>().ToArray(), xf * xr.BlockTransform, col0, from, depth + 1);
+                        continue;
+                    }
+                }
+                if (ent is AttributeDefinition) continue;
+                var el = Describe(tr, ent, layer, xf, src);
                 _reason = null;
-                uint col0 = Resolve(tr, ent, DefaultColor);
                 try
                 {
-                    Collect(tr, ent, Matrix3d.Identity, el, col0, 0);
+                    Collect(tr, ent, xf, el, col0, 0);
                 }
                 catch (System.Exception e)
                 {
@@ -229,7 +265,7 @@ namespace ManageBIM.Acad
                 if (el.TriangleCount == 0 && IsCustom(ent))
                 {
                     string first = _reason;
-                    try { Custom(tr, ent, Matrix3d.Identity, el, col0, 0); }
+                    try { Custom(tr, ent, xf, el, col0, 0); }
                     catch (System.Exception e) { _reason = "error: " + e.Message; }
                     _reason = $"[{Who(ent)}] " + (_reason ?? first ?? "no geometry");
                 }
@@ -246,34 +282,23 @@ namespace ManageBIM.Acad
                         _noGeometry[cls] = _noGeometry.TryGetValue(cls, out var v) ? (v.count + 1, v.reason) : (1, _reason);
                 }
             }
-            // the diagnostics summary at the start of the warnings list (visible in ManageBIM > Project > Log)
-            var head = new List<string>();
-            // what model space contains, by class (diagnostics for "empty" drawings)
-            var hist = new Dictionary<string, int>();
-            foreach (ObjectId id in ids) { string c = id.ObjectClass?.DxfName ?? "?"; hist[c] = hist.TryGetValue(c, out int k) ? k + 1 : 1; }
-            head.Add("Model space: " + string.Join(", ", hist.OrderByDescending(h => h.Value).Select(h => h.Value + " " + h.Key)));
-            foreach (var kv in _skipped.OrderByDescending(k => k.Value))
-                head.Add($"Skipped {kv.Value} x {kv.Key}");
-            foreach (var kv in _noGeometry.OrderByDescending(k => k.Value.count))
-                head.Add($"No geometry for {kv.Value.count} x {kv.Key}: {kv.Value.reason}");
-            foreach (var kv in _plantErrors.OrderByDescending(k => k.Value))
-                head.Add($"Plant 3D data not read for {kv.Value} x {kv.Key}");
-            Warnings.InsertRange(0, head);
         }
 
-        private BimcElement Describe(Transaction tr, Entity ent, LayerTableRecord layer)
+        private BimcElement Describe(Transaction tr, Entity ent, LayerTableRecord layer, Matrix3d xf, XrefSource src)
         {
             string dxf = ent.GetRXClass().DxfName ?? ent.GetType().Name;
             string kind = ent.GetType().Name;
             var el = new BimcElement
             {
                 Type = string.IsNullOrEmpty(dxf) ? kind : dxf,
-                Guid = "acad:" + ent.Handle.ToString(),
-                Level = (layer.Name == "0" && Area.Length > 0) ? Area : layer.Name,
+                Guid = (src?.Guid ?? "acad:") + ent.Handle.ToString(),
+                // the objects of a reference are grouped by its drawing
+                Level = src != null ? src.Name : (layer.Name == "0" && Area.Length > 0) ? Area : layer.Name,
                 Name = kind + " [" + ent.Handle + "]",
             };
             el.Add("Item", "Handle", ent.Handle.ToString());
-            el.Add("Item", "Layer", ent.Layer);
+            el.Add("Item", "Layer", ent.Layer.Substring(ent.Layer.LastIndexOf('|') + 1));
+            if (src != null) { el.Add("Item", "Reference", src.Name); el.Add("Item", "Drawing", src.File); }
             el.Add("Item", "Object class", kind);
             el.Add("Item", "Color", ent.Color.IsByLayer ? "ByLayer" : ent.Color.ToString());
             el.Add("Item", "Linetype", ent.Linetype);
@@ -282,6 +307,7 @@ namespace ManageBIM.Acad
             try
             {
                 Extents3d e = ent.GeometricExtents;
+                e.TransformBy(xf);
                 el.Add("Geometry", "Min", Fmt(e.MinPoint));
                 el.Add("Geometry", "Max", Fmt(e.MaxPoint));
             }
@@ -290,7 +316,7 @@ namespace ManageBIM.Acad
             {
                 try
                 {
-                    el.Add("Geometry", "Volume", (sol.MassProperties.Volume * Scale * Scale * Scale).ToString("0.###") + " m³");
+                    el.Add("Geometry", "Volume", (sol.MassProperties.Volume * Math.Abs(xf.CoordinateSystem3d.Xaxis.DotProduct(xf.CoordinateSystem3d.Yaxis.CrossProduct(xf.CoordinateSystem3d.Zaxis))) * Scale * Scale * Scale).ToString("0.###") + " m³");
                 }
                 catch { }
             }
@@ -299,7 +325,7 @@ namespace ManageBIM.Acad
                 string bname = BlockName(tr, br);
                 el.Name = bname;
                 el.Add("Block", "Name", bname);
-                el.Add("Block", "Insertion point", Fmt(br.Position));
+                el.Add("Block", "Insertion point", Fmt(br.Position.TransformBy(xf)));
                 el.Add("Block", "Rotation", (br.Rotation * 180 / Math.PI).ToString("0.##") + "°");
                 el.Add("Block", "Scale", $"{br.ScaleFactors.X:0.###} {br.ScaleFactors.Y:0.###} {br.ScaleFactors.Z:0.###}");
                 foreach (ObjectId aid in br.AttributeCollection)
@@ -539,7 +565,7 @@ namespace ManageBIM.Acad
         /// <summary>The outer boundary of a hatch as a surface (triangles in the hatch plane).</summary>
         private void HatchSurface(Hatch h, Matrix3d xf, BimcElement el, uint color)
         {
-            Matrix3d toWorld = Matrix3d.PlaneToWorld(h.Normal) * Matrix3d.Displacement(h.Normal * h.Elevation);
+            Matrix3d toWorld = Matrix3d.PlaneToWorld(h.Normal) * Matrix3d.Displacement(Vector3d.ZAxis * h.Elevation);
             for (int i = 0; i < h.NumberOfLoops; i++)
             {
                 HatchLoop loop;

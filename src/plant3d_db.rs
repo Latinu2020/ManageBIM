@@ -360,7 +360,7 @@ fn read_conn(c: &Connection, db: &Path, dwg: &Path, full: bool) -> Result<Option
 /// Appends the unfiltered SQLite properties to the elements that already got the curated
 /// ones. Returns the number of added properties. The source table is kept in the group name,
 /// so `PnPClass.PnPClassName` never collides with a display-named property.
-fn append_raw_properties(model: &mut crate::model::RawModel, db: &Path, dwg: &Path, sent: bool) -> usize {
+fn append_raw_properties(model: &mut crate::model::RawModel, db: &Path, dwg: &Path, main: Option<&Path>) -> usize {
     let Ok(Some(all)) = read_for_drawing_all(db, dwg) else { return 0 };
     let mut extra = 0usize;
     let mut add = |el: &mut crate::model::RawElement, d: &PlantData| {
@@ -373,9 +373,9 @@ fn append_raw_properties(model: &mut crate::model::RawModel, db: &Path, dwg: &Pa
         }
     };
     for el in model.elements.iter_mut() {
-        if sent {
-            let Some(h) = el.guid.strip_prefix("acad:") else { continue };
-            let Some(d) = all.get(&h.to_ascii_uppercase()) else { continue };
+        if let Some(main) = main {
+            let Some((h, _)) = sent_object(el, main).filter(|(_, f)| f == dwg) else { continue };
+            let Some(d) = all.get(&h) else { continue };
             add(el, d);
         } else {
             if !el.props.iter().any(|p| p.name == "Entity" && p.value.to_ascii_uppercase().starts_with("ACPP")) { continue; }
@@ -386,8 +386,22 @@ fn append_raw_properties(model: &mut crate::model::RawModel, db: &Path, dwg: &Pa
     extra
 }
 
+/// The project database of a drawing and its objects, by handle.
+type DrawingData = (PathBuf, HashMap<String, PlantData>);
+
+/// The handle of an element sent by the add-in and the drawing it is in: guid = "acad:<handle>", or, for an object of
+/// a reference (xref), "acad:<reference>/<handle>" with the drawing in the property "Drawing".
+fn sent_object(el: &crate::model::RawElement, main: &Path) -> Option<(String, PathBuf)> {
+    let g = el.guid.strip_prefix("acad:")?;
+    let Some((_, h)) = g.rsplit_once('/') else { return Some((g.to_ascii_uppercase(), main.to_path_buf())) };
+    let f = el.props.iter().find(|p| p.group == "Item" && p.name == "Drawing").map(|p| PathBuf::from(&p.value))?;
+    // a path relative to the main drawing
+    let f = if f.is_absolute() { f } else { main.parent()?.join(f) };
+    Some((h.to_ascii_uppercase(), f))
+}
+
 /// Models sent from AutoCAD / Plant 3D through the add-in (`.bimc`, guid = "acad:<handle>", info "Drawing" =
-/// the DWG path): fills in the properties from the project database `Piping.dcf` - the same as when opening
+/// the DWG path; the objects of the references: see `sent_object`): fills in the properties from the project database `Piping.dcf` - the same as when opening
 /// the DWG directly. Only the missing properties (the add-in may already send some of them), as the group
 /// "Plant 3D" etc. Returns (database, filled elements), `Ok(None)` if it is not a Plant 3D model with a database found.
 pub fn attach_sent(model: &mut crate::model::RawModel) -> Result<Option<(PathBuf, usize)>, String> {
@@ -396,13 +410,31 @@ pub fn attach_sent(model: &mut crate::model::RawModel) -> Result<Option<(PathBuf
     if !is_acad || !model.elements.iter().any(|e| e.guid.starts_with("acad:")) {
         return Ok(None);
     }
-    let Some(db) = find_project_db(&dwg) else { return Ok(None) };
-    let Some(map) = read_for_drawing(&db, &dwg)? else { return Ok(None) };
+    // the drawing itself and the ones it references, each with its part of the database
+    let mut maps: HashMap<PathBuf, Option<DrawingData>> = HashMap::new();
     let mut hit = 0;
     for el in model.elements.iter_mut() {
-        let Some(h) = el.guid.strip_prefix("acad:") else { continue };
-        let Some(d) = map.get(&h.to_ascii_uppercase()) else { continue };
+        let Some((h, file)) = sent_object(el, &dwg) else { continue };
+        let map = match maps.get(&file) {
+            Some(m) => m,
+            None => {
+                let m = match find_project_db(&file) {
+                    Some(db) => read_for_drawing(&db, &file)?.map(|m| (db, m)),
+                    None => None,
+                };
+                maps.entry(file.clone()).or_insert(m)
+            }
+        };
+        let Some(d) = map.as_ref().and_then(|m| m.1.get(&h)) else { continue };
         let before = el.props.len();
+        // what the add-in could not read itself (an object of a reference): the class and the name, as in its own drawing
+        if el.ifc_type.starts_with("ACPP") && !d.class.is_empty() {
+            let old = std::mem::replace(&mut el.ifc_type, d.class.clone());
+            el.props.push(crate::model::Prop { group: "Item".into(), name: "AutoCAD type".into(), value: old });
+            let desc = |n: &str| d.groups.iter().flat_map(|g| &g.1).find(|(k, _)| k == n).map(|(_, v)| v.clone());
+            let name = d.tag.clone().filter(|t| !t.contains('?')).or_else(|| desc("Long Description (Family)")).or_else(|| desc("Description"));
+            el.name = name.unwrap_or_else(|| format!("{} [{h}]", d.class));
+        }
         for (g, vals) in &d.groups {
             for (n, v) in vals {
                 // the add-in writes the "Plant 3D" group with the internal names; the database gives the display names - we do not duplicate
@@ -421,8 +453,11 @@ pub fn attach_sent(model: &mut crate::model::RawModel) -> Result<Option<(PathBuf
             hit += 1;
         }
     }
+    let mut found: Vec<(PathBuf, PathBuf)> = maps.into_iter().filter_map(|(f, m)| Some((f, m?.0))).collect();
+    found.sort();
+    let Some(db) = found.first().map(|(_, db)| db.clone()) else { return Ok(None) };
     if full_properties_enabled() {
-        let extra = append_raw_properties(model, &db, &dwg, true);
+        let extra: usize = found.iter().map(|(f, db)| append_raw_properties(model, db, f, Some(&dwg))).sum();
         model.info.push(("Plant 3D raw properties".into(), extra.to_string()));
     }
     Ok(Some((db, hit)))
@@ -462,8 +497,24 @@ pub fn attach(model: &mut crate::model::RawModel, dwg: &Path) -> Result<Option<(
         }
     }
     if full_properties_enabled() {
-        let extra = append_raw_properties(model, &db, dwg, false);
+        let extra = append_raw_properties(model, &db, dwg, None);
         model.info.push(("Plant 3D raw properties".into(), extra.to_string()));
     }
     Ok(Some((db, hit, total)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sent_objects_of_a_reference_belong_to_its_drawing() {
+        let mut e = crate::model::RawElement { name: String::new(), ifc_type: String::new(), guid: "acad:2c7/1f".into(), storey: String::new(), props: Vec::new(), colors: Vec::new(), tris: Vec::new(), default_hidden: false };
+        let main = Path::new("C:/p/Master.dwg");
+        assert_eq!(sent_object(&e, main), None);
+        e.props.push(crate::model::Prop { group: "Item".into(), name: "Drawing".into(), value: "C:/p/a/Piping.dwg".into() });
+        assert_eq!(sent_object(&e, main), Some(("1F".into(), PathBuf::from("C:/p/a/Piping.dwg"))));
+        e.guid = "acad:1f".into();
+        assert_eq!(sent_object(&e, main), Some(("1F".into(), main.to_path_buf())));
+    }
 }
