@@ -3,8 +3,9 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
-## Unreleased
+## 0.32.0 - 2026-12-11
 
+Navisworks files without Navisworks, clashes with images in Excel, and very large models that keep their shapes:
 - **Clashes in Excel with images.** Clash Detective › *Excel with images*: one row per clash with its picture, status, severity, distance, both elements, level, position, person and comment, and a summary sheet. Open clashes, the selected rows or all.
 - **Coordination objects, headroom and egress are seen with the clashes**, transparent and in the colour you choose (*View › Colours*, or *Colours* in the Coordination objects window). Headroom shows the space that is too low; egress shows the floor that is too far and the way out. They are also in the images of the Dashboard and Excel reports and in the HTML model. Run headroom and egress tests again to get their zones.
 - **Headroom** no longer counts a provision for void as an obstacle.

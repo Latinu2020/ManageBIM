@@ -84,10 +84,13 @@ Open the **[latest stable release](https://github.com/Latinu2020/ManageBIM/relea
 
 ## What's new
 
-**0.31.1** (stable, December 2026)
+**0.32.0** (stable, December 2026)
 
 | Area | Changes |
 |---|---|
+| **Navisworks** | NWD and NWC files open without Navisworks: tree, properties, colours and geometry. A 1.3 GB model with 728 000 elements is read in about four minutes |
+| **Clashes** | Excel report with images; coordination objects, headroom and egress shown with the clashes; clearer Clash Detective panel |
+| **Large models** | Keep their shapes when they are simplified to fit in memory |
 | **Look** | Cleaner ribbon with larger icons in the colour of their group, a new dark ViewCube with bevelled edges, theme that follows the operating system, compact / comfortable density, accessibility options |
 | **Reliability** | A project can no longer be saved while its models are still loading, the previous `.bimd` is kept in the application data folder, a model that does not load stays in the project; updates are installed only with a matching SHA-256 |
 | **IFC** | Walls with many openings no longer exhaust the memory (a 177 MB sample that asked for 16 GB loads in seconds); elements with a single faulty triangle are no longer dropped (about 1 500 more elements in that sample) |

@@ -50,7 +50,7 @@ Nothing else comes before this list. 0.31.0 stays a release candidate until ever
 - [x] Clippy baseline 0 and rustfmt clean; every ignored test has its reason written next to it (checked 2026-12-10).
 - [x] The way back is written: how to go back to 0.30.26 and where the old installers are.
 
-## Current release - 0.31.1
+## Current release - 0.32.0
 
 Design & polish: OS-following theme, density, frequency-sorted palette, shortcut sheet, task layouts, accessibility, user tabs → IFC PropertySets and a DWG/DXF layer filter; the complete single-file installer carries OpenCascade, the PBR library, OIDN, Mesa and all three add-in installers (unsigned build - code signing needs a certificate). Before it: 0.30.25 / 0.30.26 (application bar, direct `.rvt` reading, editable levels and grids, 19 workflow nodes, LandXML, background loading) and 0.30.24:
 
