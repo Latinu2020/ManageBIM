@@ -3,7 +3,13 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
-## 0.32.0 - 2026-12-11
+## 0.32.1 - 2026-12-14
+
+0.32.0 was never published: two tests that passed only on Windows stopped its build on Linux and FreeBSD. 0.32.1 carries everything listed under 0.32.0, and:
+- **Large models no longer wait at 99 %.** The last step before a model is shown removed the near-duplicate properties in a slow way; on a 1.3 GB Navisworks model with 40 million properties it took about a minute, now a few seconds, with the same result.
+- The tests no longer depend on the computer they run on (a Windows path, the point cloud settings saved by the application).
+
+## 0.32.0 - 2026-12-11 (not published)
 
 Navisworks files without Navisworks, clashes with images in Excel, and very large models that keep their shapes:
 - **Clashes in Excel with images.** Clash Detective › *Excel with images*: one row per clash with its picture, status, severity, distance, both elements, level, position, person and comment, and a summary sheet. Open clashes, the selected rows or all.

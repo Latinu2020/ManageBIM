@@ -84,11 +84,11 @@ Open the **[latest stable release](https://github.com/Latinu2020/ManageBIM/relea
 
 ## What's new
 
-**0.32.0** (stable, December 2026)
+**0.32.1** (stable, December 2026)
 
 | Area | Changes |
 |---|---|
-| **Navisworks** | NWD and NWC files open without Navisworks: tree, properties, colours and geometry. A 1.3 GB model with 728 000 elements is read in about four minutes |
+| **Navisworks** | NWD and NWC files open without Navisworks: tree, properties, colours and geometry. A 1.3 GB model with 728 000 elements is read in about four minutes, and the last step before it is shown takes seconds instead of a minute |
 | **Clashes** | Excel report with images; coordination objects, headroom and egress shown with the clashes; clearer Clash Detective panel |
 | **Large models** | Keep their shapes when they are simplified to fit in memory |
 | **Look** | Cleaner ribbon with larger icons in the colour of their group, a new dark ViewCube with bevelled edges, theme that follows the operating system, compact / comfortable density, accessibility options |
