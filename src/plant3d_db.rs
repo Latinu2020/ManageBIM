@@ -510,11 +510,14 @@ mod tests {
     #[test]
     fn sent_objects_of_a_reference_belong_to_its_drawing() {
         let mut e = crate::model::RawElement { name: String::new(), ifc_type: String::new(), guid: "acad:2c7/1f".into(), storey: String::new(), props: Vec::new(), colors: Vec::new(), tris: Vec::new(), default_hidden: false };
-        let main = Path::new("C:/p/Master.dwg");
-        assert_eq!(sent_object(&e, main), None);
-        e.props.push(crate::model::Prop { group: "Item".into(), name: "Drawing".into(), value: "C:/p/a/Piping.dwg".into() });
-        assert_eq!(sent_object(&e, main), Some(("1F".into(), PathBuf::from("C:/p/a/Piping.dwg"))));
+        // absolute on every system (C:/... is not absolute on Linux)
+        let dir = std::env::temp_dir().join("mb_p");
+        let main = dir.join("Master.dwg");
+        let other = dir.join("a").join("Piping.dwg");
+        assert_eq!(sent_object(&e, &main), None);
+        e.props.push(crate::model::Prop { group: "Item".into(), name: "Drawing".into(), value: other.to_string_lossy().into() });
+        assert_eq!(sent_object(&e, &main), Some(("1F".into(), other)));
         e.guid = "acad:1f".into();
-        assert_eq!(sent_object(&e, main), Some(("1F".into(), main.to_path_buf())));
+        assert_eq!(sent_object(&e, &main), Some(("1F".into(), main.clone())));
     }
 }

@@ -532,6 +532,9 @@ fn point_cloud_contour_dots_in_the_2d_view() {
     let mut app = App::new(vec![]);
     app.models.push(Some(Arc::new(m)));
     *app.origin.lock().unwrap() = Some(origin);
+    // dots, not contour lines: the test must not depend on the settings saved on this computer
+    app.settings.cloud_dots = true;
+    app.settings.cloud_lines = false;
     app.section.enabled = true;
     app.section.mode = SectionMode::Box;
     app.section.bmin = [-1.0, -1.0, -1.0];
