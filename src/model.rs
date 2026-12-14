@@ -860,28 +860,60 @@ pub fn ray_tri(o: Vec3, d: Vec3, a: Vec3, b: Vec3, c: Vec3) -> Option<f32> {
 /// ("Actuator Height" / "ActuatorHeight" / "actuator_height" - Plant 3D, COM + Plant data): one remains,
 /// with the most readable name (with spaces).
 pub fn dedupe_props(props: &mut Vec<Prop>) {
-    if props.len() < 2 {
+    use std::hash::{Hash, Hasher};
+    // the key: group, name without spaces / punctuation in lower case, trimmed value. Compared in place and the
+    // list compacted in place: a key of three new strings per property and a new list per element took most of
+    // the 99 % step on a model with 40 M properties (and nearly none of them are duplicates)
+    fn norm(s: &str) -> impl Iterator<Item = char> + '_ {
+        s.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase())
+    }
+    fn same(a: &Prop, b: &Prop) -> bool {
+        a.group == b.group && a.value.trim() == b.value.trim() && norm(&a.name).eq(norm(&b.name))
+    }
+    fn hash(p: &Prop) -> u64 {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        p.group.hash(&mut h);
+        norm(&p.name).for_each(|c| c.hash(&mut h));
+        0xffu8.hash(&mut h);
+        p.value.trim().hash(&mut h);
+        h.finish()
+    }
+    let n = props.len();
+    if n < 2 {
         return;
     }
-    let norm = |s: &str| -> String { s.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect() };
-    let mut seen: std::collections::HashMap<(String, String, String), usize> = std::collections::HashMap::new();
-    let mut out: Vec<Prop> = Vec::with_capacity(props.len());
-    for p in props.drain(..) {
-        let key = (p.group.clone(), norm(&p.name), p.value.trim().to_string());
-        match seen.get(&key) {
-            Some(&i) => {
+    // a short list is searched directly (no map to allocate); a long one through the hashes
+    let mut seen: Option<std::collections::HashMap<u64, usize>> = (n > 48).then(|| std::collections::HashMap::with_capacity(n));
+    // props[..kept] are the ones kept so far, in their order
+    let mut kept = 0;
+    for r in 0..n {
+        let h = seen.as_ref().map(|_| hash(&props[r]));
+        let found = match (&seen, h) {
+            (Some(m), Some(h)) => match m.get(&h) {
+                Some(&i) if same(&props[i], &props[r]) => Some(i),
+                // two different keys with the same hash: look through the kept ones
+                Some(_) => (0..kept).find(|&i| same(&props[i], &props[r])),
+                None => None,
+            },
+            _ => (0..kept).find(|&i| same(&props[i], &props[r])),
+        };
+        match found {
+            Some(i) => {
                 // we keep the name with spaces (easier to read)
-                if p.name.contains(' ') && !out[i].name.contains(' ') {
-                    out[i].name = p.name;
+                if props[r].name.contains(' ') && !props[i].name.contains(' ') {
+                    props[i].name = std::mem::take(&mut props[r].name);
                 }
             }
             None => {
-                seen.insert(key, out.len());
-                out.push(p);
+                if let (Some(m), Some(h)) = (seen.as_mut(), h) {
+                    m.entry(h).or_insert(kept);
+                }
+                props.swap(kept, r);
+                kept += 1;
             }
         }
     }
-    *props = out;
+    props.truncate(kept);
 }
 
 /// See `Model::stray_elements`; separate for the test (no Model needed).
@@ -917,6 +949,18 @@ mod dedupe_tests {
         dedupe_props(&mut v);
         let names: Vec<String> = v.iter().map(|x| format!("{}|{}={}", x.group, x.name, x.value)).collect();
         assert_eq!(names, vec!["Plant 3D|Actuator Height=15", "Plant 3D|Actuator Width=8", "Other|ActuatorHeight=15", "Plant 3D|actuator_height=16"]);
+        // the value is compared trimmed, the first one is kept
+        let mut v = vec![p("G", "Length", "2.5 m"), p("G", "length", " 2.5 m "), p("G", "Length", "3 m")];
+        dedupe_props(&mut v);
+        assert_eq!(v.len(), 2);
+        assert_eq!(v[0].value, "2.5 m");
+        // a long list goes through the hashes: the same result
+        let mut v: Vec<Prop> = (0..200).map(|i| p("G", &format!("Name{}", i % 100), &(i % 100).to_string())).collect();
+        v.push(p("G", "name 7", "7"));
+        dedupe_props(&mut v);
+        assert_eq!(v.len(), 100);
+        assert_eq!(v[7].name, "name 7");
+        assert!(v.iter().enumerate().all(|(i, x)| x.value == i.to_string()), "the order is kept");
     }
 }
 
