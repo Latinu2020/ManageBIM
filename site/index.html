@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ManageBIM — federated BIM review, coordination and presentation</title>
+<meta name="description" content="A free, native BIM application: open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP and point clouds together, run clash detection and model checks, produce 2D drawings, reports and renders. Windows, Linux, FreeBSD. MIT licence.">
+<link rel="canonical" href="https://latinu2020.github.io/ManageBIM/">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ManageBIM — federated BIM review, coordination and presentation">
+<meta property="og:description" content="Open every model together, find the clashes, draw and present. Free and open source, no account.">
+<meta property="og:image" content="https://latinu2020.github.io/ManageBIM/img/og.jpg">
+<meta property="og:url" content="https://latinu2020.github.io/ManageBIM/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#14161f">
+<style>
+:root{
+  --bg:#14161f; --bg2:#1a1d29; --card:#1f2333; --line:#2c3144; --text:#e6e8f0; --muted:#a3a9bd;
+  --accent:#7aa2f7; --accent-ink:#0b1020; --good:#7ee0a0; --radius:14px; --shadow:0 18px 50px rgba(0,0,0,.45);
+}
+@media (prefers-color-scheme: light){
+  :root{ --bg:#f6f7fb; --bg2:#eceff7; --card:#ffffff; --line:#d9deec; --text:#161a2b; --muted:#555d78;
+    --accent:#2354d6; --accent-ink:#ffffff; --good:#17803d; --shadow:0 18px 50px rgba(22,26,43,.14); }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+img{max-width:100%;height:auto;display:block}
+a{color:var(--accent)}
+a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+.skip{position:absolute;left:-999px;top:8px;background:var(--accent);color:var(--accent-ink);padding:8px 14px;border-radius:8px;z-index:20}
+.skip:focus{left:8px}
+
+/* header */
+header.top{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;align-items:center;gap:20px;height:60px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--text);text-decoration:none;font-size:18px}
+.brand img{width:28px;height:28px}
+nav.main{margin-left:auto;display:flex;align-items:center;gap:22px}
+nav.main a{color:var(--muted);text-decoration:none;font-size:15px}
+nav.main a:hover{color:var(--text)}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;border-radius:10px;font-weight:600;text-decoration:none;border:1px solid transparent;font-size:16px}
+.btn.primary{background:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.ghost{border-color:var(--line);color:var(--text);background:transparent}
+.btn.ghost:hover{background:var(--bg2)}
+.btn.small{padding:7px 14px;font-size:14px}
+
+/* hero */
+.hero{padding:72px 0 40px;text-align:center}
+.hero h1{font-size:clamp(34px,5.4vw,60px);line-height:1.08;margin:0 auto 18px;max-width:900px;letter-spacing:-.02em}
+.hero p.lead{max-width:760px;margin:0 auto 28px;color:var(--muted);font-size:clamp(17px,2vw,20px)}
+.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.facts{margin:22px 0 0;color:var(--muted);font-size:14px}
+.facts span+span::before{content:"·";margin:0 10px;color:var(--line)}
+.shot{margin:44px auto 0;border-radius:var(--radius);overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);background:var(--card)}
+.shot img{width:100%}
+
+/* sections */
+section{padding:64px 0}
+section.alt{background:var(--bg2)}
+h2{font-size:clamp(26px,3.4vw,38px);line-height:1.15;margin:0 0 14px;letter-spacing:-.015em}
+.sub{color:var(--muted);max-width:720px;margin:0 0 36px;font-size:18px}
+.center{text-align:center}.center .sub{margin-left:auto;margin-right:auto}
+
+/* strip */
+.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;padding:8px 0 0}
+.strip div{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px}
+.strip b{display:block;font-size:17px;margin-bottom:2px}
+.strip span{color:var(--muted);font-size:14px}
+
+/* feature rows */
+.row{display:grid;grid-template-columns:1fr 1.15fr;gap:48px;align-items:center;padding:36px 0}
+.row.flip{grid-template-columns:1.15fr 1fr}
+.row.flip .text{order:2}
+.row h3{font-size:26px;line-height:1.2;margin:0 0 12px;letter-spacing:-.01em}
+.row p{color:var(--muted);margin:0 0 12px}
+.row ul{margin:0;padding-left:20px;color:var(--muted)}
+.row li{margin:4px 0}
+.frame{border-radius:var(--radius);overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);background:var(--card)}
+.tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:8px}
+
+/* cards */
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
+.card h3{margin:0 0 6px;font-size:18px}
+.card p{margin:0;color:var(--muted);font-size:15px}
+
+/* chips */
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin:0;padding:0;list-style:none}
+.chips li{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:14px}
+.chips li small{color:var(--muted)}
+
+/* add-ins */
+.addins{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.addins .card b{color:var(--good)}
+
+/* download */
+table.dl{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+table.dl th,table.dl td{padding:16px 18px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+table.dl tr:last-child td{border-bottom:0}
+table.dl th{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;background:var(--bg2)}
+table.dl td small{display:block;color:var(--muted)}
+.note{color:var(--muted);font-size:14px;margin-top:16px}
+
+footer{border-top:1px solid var(--line);padding:36px 0 56px;color:var(--muted);font-size:14px}
+footer .links{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:16px}
+footer a{color:var(--muted)}
+footer a:hover{color:var(--text)}
+
+@media (max-width:860px){
+  nav.main a:not(.btn){display:none}
+  .row,.row.flip{grid-template-columns:1fr;gap:22px}
+  .row.flip .text{order:0}
+  .grid,.addins{grid-template-columns:1fr}
+  .strip{grid-template-columns:1fr 1fr}
+  table.dl th:nth-child(3),table.dl td:nth-child(3){display:none}
+  .hero{padding-top:44px}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="img/icon.png" alt="" width="28" height="28">ManageBIM</a>
+    <nav class="main" aria-label="Main">
+      <a href="#features">Features</a>
+      <a href="#formats">Formats</a>
+      <a href="#addins">Add-ins</a>
+      <a href="https://github.com/Latinu2020/ManageBIM">GitHub</a>
+      <a class="btn primary small" href="#download">Download</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div id="top" class="hero">
+  <div class="wrap">
+    <h1>Every model in one place. Every clash before the site.</h1>
+    <p class="lead">ManageBIM is a native desktop application for reviewing and coordinating federated building models: open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP and point clouds together, find the clashes, draw and present — and stay in sync with Revit and Navisworks.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/Latinu2020/ManageBIM/releases/latest">Download the latest release</a>
+      <a class="btn ghost" href="https://github.com/Latinu2020/ManageBIM">View on GitHub</a>
+    </div>
+    <p class="facts"><span>Free and open source (MIT)</span><span>No account, no subscription</span><span>Windows · Linux · FreeBSD</span></p>
+    <div class="shot"><img src="img/main-window.webp" width="1656" height="1016" alt="ManageBIM main window: two federated IFC models with levels, the selection tree and the ViewCube on the dark theme"></div>
+  </div>
+</div>
+
+<section style="padding-top:24px">
+  <div class="wrap">
+    <div class="strip">
+      <div><b>Fast and light</b><span>Native Rust and OpenGL. Large models open in seconds.</span></div>
+      <div><b>Opens what you have</b><span>IFC, RVT, NWD / NWC, DWG, STEP, E57 / LAS and more.</span></div>
+      <div><b>No Navisworks needed</b><span>NWD and NWC open directly, even a 1.3 GB model.</span></div>
+      <div><b>Installs for you only</b><span>No administrator rights, no .NET, no Visual C++ to install.</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <div class="center">
+      <h2>Review, coordinate, draw, present</h2>
+      <p class="sub">The workflow of Navisworks, with drawing production, open standards and rendering in the same program.</p>
+    </div>
+
+    <div class="row">
+      <div class="text">
+        <span class="tag">Review</span>
+        <h3>Models and scans, side by side</h3>
+        <p>Federate the work of every discipline: IFC, Revit and Navisworks files, AutoCAD / Plant 3D drawings, STEP, glTF and point clouds. Navigate like in Navisworks — orbit, walk with gravity, viewpoints, walk paths.</p>
+        <ul>
+          <li>Selection Tree grouped by any property, Find Items, search and smart sets</li>
+          <li>A model too large for memory opens simplified, with every name and property kept</li>
+          <li>As-built check of the model against the point cloud</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="img/point-cloud.webp" width="1400" height="834" loading="lazy" alt="A point cloud next to the model with the as-built check"></div>
+    </div>
+
+    <div class="row flip">
+      <div class="text">
+        <span class="tag">Coordinate</span>
+        <h3>Clash detection that understands your project</h3>
+        <p>Hard and clearance tests with severity, discipline templates and smart rules: normal connections are ignored, the responsible discipline is assigned, clashes are grouped by system, level or grid location.</p>
+        <ul>
+          <li>Clash Map: a plan of the storey with every clash and a technical recommendation</li>
+          <li>Excel report with a picture for every clash</li>
+          <li>BCF 2.1 / 3.0 issues to and from Revit, ACC, Solibri and BIMcollab</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="img/clash-detective.webp" width="1400" height="833" loading="lazy" alt="Clash Detective with tests, statuses and the clashing elements with their properties"></div>
+    </div>
+
+    <div class="row">
+      <div class="text">
+        <span class="tag">Coordinate</span>
+        <h3>Provisions for void, headroom and egress</h3>
+        <p>Clearance zones and automatic provisions for void where ducts, pipes and cable trays cross walls and slabs — part of the clash tests and of the IFC export. Headroom and egress are shown together with the clashes.</p>
+        <ul>
+          <li>Model Checker with buildingSMART IDS 1.0 rules (import and export)</li>
+          <li>bSDD classification search and assignment</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="img/coordination-objects.webp" width="1400" height="744" loading="lazy" alt="Coordination objects: provisions for void, clearance zones and placeholder volumes"></div>
+    </div>
+
+    <div class="row flip">
+      <div class="text">
+        <span class="tag">Report</span>
+        <h3>A dashboard the whole team can read</h3>
+        <p>Project health, resolved percentage, critical open clashes and the priority list. Filter by test, location, responsible, model, status or severity, click an indicator to drill down, and export exactly that view to PDF or Word.</p>
+        <ul>
+          <li>Editable PDF and Word report templates</li>
+          <li>Compare two revisions by geometry or parameter by parameter</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="img/dashboard.webp" width="1400" height="806" loading="lazy" alt="Dashboard with project health, resolved percentage and priority clashes"></div>
+    </div>
+
+    <div class="row">
+      <div class="text">
+        <span class="tag">Draw</span>
+        <h3>2D drawings and sheets, straight from the model</h3>
+        <p>Pick a face of the section box and get an Inventor-style view: cut outline, visible edges and dashed hidden lines with technical line weights. Complete plans with hatching, tags, grid bubbles and dimension chains.</p>
+        <ul>
+          <li>PDF sheets from A3 to A0 at standard scales, with an editable title block</li>
+          <li>DWG / DXF written directly in AutoCAD 2018 format</li>
+          <li>Multi-view: all faces of the section box on one sheet</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="img/plan-2d-sheet.webp" width="1400" height="998" loading="lazy" alt="A 2D plan on a sheet with hatched cuts, tags, grid bubbles and dimension chains"></div>
+    </div>
+
+    <div class="row flip">
+      <div class="text">
+        <span class="tag">Present</span>
+        <h3>Path-traced renders with real materials</h3>
+        <p>GPU path tracing with soft sun shadows, sky and HDRI light, lamps, glass and multi-bounce light, denoised with Intel Open Image Denoise. 28 scanned PBR materials are applied by IFC type.</p>
+        <ul>
+          <li>Images, MP4 / GIF animations and 4D videos with date and legend</li>
+          <li>TimeLiner 4D from CSV, MS Project or Primavera P6</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="img/materials-pbr.webp" width="1100" height="670" loading="lazy" alt="Scanned PBR materials applied to a model"></div>
+    </div>
+
+    <div class="row">
+      <div class="text">
+        <span class="tag">Compare</span>
+        <h3>See exactly what changed</h3>
+        <p>Every surface of a new revision is measured against the previous one and painted with a deviation heatmap — so a change that nobody mentioned does not stay hidden.</p>
+      </div>
+      <div class="frame"><img src="img/compare-heatmap.webp" width="760" height="368" loading="lazy" alt="Revision comparison with a deviation heatmap (animation)"></div>
+    </div>
+
+    <div class="row flip">
+      <div class="text">
+        <span class="tag">Share</span>
+        <h3>A single file for the people on site</h3>
+        <p>Export the model as one offline <code>.html</code> file with tree, search, properties, section and measurement. It carries the issues and viewpoints, works on a phone, and the notes written on site come back into ManageBIM.</p>
+      </div>
+      <div class="frame"><img src="img/web-viewer.webp" width="1400" height="803" loading="lazy" alt="The single-file web viewer"></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap">
+    <div class="center">
+      <h2>And also</h2>
+      <p class="sub">Details that matter on a real project.</p>
+    </div>
+    <div class="grid">
+      <div class="card"><h3>Walk paths on scans</h3><p>Points snap onto the point cloud; segment lengths, directions and a live preview.</p></div>
+      <div class="card"><h3>Undo / Redo</h3><p>For the view and for model changes: properties, colours and materials.</p></div>
+      <div class="card"><h3>Command palette</h3><p>Press Ctrl+K and type. Dockable panels, task layouts, five themes.</p></div>
+      <div class="card"><h3>English and Romanian</h3><p>The whole interface in both languages, switched without restarting.</p></div>
+      <div class="card"><h3>Private by design</h3><p>Private mode without recent files; one <code>.bimc</code> cache, no files left next to your models.</p></div>
+      <div class="card"><h3>Accessible</h3><p>Visible focus ring, reduced motion, compact or comfortable density, screen-reader labels.</p></div>
+    </div>
+    <div class="frame" style="margin-top:36px"><img src="img/light-theme.webp" width="1400" height="859" loading="lazy" alt="ManageBIM on the light theme"></div>
+  </div>
+</section>
+
+<section id="formats">
+  <div class="wrap">
+    <h2>Open standards, open formats</h2>
+    <p class="sub">No lock-in: what goes in and what comes out is documented.</p>
+    <ul class="chips">
+      <li>IFC 2x3 / IFC4 <small>in · out</small></li>
+      <li>Revit <small>in</small></li>
+      <li>Navisworks NWD / NWC <small>in</small></li>
+      <li>DWG / DXF <small>in · out</small></li>
+      <li>STEP · IGES · BREP <small>in</small></li>
+      <li>glTF / GLB <small>in · out</small></li>
+      <li>FBX · OBJ · STL · PLY <small>in</small></li>
+      <li>CityJSON · 3D Tiles <small>in</small></li>
+      <li>USD · 3MF <small>in</small></li>
+      <li>E57 · LAS · LAZ <small>in</small></li>
+      <li>LandXML <small>in</small></li>
+      <li>BCF 2.1 / 3.0 <small>in · out</small></li>
+      <li>IDS 1.0 <small>in · out</small></li>
+      <li>MaterialX / OpenPBR <small>in · out</small></li>
+      <li>PDF · Word · Excel · HTML <small>out</small></li>
+      <li>MP4 · GIF · PNG <small>out</small></li>
+    </ul>
+    <p class="note">NWF files and files saved by an old Navisworks open through an installed Navisworks. The full table is in the <a href="https://github.com/Latinu2020/ManageBIM#supported-formats">README</a>.</p>
+  </div>
+</section>
+
+<section id="addins" class="alt">
+  <div class="wrap">
+    <h2>Connected to Revit, Navisworks and AutoCAD</h2>
+    <p class="sub">Add-ins send models, bring issues back and keep the selection in sync. They are installed per user by the setup wizard, and every command runs inside an error guard: an unexpected error is logged and never closes the host program.</p>
+    <div class="addins">
+      <div class="card"><h3>Revit</h3><p><b>2023 – 2026</b><br>Send to ManageBIM, issues, coordination objects, reference model, Live Link.</p></div>
+      <div class="card"><h3>Navisworks Manage / Simulate</h3><p><b>2022 – 2026</b><br>Send the model or a selection, issues, levels, walk path, Live Link.</p></div>
+      <div class="card"><h3>AutoCAD / Plant 3D</h3><p><b>2021 and later</b><br>Send to ManageBIM with Plant 3D properties, references (xrefs), levels.</p></div>
+    </div>
+    <div class="card" style="margin-top:36px">
+      <span class="tag">AI connection</span>
+      <h3>Let an assistant run the review</h3>
+      <p>A local Model Context Protocol server (Share › AI connection) lets assistants such as Claude, VS Code or local Ollama models find clashes, run the model checks and capture the live 3D view. It is off by default, listens on <code>127.0.0.1</code> only, needs a token, and has a read-only mode.</p>
+    </div>
+  </div>
+</section>
+
+<section id="download">
+  <div class="wrap">
+    <h2>Download</h2>
+    <p class="sub">Free. Pick the file for your system from <em>Assets</em> on the latest release.</p>
+    <table class="dl">
+      <thead><tr><th>Platform</th><th>File</th><th>What you get</th></tr></thead>
+      <tbody>
+        <tr><td><b>Windows 10 / 11</b><small>recommended</small></td><td><code>ManageBIM-Setup-&lt;version&gt;.exe</code></td><td>Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, per-user, no administrator rights.</td></tr>
+        <tr><td><b>Windows portable</b></td><td><code>…-windows-x64-portable.zip</code></td><td>The application only: unzip and run.</td></tr>
+        <tr><td><b>Linux</b> x86-64</td><td><code>…-x86_64.AppImage</code></td><td>A single file: make it executable and run.</td></tr>
+        <tr><td><b>FreeBSD</b> x86-64</td><td><code>…-freebsd-x86_64.tar.gz</code></td><td>Unpack and run; needs <code>mesa-libs</code> and <code>libxkbcommon</code>.</td></tr>
+      </tbody>
+    </table>
+    <p style="margin-top:22px"><a class="btn primary" href="https://github.com/Latinu2020/ManageBIM/releases/latest">Open the latest release</a></p>
+    <p class="note">The Windows installer is not code-signed yet: if SmartScreen appears, choose <em>More info › Run anyway</em>. You do not need Revit, Navisworks or Plant 3D to run ManageBIM; the add-ins only need their own program. First steps: open <em>Help › Demo</em> for a sample project.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="links">
+      <a href="https://github.com/Latinu2020/ManageBIM">GitHub</a>
+      <a href="https://github.com/Latinu2020/ManageBIM/releases">All releases</a>
+      <a href="https://github.com/Latinu2020/ManageBIM/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/Latinu2020/ManageBIM/blob/main/ROADMAP.md">Roadmap</a>
+      <a href="https://github.com/Latinu2020/ManageBIM/issues">Report a problem</a>
+      <a href="https://github.com/Latinu2020/ManageBIM/blob/main/LICENSE">MIT licence</a>
+      <a href="https://github.com/Latinu2020/ManageBIM/blob/main/THIRD_PARTY.md">Third-party components</a>
+    </div>
+    <p>ManageBIM is free software under the MIT licence. Autodesk, Revit, Navisworks, AutoCAD and Plant 3D are trademarks of Autodesk, Inc. ManageBIM is an independent project and is not affiliated with or endorsed by Autodesk. This page loads no scripts, fonts or trackers.</p>
+  </div>
+</footer>
+</body>
+</html>

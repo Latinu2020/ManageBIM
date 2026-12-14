@@ -6,6 +6,8 @@ name: Build & test
 on:
   push:
     branches: [main]
+    # the presentation page (site/) is published by pages.yml; it needs no build and test
+    paths-ignore: ["site/**"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
