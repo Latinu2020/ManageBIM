@@ -6,7 +6,7 @@
 
 ### Federated BIM review, coordination and presentation
 
-Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open city formats together; run clash detection and model checks; produce 2D drawings, reports and path-traced renders — and stay in sync with Revit and Navisworks.
+Open IFC, Revit, Navisworks (NWD / NWC, without Navisworks), AutoCAD / Plant 3D, STEP, point clouds and open city formats together; run clash detection and model checks; produce 2D drawings, reports and path-traced renders — and stay in sync with Revit and Navisworks.
 
 [![Download](https://img.shields.io/badge/Download-latest%20stable-2563eb?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Latinu2020/ManageBIM/releases/latest)
 &nbsp;
@@ -19,7 +19,7 @@ Open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP, point clouds and open cit
 ![Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 [![License](https://img.shields.io/badge/license-MIT-16a34a)](LICENSE)
 
-**[Overview](#overview)** · **[Download](#download-and-install)** · **[What's new](#whats-new)** · **[Features](#features)** · **[Formats](#supported-formats)** · **[Gallery](#gallery)** · **[Add-ins](#add-ins-for-autodesk-products)** · **[AI / MCP](#ai-connection-mcp)** · **[Build](#building-from-source)**
+**[Overview](#overview)** · **[Download](#download-and-install)** · **[Features](#features)** · **[Formats](#supported-formats)** · **[Gallery](#gallery)** · **[Add-ins](#add-ins-for-autodesk-products)** · **[AI / MCP](#ai-connection-mcp)** · **[What's new](#whats-new)** · **[Build](#building-from-source)**
 
 <img src="docs/images/main-window.png" alt="ManageBIM main window" width="920">
 
@@ -41,6 +41,13 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 | **Drawings and presentation** | 2D views with visible and hidden lines (PDF / DWG), sheets with title blocks, GPU path tracing with scanned PBR materials. |
 | **Open standards** | IFC 2x3 / IFC4 (MVD), BCF 2.1 / 3.0, IDS 1.0, bSDD, CityJSON, 3D Tiles, USD, 3MF, E57 / LAS / LAZ, glTF, MaterialX. |
 | **Free and open source** | MIT licence. No account and no subscription. |
+
+**A typical review**
+
+1. **Open** the models of every discipline together (IFC, Revit and Navisworks files, DWG, point clouds).
+2. **Check** them: model checks (IDS), clash detection, provisions for void, headroom and egress.
+3. **Draw and present**: sections, 2D sheets in PDF / DWG, renders and videos.
+4. **Share**: BCF issues, reports (PDF, Word, Excel), a single-file web viewer, and answers back to Revit and Navisworks.
 
 <table>
 <tr>
@@ -82,40 +89,12 @@ Open the **[latest stable release](https://github.com/Latinu2020/ManageBIM/relea
 
 ---
 
-## What's new
-
-**0.32.1** (stable, December 2026)
-
-| Area | Changes |
-|---|---|
-| **Navisworks** | NWD and NWC files open without Navisworks: tree, properties, colours and geometry. A 1.3 GB model with 728 000 elements is read in about four minutes, and the last step before it is shown takes seconds instead of a minute |
-| **Clashes** | Excel report with images; coordination objects, headroom and egress shown with the clashes; clearer Clash Detective panel |
-| **Large models** | Keep their shapes when they are simplified to fit in memory |
-| **Look** | Cleaner ribbon with larger icons in the colour of their group, a new dark ViewCube with bevelled edges, theme that follows the operating system, compact / comfortable density, accessibility options |
-| **Reliability** | A project can no longer be saved while its models are still loading, the previous `.bimd` is kept in the application data folder, a model that does not load stays in the project; updates are installed only with a matching SHA-256 |
-| **IFC** | Walls with many openings no longer exhaust the memory (a 177 MB sample that asked for 16 GB loads in seconds); elements with a single faulty triangle are no longer dropped (about 1 500 more elements in that sample) |
-| **Reports and drawings** | Editable PDF / Word report templates, layer choice before DWG / DXF import, **Bring into 3D** from the Draft preview |
-| **Privacy** | Private mode without recent files; one `.bimc` cache file, no sidecar files next to your models |
-
-The installer is not code-signed yet. To go back to 0.30.26 see [Going back](docs/ROLLBACK.md): projects, caches and settings stay valid.
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/clash-map.png" alt="Clash Map"><br><sub><b>Clash Map</b> — a plan of the storey with every clash, its coordinates and a technical recommendation.</sub></td>
-<td width="50%"><img src="docs/images/dashboard.png" alt="Dashboard"><br><sub><b>Dashboard</b> — project health, resolved %, critical open and the priority clashes, also in the PDF and Word reports.</sub></td>
-</tr>
-</table>
-
-Complete history: [Changelog](CHANGELOG.md) · Planned work: [Roadmap](ROADMAP.md) · Interface guidelines: [Design](docs/DESIGN.md)
-
----
-
 ## Features
 
 <details open>
 <summary><b>Model review</b></summary>
 
-- **Federated models** from IFC, Revit and Navisworks (through the add-ins), AutoCAD / Plant 3D, STEP, glTF, point clouds and open city formats — see [Supported formats](#supported-formats).
+- **Federated models** from IFC, Revit, Navisworks (NWD / NWC open directly) and AutoCAD / Plant 3D (through the add-ins or directly), STEP, glTF, point clouds and open city formats — see [Supported formats](#supported-formats).
 - **Selection Tree** grouped by any property, **Property Tree**, **Find Items** with conditions, selection and search **sets**, **Smart sets** with live value counts and plain-language search, **Select Same Type / Category**.
 - **Navigation** like Navisworks: orbit, pan, walk with gravity and collision, ViewCube, viewpoints, walk paths and animations; adaptive level of detail on large models.
 - **Visual styles**: Realistic, Shaded, Concept, Wireframe and Hidden line; sun shadows by date, time and location.
@@ -171,7 +150,7 @@ Complete history: [Changelog](CHANGELOG.md) · Planned work: [Roadmap](ROADMAP.m
 |---|:---:|:---:|---|
 | IFC 2x3 / IFC4 (`.ifc`, `.ifczip`, ifcXML, ifcJSON) | ● | ● | Openings, systems, classifications, georeference; export with MVD selection |
 | Revit (`.rvt`) | ● | | Built-in reader (IFC export, no Revit needed); the add-in sends `.bimc` |
-| Navisworks (`.nwd`, `.nwc`, `.nwf`) | ● | | Through Navisworks; the add-in sends `.bimc` |
+| Navisworks (`.nwd`, `.nwc`) | ● | | Built-in reader: tree, properties, colours and geometry, no Navisworks needed. Files saved by an old Navisworks and `.nwf` open through the installed Navisworks; the add-in sends `.bimc` |
 | DWG / DXF (AutoCAD, Plant 3D) | ● | ● | Plant 3D properties, block attributes, XDATA; 2D drawings and sheets on export |
 | LandXML (`.landxml`, `.xml`) | ● | | Civil 3D / OpenRoads: TIN surfaces, alignments with profiles, parcels, plan features / feature lines, pipe networks (pipes and structures), COGO points |
 | STEP / IGES / BREP / FCStd | ● | | OpenCascade runtime (Windows) |
@@ -206,6 +185,10 @@ Complete history: [Changelog](CHANGELOG.md) · Planned work: [Roadmap](ROADMAP.m
 <summary><b>More screenshots</b></summary>
 
 <table>
+<tr>
+<td width="50%"><img src="docs/images/clash-map.png" alt="Clash Map"><br><sub><b>Clash Map</b> — a plan of the storey with every clash, its coordinates and a technical recommendation.</sub></td>
+<td width="50%"><img src="docs/images/dashboard.png" alt="Dashboard"><br><sub><b>Dashboard</b> — project health, resolved %, critical open and the priority clashes, also in the PDF and Word reports.</sub></td>
+</tr>
 <tr>
 <td width="50%"><img src="docs/images/pick-face.png" alt="Pick face"><br><sub><b>Pick face</b> — choose the drawing view directly on the section box.</sub></td>
 <td width="50%"><img src="docs/images/lighting.png" alt="Lighting panel"><br><sub><b>Lighting</b> — point, spot and distant lights, sun and sky.</sub></td>
@@ -263,6 +246,34 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 - Ready-to-copy client configurations in the AI connection window; a stdio bridge is included for clients that need it.
 - A read-only mode blocks every tool that changes the model.
 - Assistants can run the model checks, read performance figures and the render status, price quantities against a catalogue (5D) and capture the live 3D view, so a whole review can be automated and verified.
+
+---
+
+## What's new
+
+**0.32.1** (December 2026)
+
+| Area | Changes |
+|---|---|
+| **Navisworks** | NWD and NWC files open without Navisworks: tree, properties, colours and geometry. A 1.3 GB model with 728 000 elements is read in about four minutes, and the last step before it is shown takes seconds instead of a minute |
+| **Clashes** | Excel report with images; coordination objects, headroom and egress shown with the clashes; clearer Clash Detective panel |
+| **Large models** | Keep their shapes when they are simplified to fit in memory |
+
+<details>
+<summary><b>0.31.x - design, reliability, IFC</b></summary>
+
+| Area | Changes |
+|---|---|
+| **Look** | Cleaner ribbon with larger icons in the colour of their group, a new dark ViewCube with bevelled edges, theme that follows the operating system, compact / comfortable density, accessibility options |
+| **Reliability** | A project can no longer be saved while its models are still loading, the previous `.bimd` is kept in the application data folder, a model that does not load stays in the project; updates are installed only with a matching SHA-256 |
+| **IFC** | Walls with many openings no longer exhaust the memory (a 177 MB sample that asked for 16 GB loads in seconds); elements with a single faulty triangle are no longer dropped |
+| **Reports and drawings** | Editable PDF / Word report templates, layer choice before DWG / DXF import, **Bring into 3D** from the Draft preview |
+| **Privacy** | Private mode without recent files; one `.bimc` cache file, no sidecar files next to your models |
+</details>
+
+The installer is not code-signed yet. To go back to 0.30.26 see [Going back](docs/ROLLBACK.md): projects, caches and settings stay valid.
+
+Complete history: [Changelog](CHANGELOG.md) · Planned work: [Roadmap](ROADMAP.md) · Interface guidelines: [Design](docs/DESIGN.md)
 
 ---
 
