@@ -425,8 +425,8 @@ fn grid_alignment_by_picking_and_rotation() {
     // picking in 3D: the origin, then the direction at 30 degrees -> the rotated grid
     let mut app = app();
     let o = app.origin_f64();
-    app.grid_gen.nx = 2;
-    app.grid_gen.ny = 2;
+    app.grid_gen.sx = "6".into();
+    app.grid_gen.sy = "6".into();
     app.grid_pick = 1;
     app.grid_pick_point(glam::Vec3::new(1.0, 1.0, 0.0));
     assert_eq!(app.grid_pick, 2);
@@ -452,10 +452,8 @@ fn demo_grid_project() {
     let bb = app.scene_aabb();
     let o = app.origin_f64();
     app.grid_gen.origin = [bb.min.x as f64 + o.x, bb.min.y as f64 + o.y];
-    app.grid_gen.nx = 5;
-    app.grid_gen.dx = (bb.size().x as f64 / 4.0).max(1.0);
-    app.grid_gen.ny = 3;
-    app.grid_gen.dy = (bb.size().y as f64 / 2.0).max(1.0);
+    app.grid_gen.sx = format!("4x{:.3}", (bb.size().x as f64 / 4.0).max(1.0));
+    app.grid_gen.sy = format!("2x{:.3}", (bb.size().y as f64 / 2.0).max(1.0));
     app.generate_user_grid();
     app.grid_ext = 3.0;
     app.cam.fit(&bb);

@@ -1859,16 +1859,17 @@ impl App {
                         ui.label("");
                         ui.label("");
                         ui.end_row();
-                        ui.label("Numbered axes (count, spacing m, first)");
-                        ui.add(egui::DragValue::new(&mut gg.nx).range(0..=60));
-                        ui.add(egui::DragValue::new(&mut gg.dx).speed(0.05).range(0.1..=1000.0).fixed_decimals(2));
-                        ui.add(egui::TextEdit::singleline(&mut gg.fx).desired_width(40.0));
-                        ui.end_row();
-                        ui.label("Lettered axes (count, spacing m, first)");
-                        ui.add(egui::DragValue::new(&mut gg.ny).range(0..=60));
-                        ui.add(egui::DragValue::new(&mut gg.dy).speed(0.05).range(0.1..=1000.0).fixed_decimals(2));
-                        ui.add(egui::TextEdit::singleline(&mut gg.fy).desired_width(40.0));
-                        ui.end_row();
+                        let bays = "Bays in m, written short: 3x6, 7.5 = three bays of 6 m, then one of 7.5 m (5 axes). Empty = no axes.";
+                        for (label, s, f) in [("Numbered axes (bays m, first)", &mut gg.sx, &mut gg.fx), ("Lettered axes (bays m, first)", &mut gg.sy, &mut gg.fy)] {
+                            ui.label(label);
+                            ui.add(egui::TextEdit::singleline(s).desired_width(130.0).hint_text("3x6, 7.5")).on_hover_text(bays);
+                            ui.label(match crate::app::parse_axes(s) {
+                                Ok(a) => RichText::new(format!("{} axes", a.len())).small().weak(),
+                                Err(e) => RichText::new(e).small().color(Color32::from_rgb(220, 70, 60)),
+                            });
+                            ui.add(egui::TextEdit::singleline(f).desired_width(40.0));
+                            ui.end_row();
+                        }
                     });
                     ui.horizontal_wrapped(|ui| {
                         if ui.button("🎯 Pick origin + direction in 3D").on_hover_text("Click the grid origin in the model (snaps to corners), then a point along the first lettered axis").clicked() {

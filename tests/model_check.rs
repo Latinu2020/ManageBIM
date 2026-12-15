@@ -792,8 +792,8 @@ fn plan_grids_get_bubbles_and_dimensions() {
     }
     assert_eq!(dims.len(), 4, "{dims:?}");
     let labels: Vec<&str> = texts.iter().filter(|t| t.layer == "GRID_TEXT").map(|t| t.s.as_str()).collect();
-    assert_eq!(labels.len(), 5);
-    assert_eq!(segs.iter().filter(|s| s.0 == "GRIDS").count(), 5 * 21, "axis line + 20-segment bubble each");
+    assert_eq!(labels.len(), 10, "a bubble at both ends");
+    assert_eq!(segs.iter().filter(|s| s.0 == "GRIDS").count(), 5 * 41, "axis line + two 20-segment bubbles each");
     // the dimension texts read from below or from the right
     assert!(texts.iter().all(|t| t.rot > -90.0 - 1e-6 && t.rot <= 90.0 + 1e-6));
 

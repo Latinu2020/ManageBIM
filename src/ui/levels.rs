@@ -318,6 +318,21 @@ impl App {
             if ui.button("⤓ Edit the model's levels").on_hover_text("Start from the levels found in the loaded models (then rename, move or delete them)").clicked() {
                 self.level_adopt_models(oz);
             }
+        });
+        ui.horizontal_wrapped(|ui| {
+            let id = ui.make_persistent_id("add_storeys");
+            let (mut n, mut h): (usize, f64) = ui.data_mut(|d| d.get_temp(id)).unwrap_or((3, 3.0));
+            ui.label("Add");
+            ui.add(egui::DragValue::new(&mut n).range(1..=200));
+            ui.label("storeys of");
+            ui.add(egui::DragValue::new(&mut h).speed(0.05).range(0.1..=100.0).fixed_decimals(2).suffix(" m"));
+            if ui.button("➕").on_hover_text("Above the highest level (from ±0.00 when there are none)").clicked() {
+                crate::app::add_storeys(&mut self.level.user, n, h);
+                self.level.custom = true;
+            }
+            ui.data_mut(|d| d.insert_temp(id, (n, h)));
+        });
+        ui.horizontal_wrapped(|ui| {
             if ui.button("🗑 Remove all levels").on_hover_text("Hides every level in the view (the model itself is not changed)").clicked() {
                 self.level.user.clear();
                 self.level.custom = true;

@@ -1884,15 +1884,101 @@ pub fn grid_label(first: &str, i: usize) -> String {
 /// (along X) at `dy`, labels from `fy`. Origin = intersection of the first grids; `ext` = how far the lines extend.
 #[allow(clippy::too_many_arguments)]
 pub fn generate_grid(origin: [f64; 2], nx: usize, dx: f64, fx: &str, ny: usize, dy: f64, fy: &str, ext: f64) -> Vec<UserGrid> {
-    let (lx, ly) = (dx * nx.saturating_sub(1) as f64, dy * ny.saturating_sub(1) as f64);
+    let xs: Vec<f64> = (0..nx).map(|i| dx * i as f64).collect();
+    let ys: Vec<f64> = (0..ny).map(|j| dy * j as f64).collect();
+    generate_grid_axes(origin, &xs, fx, &ys, fy, ext)
+}
+
+/// Like `generate_grid`, with the offset of each axis from the origin (from `parse_axes`).
+pub fn generate_grid_axes(origin: [f64; 2], xs: &[f64], fx: &str, ys: &[f64], fy: &str, ext: f64) -> Vec<UserGrid> {
+    let (lx, ly) = (xs.last().copied().unwrap_or(0.0), ys.last().copied().unwrap_or(0.0));
     let mut out = Vec::new();
-    for i in 0..nx {
-        let x = origin[0] + dx * i as f64;
+    for (i, &x) in xs.iter().enumerate() {
+        let x = origin[0] + x;
         out.push(UserGrid { name: grid_label(fx, i), a: [x, origin[1] - ext], b: [x, origin[1] + ly + ext] });
     }
-    for j in 0..ny {
-        let y = origin[1] + dy * j as f64;
+    for (j, &y) in ys.iter().enumerate() {
+        let y = origin[1] + y;
         out.push(UserGrid { name: grid_label(fy, j), a: [origin[0] - ext, y], b: [origin[0] + lx + ext, y] });
+    }
+    out
+}
+
+/// The bays written short - `3x6, 7.5` = three of 6 m then one of 7.5 m - as the offsets of the axes from the
+/// first one: [0, 6, 12, 18, 25.5]. `x`, `*`, `×` repeat; `,` `;` or spaces separate. Empty = no axes.
+pub fn parse_axes(s: &str) -> Result<Vec<f64>, String> {
+    // "3 x 6" -> "3x6" before splitting at the spaces
+    let mut s = s.replace(['X', '*', '×'], "x");
+    while s.contains(" x") || s.contains("x ") {
+        s = s.replace(" x", "x").replace("x ", "x");
+    }
+    let mut out = Vec::new();
+    for part in s.split([',', ';', ' ']).filter(|p| !p.trim().is_empty()) {
+        let part = part.trim();
+        let (n, d) = match part.split_once('x') {
+            Some((n, d)) => (n.trim().parse::<usize>().map_err(|_| format!("\"{part}\": the count before x must be a whole number"))?, d),
+            None => (1, part),
+        };
+        let d: f64 = d.trim().parse().map_err(|_| format!("\"{part}\" is not a distance in m (use . for decimals)"))?;
+        if d.is_nan() || d <= 0.0 || n == 0 {
+            return Err(format!("\"{part}\": the bays must be more than 0"));
+        }
+        for _ in 0..n {
+            out.push(d);
+        }
+    }
+    if out.is_empty() {
+        return Ok(out);
+    }
+    let mut acc = 0.0;
+    let mut axes = vec![0.0];
+    for d in out {
+        acc += d;
+        axes.push((acc * 1e6_f64).round() / 1e6);
+    }
+    Ok(axes)
+}
+
+/// Adds `n` levels of `h` m above the highest one (from ±0.00 when there are none), named like the ➕ button.
+pub fn add_storeys(levels: &mut Vec<UserLevel>, n: usize, h: f64) {
+    let top = levels.iter().map(|l| l.elev).fold(f64::NEG_INFINITY, f64::max);
+    for k in 0..n {
+        let i = levels.len();
+        let elev = if top.is_finite() { top + h * (k + 1) as f64 } else { h * k as f64 };
+        let name = if i == 0 { "Ground Floor".to_string() } else { format!("Level {i}") };
+        levels.push(UserLevel { name, elev: (elev * 1000.0).round() / 1000.0 });
+    }
+}
+
+/// For labels at the positions `pos` along a line, each `gap` wide: the row of each one (0 = at the line, 1 = one
+/// further out, …) so that no two in the same row are closer than `gap`.
+pub fn stagger(pos: &[f64], gap: f64) -> Vec<u32> {
+    let mut order: Vec<usize> = (0..pos.len()).collect();
+    order.sort_by(|&a, &b| pos[a].total_cmp(&pos[b]));
+    let mut last: Vec<f64> = Vec::new();
+    let mut rows = vec![0u32; pos.len()];
+    for i in order {
+        let r = last.iter().position(|&l| pos[i] - l >= gap - 1e-9).unwrap_or(last.len());
+        if r == last.len() {
+            last.push(pos[i]);
+        } else {
+            last[r] = pos[i];
+        }
+        rows[i] = r as u32;
+    }
+    rows
+}
+
+/// Labels `h` high at the heights `ys`: each one moved up only as much as needed so none overlap (order kept,
+/// the lowest never moves). Same order as `ys`.
+pub fn slide_apart(ys: &[f64], h: f64) -> Vec<f64> {
+    let mut order: Vec<usize> = (0..ys.len()).collect();
+    order.sort_by(|&a, &b| ys[a].total_cmp(&ys[b]));
+    let mut out = ys.to_vec();
+    let mut prev = f64::NEG_INFINITY;
+    for i in order {
+        out[i] = ys[i].max(prev + h);
+        prev = out[i];
     }
     out
 }
@@ -1929,22 +2015,21 @@ impl App {
 
 }
 
-/// The grid generator parameters: origin (real, m), rotation, count / spacing / first label in each direction.
+/// The grid generator parameters: origin (real, m), rotation, bays written short (`parse_axes`) / first label in
+/// each direction.
 #[derive(Clone, Debug)]
 pub struct GridGen {
     pub origin: [f64; 2],
     pub angle_deg: f64,
-    pub nx: usize,
-    pub dx: f64,
+    pub sx: String,
     pub fx: String,
-    pub ny: usize,
-    pub dy: f64,
+    pub sy: String,
     pub fy: String,
 }
 
 impl Default for GridGen {
     fn default() -> Self {
-        GridGen { origin: [0.0, 0.0], angle_deg: 0.0, nx: 5, dx: 6.0, fx: "1".into(), ny: 4, dy: 6.0, fy: "A".into() }
+        GridGen { origin: [0.0, 0.0], angle_deg: 0.0, sx: "4x6".into(), fx: "1".into(), sy: "3x6".into(), fy: "A".into() }
     }
 }
 
@@ -2544,18 +2629,22 @@ pub fn plan_grid_annotations(grids: &[UserGrid], u: f64, segs: &mut CadSegs, tex
             .collect();
         rows.sort_by(|a, b| a.0.total_cmp(&b.0));
         let p = |o: f64, t: f64| [n[0] * o + d[0] * t, n[1] * o + d[1] * t];
-        for &(o, t0, t1, name) in &rows {
-            let (a, b) = (p(o, t0), p(o, t1));
+        // a bubble at both ends; grids closer than a bubble get their bubbles one row further out, on a leader
+        let lane = stagger(&rows.iter().map(|r| r.0).collect::<Vec<_>>(), 2.0 * r_b + 0.5 * u);
+        let out = |k: usize| 2.0 * r_b * lane[k] as f64;
+        for (k, &(o, t0, t1, name)) in rows.iter().enumerate() {
+            let (a, b) = (p(o, t0 - out(k)), p(o, t1 + out(k)));
             segs.push(("GRIDS".into(), [a[0], a[1], b[0], b[1]]));
-            let c = p(o, t0 - r_b);
-            circle_segs("GRIDS", c, r_b, segs);
-            texts.push(CadText::new("GRID_TEXT", c[0] - text_w(name, 2.5, u) / 2.0, c[1] - 1.25 * u, 2.5, 0.0, name));
+            for c in [p(o, t0 - out(k) - r_b), p(o, t1 + out(k) + r_b)] {
+                circle_segs("GRIDS", c, r_b, segs);
+                texts.push(CadText::new("GRID_TEXT", c[0] - text_w(name, 2.5, u) / 2.0, c[1] - 1.25 * u, 2.5, 0.0, name));
+            }
         }
         if rows.len() < 2 {
             continue;
         }
-        // the dimensions: at the end opposite to the bubbles
-        let tmax = rows.iter().map(|r| r.2).fold(f64::MIN, f64::max);
+        // the dimensions: beyond the bubbles at the far end
+        let tmax = rows.iter().enumerate().map(|(k, r)| r.2 + out(k) + 2.0 * r_b).fold(f64::MIN, f64::max) - 3.0 * u;
         let rot = read_angle(n[0], n[1]);
         let (rc, rs) = (rot.to_radians().cos(), rot.to_radians().sin());
         let chain = |t: f64, idx: &[usize], segs: &mut CadSegs, texts: &mut Vec<CadText>| {
@@ -2564,7 +2653,7 @@ pub fn plan_grid_annotations(grids: &[UserGrid], u: f64, segs: &mut CadSegs, tex
             for &k in idx {
                 let o = rows[k].0;
                 // extension line from the grid end and the 45 degree tick
-                let (e0, e1) = (p(o, rows[k].2 + 2.0 * u), p(o, t + 1.5 * u));
+                let (e0, e1) = (p(o, rows[k].2 + out(k) + 2.0 * r_b + 1.0 * u), p(o, t + 1.5 * u));
                 segs.push(("DIMS".into(), [e0[0], e0[1], e1[0], e1[1]]));
                 let q = p(o, t);
                 let s = [(d[0] + n[0]) * u, (d[1] + n[1]) * u];
@@ -2598,19 +2687,25 @@ pub fn plan_grid_annotations(grids: &[UserGrid], u: f64, segs: &mut CadSegs, tex
 #[allow(clippy::too_many_arguments)]
 pub fn section_annotations(levels: &[(String, f64)], grids: &[UserGrid], axis: usize, value: f64, bbox: [f64; 4], u: f64, dims: bool, levels_on: bool, segs: &mut CadSegs, texts: &mut Vec<CadText>) {
     let [x0, y0, x1, y1] = bbox;
-    if levels_on { for (name, z) in levels {
-        if *z < y0 - 5.0 || *z > y1 + 5.0 {
-            continue;
+    if levels_on {
+        let shown: Vec<&(String, f64)> = levels.iter().filter(|(_, z)| *z >= y0 - 5.0 && *z <= y1 + 5.0).collect();
+        // levels a few cm apart: the labels slide up so none overlap, with a leader from the marker
+        let ty = slide_apart(&shown.iter().map(|(_, z)| *z + 0.5 * u).collect::<Vec<_>>(), 3.0 * u);
+        for ((name, z), ty) in shown.into_iter().zip(ty) {
+            segs.push(("LEVELS".into(), [x0 - 10.0 * u, *z, x1 + 10.0 * u, *z]));
+            // the elevation marker (triangle with its tip on the line)
+            let tx = x1 + 10.0 * u;
+            segs.push(("LEVELS".into(), [tx, *z, tx + 2.0 * u, *z + 2.5 * u]));
+            segs.push(("LEVELS".into(), [tx + 2.0 * u, *z + 2.5 * u, tx - 2.0 * u, *z + 2.5 * u]));
+            segs.push(("LEVELS".into(), [tx - 2.0 * u, *z + 2.5 * u, tx, *z]));
+            if ty > *z + 0.5 * u + 1e-9 {
+                segs.push(("LEVELS".into(), [tx + 2.0 * u, *z + 2.5 * u, tx + 3.0 * u, ty + 1.25 * u]));
+            }
+            texts.push(CadText::new("LEVELS_TEXT", tx + 3.5 * u, ty, 2.5, 0.0, format!("{name}  {}{:.3}", if *z >= 0.0 { "+" } else { "" }, z)));
         }
-        segs.push(("LEVELS".into(), [x0 - 10.0 * u, *z, x1 + 10.0 * u, *z]));
-        // the elevation marker (triangle with its tip on the line)
-        let tx = x1 + 10.0 * u;
-        segs.push(("LEVELS".into(), [tx, *z, tx + 2.0 * u, *z + 2.5 * u]));
-        segs.push(("LEVELS".into(), [tx + 2.0 * u, *z + 2.5 * u, tx - 2.0 * u, *z + 2.5 * u]));
-        segs.push(("LEVELS".into(), [tx - 2.0 * u, *z + 2.5 * u, tx, *z]));
-        texts.push(CadText::new("LEVELS_TEXT", tx + 3.5 * u, *z + 0.5 * u, 2.5, 0.0, format!("{name}  {}{:.3}", if *z >= 0.0 { "+" } else { "" }, z)));
-    } }
+    }
     let mut grid_x: Vec<f64> = Vec::new();
+    let mut cut: Vec<(f64, &str)> = Vec::new();
     if levels_on { for g in grids {
         // the intersection of the grid (2D) with the section plane
         let (a, b) = (g.a[axis] - value, g.b[axis] - value);
@@ -2624,10 +2719,16 @@ pub fn section_annotations(levels: &[(String, f64)], grids: &[UserGrid], axis: u
             continue;
         }
         grid_x.push(h);
-        segs.push(("GRIDS".into(), [h, y0 - 5.0 * u, h, y1 + 10.0 * u]));
-        circle_segs("GRIDS", [h, y1 + 14.5 * u], 4.5 * u, segs);
-        texts.push(CadText::new("GRID_TEXT", h - text_w(&g.name, 2.5, u) / 2.0, y1 + 13.25 * u, 2.5, 0.0, g.name.clone()));
+        cut.push((h, g.name.as_str()));
     } }
+    // the bubbles on top; grids closer than a bubble get theirs one row higher
+    let lane = stagger(&cut.iter().map(|c| c.0).collect::<Vec<_>>(), 9.5 * u);
+    for (&(h, name), row) in cut.iter().zip(lane) {
+        let up = 9.0 * u * row as f64;
+        segs.push(("GRIDS".into(), [h, y0 - 5.0 * u, h, y1 + 10.0 * u + up]));
+        circle_segs("GRIDS", [h, y1 + 14.5 * u + up], 4.5 * u, segs);
+        texts.push(CadText::new("GRID_TEXT", h - text_w(name, 2.5, u) / 2.0, y1 + 13.25 * u + up, 2.5, 0.0, name));
+    }
     // ---- CHAIN DIMENSIONS (technical drawing): dimension line + extension lines + 45° tick + text.
     // Vertical: between consecutive levels; Horizontal: between the grid lines cut by the plane.
     if !dims { return; }

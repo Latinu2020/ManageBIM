@@ -1309,7 +1309,11 @@ impl App {
     /// Generates the grid from `grid_gen` (with rotation) as the user's grids.
     pub fn generate_user_grid(&mut self) {
         let g = self.grid_gen.clone();
-        let mut out = generate_grid(g.origin, g.nx, g.dx, &g.fx, g.ny, g.dy, &g.fy, self.grid_ext as f64);
+        let (xs, ys) = match (crate::app::parse_axes(&g.sx), crate::app::parse_axes(&g.sy)) {
+            (Ok(x), Ok(y)) => (x, y),
+            (Err(e), _) | (_, Err(e)) => return self.toast(format!("Grid not generated: {e}")),
+        };
+        let mut out = crate::app::generate_grid_axes(g.origin, &xs, &g.fx, &ys, &g.fy, self.grid_ext as f64);
         transform_grids(&mut out, g.origin, g.angle_deg, [0.0, 0.0]);
         self.user_grids = out;
         self.use_user_grids = true;
@@ -1630,5 +1634,85 @@ mod levels_text_tests {
     fn levels_file_is_sorted() {
         let t = super::levels_text(&[("Level 1".into(), 3.3), ("Ground Floor".into(), 0.0)]);
         assert_eq!(t, "MBLEVELS 1\nL\tGround Floor\t0.0000\nL\tLevel 1\t3.3000\n");
+    }
+}
+
+#[cfg(test)]
+mod grid_label_tests {
+    use crate::app::{add_storeys, generate_grid_axes, parse_axes, plan_grid_annotations, section_annotations, slide_apart, stagger, CadSegs, CadText, UserGrid, UserLevel};
+
+    #[test]
+    fn spacing_written_short_gives_the_axis_offsets() {
+        assert_eq!(parse_axes("3x6, 7.5"), Ok(vec![0.0, 6.0, 12.0, 18.0, 25.5]));
+        assert_eq!(parse_axes("2*5 ;4 3×1"), Ok(vec![0.0, 5.0, 10.0, 14.0, 15.0, 16.0, 17.0]));
+        assert_eq!(parse_axes("  "), Ok(vec![]));
+        assert_eq!(parse_axes("2 x 6 , 3"), Ok(vec![0.0, 6.0, 12.0, 15.0]));
+        assert!(parse_axes("6,5").unwrap() == vec![0.0, 6.0, 11.0], "a comma separates bays");
+        assert!(parse_axes("abc").is_err());
+        assert!(parse_axes("0").is_err() && parse_axes("-3").is_err() && parse_axes("0x6").is_err());
+        let g = generate_grid_axes([10.0, 20.0], &[0.0, 6.0, 13.5], "1", &[0.0, 4.0], "A", 1.0);
+        assert_eq!(g.len(), 5);
+        assert_eq!((g[2].name.as_str(), g[2].a), ("3", [23.5, 19.0]));
+        assert_eq!((g[4].name.as_str(), g[4].a, g[4].b), ("B", [9.0, 24.0], [24.5, 24.0]));
+    }
+
+    #[test]
+    fn storeys_are_added_above_the_highest_level() {
+        let mut l = Vec::new();
+        add_storeys(&mut l, 3, 3.5);
+        let v: Vec<(&str, f64)> = l.iter().map(|x: &UserLevel| (x.name.as_str(), x.elev)).collect();
+        assert_eq!(v, vec![("Ground Floor", 0.0), ("Level 1", 3.5), ("Level 2", 7.0)]);
+        add_storeys(&mut l, 2, 3.333);
+        assert_eq!((l[3].name.as_str(), l[3].elev, l[4].elev), ("Level 3", 10.333, 13.666));
+        add_storeys(&mut l, 0, 3.0);
+        assert_eq!(l.len(), 5);
+    }
+
+    #[test]
+    fn close_bubbles_go_on_two_rows_and_labels_slide_apart() {
+        // bubbles 2 wide: the lowest row where the neighbour is far enough
+        assert_eq!(stagger(&[1.0, 0.0, 9.0, 2.5], 2.0), vec![1, 0, 0, 0]);
+        assert_eq!(stagger(&[0.0, 0.5, 1.0], 2.0), vec![0, 1, 2]);
+        assert_eq!(stagger(&[], 2.0), Vec::<u32>::new());
+        // labels 1 high: the order stays, none closer than 1, the first never moves
+        assert_eq!(slide_apart(&[5.0, 0.0, 0.3, 0.4], 1.0), vec![5.0, 0.0, 1.0, 2.0]);
+        assert_eq!(slide_apart(&[0.0, 3.0], 1.0), vec![0.0, 3.0]);
+    }
+
+    fn boxes(t: &[CadText], layer: &str, u: f64) -> Vec<[f64; 4]> {
+        t.iter().filter(|x| x.layer == layer).map(|x| [x.x, x.y, x.x + x.s.chars().count() as f64 * x.mm * u * 0.8, x.y + x.mm * u]).collect()
+    }
+    fn overlap(b: &[[f64; 4]]) -> bool {
+        (0..b.len()).any(|i| (i + 1..b.len()).any(|j| b[i][0] < b[j][2] && b[j][0] < b[i][2] && b[i][1] < b[j][3] && b[j][1] < b[i][3]))
+    }
+
+    #[test]
+    fn plan_bubbles_at_both_ends_without_overlap() {
+        let u = 0.1;
+        // grids 0.1 m apart (bubbles are 0.9 m wide at 1:100) and one far away
+        let g = |n: &str, x: f64| UserGrid { name: n.into(), a: [x, 0.0], b: [x, 20.0] };
+        let grids = vec![g("1", 0.0), g("2", 0.1), g("3", 0.2), g("4", 8.0)];
+        let (mut s, mut t): (CadSegs, Vec<CadText>) = (Vec::new(), Vec::new());
+        plan_grid_annotations(&grids, u, &mut s, &mut t);
+        assert_eq!(t.iter().filter(|x| x.layer == "GRID_TEXT").count(), 8, "a bubble at each end");
+        assert!(!overlap(&boxes(&t, "GRID_TEXT", u)), "no two bubble labels on top of each other");
+        // the dimensions stay clear of the bubbles: every dimension text above the highest bubble
+        let top_bubble = t.iter().filter(|x| x.layer == "GRID_TEXT").map(|x| x.y).fold(f64::MIN, f64::max);
+        assert!(t.iter().filter(|x| x.layer == "DIMS_TEXT").all(|x| x.y > top_bubble + 0.45), "dimensions beyond the bubbles");
+    }
+
+    #[test]
+    fn section_level_labels_and_bubbles_do_not_overlap() {
+        let u = 0.1;
+        let levels: Vec<(String, f64)> = vec![("L1_35_Low".into(), 3.35), ("L1_37_Med".into(), 3.37), ("L1_43_High".into(), 3.43), ("L2".into(), 7.0)];
+        let g = |n: &str, x: f64| UserGrid { name: n.into(), a: [x, -5.0], b: [x, 5.0] };
+        let grids = vec![g("A", 0.0), g("B", 0.1), g("C", 6.0)];
+        let (mut s, mut t): (CadSegs, Vec<CadText>) = (Vec::new(), Vec::new());
+        section_annotations(&levels, &grids, 1, 0.0, [-1.0, 0.0, 7.0, 8.0], u, true, true, &mut s, &mut t);
+        let lv = boxes(&t, "LEVELS_TEXT", u);
+        assert_eq!(lv.len(), 4);
+        assert!(!overlap(&lv), "level labels slide apart");
+        assert!(t.iter().any(|x| x.layer == "LEVELS_TEXT" && x.s.starts_with("L1_35_Low") && (x.y - 3.40).abs() < 1e-9), "the lowest stays at its level");
+        assert!(!overlap(&boxes(&t, "GRID_TEXT", u)), "grid bubbles staggered");
     }
 }
