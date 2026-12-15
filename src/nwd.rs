@@ -1887,6 +1887,8 @@ fn describe(t: &Tree, it: &Item, paths: &[(u32, u32)], guids: &[u8]) -> RawEleme
             guid = g;
         }
     }
+    // the list grew by doubling: with 40 million properties the unused room is hundreds of MB
+    props.shrink_to_fit();
     RawElement {
         name,
         ifc_type: category.unwrap_or(class),
@@ -2086,6 +2088,8 @@ pub fn load(
                 if let Some(c) = &caps {
                     crate::bimc::simplify_element(&mut e, c[b * batch + k]);
                 }
+                e.tris.shrink_to_fit();
+                e.colors.shrink_to_fit();
                 e
             })
             .collect();

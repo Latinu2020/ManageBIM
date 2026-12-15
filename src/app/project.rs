@@ -166,7 +166,7 @@ impl App {
                         Err(e) => format!("Could not write cache: {e}"),
                     });
                 }
-                prog(0.99, "Building spatial index");
+                prog(0.99, "Preparing the model for display");
                 let mut raw = raw;
                 let (o, existed) = {
                     let mut g = origin.lock().unwrap_or_else(|p| p.into_inner());

@@ -456,36 +456,42 @@ impl Model {
 impl Model {
     pub fn from_raw(raw: RawModel, name: String, path: String, origin: DVec3) -> Model {
         use rayon::prelude::*;
-        // conversion + BVH per element, in parallel
-        let parts: Vec<(RawElement, Vec<Vec3>, Aabb, Bvh)> = raw
+        // The positions are written straight into their place in `pos` (each element gets its own slice, filled in
+        // parallel together with its BVH): no second copy of every vertex, which on a model with 30 million
+        // triangles was 1.2 GB more at the peak.
+        let counts: Vec<usize> = raw.elements.iter().map(|e| e.tris.len()).collect();
+        let ntri: usize = counts.iter().sum();
+        let mut pos = vec![Vec3::ZERO; ntri * 3];
+        let mut slices: Vec<&mut [Vec3]> = Vec::with_capacity(counts.len());
+        let mut rest = pos.as_mut_slice();
+        for n in &counts {
+            let (head, tail) = rest.split_at_mut(n * 3);
+            slices.push(head);
+            rest = tail;
+        }
+        let parts: Vec<(RawElement, Aabb, Bvh)> = raw
             .elements
             .into_par_iter()
-            .map(|mut e| {
+            .zip(slices.into_par_iter())
+            .map(|(mut e, out)| {
                 let mut bb = Aabb::EMPTY;
-                let mut p = Vec::with_capacity(e.tris.len() * 3);
-                for t in &e.tris {
-                    for v in t {
-                        let l = (*v - origin).as_vec3();
-                        bb.grow(l);
-                        p.push(l);
-                    }
+                for (slot, v) in out.iter_mut().zip(e.tris.iter().flatten()) {
+                    let l = (*v - origin).as_vec3();
+                    bb.grow(l);
+                    *slot = l;
                 }
                 e.tris = Vec::new();
                 dedupe_props(&mut e.props);
-                let bvh = Bvh::build(&p);
-                (e, p, bb, bvh)
+                let bvh = Bvh::build(out);
+                (e, bb, bvh)
             })
             .collect();
-        let ntri: usize = parts.iter().map(|x| x.1.len() / 3).sum();
-        let mut pos = Vec::with_capacity(ntri * 3);
         let mut tri_color = Vec::with_capacity(ntri);
         let mut elements = Vec::with_capacity(parts.len());
         let mut aabb = Aabb::EMPTY;
-        for (e, p, bb, bvh) in parts {
-            let start = (pos.len() / 3) as u32;
-            let count = (p.len() / 3) as u32;
-            pos.extend_from_slice(&p);
-            for i in 0..count as usize {
+        let mut start = 0u32;
+        for ((e, bb, bvh), count) in parts.into_iter().zip(counts) {
+            for i in 0..count {
                 tri_color.push(e.colors.get(i).copied().unwrap_or([200, 200, 200, 255]));
             }
             if bb.is_valid() {
@@ -498,11 +504,12 @@ impl Model {
                 storey: e.storey,
                 props: e.props,
                 tri_start: start,
-                tri_count: count,
+                tri_count: count as u32,
                 aabb: bb,
                 default_hidden: e.default_hidden,
                 bvh,
             });
+            start += count as u32;
         }
         // the lines and texts of a drawing: local coordinates, and the boxes of the elements they belong to
         let lines = raw.lines.map(|l| {
@@ -999,5 +1006,35 @@ mod stray_tests {
         // a clean model too
         let c: Vec<Vec3> = (0..50).map(|i| Vec3::new(i as f32, 0.0, 0.0)).collect();
         assert_eq!(stray_from_centres(&c), None);
+    }
+}
+
+#[cfg(test)]
+mod from_raw_tests {
+    use super::*;
+
+    fn el(name: &str, tris: Vec<[DVec3; 3]>, colors: Vec<[u8; 4]>) -> RawElement {
+        RawElement { name: name.into(), ifc_type: "T".into(), guid: String::new(), storey: String::new(), props: Vec::new(), tris, colors, default_hidden: false }
+    }
+
+    /// each element gets its own range of `pos` / `tri_color`, in order, also when one in the middle has no triangles
+    #[test]
+    fn elements_keep_their_own_triangles_and_colours() {
+        let t = |x: f64| [DVec3::new(x, 0.0, 0.0), DVec3::new(x + 1.0, 0.0, 0.0), DVec3::new(x, 1.0, 0.0)];
+        let red = [255, 0, 0, 255];
+        let raw = RawModel {
+            elements: vec![el("a", vec![t(0.0), t(10.0)], vec![red, red]), el("empty", Vec::new(), Vec::new()), el("b", vec![t(100.0)], Vec::new())],
+            info: Vec::new(),
+            warnings: Vec::new(),
+            lines: None,
+        };
+        let m = Model::from_raw(raw, "m".into(), "m".into(), DVec3::new(1000.0, 0.0, 0.0));
+        let range = |i: usize| (m.elements[i].tri_start, m.elements[i].tri_count);
+        assert_eq!((range(0), range(1), range(2)), ((0, 2), (2, 0), (2, 1)));
+        assert_eq!(m.pos.len(), 9);
+        // the origin is taken away: 0 m -> -1000, 10 m -> -990, 100 m -> -900
+        assert_eq!((m.pos[0].x, m.pos[3].x, m.pos[6].x), (-1000.0, -990.0, -900.0));
+        assert_eq!(m.tri_color, vec![red, red, [200, 200, 200, 255]], "a missing colour is grey");
+        assert!(!m.elements[1].aabb.is_valid() && m.elements[2].aabb.is_valid());
     }
 }
