@@ -251,24 +251,23 @@ pub fn section_sheet(segs: &[(String, [f64; 4])], texts: &[crate::app::CadText],
     c.extend_from_slice(format!("0.15 0.17 0.2 RG 1.2 w {M} {M} {:.1} {:.1} re S\n", W - 2.0 * M, H - 2.0 * M).as_bytes());
     c.extend_from_slice(format!("0.6 w {M} {:.1} m {:.1} {:.1} l S\n", M + STRIP, W - M, M + STRIP).as_bytes());
 
-    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-    for (_, p) in segs {
-        x0 = x0.min(p[0]).min(p[2]);
-        y0 = y0.min(p[1]).min(p[3]);
-        x1 = x1.max(p[0]).max(p[2]);
-        y1 = y1.max(p[1]).max(p[3]);
-    }
     if !segs.is_empty() {
         let aw = (W - 2.0 * M - 32.0) as f64;
         let ah = (H - 2.0 * M - STRIP - 32.0) as f64;
-        let fit = (aw / (x1 - x0).max(1e-6)).min(ah / (y1 - y0).max(1e-6));
-        // the scale chosen in the title block (points per metre), unless the drawing would not fit on the page
+        // the labels count too: level names, bubbles and dimensions stay inside the frame
+        let size = |t: &crate::app::CadText| {
+            let pt = t.mm * 72.0 / 25.4 / s as f64;
+            (t.s.chars().count() as f64 * pt * 0.55, pt)
+        };
+        let (fit_box, fit) = crate::app::fit_with_texts(segs, texts, size, |w, h| (aw / w).min(ah / h));
+        // the scale chosen in the title block (points per metre), unless the drawing would not fit on the page;
+        // at that scale the texts cover other metres, so the drawing is centred on their extent at that scale
         let want = 72000.0 / 25.4 / tb.scale.max(1) as f64 / s as f64;
-        let sc = if tb.scale > 0 && want <= fit {
+        let ([x0, y0, x1, y1], sc) = if tb.scale > 0 && want <= fit {
             scale = format!("1:{}", tb.scale);
-            want
+            (crate::app::fit_with_texts(segs, texts, size, |_, _| want).0, want)
         } else {
-            fit
+            (fit_box, fit)
         };
         let ox = M as f64 + 16.0 + (aw - (x1 - x0) * sc) / 2.0 - x0 * sc;
         let oy = (M + STRIP) as f64 + 16.0 + (ah - (y1 - y0) * sc) / 2.0 - y0 * sc;
@@ -277,7 +276,7 @@ pub fn section_sheet(segs: &[(String, [f64; 4])], texts: &[crate::app::CadText],
         // medium, the hidden ones thin and dashed, hatch / dimensions / grids fine.
         // The order: first the fine lines, at the end the thick outlines (they stay on top).
         let rank = |l: &str| match l.to_ascii_uppercase().as_str() {
-            "HATCH" | "GRIDS" | "LEVELS" | "DIMS" => 0,
+            "HATCH" | "GRIDS" | "LEVELS" | "LEVEL_MARKS" | "DIMS" => 0,
             "HIDDEN" | "BEHIND" => 1,
             "VISIBLE" => 2,
             _ => 3,
@@ -300,6 +299,9 @@ pub fn section_sheet(segs: &[(String, [f64; 4])], texts: &[crate::app::CadText],
                 format!("[] 0 d {r:.3} {g:.3} {b:.3} RG 1.0 w ")
             } else {
                 match rank(layer) {
+                    // the levels: dashed, in a green no other layer uses
+                    0 if layer == "LEVELS" => "[4 2.5] 0 d 0.0 0.55 0.35 RG 0.35 w ",
+                    0 if layer == "LEVEL_MARKS" => "[] 0 d 0.0 0.55 0.35 RG 0.35 w ",
                     0 if layer.eq_ignore_ascii_case("HATCH") => "[] 0 d 0.62 0.64 0.68 RG 0.25 w ",
                     0 => "[] 0 d 0.35 0.40 0.50 RG 0.3 w ",
                     1 => "[2.4 1.6] 0 d 0.40 0.42 0.46 RG 0.4 w ",
@@ -320,10 +322,12 @@ pub fn section_sheet(segs: &[(String, [f64; 4])], texts: &[crate::app::CadText],
             let size = (t.mm * 72.0 / 25.4) as f32 / s;
             let r = (t.rot as f32).to_radians();
             let (co, si) = (r.cos(), r.sin());
-            c.extend_from_slice(format!("BT /F1 {size:.1} Tf {co:.4} {si:.4} {:.4} {co:.4} {x:.1} {y:.1} Tm (", -si).as_bytes());
+            let fill = if t.layer == "LEVELS_TEXT" { "0.0 0.55 0.35 rg " } else { "0 g " };
+            c.extend_from_slice(format!("{fill}BT /F1 {size:.1} Tf {co:.4} {si:.4} {:.4} {co:.4} {x:.1} {y:.1} Tm (", -si).as_bytes());
             c.extend_from_slice(&ansi(&t.s));
             c.extend_from_slice(b") Tj ET\n");
         }
+        c.extend_from_slice(b"0 g\n");
     }
     // ---- the title block (the same content as on the viewpoint sheets)
     let tb_w = 380.0;
@@ -442,6 +446,25 @@ mod tests {
                 let mm = (l[2] - l[0]) * k * 25.4 / 72.0;
                 assert_eq!((mm - 100.0).abs() < 0.1, ok, "{paper} 1:{scale}: {mm}");
             }
+        }
+    }
+
+    /// a long level label right of the drawing stays inside the frame, at the automatic and at a fixed scale
+    #[test]
+    fn labels_stay_inside_the_sheet_frame() {
+        let segs = [("CUT".to_string(), [0.0, 0.0, 40.0, 0.0]), ("CUT".to_string(), [0.0, 0.0, 0.0, 12.0])];
+        let label = "L1_43_High  +237.896 level of the structural slab";
+        let texts = [crate::app::CadText::new("LEVELS_TEXT", 40.5, 3.0, 2.5, 0.0, label)];
+        for scale in [0, 200] {
+            let tb = super::TitleBlock { scale, ..Default::default() };
+            let pdf = String::from_utf8_lossy(&super::section_sheet(&segs, &texts, &tb, "P", "T", "2026-12-15")).to_string();
+            let line = pdf.lines().find(|l| l.contains(label)).expect("the label is drawn");
+            // "... Tf a b c d X Y Tm (label)": X is the start of the label in A3 points
+            let v: Vec<f32> = line.split(" Tm (").next().unwrap().split(' ').filter_map(|v| v.parse().ok()).collect();
+            let (x, size) = (v[v.len() - 2], v[0]);
+            let right = x + label.chars().count() as f32 * size * 0.55;
+            assert!(right <= super::W - super::M, "1:{scale}: the label ends at {right}, the frame at {}", super::W - super::M);
+            assert!(line.starts_with("0.0 0.55 0.35 rg"), "level labels are green");
         }
     }
 

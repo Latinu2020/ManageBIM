@@ -987,7 +987,7 @@ Move it with the top blue arrow of the cube in 3D.");
                 } else {
                     let clip = pnt.with_clip_rect(draw_area.expand(2.0));
                     let rank = |l: &str| match l.to_ascii_uppercase().as_str() {
-                        "HATCH" | "GRIDS" | "LEVELS" | "DIMS" => 0,
+                        "HATCH" | "GRIDS" | "LEVELS" | "LEVEL_MARKS" | "DIMS" => 0,
                         "HIDDEN" | "BEHIND" => 1,
                         "VISIBLE" => 2,
                         _ => 3,

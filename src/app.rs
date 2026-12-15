@@ -2331,7 +2331,8 @@ pub fn cut_dxf_layers(segs: &[(String, [f64; 4])], extra: &[&str]) -> String {
     s.push_str(&format!("70\n{}\n", layers.len()));
     for l in layers.iter() {
         let behind = l.eq_ignore_ascii_case("BEHIND") || l.eq_ignore_ascii_case("HIDDEN");
-        let ltype = if behind { "HIDDEN" } else { "CONTINUOUS" };
+        // the level lines: dashed, like on the screen and in the PDF
+        let ltype = if behind || l.eq_ignore_ascii_case("LEVELS") { "HIDDEN" } else { "CONTINUOUS" };
         // 27.11: technical drawing palette (Inventor style), not random colors:
         //   7 = white/black (context), 8 = gray, 5 = blue, 1 = red (accents).
         let lower = l.to_ascii_lowercase();
@@ -2354,7 +2355,8 @@ pub fn cut_dxf_layers(segs: &[(String, [f64; 4])], extra: &[&str]) -> String {
                 "sheet" | "sheet_text" => 7, // border / title block: black
                 "tags" => 1, // labels: subtle red
                 "cloud" => 8,       // point cloud dots: grey
-                "hatch" | "levels" | "levels_text" | "grids" | "grid_text" => 8, // hatch, levels, grids: gray
+                "levels" | "level_marks" | "levels_text" => 94, // levels: dark green, no other layer has it
+                "hatch" | "grids" | "grid_text" => 8, // hatch, grids: gray
                 _ => 7, // the cut and the elements: black
             }
         };
@@ -2418,6 +2420,23 @@ pub fn fit_with_texts(segs: &[(String, [f64; 4])], texts: &[CadText], size: impl
     (b, sc)
 }
 
+/// The sheet scale (1:N) and the extent in metres of the lines AND the texts: the largest standard scale at which
+/// everything fits in the drawing area of the sheet (or the scale set in the title block).
+pub fn sheet_fit(segs: &[(String, [f64; 4])], texts: &[CadText], tb: &crate::pdf::TitleBlock) -> (u32, [f64; 4]) {
+    let (sw, sh) = crate::pdf::paper_mm(&tb.paper);
+    let (aw, ah) = (sw - 30.0, sh - 20.0 - 48.0 - 10.0);
+    let size = |t: &CadText| (t.s.chars().count() as f64 * t.mm * 0.8, t.mm);
+    let scale = if tb.scale > 0 {
+        tb.scale
+    } else {
+        // mm of paper per metre that would just fit, then the standard scale at or under it
+        let (_, f) = fit_with_texts(segs, texts, size, |w, h| (aw / w).min(ah / h));
+        crate::pdf::SCALES.into_iter().find(|n| 1000.0 / *n as f64 <= f * (1.0 + 1e-9)).unwrap_or(10000)
+    };
+    let (b, _) = fit_with_texts(segs, texts, size, |_, _| 1000.0 / scale as f64);
+    (scale, b)
+}
+
 /// The scale at which `cut_sheet_dxf` would put the lines on the sheet (to size the texts beforehand).
 pub fn sheet_scale(segs: &[(String, [f64; 4])], tb: &crate::pdf::TitleBlock) -> u32 {
     let (sw, sh) = crate::pdf::paper_mm(&tb.paper);
@@ -2437,23 +2456,14 @@ pub fn cut_sheet_dxf_annot(segs: &[(String, [f64; 4])], texts: &[CadText], tb: &
     const MARGIN: f64 = 10.0;
     const TB_W: f64 = 185.0;
     const TB_H: f64 = 48.0;
-    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-    for (_, p) in segs {
-        x0 = x0.min(p[0]).min(p[2]);
-        y0 = y0.min(p[1]).min(p[3]);
-        x1 = x1.max(p[0]).max(p[2]);
-        y1 = y1.max(p[1]).max(p[3]);
-    }
-    let (w, h) = ((x1 - x0).max(0.01), (y1 - y0).max(0.01));
     // drawing area: the sheet without margins and without the title block strip
     let (aw, ah) = (sw - 2.0 * MARGIN - 10.0, sh - 2.0 * MARGIN - TB_H - 10.0);
-    let scale = fit_scale(tb, w, h, aw, ah);
-    // 27.11 (Inventor style): the drawing STAYS 1:1 (real coordinates, meters) - no scaling.
-    // Only a translation takes place so it is centered in the drawing area; the border and
-    // the title block stay in paper mm, and the drawing texts stay 1:1.
+    // the drawing at 1:N on the paper (mm), centred with its texts, so the labels stay inside the frame
+    let (scale, [x0, y0, x1, y1]) = sheet_fit(segs, texts, tb);
+    let k = 1000.0 / scale as f64;
     let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
     let (ox, oy) = (MARGIN + 5.0 + aw / 2.0, MARGIN + TB_H + 5.0 + ah / 2.0);
-    let mut out: CadSegs = segs.iter().map(|(l, p)| (l.clone(), [ox + p[0] - cx, oy + p[1] - cy, ox + p[2] - cx, oy + p[3] - cy])).collect();
+    let mut out: CadSegs = segs.iter().map(|(l, p)| (l.clone(), [ox + (p[0] - cx) * k, oy + (p[1] - cy) * k, ox + (p[2] - cx) * k, oy + (p[3] - cy) * k])).collect();
     let mut line = |a: f64, b: f64, c: f64, d: f64| out.push(("SHEET".to_string(), [a, b, c, d]));
     let rect = |l: &mut dyn FnMut(f64, f64, f64, f64), a: f64, b: f64, c: f64, d: f64| {
         l(a, b, c, b);
@@ -2475,7 +2485,7 @@ pub fn cut_sheet_dxf_annot(segs: &[(String, [f64; 4])], texts: &[CadText], tb: &
     let mut extra: Vec<&str> = vec!["SHEET_TEXT"];
     extra.extend(texts.iter().map(|t| t.layer.as_str()));
     let mut dxf = cut_dxf_layers(&out, &extra);
-    let plan_txt: String = texts.iter().map(|t| CadText { x: t.x - cx + ox, y: t.y - cy + oy, ..t.clone() }.dxf(1.0)).collect();
+    let plan_txt: String = texts.iter().map(|t| CadText { x: ox + (t.x - cx) * k, y: oy + (t.y - cy) * k, ..t.clone() }.dxf(1.0)).collect();
     if let Some(p) = dxf.rfind("0\nENDSEC\n0\nEOF") {
         dxf.insert_str(p, &plan_txt);
     }
@@ -2730,11 +2740,11 @@ pub fn section_annotations(levels: &[(String, f64)], grids: &[UserGrid], axis: u
             segs.push(("LEVELS".into(), [x0 - 10.0 * u, *z, x1 + 10.0 * u, *z]));
             // the elevation marker (triangle with its tip on the line)
             let tx = x1 + 10.0 * u;
-            segs.push(("LEVELS".into(), [tx, *z, tx + 2.0 * u, *z + 2.5 * u]));
-            segs.push(("LEVELS".into(), [tx + 2.0 * u, *z + 2.5 * u, tx - 2.0 * u, *z + 2.5 * u]));
-            segs.push(("LEVELS".into(), [tx - 2.0 * u, *z + 2.5 * u, tx, *z]));
+            segs.push(("LEVEL_MARKS".into(), [tx, *z, tx + 2.0 * u, *z + 2.5 * u]));
+            segs.push(("LEVEL_MARKS".into(), [tx + 2.0 * u, *z + 2.5 * u, tx - 2.0 * u, *z + 2.5 * u]));
+            segs.push(("LEVEL_MARKS".into(), [tx - 2.0 * u, *z + 2.5 * u, tx, *z]));
             if ty > *z + 0.5 * u + 1e-9 {
-                segs.push(("LEVELS".into(), [tx + 2.0 * u, *z + 2.5 * u, tx + 3.0 * u, ty + 1.25 * u]));
+                segs.push(("LEVEL_MARKS".into(), [tx + 2.0 * u, *z + 2.5 * u, tx + 3.0 * u, ty + 1.25 * u]));
             }
             texts.push(CadText::new("LEVELS_TEXT", tx + 3.5 * u, ty, 2.5, 0.0, format!("{name}  {}{:.3}", if *z >= 0.0 { "+" } else { "" }, z)));
         }

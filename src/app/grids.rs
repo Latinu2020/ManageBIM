@@ -626,7 +626,11 @@ impl App {
         // Text / bubble sizes are in paper mm: u = metres per mm (sheet scale, or 1:100 in Model space).
         let mut texts: Vec<CadText> = Vec::new();
         if self.cad_annotate {
-            let u = if self.cad_sheet { sheet_scale(&segs, &self.title_block) as f64 / 1000.0 } else { 0.1 };
+            // doors / windows first (their numbers matter), then the walls
+            let mut cut_elems = cut_elems;
+            cut_elems.sort_by_key(|c| c.3.as_ref().map(|_| 0).unwrap_or(1) + if c.2 { 1 } else { 0 });
+            let annotate = |u: f64| -> (CadSegs, Vec<CadText>) {
+            let mut texts: Vec<CadText> = Vec::new();
             let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
             for (_, p) in &segs {
                 x0 = x0.min(p[0]).min(p[2]);
@@ -636,9 +640,6 @@ impl App {
             }
             let mut extra: CadSegs = Vec::new();
             let mut tag_boxes: Vec<[f64; 4]> = Vec::new();
-            // doors / windows first (their numbers matter), then the walls
-            let mut cut_elems = cut_elems;
-            cut_elems.sort_by_key(|c| c.3.as_ref().map(|_| 0).unwrap_or(1) + if c.2 { 1 } else { 0 });
             for (a, b, hatch, tag) in &cut_elems {
                 let own: Vec<[f64; 4]> = segs[*a..*b].iter().map(|s| s.1).collect();
                 if *hatch && self.cad_hatch {
@@ -689,7 +690,28 @@ impl App {
                 let world = value as f64 + if axis == 0 { o.x } else { o.y };
                 section_annotations(&levels, &grids, axis, world, [x0, y0, x1, y1], u, self.cad_dims, self.cad_levels, &mut extra, &mut texts);
             }
+            (extra, texts)
+            };
+            // on a sheet the labels are sized for its scale, and the scale must leave room for the labels: from the
+            // scale of the lines alone, then again with the labels until it stops changing (a step or two)
+            let (extra, t) = if self.cad_sheet {
+                let mut scale = sheet_scale(&segs, &self.title_block);
+                let mut r = annotate(scale as f64 / 1000.0);
+                for _ in 0..4 {
+                    let all: CadSegs = segs.iter().chain(r.0.iter()).cloned().collect();
+                    let next = crate::app::sheet_fit(&all, &r.1, &self.title_block).0;
+                    if next == scale {
+                        break;
+                    }
+                    scale = next;
+                    r = annotate(scale as f64 / 1000.0);
+                }
+                r
+            } else {
+                annotate(0.1)
+            };
             segs.extend(extra);
+            texts = t;
         }
         Some((segs, texts, axis, value))
     }
@@ -1699,6 +1721,33 @@ mod grid_label_tests {
         // the dimensions stay clear of the bubbles: every dimension text above the highest bubble
         let top_bubble = t.iter().filter(|x| x.layer == "GRID_TEXT").map(|x| x.y).fold(f64::MIN, f64::max);
         assert!(t.iter().filter(|x| x.layer == "DIMS_TEXT").all(|x| x.y > top_bubble + 0.45), "dimensions beyond the bubbles");
+    }
+
+    #[test]
+    fn the_dwg_sheet_is_to_scale_with_its_labels_inside_the_frame() {
+        // 30 x 18 m with a long label to the right: 1:100 would leave the label outside, so a smaller scale is taken
+        let segs = vec![("Walls".to_string(), [0.0, 0.0, 30.0, 0.0]), ("Walls".to_string(), [30.0, 0.0, 30.0, 18.0])];
+        let texts = vec![CadText::new("LEVELS_TEXT", 31.0, 9.0, 2.5, 0.0, "Level 1  +3.500 with a long name for the test")];
+        let tb = crate::pdf::TitleBlock::default();
+        let (d, scale) = crate::app::cut_sheet_dxf_annot(&segs, &texts, &tb, "P", "T", "2026-12-15");
+        assert!(scale > 100, "{scale}");
+        // the wall of 30 m is 30 000 / scale mm long on the paper
+        let first = d.split("0\nLINE\n8\nWalls\n").nth(1).unwrap();
+        let g: Vec<&str> = first.lines().collect();
+        let val = |code: &str| -> f64 { g.chunks(2).find(|c| c[0].trim() == code).unwrap()[1].trim().parse().unwrap() };
+        assert!(((val("11") - val("10")) - 30_000.0 / scale as f64).abs() < 0.01, "at 1:{scale}");
+        // the label ends inside the frame (A3: 420 mm, margin 10)
+        let t = d.split("0\nTEXT\n8\nLEVELS_TEXT\n").nth(1).unwrap();
+        let x: f64 = t.lines().nth(1).unwrap().trim().parse().unwrap();
+        assert!(x + texts[0].s.chars().count() as f64 * 2.5 * 0.8 <= 410.0, "label from {x}");
+    }
+
+    #[test]
+    fn level_lines_are_dashed_and_green_in_dxf() {
+        let segs = vec![("LEVELS".to_string(), [0.0, 0.0, 10.0, 0.0]), ("LEVEL_MARKS".to_string(), [10.0, 0.0, 10.2, 0.25])];
+        let d = crate::app::cut_dxf(&segs);
+        assert!(d.contains("2\nLEVELS\n70\n0\n62\n94\n6\nHIDDEN\n"), "{d}");
+        assert!(d.contains("2\nLEVEL_MARKS\n70\n0\n62\n94\n6\nCONTINUOUS\n"));
     }
 
     #[test]

@@ -748,7 +748,7 @@ impl App {
                 let rank = |l: &str| match l.to_ascii_uppercase().as_str() {
                     // point cloud dots: under everything else
                     "CLOUD" => 0,
-                    "HATCH" | "GRIDS" | "LEVELS" | "DIMS" => 0,
+                    "HATCH" | "GRIDS" | "LEVELS" | "LEVEL_MARKS" | "DIMS" => 0,
                     "HIDDEN" | "BEHIND" => 1,
                     "VISIBLE" => 2,
                     _ => 3,
@@ -776,6 +776,9 @@ impl App {
                         // the levels: dashed, in their own colour, so they never pass for an element edge
                         0 if layer == "LEVELS" => {
                             clip.extend(egui::Shape::dashed_line(&[a, b], Stroke::new(0.9_f32, LEVEL_INK), 7.0, 4.0));
+                        }
+                        0 if layer == "LEVEL_MARKS" => {
+                            clip.line_segment([a, b], Stroke::new(0.9_f32, LEVEL_INK));
                         }
                         0 => {
                             let col = if layer.eq_ignore_ascii_case("HATCH") { Color32::from_rgb(150, 150, 145) } else { Color32::from_rgb(70, 95, 140) };
@@ -1015,7 +1018,7 @@ impl App {
                 let rank = |l: &str| match l.to_ascii_uppercase().as_str() {
                     // point cloud dots: under everything else
                     "CLOUD" => 0,
-                    "HATCH" | "GRIDS" | "LEVELS" | "DIMS" => 0,
+                    "HATCH" | "GRIDS" | "LEVELS" | "LEVEL_MARKS" | "DIMS" => 0,
                     "HIDDEN" | "BEHIND" => 1,
                     "VISIBLE" => 2,
                     _ => 3,
@@ -1038,6 +1041,12 @@ impl App {
                         continue;
                     }
                     match rank(layer) {
+                        0 if layer == "LEVELS" => {
+                            clip.extend(egui::Shape::dashed_line(&[a, b], Stroke::new(0.8_f32, LEVEL_INK), 6.0, 4.0));
+                        }
+                        0 if layer == "LEVEL_MARKS" => {
+                            clip.line_segment([a, b], Stroke::new(0.8_f32, LEVEL_INK));
+                        }
                         0 => {
                             let col = if layer.eq_ignore_ascii_case("HATCH") { Color32::from_rgb(150, 150, 145) } else { Color32::from_rgb(70, 95, 140) };
                             clip.line_segment([a, b], Stroke::new(0.5_f32, col));
@@ -1056,7 +1065,7 @@ impl App {
                 for t in &sheet.texts {
                     let big = t.layer == "VIEW_TITLES";
                     let size = if big { (11.0 * zoom.sqrt()).clamp(9.0, 20.0) } else { (t.mm as f32 * 2.0 * zoom.sqrt()).clamp(6.5, 16.0) };
-                    clip.text(pt(t.x, t.y), Align2::LEFT_BOTTOM, &t.s, FontId::proportional(size), if big { ink } else { Color32::from_rgb(25, 30, 40) });
+                    clip.text(pt(t.x, t.y), Align2::LEFT_BOTTOM, &t.s, FontId::proportional(size), if big { ink } else if t.layer == "LEVELS_TEXT" { LEVEL_INK } else { Color32::from_rgb(25, 30, 40) });
                 }
                 painter.text(
                     egui::pos2(frame.left() + 6.0, frame.bottom() - 6.0),
