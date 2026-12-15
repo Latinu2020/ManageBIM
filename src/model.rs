@@ -860,23 +860,29 @@ pub fn ray_tri(o: Vec3, d: Vec3, a: Vec3, b: Vec3, c: Vec3) -> Option<f32> {
 /// ("Actuator Height" / "ActuatorHeight" / "actuator_height" - Plant 3D, COM + Plant data): one remains,
 /// with the most readable name (with spaces).
 pub fn dedupe_props(props: &mut Vec<Prop>) {
-    use std::hash::{Hash, Hasher};
-    // the key: group, name without spaces / punctuation in lower case, trimmed value. Compared in place and the
-    // list compacted in place: a key of three new strings per property and a new list per element took most of
-    // the 99 % step on a model with 40 M properties (and nearly none of them are duplicates)
-    fn norm(s: &str) -> impl Iterator<Item = char> + '_ {
-        s.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase())
-    }
-    fn same(a: &Prop, b: &Prop) -> bool {
-        a.group == b.group && a.value.trim() == b.value.trim() && norm(&a.name).eq(norm(&b.name))
-    }
     fn hash(p: &Prop) -> u64 {
+        use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         p.group.hash(&mut h);
-        norm(&p.name).for_each(|c| c.hash(&mut h));
+        prop_name_key(&p.name).for_each(|c| c.hash(&mut h));
         0xffu8.hash(&mut h);
         p.value.trim().hash(&mut h);
         h.finish()
+    }
+    dedupe_props_by(props, hash)
+}
+
+fn prop_name_key(s: &str) -> impl Iterator<Item = char> + '_ {
+    s.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase())
+}
+
+/// `dedupe_props` with the hash given, so the test can make every hash collide.
+fn dedupe_props_by(props: &mut Vec<Prop>, hash: fn(&Prop) -> u64) {
+    // the key: group, name without spaces / punctuation in lower case, trimmed value. Compared in place and the
+    // list compacted in place: a key of three new strings per property and a new list per element took most of
+    // the 99 % step on a model with 40 M properties (and nearly none of them are duplicates)
+    fn same(a: &Prop, b: &Prop) -> bool {
+        a.group == b.group && a.value.trim() == b.value.trim() && prop_name_key(&a.name).eq(prop_name_key(&b.name))
     }
     let n = props.len();
     if n < 2 {
@@ -961,6 +967,13 @@ mod dedupe_tests {
         assert_eq!(v.len(), 100);
         assert_eq!(v[7].name, "name 7");
         assert!(v.iter().enumerate().all(|(i, x)| x.value == i.to_string()), "the order is kept");
+        // every hash the same: different properties are not merged, real duplicates still are
+        let mut w: Vec<Prop> = (0..200).map(|i| p("G", &format!("Name{}", i % 100), &(i % 100).to_string())).collect();
+        w.push(p("G", "name 7", "7"));
+        dedupe_props_by(&mut w, |_| 0);
+        assert_eq!(w.len(), 100);
+        assert_eq!(w[7].name, "name 7");
+        assert!(w.iter().enumerate().all(|(i, x)| x.value == i.to_string()));
     }
 }
 
