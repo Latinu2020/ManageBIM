@@ -11,7 +11,8 @@ Grids and levels defined faster, and 2D sheets whose labels stay readable:
 - **2D plan**: every grid has a bubble at both ends; grids closer than a bubble get theirs one row further out, and the dimensions stay beyond the bubbles.
 - **2D section**: level labels a few centimetres apart are moved up with a short leader instead of covering each other; close grid bubbles on top go on two rows.
 - **Levels on the sheet are dashed and green** - in the 2D preview, the Multi-view, the PDF and the DWG / DXF (layer `LEVELS`, the markers on `LEVEL_MARKS`) - so they are never taken for an element edge.
-- **Nothing falls outside the sheet frame**: the 2D preview and the PDF fit the labels, bubbles and dimensions too, not only the lines.
+- **Nothing falls outside the sheet frame**: the 2D preview, the PDF and the DWG sheet fit the labels, bubbles and dimensions too, not only the lines; the scale of the sheet leaves room for them.
+- **The DWG sheet is drawn to its scale** (the 1:N of the title block, in paper millimetres). Before, the drawing stayed in metres on a sheet in millimetres and came out small, in a corner.
 - The website workflow uses actions pinned to a commit, and a test covers two properties with the same hash.
 
 ## 0.32.1 - 2026-12-14
