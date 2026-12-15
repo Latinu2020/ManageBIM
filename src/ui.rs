@@ -139,6 +139,9 @@ impl eframe::App for App {
             self.settings.recent.clear();
             self.settings.save();
         }
+        // a large model has millions of texts and arrays: freeing them one by one takes seconds, the system frees the
+        // whole process at once. Models own no files (the other Drops, temporary folders included, still run).
+        std::mem::forget(std::mem::take(&mut self.models));
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
