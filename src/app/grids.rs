@@ -695,7 +695,7 @@ impl App {
             // on a sheet the labels are sized for its scale, and the scale must leave room for the labels: from the
             // scale of the lines alone, then again with the labels until it stops changing (a step or two)
             let (extra, t) = if self.cad_sheet {
-                let mut scale = sheet_scale(&segs, &self.title_block);
+                let mut scale = crate::app::sheet_fit(&segs, &[], &self.title_block).0;
                 let mut r = annotate(scale as f64 / 1000.0);
                 for _ in 0..4 {
                     let all: CadSegs = segs.iter().chain(r.0.iter()).cloned().collect();

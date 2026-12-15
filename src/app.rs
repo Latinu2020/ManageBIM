@@ -2377,12 +2377,16 @@ pub fn cut_sheet_dxf(segs: &[(String, [f64; 4])], tb: &crate::pdf::TitleBlock, p
     cut_sheet_dxf_annot(segs, &[], tb, project, title, date)
 }
 
-/// the sheet scale: the one from the title block or the largest standard scale at which the w x h (m) drawing fits in aw x ah (mm)
-fn fit_scale(tb: &crate::pdf::TitleBlock, w: f64, h: f64, aw: f64, ah: f64) -> u32 {
-    if tb.scale > 0 {
-        return tb.scale;
+/// The drawing order of a 2D layer (the same in the 2D preview, the Multi-view, the clash map and the PDF):
+/// 0 fine lines (point cloud dots, hatch, grids, levels, dimensions), 1 hidden, 2 visible, 3 the cut outline - the
+/// thick lines come last and stay on top. A layer not listed here is a cut outline.
+pub fn layer_rank(l: &str) -> u8 {
+    match l.to_ascii_uppercase().as_str() {
+        "CLOUD" | "HATCH" | "GRIDS" | "LEVELS" | "LEVEL_MARKS" | "DIMS" => 0,
+        "HIDDEN" | "BEHIND" => 1,
+        "VISIBLE" => 2,
+        _ => 3,
     }
-    crate::pdf::SCALES.into_iter().find(|n| w * 1000.0 / *n as f64 <= aw && h * 1000.0 / *n as f64 <= ah).unwrap_or(10000)
 }
 
 /// Fits the lines AND the texts of a drawing in an area: `size(t)` = a text's width and height in the output units
@@ -2435,19 +2439,6 @@ pub fn sheet_fit(segs: &[(String, [f64; 4])], texts: &[CadText], tb: &crate::pdf
     };
     let (b, _) = fit_with_texts(segs, texts, size, |_, _| 1000.0 / scale as f64);
     (scale, b)
-}
-
-/// The scale at which `cut_sheet_dxf` would put the lines on the sheet (to size the texts beforehand).
-pub fn sheet_scale(segs: &[(String, [f64; 4])], tb: &crate::pdf::TitleBlock) -> u32 {
-    let (sw, sh) = crate::pdf::paper_mm(&tb.paper);
-    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-    for (_, p) in segs {
-        x0 = x0.min(p[0]).min(p[2]);
-        y0 = y0.min(p[1]).min(p[3]);
-        x1 = x1.max(p[0]).max(p[2]);
-        y1 = y1.max(p[1]).max(p[3]);
-    }
-    fit_scale(tb, (x1 - x0).max(0.01), (y1 - y0).max(0.01), sw - 30.0, sh - 20.0 - 48.0 - 10.0)
 }
 
 /// like `cut_sheet_dxf`, plus the plan texts (labels, dimensions, grids, levels) moved onto the sheet (height in paper mm).

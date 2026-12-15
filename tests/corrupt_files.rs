@@ -1,5 +1,5 @@
 //! Robustness: truncated files or files with damaged bytes must never stop the app (panic).
-//! Formats: IFC, DXF, OBJ, PLY, FBX, STL, .bimc, LAS, E57 and glTF (.glb).
+//! Formats: IFC, DXF, OBJ, PLY, FBX, STL, .bimc, LAS, E57, glTF (.glb) and Navisworks NWD (when Navisworks is installed).
 //! For every test file: cuts at several lengths and copies with changed bytes
 //! (deterministic generator, the same variants on every run). Error = ok; panic = bug.
 use bimrust::*;
@@ -191,6 +191,12 @@ fn corrupt_files_never_panic() {
     inputs.push(("generated.las".into(), las_sample(), "las".into()));
     inputs.push(("generated.glb".into(), glb_sample(), "glb".into()));
     inputs.push(("generated.e57".into(), e57_sample(), "e57".into()));
+    // Navisworks: a sample that comes with Navisworks (Autodesk's file, read in place, not kept in the repo), or MB_NWD
+    let nwd = std::env::var("MB_NWD").unwrap_or_else(|_| r"C:\Program Files\Autodesk\Navisworks Manage 2025\Samples\gatehouse\gatehouse_pub.nwd".into());
+    match std::fs::read(&nwd) {
+        Ok(d) => inputs.push((nwd.clone(), d, "nwd".into())),
+        Err(_) => eprintln!("no Navisworks sample ({nwd}): the NWD reader is not tested here"),
+    }
     for (fi, (f, data, ext)) in inputs.iter().enumerate() {
         for (name, bytes) in variants(data, 0x9E37_79B9_7F4A_7C15 ^ fi as u64) {
             let p = dir.join(format!("{fi}_{name}.{ext}"));
@@ -206,6 +212,13 @@ fn corrupt_files_never_panic() {
                 }
                 if path.ends_with(".e57") {
                     let _ = e57::read(&path, &|_, _| {});
+                    return;
+                }
+                // the reader itself: load_any would try the installed Navisworks after an error
+                if path.ends_with(".nwd") {
+                    if let Ok(raw) = nwd::load(&path, Some(1_000_000), &|_, _| {}) {
+                        let _ = build_model(raw, &path, glam::DVec3::ZERO);
+                    }
                     return;
                 }
                 let raw = if path.ends_with(".bimc") { bimc::read(&path) } else { load_any(&path, &|_, _| {}, None) };

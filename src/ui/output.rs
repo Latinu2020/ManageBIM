@@ -745,14 +745,7 @@ impl App {
                 let pt = |x: f64, y: f64| egui::pos2(c.x + ((x - cx) as f32) * sc, c.y - ((y - cy) as f32) * sc);
                 let clip = painter.with_clip_rect(draw_area.expand(4.0));
                 // the order: fine (hatch, grids) -> hidden -> visible -> the thick cut outline
-                let rank = |l: &str| match l.to_ascii_uppercase().as_str() {
-                    // point cloud dots: under everything else
-                    "CLOUD" => 0,
-                    "HATCH" | "GRIDS" | "LEVELS" | "LEVEL_MARKS" | "DIMS" => 0,
-                    "HIDDEN" | "BEHIND" => 1,
-                    "VISIBLE" => 2,
-                    _ => 3,
-                };
+                let rank = crate::app::layer_rank;
                 let mut order: Vec<usize> = (0..segs.len()).collect();
                 order.sort_by_key(|&i| rank(&segs[i].0));
                 let thick = (1.7 * self.prev_zoom.sqrt()).clamp(1.2, 3.0);
@@ -1015,14 +1008,7 @@ impl App {
                         clip.text(egui::pos2((p.x + q.x) * 0.5, p.y - 3.0), Align2::CENTER_BOTTOM, format!("{:.2} m", b[0] - a[2]), FontId::proportional(11.0), blue);
                     }
                 }
-                let rank = |l: &str| match l.to_ascii_uppercase().as_str() {
-                    // point cloud dots: under everything else
-                    "CLOUD" => 0,
-                    "HATCH" | "GRIDS" | "LEVELS" | "LEVEL_MARKS" | "DIMS" => 0,
-                    "HIDDEN" | "BEHIND" => 1,
-                    "VISIBLE" => 2,
-                    _ => 3,
-                };
+                let rank = crate::app::layer_rank;
                 let mut order: Vec<usize> = (0..sheet.segs.len()).collect();
                 order.sort_by_key(|&i| rank(&sheet.segs[i].0));
                 let thick = (1.5 * zoom.sqrt()).clamp(1.1, 3.0);

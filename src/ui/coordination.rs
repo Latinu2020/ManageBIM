@@ -986,12 +986,7 @@ Move it with the top blue arrow of the cube in 3D.");
                         FontId::proportional(13.0), Color32::from_rgb(90, 90, 90));
                 } else {
                     let clip = pnt.with_clip_rect(draw_area.expand(2.0));
-                    let rank = |l: &str| match l.to_ascii_uppercase().as_str() {
-                        "HATCH" | "GRIDS" | "LEVELS" | "LEVEL_MARKS" | "DIMS" => 0,
-                        "HIDDEN" | "BEHIND" => 1,
-                        "VISIBLE" => 2,
-                        _ => 3,
-                    };
+                    let rank = crate::app::layer_rank;
                     let mut order: Vec<usize> = (0..segs.len()).collect();
                     order.sort_by_key(|&i| rank(&segs[i].0));
                     let thick = (1.7 * z.sqrt()).clamp(1.2, 3.0);

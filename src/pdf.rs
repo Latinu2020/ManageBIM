@@ -275,12 +275,7 @@ pub fn section_sheet(segs: &[(String, [f64; 4])], texts: &[crate::app::CadText],
         // line weights as in technical drawing (ISO 128, Inventor style): the cut outline thick, the visible edges
         // medium, the hidden ones thin and dashed, hatch / dimensions / grids fine.
         // The order: first the fine lines, at the end the thick outlines (they stay on top).
-        let rank = |l: &str| match l.to_ascii_uppercase().as_str() {
-            "HATCH" | "GRIDS" | "LEVELS" | "LEVEL_MARKS" | "DIMS" => 0,
-            "HIDDEN" | "BEHIND" => 1,
-            "VISIBLE" => 2,
-            _ => 3,
-        };
+        let rank = crate::app::layer_rank;
         let mut order: Vec<usize> = (0..segs.len()).collect();
         order.sort_by_key(|&i| rank(&segs[i].0));
         // rounded caps and joins: the thick lines join cleanly
