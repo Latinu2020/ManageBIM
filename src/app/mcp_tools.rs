@@ -194,7 +194,7 @@ impl App {
                     let Some((m, e)) = self.elem(*id) else { continue };
                     let mut groups: std::collections::BTreeMap<&str, serde_json::Map<String, Value>> = Default::default();
                     for p in &e.props {
-                        groups.entry(if p.group.is_empty() { "General" } else { p.group.as_str() }).or_default().insert(p.name.clone(), Value::String(p.value.clone()));
+                        groups.entry(if p.group.is_empty() { "General" } else { &*p.group }).or_default().insert(p.name.to_string(), Value::String(p.value.clone()));
                     }
                     let size = e.aabb.max - e.aabb.min;
                     out.push(json!({

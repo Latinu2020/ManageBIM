@@ -51,7 +51,7 @@ impl Index {
                     if p.value.trim().is_empty() {
                         continue;
                     }
-                    let k = (p.group.clone(), p.name.clone());
+                    let k = (p.group.to_string(), p.name.to_string());
                     *ix.props.entry(k.clone()).or_default().entry(p.value.clone()).or_default() += 1;
                     seen.push(k);
                 }
@@ -138,7 +138,7 @@ pub fn common_props(models: &[Option<Arc<Model>>], ids: &[ElemId], ix: &Index) -
         }
     }
     for p in &e0.props {
-        cand.push(((p.group.clone(), p.name.clone()), p.value.clone()));
+        cand.push(((p.group.to_string(), p.name.to_string()), p.value.clone()));
     }
     let mut out = Vec::new();
     for (k, v) in cand {
@@ -274,7 +274,7 @@ mod tests {
             ifc_type: ty.into(),
             guid: format!("g-{name}"),
             storey: level.into(),
-            props: props.iter().map(|(g, n, v)| Prop { group: g.to_string(), name: n.to_string(), value: v.to_string() }).collect(),
+            props: props.iter().map(|(g, n, v)| Prop { group: crate::model::shared_text(g), name: crate::model::shared_text(n), value: v.to_string() }).collect(),
             tris: vec![t],
             colors: vec![[200, 200, 200, 255]],
             default_hidden: false,

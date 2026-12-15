@@ -99,7 +99,7 @@ pub fn html_full(items: &[(&Model, &Element)], title: &str, date: &str, views: &
                 ids.extend_from_slice(&(k as u32).to_le_bytes());
             }
         }
-        let props: Vec<[&str; 3]> = e.props.iter().map(|p| [p.group.as_str(), p.name.as_str(), p.value.as_str()]).collect();
+        let props: Vec<[&str; 3]> = e.props.iter().map(|p| [&*p.group, &*p.name, p.value.as_str()]).collect();
         // 1 = a zone (coordination object, headroom, egress): it stays transparent, also when X-ray fades the rest
         let zone = (m.path == crate::coord_objects::COORD_PATH || m.path == crate::app::ZONE_PATH) as u8;
         elems.push(serde_json::json!([e.name, e.ifc_type, e.guid, e.storey, mi, props, zone]));

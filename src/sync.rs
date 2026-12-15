@@ -99,13 +99,13 @@ pub fn ids_of(e: &Element) -> Vec<String> {
         }
     }
     for p in &e.props {
-        if matches!(p.name.as_str(), "UniqueId" | "Unique Id" | "IfcGUID" | "IfcGuid" | "Ifc GUID" | "IFC GUID" | "GlobalId" | "IfcGlobalId" | "Instance GUID" | "Instance Guid" | "GUID") {
+        if matches!(&*p.name, "UniqueId" | "Unique Id" | "IfcGUID" | "IfcGuid" | "Ifc GUID" | "IFC GUID" | "GlobalId" | "IfcGlobalId" | "Instance GUID" | "Instance Guid" | "GUID") {
             push(&p.value);
         }
     }
     // Revit models in Navisworks (NWC): no GUID at all, only the Revit element id of its source
     // file ("Element ID / Value" + "Item / Source File") - the key both add-ins also build
-    let prop = |g: &str, n: &str| e.props.iter().find(|p| p.group == g && p.name == n).map(|p| p.value.trim().to_string()).filter(|v| !v.is_empty());
+    let prop = |g: &str, n: &str| e.props.iter().find(|p| *p.group == *g && *p.name == *n).map(|p| p.value.trim().to_string()).filter(|v| !v.is_empty());
     if let Some(id) = prop("Element ID", "Value") {
         let k = element_key(&prop("Item", "Source File").unwrap_or_default(), &id);
         if !v.contains(&k) {

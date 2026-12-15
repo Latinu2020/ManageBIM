@@ -84,7 +84,7 @@ fn profiler_by_range_and_select() {
     assert_eq!(pf.profile.unwrap(), app.profile);
 
     app.rebuild_colors();
-    let unmatched = app.models[0].as_ref().unwrap().elements.iter().position(|e| !e.props.iter().any(|p| p.name == "Level elevation"));
+    let unmatched = app.models[0].as_ref().unwrap().elements.iter().position(|e| !e.props.iter().any(|p| &*p.name == "Level elevation"));
     if let Some(i) = unmatched {
         assert_eq!(app.looks[&0][i].col, Some(GHOST));
     }

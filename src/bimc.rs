@@ -392,7 +392,7 @@ fn read_element(r: &mut R, strs: &[String], lim: usize, verts: &mut Vec<DVec3>) 
     let np = r.n(lim)?;
     let mut props = Vec::with_capacity(np);
     for _ in 0..np {
-        props.push(Prop { group: s(r.u()?)?, name: s(r.u()?)?, value: s(r.u()?)? });
+        props.push(Prop { group: crate::model::shared_text(&s(r.u()?)?), name: crate::model::shared_text(&s(r.u()?)?), value: s(r.u()?)? });
     }
     let nv = r.n(lim)?;
     let nt = r.n(lim)?;
@@ -436,7 +436,7 @@ fn read_element_v3(r: &mut R, strs: &[String], lim: usize, shared: &mut Vec<(Vec
     let np = r.n(lim)?;
     let mut props = Vec::with_capacity(np);
     for _ in 0..np {
-        props.push(Prop { group: s(r.u()?)?, name: s(r.u()?)?, value: s(r.u()?)? });
+        props.push(Prop { group: crate::model::shared_text(&s(r.u()?)?), name: crate::model::shared_text(&s(r.u()?)?), value: s(r.u()?)? });
     }
     let tag = r.u()?;
     let to_tris = |v: &[[i64; 3]], idx: &[u32], d: [i64; 3]| -> Result<Vec<[DVec3; 3]>, String> {

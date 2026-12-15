@@ -769,14 +769,14 @@ impl App {
             ("IFC Type".into(), e.ifc_type.clone()),
             ("Level".into(), e.storey.clone()),
         ]));
-        let user_g: HashSet<(String, String)> = self.user_params.iter().map(|p| (p.group.clone(), p.name.to_lowercase())).collect();
+        let user_g: HashSet<(String, String)> = self.user_params.iter().map(|p| (p.group.to_string(), p.name.to_lowercase())).collect();
         for p in &e.props {
-            if p.group == USER_GROUP || user_g.contains(&(p.group.clone(), p.name.to_lowercase())) {
+            if &*p.group == USER_GROUP || user_g.contains(&(p.group.to_string(), p.name.to_lowercase())) {
                 continue;
             }
-            match groups.iter_mut().find(|g| g.0 == p.group) {
-                Some(g) => g.1.push((p.name.clone(), p.value.clone())),
-                None => groups.push((p.group.clone(), vec![(p.name.clone(), p.value.clone())])),
+            match groups.iter_mut().find(|g| *g.0 == *p.group) {
+                Some(g) => g.1.push((p.name.to_string(), p.value.clone())),
+                None => groups.push((p.group.to_string(), vec![(p.name.to_string(), p.value.clone())])),
             }
         }
         let bb = e.aabb;

@@ -101,7 +101,7 @@ impl App {
                     ("GlobalId".to_string(), e.guid.clone()),
                 ];
                 for p in &e.props {
-                    props.push((p.name.clone(), p.value.clone()));
+                    props.push((p.name.to_string(), p.value.clone()));
                     props.push((format!("{}|{}", p.group, p.name), p.value.clone()));
                 }
                 elements.push((idx, props));

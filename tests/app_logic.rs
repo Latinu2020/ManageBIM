@@ -292,7 +292,7 @@ fn prop_index_and_multi_type_sets() {
     println!("categories: {:?}", idx.cats.iter().map(|c| format!("{} ({})", c.0, c.1.len())).collect::<Vec<_>>());
     println!("IFC types: {:?}", types.values);
     // every property of every element is in the index (no limit)
-    let total_props: std::collections::HashSet<(String, String)> = app.models.iter().flatten().flat_map(|m| m.elements.iter().flat_map(|e| e.props.iter().map(|p| (p.group.clone(), p.name.clone())))).collect();
+    let total_props: std::collections::HashSet<(String, String)> = app.models.iter().flatten().flat_map(|m| m.elements.iter().flat_map(|e| e.props.iter().map(|p| (p.group.to_string(), p.name.to_string())))).collect();
     let indexed: usize = idx.cats.iter().filter(|c| c.0 != ITEM_CAT).map(|c| c.1.len()).sum();
     assert_eq!(indexed, total_props.len());
     // Navisworks article example: columns OR windows, from all models; plus ducts from the MEP model
@@ -393,12 +393,12 @@ fn materials_rules() {
     app.refresh_caches();
     app.auto_materials();
     let walls = app.find(&[SearchRule::new(ITEM_CAT, "IFC Type", SearchOp::Equals, "IfcWall", false)]);
-    let plaster = app.materials.iter().position(|m| m.name == "Plaster white").unwrap() as u16;
+    let plaster = app.materials.iter().position(|m| &*m.name == "Plaster white").unwrap() as u16;
     assert_eq!(app.material_map().get(&walls[0]), Some(&plaster));
     // a later rule on a set wins and stays dynamic
     app.sets.push(SelSet { name: "W".into(), kind: SetKind::Search(vec![SearchRule::new(ITEM_CAT, "IFC Type", SearchOp::Equals, "IfcWall", false)]) });
     app.assign_material(MatTarget::Set("W".into()), "Brick red");
-    let brick = app.materials.iter().position(|m| m.name == "Brick red").unwrap() as u16;
+    let brick = app.materials.iter().position(|m| &*m.name == "Brick red").unwrap() as u16;
     assert_eq!(app.material_map().get(&walls[3]), Some(&brick));
     let pf = serde_json::to_string(&app.project_file()).unwrap();
     assert!(pf.contains("Brick red"));
@@ -449,7 +449,7 @@ fn undo_covers_model_changes() {
     app.history_tick(false);
     app.overrides.insert(id, [255, 0, 0, 255]);
     app.history_tick(false);
-    let has = |a: &App| a.elem(id).map(|(_, e)| e.props.iter().any(|p| p.name == "FireRating" && p.value == "EI60")).unwrap_or(false);
+    let has = |a: &App| a.elem(id).map(|(_, e)| e.props.iter().any(|p| &*p.name == "FireRating" && p.value == "EI60")).unwrap_or(false);
     assert!(has(&app) && app.overrides.contains_key(&id));
     app.undo_view();
     assert!(!app.overrides.contains_key(&id), "colour undone");

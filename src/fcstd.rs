@@ -163,7 +163,7 @@ pub fn load_fcstd(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, 
         let (mut tris, mut colors) = (Vec::new(), Vec::new());
         let mut solids = 0usize;
         for e in m.elements {
-            solids += e.props.iter().find(|p| p.name == "Solids").and_then(|p| p.value.parse::<usize>().ok()).unwrap_or(0);
+            solids += e.props.iter().find(|p| &*p.name == "Solids").and_then(|p| p.value.parse::<usize>().ok()).unwrap_or(0);
             let c = o.color.map(|(c, t)| [c[0], c[1], c[2], ((1.0 - t) * 255.0).round() as u8]);
             colors.extend(e.colors.iter().map(|x| c.unwrap_or(*x)));
             tris.extend(e.tris);

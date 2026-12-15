@@ -116,7 +116,7 @@ fn el<'a>(m: &'a RawModel, handle: &str) -> &'a RawElement {
 }
 
 fn prop<'a>(e: &'a RawElement, name: &str) -> Option<&'a str> {
-    e.props.iter().find(|p| p.name == name).map(|p| p.value.as_str())
+    e.props.iter().find(|p| p.name == name.into()).map(|p| p.value.as_str())
 }
 
 #[test]
@@ -282,7 +282,7 @@ fn sample_project_plant3d() {
         let p = dir.join(file);
         assert!(p.is_file() && occt::BUILT_WITH_OCCT, "{} or OpenCascade missing", p.display());
         let m = formats::convert_dwg_native(&p.to_string_lossy(), &|_, _| {}, None).unwrap_or_else(|e| panic!("{file}: {e}"));
-        let n = m.elements.iter().filter(|e| e.props.iter().any(|q| q.name == "Entity" && q.value.starts_with("ACPP"))).count();
+        let n = m.elements.iter().filter(|e| e.props.iter().any(|q| &*q.name == "Entity" && q.value.starts_with("ACPP"))).count();
         assert!(n >= min_objects, "{file}: {n} Plant 3D elements");
         for c in classes {
             assert!(m.elements.iter().any(|e| e.ifc_type == *c && !e.tris.is_empty()), "{file}: no {c}");
@@ -294,7 +294,7 @@ fn sample_project_plant3d() {
         let p = dir.join(file);
         assert!(p.is_file() && occt::BUILT_WITH_OCCT, "{} or OpenCascade missing", p.display());
         let m = formats::convert_dwg_native(&p.to_string_lossy(), &|_, _| {}, None).unwrap_or_else(|e| panic!("{file}: {e}"));
-        let n = m.elements.iter().filter(|e| e.props.iter().any(|q| q.name == "Entity" && q.value.starts_with("ACPP"))).count();
+        let n = m.elements.iter().filter(|e| e.props.iter().any(|q| &*q.name == "Entity" && q.value.starts_with("ACPP"))).count();
         assert!(n >= min_objects, "{file}: {n} Plant 3D elements");
         assert!(m.warnings.iter().any(|w| w.contains("recovery mode")), "{file}: {:?}", m.warnings);
     }
@@ -382,7 +382,7 @@ fn plant3d_project_database_properties() {
     assert_eq!(std::fs::metadata(&db).unwrap().modified().unwrap(), modified, "the project database is only read");
     assert!(m.info.iter().any(|(k, v)| k == "Plant 3D project" && v.ends_with("properties for 2 of 3 objects")), "{:?}", m.info);
 
-    let g = |e: &RawElement, group: &str, name: &str| e.props.iter().find(|p| p.group == group && p.name == name).map(|p| p.value.clone());
+    let g = |e: &RawElement, group: &str, name: &str| e.props.iter().find(|p| p.group == group.into() && p.name == name.into()).map(|p| p.value.clone());
     let v = el(&m, &h_valve);
     assert_eq!(v.name, "Pipe Inline Asset V-101", "the Tag names the element");
     assert_eq!(g(v, "Plant 3D", "Class").as_deref(), Some("Valve"));
@@ -407,7 +407,7 @@ fn plant3d_project_database_properties() {
     assert_eq!(g(p, "Plant 3D", "Length").as_deref(), Some("812.5"));
     assert_eq!(g(p, "Plant 3D", "Service").as_deref(), Some("FO"));
     let o = el(&m, &h_other);
-    assert!(!o.props.iter().any(|p| p.group.starts_with("Plant 3D") && p.name == "Class"), "rows of another drawing are not used");
+    assert!(!o.props.iter().any(|p| p.group.starts_with("Plant 3D") && &*p.name == "Class"), "rows of another drawing are not used");
 
     // the same drawing sent from Plant 3D via the add-in (.bimc): guid "acad:<handle>", info "Drawing" = the path
     // of the DWG; the add-in already sent Class, the app fills in the rest from Piping.dcf, without duplicates
@@ -426,7 +426,7 @@ fn plant3d_project_database_properties() {
     let sv = &sent.elements[0];
     assert_eq!(g(sv, "Plant 3D", "Spec").as_deref(), Some("CS150"));
     assert_eq!(g(sv, "Plant 3D", "Line Number").as_deref(), Some("1002"));
-    assert_eq!(sv.props.iter().filter(|p| p.name == "Class").count(), 1, "Class sent by the add-in is not duplicated");
+    assert_eq!(sv.props.iter().filter(|p| &*p.name == "Class").count(), 1, "Class sent by the add-in is not duplicated");
     assert_eq!(g(&sent.elements[1], "Plant 3D", "Service").as_deref(), Some("FO"));
     let _ = std::fs::remove_dir_all(&root);
 }

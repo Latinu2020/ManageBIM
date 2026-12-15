@@ -343,7 +343,7 @@ fn dwg_box_and_cylinder_sat() {
     assert_box(b, [0.0, 0.0, 0.0], [100.0, 50.0, 20.0], 100_000.0, 1e-6);
     // the entity color (ACI 1 = red) and the properties
     assert!(b.colors.iter().all(|c| c[0] > 200 && c[1] < 80), "entity colour: {:?}", b.colors.first());
-    assert!(b.props.iter().any(|p| p.name == "Faces" && p.value == "6"));
+    assert!(b.props.iter().any(|p| &*p.name == "Faces" && p.value == "6"));
     assert!(!b.guid.is_empty());
 
     let c = solid(&m, "Pipes");

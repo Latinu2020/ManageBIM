@@ -20,7 +20,7 @@ fn load(f: &str) -> Option<RawModel> {
 fn prop<'a>(e: &'a RawElement, group: &str, name: &str) -> Option<&'a str> {
     e.props
         .iter()
-        .find(|p| p.group == group && p.name == name)
+        .find(|p| p.group == group.into() && p.name == name.into())
         .map(|p| p.value.as_str())
 }
 

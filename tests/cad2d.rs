@@ -194,8 +194,8 @@ fn layers_colours_and_visibility() {
         doc.add_entity(EntityType::Line(l)).unwrap();
     }
     let d = dwg(&doc, "layers.dwg");
-    let red = d.layers.iter().position(|l| l.name == "RED").unwrap();
-    let off = d.layers.iter().position(|l| l.name == "OFF").unwrap();
+    let red = d.layers.iter().position(|l| &*l.name == "RED").unwrap();
+    let off = d.layers.iter().position(|l| &*l.name == "OFF").unwrap();
     assert_eq!(d.layers[red].rgb, [255, 0, 0], "ACI 1 is red");
     assert!(
         d.layers[red].on && !d.layers[off].on,
@@ -415,7 +415,7 @@ fn a_drawing_comes_into_the_3d_model_with_its_lines_texts_and_properties() {
     let has = |g: &str, n: &str, v: &str| {
         props
             .iter()
-            .any(|p| p.group == g && p.name == n && p.value == v)
+            .any(|p| p.group == g.into() && p.name == n.into() && p.value == v)
     };
     assert!(
         has("Element", "Layer", "WALLS")
@@ -441,7 +441,7 @@ fn a_drawing_comes_into_the_3d_model_with_its_lines_texts_and_properties() {
     assert!(raw.elements[tx.elem as usize]
         .props
         .iter()
-        .any(|p| p.name == "Value" && p.value == "Room 101"));
+        .any(|p| &*p.name == "Value" && p.value == "Room 101"));
     // the block: one element with the triangles of the 3D face and the line of the block
     let blocks: Vec<usize> = raw
         .elements

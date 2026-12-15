@@ -7,7 +7,7 @@ fn el(name: &str, ty: &str, props: &[(&str, &str, &str)]) -> Element {
         ifc_type: ty.into(),
         guid: format!("guid-{name}"),
         storey: "Level 1".into(),
-        props: props.iter().map(|(g, n, v)| Prop { group: g.to_string(), name: n.to_string(), value: v.to_string() }).collect(),
+        props: props.iter().map(|(g, n, v)| Prop { group: g.to_string().into(), name: n.to_string().into(), value: v.to_string() }).collect(),
         tri_start: 0,
         tri_count: 1,
         aabb: bimrust::model::Aabb::EMPTY,
@@ -684,7 +684,7 @@ fn navisworks_xml_keeps_viewpoint_folders() {
 fn ifc_openings_are_cut_from_walls() {
     let raw = bimrust::load_any("tests/data/wall_opening.ifc", &|_, _| {}, None).unwrap();
     let m = bimrust::build_model(raw, "tests/data/wall_opening.ifc", glam::DVec3::ZERO);
-    let wall = m.elements.iter().find(|e| e.name == "Wall 1").expect("wall");
+    let wall = m.elements.iter().find(|e| &*e.name == "Wall 1").expect("wall");
     let o = m.aabb.min; // the model is recentred: coordinates relative to the origin
     let _ = o;
     // no wall triangle passes through the inside of the opening (x 1.9..3.1, z 0.9..2.3, in relative local coordinates)
@@ -706,8 +706,8 @@ fn ifc_openings_are_cut_from_walls() {
 fn ifc_systems_classifications_and_georeference() {
     let raw = bimrust::load_any("tests/data/wall_opening.ifc", &|_, _| {}, None).unwrap();
     let m = bimrust::build_model(raw, "tests/data/wall_opening.ifc", glam::DVec3::ZERO);
-    let wall = m.elements.iter().find(|e| e.name == "Wall 1").unwrap();
-    let prop = |g: &str, n: &str| wall.props.iter().find(|p| p.group == g && p.name == n).map(|p| p.value.clone());
+    let wall = m.elements.iter().find(|e| &*e.name == "Wall 1").unwrap();
+    let prop = |g: &str, n: &str| wall.props.iter().find(|p| p.group == g.into() && p.name == n.into()).map(|p| p.value.clone());
     assert_eq!(prop("Systems", "System").as_deref(), Some("Supply Air 1"));
     assert_eq!(prop("Classification", "Uniclass 2015").as_deref(), Some("EF_25_10"));
     assert!(m.info.iter().any(|(k, v)| k == "Georeference" && v.contains("E 500000.000") && v.contains("EPSG:3844")));
@@ -879,14 +879,14 @@ fn user_params_apply_replace_and_remove() {
     let k0 = user_key(&m.elements[0], 0);
     let p = |name: &str, value: &str| UserParam { model: "wall.ifc".into(), key: k0.clone(), name: name.into(), value: value.into(), group: "User".into() };
     apply_user_params(&mut m, &[p("Status", "Approved"), p("Zone", "Z1"), UserParam { model: "other.ifc".into(), ..p("Status", "x") }]);
-    let user: Vec<(String, String)> = m.elements[0].props.iter().filter(|q| q.group == "User").map(|q| (q.name.clone(), q.value.clone())).collect();
+    let user: Vec<(String, String)> = m.elements[0].props.iter().filter(|q| &*q.group == "User").map(|q| (q.name.to_string(), q.value.clone())).collect();
     assert_eq!(user, vec![("Status".to_string(), "Approved".to_string()), ("Zone".to_string(), "Z1".to_string())]);
-    assert!(m.elements.iter().skip(1).all(|e| e.props.iter().all(|q| q.group != "User")));
+    assert!(m.elements.iter().skip(1).all(|e| e.props.iter().all(|q| &*q.group != "User")));
     // the second application rebuilds the group (does not duplicate it), an empty list deletes it
     apply_user_params(&mut m, &[p("Status", "Rejected")]);
-    assert_eq!(m.elements[0].props.iter().filter(|q| q.group == "User").count(), 1);
+    assert_eq!(m.elements[0].props.iter().filter(|q| &*q.group == "User").count(), 1);
     apply_user_params(&mut m, &[]);
-    assert!(m.elements[0].props.iter().all(|q| q.group != "User"));
+    assert!(m.elements[0].props.iter().all(|q| &*q.group != "User"));
 }
 
 /// Overriding an existing IFC property (e.g. Pset_WallCommon.FireRating) touches only
@@ -906,7 +906,7 @@ fn user_override_keeps_and_restores_originals() {
         e.props.push(Prop { group: "Pset_WallCommon".into(), name: "FireRating".into(), value: format!("REI {}", 60 + 30 * i) });
     }
     let k0 = user_key(&m.elements[0], 0);
-    let fr = |m: &bimrust::model::Model, i: usize| m.elements[i].props.iter().filter(|p| p.group == "Pset_WallCommon" && p.name == "FireRating").map(|p| p.value.clone()).collect::<Vec<_>>();
+    let fr = |m: &bimrust::model::Model, i: usize| m.elements[i].props.iter().filter(|p| &*p.group == "Pset_WallCommon" && &*p.name == "FireRating").map(|p| p.value.clone()).collect::<Vec<_>>();
     let mut sh = UserShadow::default();
     let prev_of = |sh: &UserShadow| sh.applied.iter().map(|k| (k.1.clone(), k.2.clone(), k.3.clone())).collect::<std::collections::HashSet<_>>();
     let over = vec![UserParam { model: "wall.ifc".into(), key: k0.clone(), name: "FireRating".into(), value: "REI 120".into(), group: "Pset_WallCommon".into() }];

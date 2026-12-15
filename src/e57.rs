@@ -383,7 +383,7 @@ fn parse_source(src: Box<dyn Source>, progress: &dyn Fn(f32, &str)) -> Result<(R
     let f = File { data: src, page };
     let xml = String::from_utf8_lossy(&f.read(xml_off, xml_len)?).into_owned();
     let root = parse_xml(&xml)?;
-    let scans_xml: Vec<&Node> = root.kid("data3D").map(|d| d.kids.iter().filter(|k| k.name == "vectorChild").collect()).unwrap_or_default();
+    let scans_xml: Vec<&Node> = root.kid("data3D").map(|d| d.kids.iter().filter(|k| &*k.name == "vectorChild").collect()).unwrap_or_default();
     if scans_xml.is_empty() {
         return Err("E57: the file has no 3D scans (data3D is empty).".into());
     }
@@ -515,7 +515,7 @@ fn parse_source(src: Box<dyn Source>, progress: &dyn Fn(f32, &str)) -> Result<(R
     // E57 has no classification: automatic classification, each scan split into classes
     if cloud.pos.len() > 1000 && std::env::var_os("MB_NOAUTOCLASS").is_none() {
         progress(0.9, "Classifying points (ground / vegetation / buildings)");
-        let has_rgb = raw.elements.iter().any(|e| e.props.iter().any(|p| p.name == "Colour" && p.value == "RGB"));
+        let has_rgb = raw.elements.iter().any(|e| e.props.iter().any(|p| &*p.name == "Colour" && p.value == "RGB"));
         classify_scans(&mut raw, &mut cloud, has_rgb);
     }
     progress(0.95, "Point cloud read");
@@ -550,7 +550,7 @@ fn classify_scans(raw: &mut RawModel, cloud: &mut RawCloud, has_rgb: bool) {
             }
             *counts.entry(c).or_default() += e - s;
             let mut props = scan.map(|x| x.props.clone()).unwrap_or_default();
-            props.retain(|p| p.name != "Points");
+            props.retain(|p| &*p.name != "Points");
             props.insert(0, Prop { group: "Point cloud".into(), name: "Points".into(), value: (e - s).to_string() });
             props.insert(0, Prop { group: "Point cloud".into(), name: "Classification".into(), value: format!("{c} - {}", asprs_class(c)) });
             props.push(Prop { group: "Point cloud".into(), name: "Classification source".into(), value: "automatic (ManageBIM: ground surface + height + colour)".into() });
@@ -1348,7 +1348,7 @@ mod las_tests {
         assert_eq!(m.elements.len(), 7);
         assert_eq!(c.scans.len(), 7);
         assert_eq!(m.elements[2].name, "Ground");
-        assert!(m.elements[2].props.iter().any(|p| p.name == "Intensity min / mean / max"));
+        assert!(m.elements[2].props.iter().any(|p| &*p.name == "Intensity min / mean / max"));
         assert_eq!(c.scans.iter().map(|s| s.2).sum::<u32>(), n);
 
         // the file reader streams the points in blocks: the same cloud as from memory, for the LAZ and the plain LAS

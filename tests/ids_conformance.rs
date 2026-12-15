@@ -38,8 +38,8 @@ fn element(name: &str, ty: &str, level: &str, x: f64, props: &[(&str, &str, &str
         props: props
             .iter()
             .map(|(g, n, v)| Prop {
-                group: g.to_string(),
-                name: n.to_string(),
+                group: g.to_string().into(),
+                name: n.to_string().into(),
                 value: v.to_string(),
             })
             .collect(),
@@ -430,8 +430,8 @@ fn the_applicability_combines_with_and() {
     assert_eq!(checked, 1, "W1 only");
     // a boolean is TRUE however the model writes it
     let mut m = model();
-    for e in m.elements.iter_mut().filter(|e| e.name == "W2") {
-        for p in e.props.iter_mut().filter(|p| p.name == "IsExternal") {
+    for e in m.elements.iter_mut().filter(|e| &*e.name == "W2") {
+        for p in e.props.iter_mut().filter(|p| &*p.name == "IsExternal") {
             p.value = "No".into();
         }
     }

@@ -287,7 +287,7 @@ impl App {
         if self.wf_scan.as_ref().is_some_and(|s| s.key == key) {
             return;
         }
-        let mut scan = crate::workflow::scan_elements(self.loaded_models().filter(|(_, m)| m.cloud.is_none()).flat_map(|(_, m)| m.elements.iter()).map(|e| (e.ifc_type.as_str(), e.storey.as_str(), e.props.iter().map(|p| (p.name.as_str(), p.value.as_str())).collect())));
+        let mut scan = crate::workflow::scan_elements(self.loaded_models().filter(|(_, m)| m.cloud.is_none()).flat_map(|(_, m)| m.elements.iter()).map(|e| (e.ifc_type.as_str(), e.storey.as_str(), e.props.iter().map(|p| (&*p.name, p.value.as_str())).collect())));
         scan.key = key;
         self.wf_scan = Some(scan);
     }

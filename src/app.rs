@@ -3020,7 +3020,7 @@ pub fn apply_user_params(m: &mut Model, params: &[UserParam]) {
 pub fn apply_user_params_shadow(m: &mut Model, params: &[UserParam], prev: &HashSet<(String, String, String)>, sh: &mut UserShadow) {
     let model = m.name.clone();
     let mine: Vec<&UserParam> = params.iter().filter(|p| p.model == model).collect();
-    let had_user_tab = m.elements.iter().any(|e| e.props.iter().any(|p| p.group == USER_GROUP));
+    let had_user_tab = m.elements.iter().any(|e| e.props.iter().any(|p| &*p.group == USER_GROUP));
     if mine.is_empty() && prev.is_empty() && !had_user_tab {
         return;
     }
@@ -3032,19 +3032,19 @@ pub fn apply_user_params_shadow(m: &mut Model, params: &[UserParam], prev: &Hash
     for (i, e) in m.elements.iter_mut().enumerate() {
         let k = user_key(e, i);
         let here = by_key.get(k.as_str());
-        if here.is_none() && !prev_keys.contains(k.as_str()) && !e.props.iter().any(|p| p.group == USER_GROUP) {
+        if here.is_none() && !prev_keys.contains(k.as_str()) && !e.props.iter().any(|p| &*p.group == USER_GROUP) {
             continue;
         }
         // 1. the old user values out, the originals back
         let mut restored: Vec<crate::model::Prop> = Vec::new();
         e.props.retain(|p| {
             let nl = p.name.to_lowercase();
-            let mine_before = prev.contains(&(k.clone(), p.group.clone(), nl.clone()));
-            if p.group == USER_GROUP || mine_before {
+            let mine_before = prev.contains(&(k.clone(), p.group.to_string(), nl.clone()));
+            if &*p.group == USER_GROUP || mine_before {
                 if mine_before {
-                    if let Some((n, v)) = sh.orig.get(&(model.clone(), k.clone(), p.group.clone(), nl)) {
+                    if let Some((n, v)) = sh.orig.get(&(model.clone(), k.clone(), p.group.to_string(), nl)) {
                         if !restored.iter().any(|r| r.group == p.group && r.name.eq_ignore_ascii_case(n)) {
-                            restored.push(crate::model::Prop { group: p.group.clone(), name: n.clone(), value: v.clone() });
+                            restored.push(crate::model::Prop { group: p.group.clone(), name: n.clone().into(), value: v.clone() });
                         }
                     }
                 }
@@ -3059,12 +3059,12 @@ pub fn apply_user_params_shadow(m: &mut Model, params: &[UserParam], prev: &Hash
             for p in v {
                 let nl = p.name.to_lowercase();
                 let key = (model.clone(), k.clone(), p.group.clone(), nl.clone());
-                if let Some(pos) = e.props.iter().position(|q| q.group == p.group && q.name.to_lowercase() == nl) {
+                if let Some(pos) = e.props.iter().position(|q| *q.group == *p.group && q.name.to_lowercase() == nl) {
                     let q = e.props.remove(pos);
-                    sh.orig.entry(key.clone()).or_insert((q.name, q.value));
-                    e.props.retain(|q| !(q.group == p.group && q.name.to_lowercase() == nl));
+                    sh.orig.entry(key.clone()).or_insert((q.name.to_string(), q.value));
+                    e.props.retain(|q| !(*q.group == *p.group && q.name.to_lowercase() == nl));
                 }
-                e.props.push(crate::model::Prop { group: p.group.clone(), name: p.name.clone(), value: p.value.clone() });
+                e.props.push(crate::model::Prop { group: p.group.clone().into(), name: p.name.clone().into(), value: p.value.clone() });
                 sh.applied.insert(key);
             }
         }

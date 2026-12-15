@@ -80,8 +80,8 @@ impl App {
         for (_, m) in self.loaded_models() {
             for e in m.elements.iter().take(20000) {
                 for p in &e.props {
-                    if p.group != "Element" {
-                        s.insert(p.name.clone());
+                    if &*p.group != "Element" {
+                        s.insert(p.name.to_string());
                     }
                 }
             }

@@ -366,8 +366,8 @@ fn append_raw_properties(model: &mut crate::model::RawModel, db: &Path, dwg: &Pa
     let mut add = |el: &mut crate::model::RawElement, d: &PlantData| {
         for (g, vals) in &d.raw_groups {
             for (n, v) in vals {
-                if el.props.iter().any(|p| p.group == *g && p.name.eq_ignore_ascii_case(n)) { continue; }
-                el.props.push(crate::model::Prop { group: g.clone(), name: n.clone(), value: v.clone() });
+                if el.props.iter().any(|p| *p.group == **g && p.name.eq_ignore_ascii_case(n)) { continue; }
+                el.props.push(crate::model::Prop { group: g.clone().into(), name: n.clone().into(), value: v.clone() });
                 extra += 1;
             }
         }
@@ -378,7 +378,7 @@ fn append_raw_properties(model: &mut crate::model::RawModel, db: &Path, dwg: &Pa
             let Some(d) = all.get(&h) else { continue };
             add(el, d);
         } else {
-            if !el.props.iter().any(|p| p.name == "Entity" && p.value.to_ascii_uppercase().starts_with("ACPP")) { continue; }
+            if !el.props.iter().any(|p| &*p.name == "Entity" && p.value.to_ascii_uppercase().starts_with("ACPP")) { continue; }
             let Some(d) = all.get(&el.guid) else { continue };
             add(el, d);
         }
@@ -394,7 +394,7 @@ type DrawingData = (PathBuf, HashMap<String, PlantData>);
 fn sent_object(el: &crate::model::RawElement, main: &Path) -> Option<(String, PathBuf)> {
     let g = el.guid.strip_prefix("acad:")?;
     let Some((_, h)) = g.rsplit_once('/') else { return Some((g.to_ascii_uppercase(), main.to_path_buf())) };
-    let f = el.props.iter().find(|p| p.group == "Item" && p.name == "Drawing").map(|p| PathBuf::from(&p.value))?;
+    let f = el.props.iter().find(|p| &*p.group == "Item" && &*p.name == "Drawing").map(|p| PathBuf::from(&p.value))?;
     // a path relative to the main drawing
     let f = if f.is_absolute() { f } else { main.parent()?.join(f) };
     Some((h.to_ascii_uppercase(), f))
@@ -438,9 +438,9 @@ pub fn attach_sent(model: &mut crate::model::RawModel) -> Result<Option<(PathBuf
         for (g, vals) in &d.groups {
             for (n, v) in vals {
                 // the add-in writes the "Plant 3D" group with the internal names; the database gives the display names - we do not duplicate
-                let dup = el.props.iter().any(|p| p.name.eq_ignore_ascii_case(n) && (p.group == *g || p.group.starts_with("Plant 3D")));
+                let dup = el.props.iter().any(|p| p.name.eq_ignore_ascii_case(n) && (*p.group == **g || p.group.starts_with("Plant 3D")));
                 if !dup {
-                    el.props.push(crate::model::Prop { group: g.clone(), name: n.clone(), value: v.clone() });
+                    el.props.push(crate::model::Prop { group: g.clone().into(), name: n.clone().into(), value: v.clone() });
                 }
             }
         }
@@ -473,7 +473,7 @@ pub fn attach(model: &mut crate::model::RawModel, dwg: &Path) -> Result<Option<(
     let piping = ["Pipe", "Pipe Inline Asset", "Pipe Connector", "Pipe Support"];
     let (mut hit, mut total) = (0, 0);
     for el in model.elements.iter_mut() {
-        if !el.props.iter().any(|p| p.name == "Entity" && p.value.to_ascii_uppercase().starts_with("ACPP")) {
+        if !el.props.iter().any(|p| &*p.name == "Entity" && p.value.to_ascii_uppercase().starts_with("ACPP")) {
             continue;
         }
         total += 1;
@@ -481,7 +481,7 @@ pub fn attach(model: &mut crate::model::RawModel, dwg: &Path) -> Result<Option<(
         hit += 1;
         for (g, vals) in &d.groups {
             for (n, v) in vals {
-                el.props.push(crate::model::Prop { group: g.clone(), name: n.clone(), value: v.clone() });
+                el.props.push(crate::model::Prop { group: g.clone().into(), name: n.clone().into(), value: v.clone() });
             }
         }
         if let Some(t) = &d.tag {
@@ -492,7 +492,7 @@ pub fn attach(model: &mut crate::model::RawModel, dwg: &Path) -> Result<Option<(
         if let Some(l) = d.line.as_ref().filter(|_| piping.contains(&el.ifc_type.as_str())) {
             el.storey = format!("Line {l}");
         }
-        if let Some(p) = el.props.iter_mut().find(|p| p.group == "Element" && p.name == "Name") {
+        if let Some(p) = el.props.iter_mut().find(|p| &*p.group == "Element" && &*p.name == "Name") {
             p.value = el.name.clone();
         }
     }

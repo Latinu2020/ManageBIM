@@ -26,7 +26,7 @@ fn dxf_block_attributes_and_xdata() {
     let m = load("attribs.dxf");
     let b = m.elements.iter().find(|e| e.ifc_type == "Block").expect("block");
     assert_eq!(b.name, "PUMP P-101");
-    let has = |g: &str, n: &str, v: &str| b.props.iter().any(|p| p.group == g && p.name == n && p.value == v);
+    let has = |g: &str, n: &str, v: &str| b.props.iter().any(|p| p.group == g.into() && p.name == n.into() && p.value == v);
     assert!(has("Attributes", "TAG", "P-101"), "{:?}", b.props);
     assert!(has("Attributes", "MANUFACTURER", "Grundfos"));
     assert!(has("XData PUMPDATA", "Flow", "12 m3/h"));
@@ -57,11 +57,11 @@ fn ply_segments_and_properties() {
     assert_eq!(m.elements.len(), 2);
     let a = &m.elements[0];
     assert!(a.name.ends_with("segment 7"), "{}", a.name);
-    let has = |e: &model::RawElement, g: &str, n: &str, v: &str| e.props.iter().any(|p| p.group == g && p.name == n && p.value == v);
+    let has = |e: &model::RawElement, g: &str, n: &str, v: &str| e.props.iter().any(|p| p.group == g.into() && p.name == n.into() && p.value == v);
     assert!(has(a, "PLY", "segment", "7"), "{:?}", a.props);
     assert!(has(a, "PLY face", "confidence", "0.9500"));
     assert!(has(a, "PLY header", "author", "ManageBIM test"));
-    assert!(a.props.iter().any(|p| p.group == "PLY vertex" && p.name == "quality"));
+    assert!(a.props.iter().any(|p| &*p.group == "PLY vertex" && &*p.name == "quality"));
     assert_eq!(a.colors[0], [255, 0, 0, 255], "face colour wins");
     assert_eq!(m.elements[1].colors[0], [0, 0, 255, 255]);
 }
@@ -117,8 +117,8 @@ fn gltf_mesh_features_split_objects() {
     let names: Vec<&str> = m.elements.iter().map(|e| e.name.as_str()).collect();
     assert_eq!(names.len(), 2, "{names:?}");
     assert!(names.contains(&"Facade · Wall") && names.contains(&"Facade · Door"), "{names:?}");
-    let door = m.elements.iter().find(|e| e.name == "Facade · Door").unwrap();
-    assert!(door.props.iter().any(|p| p.group == "Part" && p.name == "name" && p.value == "Door"));
+    let door = m.elements.iter().find(|e| &*e.name == "Facade · Door").unwrap();
+    assert!(door.props.iter().any(|p| &*p.group == "Part" && &*p.name == "name" && p.value == "Door"));
 }
 /// 3MF: units, colours from basematerials, transformed components, metadata on the object and on the model.
 #[test]
@@ -153,10 +153,10 @@ fn threemf_objects_materials_components() {
     assert_eq!(tri.name, "Tri");
     assert!((size(tri).x - 1.0).abs() < 1e-9, "mm -> m");
     assert_eq!(tri.colors[0], [255, 0, 0, 255]);
-    assert!(tri.props.iter().any(|p| p.name == "Supplier" && p.value == "ACME"));
-    assert!(tri.props.iter().any(|p| p.name == "Title" && p.value == "Bracket set"));
+    assert!(tri.props.iter().any(|p| &*p.name == "Supplier" && p.value == "ACME"));
+    assert!(tri.props.iter().any(|p| &*p.name == "Title" && p.value == "Bracket set"));
     let asm = &m.elements[1];
-    assert!(asm.props.iter().any(|p| p.name == "Part number" && p.value == "AS-1"));
+    assert!(asm.props.iter().any(|p| &*p.name == "Part number" && p.value == "AS-1"));
     assert!((asm.tris[0][0].x - 5.0).abs() < 1e-9, "component transform");
 }
 #[test]
@@ -164,15 +164,15 @@ fn bimrust_obj_metadata() {
     let m = load("from_blender.obj");
     let w = &m.elements[0];
     assert_eq!(w.storey, "Level 1");
-    assert!(w.props.iter().any(|p| p.name == "FireRating" && p.value == "REI 90"));
+    assert!(w.props.iter().any(|p| &*p.name == "FireRating" && p.value == "REI 90"));
 }
 #[test]
 fn fbx_nodes_hierarchy_materials_units() {
     let m = load("test.fbx");
     let names: Vec<&str> = m.elements.iter().map(|e| e.name.as_str()).collect();
     assert_eq!(names.len(), 2, "{names:?}");
-    let red = m.elements.iter().find(|e| e.name == "Red box").expect("Red box");
-    let green = m.elements.iter().find(|e| e.name == "Green box").expect("Green box");
+    let red = m.elements.iter().find(|e| &*e.name == "Red box").expect("Red box");
+    let green = m.elements.iter().find(|e| &*e.name == "Green box").expect("Green box");
     assert_eq!(red.tris.len(), 12, "6 quads -> 12 triangles");
     let s = size(red);
     // 2 x 1 x 1 m (in any axis order after the Z-up conversion)
@@ -251,7 +251,7 @@ fn ifczip_opens() {
 fn landxml_surfaces_alignments_parcels_pipes_cogo() {
     let m = load("test.landxml");
     let find = |t: &str| m.elements.iter().find(|e| e.ifc_type == t).unwrap_or_else(|| panic!("{t}"));
-    let has = |e: &model::RawElement, g: &str, n: &str| e.props.iter().any(|p| p.group == g && p.name == n);
+    let has = |e: &model::RawElement, g: &str, n: &str| e.props.iter().any(|p| p.group == g.into() && p.name == n.into());
 
     let surf = find("LandXML Surface");
     assert_eq!(surf.tris.len(), 2);
@@ -264,15 +264,15 @@ fn landxml_surfaces_alignments_parcels_pipes_cogo() {
     assert!(m.lines.as_ref().unwrap().groups.len() >= 3);
 
     let parcel = find("LandXML Parcel");
-    let area = parcel.props.iter().find(|p| p.name == "Area").unwrap();
+    let area = parcel.props.iter().find(|p| &*p.name == "Area").unwrap();
     assert_eq!(area.value, "100.000 m²", "{:?}", parcel.props);
 
     assert_eq!(find("LandXML Plan Feature").ifc_type, "LandXML Plan Feature");
     assert_eq!(find("LandXML Pipe").tris.len(), 16 * 4, "circular pipe");
-    let mh1 = m.elements.iter().find(|e| e.name == "MH1").expect("MH1");
+    let mh1 = m.elements.iter().find(|e| &*e.name == "MH1").expect("MH1");
     assert_eq!(mh1.ifc_type, "LandXML Pipe Structure");
     assert_eq!(mh1.tris.len(), 16 * 4, "circular structure");
-    let mh2 = m.elements.iter().find(|e| e.name == "MH2").expect("MH2");
+    let mh2 = m.elements.iter().find(|e| &*e.name == "MH2").expect("MH2");
     assert_eq!(mh2.tris.len(), 12, "box structure");
     assert_eq!(find("LandXML COGO points").ifc_type, "LandXML COGO points");
 

@@ -248,7 +248,7 @@ fn site_notes_from_the_web_viewer_reach_the_clashes() {
     assert_eq!(notes.len(), 3);
     let applied: Vec<bool> = notes.iter().map(|n| app.apply_clash_note(n)).collect();
     assert_eq!(applied, vec![true, true, false]);
-    let r = &app.clash.tests.iter().find(|t| t.name == "S vs A").unwrap().results[0];
+    let r = &app.clash.tests.iter().find(|t| &*t.name == "S vs A").unwrap().results[0];
     assert_eq!(r.status, ClashStatus::Active);
     assert_eq!(r.comment, "Old comment\nIon 2026-12-02 19:31: Columns checked on site");
     // the same file imported twice adds nothing

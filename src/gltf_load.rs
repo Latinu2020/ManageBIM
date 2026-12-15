@@ -131,10 +131,10 @@ pub fn load_gltf_bytes(bytes: &[u8], path: &str, progress: &dyn Fn(f32, &str), b
                 _ => {}
             }
             let (g, n) = k.split_once('|').map(|(g, n)| (g.to_string(), n.to_string())).unwrap_or(("Properties".to_string(), k.clone()));
-            props.push(Prop { group: g, name: n, value: v });
+            props.push(Prop { group: crate::model::shared_text(&g), name: crate::model::shared_text(&n), value: v });
         }
         if ifc_type != "glTF Mesh" {
-            if let Some(p) = props.iter_mut().find(|p| p.group == "Element" && p.name == "Type") {
+            if let Some(p) = props.iter_mut().find(|p| &*p.group == "Element" && &*p.name == "Type") {
                 p.value = ifc_type.clone();
             }
         }
@@ -157,7 +157,7 @@ pub fn load_gltf_bytes(bytes: &[u8], path: &str, progress: &dyn Fn(f32, &str), b
                     if let Some((title, rows)) = meta.tables.get(tbl) {
                         if let Some(row) = rows.get(id as usize) {
                             for (k, v) in row {
-                                p.push(Prop { group: title.clone(), name: k.clone(), value: v.clone() });
+                                p.push(Prop { group: crate::model::shared_text(title), name: crate::model::shared_text(k), value: v.clone() });
                             }
                             // the object name: the first name / id property in the row
                             if let Some((_, v)) = row.iter().find(|(k, _)| ["name", "Name", "NAME", "id", "ID", "gml_id", "objectid", "OBJECTID"].contains(&k.as_str())) {
@@ -170,7 +170,7 @@ pub fn load_gltf_bytes(bytes: &[u8], path: &str, progress: &dyn Fn(f32, &str), b
                         ename = format!("{name} · {id}");
                     }
                 }
-                if let Some(x) = p.iter_mut().find(|x| x.group == "Element" && x.name == "Triangles") {
+                if let Some(x) = p.iter_mut().find(|x| &*x.group == "Element" && &*x.name == "Triangles") {
                     x.value = tris.len().to_string();
                 }
                 elements.push(RawElement { name: ename, ifc_type: ifc_type.clone(), guid: eguid, storey: storey.clone(), props: p, tris, colors, default_hidden: false });

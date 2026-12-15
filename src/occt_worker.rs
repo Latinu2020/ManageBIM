@@ -241,7 +241,7 @@ pub fn decode_raw(b: &[u8]) -> Result<RawModel, String> {
         let mut props = Vec::new();
         for _ in 0..r.count(12)? {
             let (group, name, value) = (r.str()?, r.str()?, r.str()?);
-            props.push(Prop { group, name, value });
+            props.push(Prop { group: group.into(), name: name.into(), value });
         }
         let mut tris = Vec::new();
         for _ in 0..r.count(72)? {

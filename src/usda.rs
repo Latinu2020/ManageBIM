@@ -630,10 +630,10 @@ fn emit(w: &mut Walk, p: &Prim, m: DMat4, path: &str, group: &str, col: [u8; 4],
                         if low == "ifcclass" || low == "ifctype" || low.ends_with(".ifcclass") {
                             ifc_type = v.text();
                         }
-                        props.push(Prop { group: g.into(), name: n, value: v.text() });
+                        props.push(Prop { group: g.into(), name: n.into(), value: v.text() });
                     }
                 }
-                ("kind", v) | ("doc", v) | ("instanceable", v) => props.push(Prop { group: "USD".into(), name: k.clone(), value: v.text() }),
+                ("kind", v) | ("doc", v) | ("instanceable", v) => props.push(Prop { group: "USD".into(), name: k.clone().into(), value: v.text() }),
                 _ => {}
             }
         }
@@ -648,7 +648,7 @@ fn emit(w: &mut Walk, p: &Prim, m: DMat4, path: &str, group: &str, col: [u8; 4],
             continue;
         }
         if ["size", "radius", "height", "axis"].contains(&n.as_str()) {
-            props.push(Prop { group: "Geometry".into(), name: n.clone(), value: v.text() });
+            props.push(Prop { group: "Geometry".into(), name: n.clone().into(), value: v.text() });
             continue;
         }
         let (g, nn) = n.rsplit_once(':').map(|(g, n)| (g.replace(':', " "), n.to_string())).unwrap_or(("Attributes".into(), n.clone()));
@@ -659,7 +659,7 @@ fn emit(w: &mut Walk, p: &Prim, m: DMat4, path: &str, group: &str, col: [u8; 4],
         if low == "ifcclass" || low == "class" && g.to_ascii_lowercase().contains("ifc") {
             ifc_type = v.text();
         }
-        props.push(Prop { group: g, name: nn, value: v.text() });
+        props.push(Prop { group: g.into(), name: nn.into(), value: v.text() });
     }
     let n = tris.len();
     w.out.push(RawElement { name, ifc_type, guid, storey: group.to_string(), props, tris, colors: vec![col; n], default_hidden: false });
@@ -771,16 +771,16 @@ def Xform "Building" (
         let m = load_usda(&p.to_string_lossy(), &|_, _| {}).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(m.elements.len(), 2);
-        let wall = m.elements.iter().find(|e| e.name == "Wall_01").unwrap();
+        let wall = m.elements.iter().find(|e| &*e.name == "Wall_01").unwrap();
         assert_eq!(wall.guid, "2O2Fr$t4X7Zf8NOew3FLOH");
         assert_eq!(wall.ifc_type, "IfcWall");
         assert_eq!(wall.storey, "Level1");
         assert_eq!(wall.colors[0], [255, 0, 0, 255]);
-        assert!(wall.props.iter().any(|p| p.name == "pset.FireRating" && p.value == "REI 60"), "{:?}", wall.props);
-        assert!(wall.props.iter().any(|p| p.group == "userProperties" && p.name == "Material" && p.value == "Concrete"));
+        assert!(wall.props.iter().any(|p| &*p.name == "pset.FireRating" && p.value == "REI 60"), "{:?}", wall.props);
+        assert!(wall.props.iter().any(|p| &*p.group == "userProperties" && &*p.name == "Material" && p.value == "Concrete"));
         let zmin = wall.tris.iter().flat_map(|t| t.iter()).map(|p| p.z).fold(f64::INFINITY, f64::min);
         assert!((zmin - 3.0).abs() < 1e-9, "parent translate");
-        let col = m.elements.iter().find(|e| e.name == "Column").unwrap();
+        let col = m.elements.iter().find(|e| &*e.name == "Column").unwrap();
         assert_eq!(col.tris.len(), 12);
         let xs: Vec<f64> = col.tris.iter().flat_map(|t| t.iter()).map(|p| p.x).collect();
         assert!((xs.iter().cloned().fold(f64::INFINITY, f64::min) - 9.8).abs() < 1e-9);

@@ -456,7 +456,7 @@ fn grid_alignment_by_picking_and_rotation() {
     assert!((app.grid_gen.angle_deg - 30.0).abs() < 0.02, "{}", app.grid_gen.angle_deg);
     assert_eq!(app.user_grids.len(), 4);
     // grid "A" (the first with a letter) passes through the origin, at 30 degrees
-    let ga = app.user_grids.iter().find(|g| g.name == "A").unwrap();
+    let ga = app.user_grids.iter().find(|g| &*g.name == "A").unwrap();
     let d = (ga.b[1] - ga.a[1]).atan2(ga.b[0] - ga.a[0]).to_degrees();
     assert!((d - 30.0).abs() < 0.05, "{d}");
     let (ox, oy) = (1.0 + o.x, 1.0 + o.y);

@@ -24,7 +24,7 @@ pub(crate) fn elem(name: String, ty: &str, level: &str, props: Vec<Prop>, tris: 
 }
 
 pub(crate) fn prop(g: &str, n: &str, v: impl Into<String>) -> Prop {
-    Prop { group: g.into(), name: n.into(), value: v.into() }
+    Prop { group: crate::model::shared_text(g), name: crate::model::shared_text(n), value: v.into() }
 }
 
 pub(crate) fn valid(t: &[DVec3; 3]) -> bool {
@@ -521,7 +521,7 @@ pub fn load_ply(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, St
             let c = c.trim();
             match c.split_once(' ').filter(|(k, _)| k.len() <= 30 && !k.contains(':')) {
                 Some((k, v)) if ["author", "generated", "created", "software", "unit", "units", "textureFile", "date", "source"].iter().any(|x| k.eq_ignore_ascii_case(x)) => shared.push(prop("PLY header", k, v.trim().to_string())),
-                _ => shared.push(prop("PLY header", &format!("Comment {}", shared.iter().filter(|p| p.group == "PLY header").count() + 1), c.to_string())),
+                _ => shared.push(prop("PLY header", &format!("Comment {}", shared.iter().filter(|p| &*p.group == "PLY header").count() + 1), c.to_string())),
             }
         }
     }
@@ -1011,7 +1011,7 @@ pub fn convert_dwg_native(path: &str, progress: &dyn Fn(f32, &str), layer_filter
 /// The Plant 3D engineering properties (Line Number, Size, Spec, Tag...) from the project database (Piping.dcf,
 /// found by walking up from the DWG folder), read only. Without the database: the model stays as it is.
 pub fn attach_plant_db(m: &mut RawModel, dwg: &Path, progress: &dyn Fn(f32, &str)) {
-    if !m.elements.iter().any(|e| e.props.iter().any(|p| p.name == "Entity" && p.value.starts_with("ACPP"))) {
+    if !m.elements.iter().any(|e| e.props.iter().any(|p| &*p.name == "Entity" && p.value.starts_with("ACPP"))) {
         return;
     }
     progress(0.96, "Reading Plant 3D project properties");

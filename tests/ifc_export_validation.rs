@@ -257,15 +257,15 @@ fn check_structure(inst: &[Inst], what: &str) {
     assert_eq!(count(inst, "IFCSITE"), 1, "{what}: one site");
     assert_eq!(count(inst, "IFCBUILDING"), 1, "{what}: one building");
     let by_id: HashMap<u64, &Inst> = inst.iter().map(|i| (i.id, i)).collect();
-    let project = inst.iter().find(|i| i.name == "IFCPROJECT").unwrap();
+    let project = inst.iter().find(|i| &*i.name == "IFCPROJECT").unwrap();
     // IfcProject: UnitsInContext (last attribute) points at an IfcUnitAssignment with units
     let units = refs(project.args.last().unwrap())[0];
     assert_eq!(by_id[&units].name, "IFCUNITASSIGNMENT", "{what}: units");
     assert!(!refs(&by_id[&units].args[0]).is_empty(), "{what}: units are listed");
     // every product is contained in a storey, and every storey belongs to the building
     let schema = ifc_schema::schema("IFC4");
-    let contained: HashSet<u64> = inst.iter().filter(|i| i.name == "IFCRELCONTAINEDINSPATIALSTRUCTURE").flat_map(|i| refs(&i.args[4])).collect();
-    let aggregated: HashSet<u64> = inst.iter().filter(|i| i.name == "IFCRELAGGREGATES").flat_map(|i| refs(&i.args[5])).collect();
+    let contained: HashSet<u64> = inst.iter().filter(|i| &*i.name == "IFCRELCONTAINEDINSPATIALSTRUCTURE").flat_map(|i| refs(&i.args[4])).collect();
+    let aggregated: HashSet<u64> = inst.iter().filter(|i| &*i.name == "IFCRELAGGREGATES").flat_map(|i| refs(&i.args[5])).collect();
     for i in inst {
         let up = i.name.to_uppercase();
         if schema.is_subtype(&up, "IfcElement") {
@@ -278,7 +278,7 @@ fn check_structure(inst: &[Inst], what: &str) {
         }
     }
     // the shapes: every representation item is a tessellated face set (closed or not), with valid indices
-    for i in inst.iter().filter(|i| i.name == "IFCTRIANGULATEDFACESET" || i.name == "IFCPOLYGONALFACESET") {
+    for i in inst.iter().filter(|i| &*i.name == "IFCTRIANGULATEDFACESET" || &*i.name == "IFCPOLYGONALFACESET") {
         let pts = refs(&i.args[0])[0];
         let plist = by_id[&pts];
         assert_eq!(plist.name, "IFCCARTESIANPOINTLIST3D", "{what}: #{}", i.id);
@@ -318,7 +318,7 @@ fn awkward_text_values_are_escaped_and_come_back() {
         assert!(names.contains(want), "the name {want:?} did not survive: {names:?}");
     }
     let find = |n: &str| back.elements.iter().find(|e| e.name == n).unwrap();
-    let prop = |e: &RawElement, g: &str, n: &str| e.props.iter().find(|p| p.group == g && p.name == n).map(|p| p.value.clone());
+    let prop = |e: &RawElement, g: &str, n: &str| e.props.iter().find(|p| p.group == g.into() && p.name == n.into()).map(|p| p.value.clone());
     let wall = find("Perete 'exterior' \"A\"");
     assert_eq!(wall.ifc_type, "IfcWall");
     assert_eq!(wall.storey, "Parter");
@@ -327,7 +327,7 @@ fn awkward_text_values_are_escaped_and_come_back() {
     assert!(matches!(prop(wall, "Pset_WallCommon", "IsExternal").as_deref(), Some("TRUE") | Some("Yes")), "{:?}", prop(wall, "Pset_WallCommon", "IsExternal"));
     assert_eq!(prop(wall, "Dimensiuni", "Grosime").as_deref(), Some("0.25"));
     assert_eq!(prop(wall, "Dimensiuni", "Notă ăâîșț").as_deref(), Some("țeavă \\ back'slash"));
-    let long = &find("Ușă").props.iter().find(|p| p.name == "Text lung").expect("the long text").value;
+    let long = &find("Ușă").props.iter().find(|p| &*p.name == "Text lung").expect("the long text").value;
     assert_eq!(long.len(), 900, "a long text is not cut");
     // a class from the type name, the proxy for what has none, levels kept
     assert_eq!(find("Placă").ifc_type, "IfcSlab");
@@ -367,7 +367,7 @@ fn a_real_model_round_trips_names_classes_levels_and_properties() {
     let src: HashMap<&str, &Element> = m.elements.iter().filter(|e| e.tri_count > 0).map(|e| (e.guid.as_str(), e)).collect();
     let (mut miss, mut name, mut class, mut level, mut props, mut checked) = (0, 0, 0, 0, 0, 0);
     for b in &back.elements {
-        let source_guid = b.props.iter().find(|p| p.name == "Source GUID").map(|p| p.value.as_str());
+        let source_guid = b.props.iter().find(|p| &*p.name == "Source GUID").map(|p| p.value.as_str());
         let Some(e) = src.get(b.guid.as_str()).or_else(|| source_guid.and_then(|g| src.get(g))) else {
             miss += 1;
             continue;
@@ -406,13 +406,13 @@ fn the_mapping_changes_the_class_and_not_exported_leaves_the_element_out() {
     let inst = validate(&text, "mapped");
     check_structure(&inst, "mapped");
     check_guids(&inst, "mapped");
-    let furniture = inst.iter().find(|i| i.name == "IFCFURNITURE").expect("the generic object became IfcFurniture");
+    let furniture = inst.iter().find(|i| &*i.name == "IFCFURNITURE").expect("the generic object became IfcFurniture");
     assert!(furniture.args.iter().any(|a| a.contains("CHAIR")), "ObjectType / PredefinedType: {:?}", furniture.args);
     assert_eq!(count(&inst, "IFCSLAB"), 0);
     // nothing of the left-out element remains: no orphan placement or shape (every instance is used or is a root)
     let used: HashSet<u64> = inst.iter().flat_map(|i| i.args.iter().flat_map(|a| refs(a))).collect();
     let schema = ifc_schema::schema("IFC4");
-    let orphans: Vec<String> = inst.iter().filter(|i| !used.contains(&i.id) && !schema.is_subtype(&i.name.to_uppercase(), "IfcRoot") && i.name != "IFCOWNERHISTORY" && i.name != "IFCSTYLEDITEM").map(|i| format!("#{} {}", i.id, i.name)).collect();
+    let orphans: Vec<String> = inst.iter().filter(|i| !used.contains(&i.id) && !schema.is_subtype(&i.name.to_uppercase(), "IfcRoot") && &*i.name != "IFCOWNERHISTORY" && &*i.name != "IFCSTYLEDITEM").map(|i| format!("#{} {}", i.id, i.name)).collect();
     assert!(orphans.is_empty(), "instances that nothing refers to: {orphans:?}");
     let _ = Vec3::ZERO;
 }
@@ -474,7 +474,7 @@ fn a_set_gives_its_elements_a_class_a_name_and_properties() {
     // no orphans from the dropped element
     let used: HashSet<u64> = inst.iter().flat_map(|i| i.args.iter().flat_map(|a| refs(a))).collect();
     let schema = ifc_schema::schema("IFC4");
-    let orphans: Vec<String> = inst.iter().filter(|i| !used.contains(&i.id) && !schema.is_subtype(&i.name.to_uppercase(), "IfcRoot") && i.name != "IFCOWNERHISTORY" && i.name != "IFCSTYLEDITEM").map(|i| format!("#{} {}", i.id, i.name)).collect();
+    let orphans: Vec<String> = inst.iter().filter(|i| !used.contains(&i.id) && !schema.is_subtype(&i.name.to_uppercase(), "IfcRoot") && &*i.name != "IFCOWNERHISTORY" && &*i.name != "IFCSTYLEDITEM").map(|i| format!("#{} {}", i.id, i.name)).collect();
     assert!(orphans.is_empty(), "{orphans:?}");
     // a property of the rule beats the element's own with the same name
     let own = RawElement { name: "X".into(), ifc_type: "IfcWall".into(), guid: String::new(), storey: "L".into(), props: vec![model::Prop { group: "Pset_WallCommon".into(), name: "FireRating".into(), value: "EI30".into() }], colors: vec![[1, 2, 3, 255]; 12], tris: items_cube(), default_hidden: false };

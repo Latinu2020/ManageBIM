@@ -7,7 +7,7 @@
 //!
 //! Every check that fails is an error: the caller then opens the file through the installed Navisworks, so a layout
 //! this reader does not know never shows up as wrong geometry.
-use crate::model::{Prop, RawElement, RawModel};
+use crate::model::{shared_text, Prop, RawElement, RawModel};
 use glam::DVec3;
 use rayon::prelude::*;
 use std::collections::HashMap;
@@ -1848,8 +1848,8 @@ fn describe(t: &Tree, it: &Item, paths: &[(u32, u32)], guids: &[u8]) -> RawEleme
                     continue;
                 }
                 props.push(Prop {
-                    group: group.to_string(),
-                    name: key.to_string(),
+                    group: shared_text(group),
+                    name: shared_text(key),
                     value: v.to_string(),
                 });
             }
@@ -1858,8 +1858,8 @@ fn describe(t: &Tree, it: &Item, paths: &[(u32, u32)], guids: &[u8]) -> RawEleme
     let mut add = |g: &str, n: &str, v: String| {
         if !v.is_empty() {
             props.push(Prop {
-                group: g.into(),
-                name: n.into(),
+                group: shared_text(g),
+                name: shared_text(n),
                 value: v,
             });
         }

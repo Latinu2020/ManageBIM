@@ -397,7 +397,7 @@ pub fn load_inprocess(path: &str, kind: CadKind, q: MeshQuality, progress: &dyn 
                     let f = |field: i32| ffi::s(unsafe { get(m, i, k, field) });
                     let (group, pname, value) = (f(0), f(1), f(2));
                     if !pname.is_empty() && !value.is_empty() {
-                        props.push(Prop { group, name: pname, value });
+                        props.push(Prop { group: group.into(), name: pname.into(), value });
                     }
                 }
             }

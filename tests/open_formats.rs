@@ -39,13 +39,13 @@ fn cityjson_building_with_attributes_semantics_and_parts() {
     let b = m.elements.iter().find(|e| e.guid == "B1").unwrap();
     assert_eq!(b.name, "Building Town hall");
     assert_eq!(b.tris.len(), 12, "only the best LoD (2), 6 quads");
-    assert!(b.props.iter().any(|p| p.name == "address.city" && p.value == "Delft"));
-    assert!(b.props.iter().any(|p| p.name == "yearOfConstruction" && p.value == "1910"));
-    assert!(b.props.iter().any(|p| p.name == "Surfaces" && p.value.contains("RoofSurface")));
+    assert!(b.props.iter().any(|p| &*p.name == "address.city" && p.value == "Delft"));
+    assert!(b.props.iter().any(|p| &*p.name == "yearOfConstruction" && p.value == "1910"));
+    assert!(b.props.iter().any(|p| &*p.name == "Surfaces" && p.value.contains("RoofSurface")));
     assert!(b.colors.contains(&[178, 84, 64, 255]), "roof colour");
     assert!((b.tris.iter().flat_map(|t| t.iter()).map(|p| p.x).fold(0.0, f64::max) - 100001.0).abs() < 1e-6, "transform");
     let part = m.elements.iter().find(|e| e.guid == "B1-p").unwrap();
-    assert!(part.props.iter().any(|p| p.name == "Root object" && p.value == "B1"), "parts linked to their building");
+    assert!(part.props.iter().any(|p| &*p.name == "Root object" && p.value == "B1"), "parts linked to their building");
 }
 
 #[test]
@@ -117,7 +117,7 @@ fn ifcjson_wall_geometry_and_pset() {
     assert_eq!(w.guid, "2O2Fr$t4X7Zf8NOew3FLOH");
     let s = extent(w);
     assert!((s.x - 4.0).abs() < 1e-6 && (s.z - 3.0).abs() < 1e-6, "{s:?}");
-    assert!(w.props.iter().any(|p| p.name == "FireRating" && p.value.contains("REI 60")), "{:?}", w.props);
+    assert!(w.props.iter().any(|p| &*p.name == "FireRating" && p.value.contains("REI 60")), "{:?}", w.props);
 }
 
 /// ifcXML4: the same wall, with lists in attributes ("0 0 1"), lowercase enumerations and IfcLabel-wrapper
@@ -150,7 +150,7 @@ fn ifcxml_wall_geometry_and_pset() {
     let w = wall_of(&m);
     let s = extent(w);
     assert!((s.x - 6.0).abs() < 1e-6 && (s.z - 2.5).abs() < 1e-6, "{s:?}");
-    assert!(w.props.iter().any(|p| p.name == "FireRating" && p.value.contains("REI 90")), "{:?}", w.props);
+    assert!(w.props.iter().any(|p| &*p.name == "FireRating" && p.value.contains("REI 90")), "{:?}", w.props);
 }
 
 /// minimal GLB: one triangle with _BATCHID = 0 (for b3dm)
@@ -226,8 +226,8 @@ fn tiles_tileset_with_b3dm_batch_table() {
     let _ = std::fs::remove_dir_all(&d);
     assert_eq!(m.elements.len(), 1, "{:?}", m.warnings);
     let e = &m.elements[0];
-    assert!(e.props.iter().any(|p| p.name == "name" && p.value == "Pump P-1"), "{:?}", e.props);
-    assert!(e.props.iter().any(|p| p.name == "height" && p.value == "2.5"));
+    assert!(e.props.iter().any(|p| &*p.name == "name" && p.value == "Pump P-1"), "{:?}", e.props);
+    assert!(e.props.iter().any(|p| &*p.name == "height" && p.value == "2.5"));
     assert!(e.tris[0].iter().all(|p| p.x >= 100.0), "tile transform");
     assert!(m.warnings.iter().all(|w| !w.contains("missing_parent")), "REPLACE skips the parent content");
 }

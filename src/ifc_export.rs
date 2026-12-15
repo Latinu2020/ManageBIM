@@ -368,7 +368,7 @@ pub fn write_ifc_sets(items: &[(&Model, &Element)], origin: DVec3, project: &str
         contained.entry(sid).or_default().push(el);
         st.elements += 1;
         // the properties of the set rule count first (a classification written there is a classification in the file)
-        let set_props: Vec<crate::model::Prop> = ov.map(|o| o.props.iter().map(|(g, n, v)| crate::model::Prop { group: g.clone(), name: n.clone(), value: v.clone() }).collect()).unwrap_or_default();
+        let set_props: Vec<crate::model::Prop> = ov.map(|o| o.props.iter().map(|(g, n, v)| crate::model::Prop { group: g.clone().into(), name: n.clone().into(), value: v.clone() }).collect()).unwrap_or_default();
         let all_props: Vec<crate::model::Prop> = if set_props.is_empty() { Vec::new() } else { set_props.iter().chain(e.props.iter()).cloned().collect() };
         for key in element_classes(if set_props.is_empty() { &e.props } else { &all_props }) {
             class_refs.entry(key).or_default().push(el);
@@ -380,7 +380,7 @@ pub fn write_ifc_sets(items: &[(&Model, &Element)], origin: DVec3, project: &str
             if p.name.trim().is_empty() {
                 continue;
             }
-            let mut g = if p.group.trim().is_empty() { "Properties" } else { p.group.as_str() };
+            let mut g = if p.group.trim().is_empty() { "Properties" } else { &*p.group };
             // remap user tab name -> IFC PropertySet name (Settings.user_tab_map)
             if let Some(rule) = user_tab_map.iter().find(|r| r.enabled && r.user_tab == g) {
                 g = &rule.pset_name;
@@ -388,7 +388,7 @@ pub fn write_ifc_sets(items: &[(&Model, &Element)], origin: DVec3, project: &str
             if !mvd.keep_prop(g, &p.name) {
                 continue;
             }
-            groups.entry(g.to_string()).or_default().push((p.name.as_str(), p.value.as_str()));
+            groups.entry(g.to_string()).or_default().push((&*p.name, p.value.as_str()));
         }
         // set properties: written before the element's own, so they win when a name is in both
         if let Some(o) = ov {
@@ -472,7 +472,7 @@ pub fn write_ifc_sets(items: &[(&Model, &Element)], origin: DVec3, project: &str
 ///   optional "Classification URI";
 /// - read from IFC: group "Classification", name = the system, value = the code, "<system> name" = the title.
 fn element_classes(props: &[crate::model::Prop]) -> Vec<(String, String, String, String)> {
-    let find = |g: &str, n: &str| props.iter().find(|p| p.group == g && p.name.eq_ignore_ascii_case(n)).map(|p| p.value.trim().to_string()).unwrap_or_default();
+    let find = |g: &str, n: &str| props.iter().find(|p| *p.group == *g && p.name.eq_ignore_ascii_case(n)).map(|p| p.value.trim().to_string()).unwrap_or_default();
     let mut out = Vec::new();
     for p in props {
         let v = p.value.trim();

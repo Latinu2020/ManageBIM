@@ -53,10 +53,33 @@ impl Aabb {
     }
 }
 
+thread_local! {
+    static TEXTS: std::cell::RefCell<std::collections::HashSet<std::sync::Arc<str>>> = Default::default();
+}
+
+/// The same text, shared: a property group or name is met millions of times in a large model. One list per thread (no
+/// lock while the elements are read in parallel); it starts again after 20 000 different texts, so a file with a new
+/// name on every property cannot make it grow.
+pub fn shared_text(s: &str) -> std::sync::Arc<str> {
+    TEXTS.with(|c| {
+        let mut c = c.borrow_mut();
+        if let Some(a) = c.get(s) {
+            return a.clone();
+        }
+        if c.len() >= 20_000 {
+            c.clear();
+        }
+        let a: std::sync::Arc<str> = s.into();
+        c.insert(a.clone());
+        a
+    })
+}
+
 #[derive(Clone, Debug)]
 pub struct Prop {
-    pub group: String,
-    pub name: String,
+    /// the group and the name are shared texts: a model has a few hundred of each and millions of properties
+    pub group: std::sync::Arc<str>,
+    pub name: std::sync::Arc<str>,
     pub value: String,
 }
 
@@ -972,14 +995,14 @@ mod dedupe_tests {
         v.push(p("G", "name 7", "7"));
         dedupe_props(&mut v);
         assert_eq!(v.len(), 100);
-        assert_eq!(v[7].name, "name 7");
+        assert_eq!(&*v[7].name, "name 7");
         assert!(v.iter().enumerate().all(|(i, x)| x.value == i.to_string()), "the order is kept");
         // every hash the same: different properties are not merged, real duplicates still are
         let mut w: Vec<Prop> = (0..200).map(|i| p("G", &format!("Name{}", i % 100), &(i % 100).to_string())).collect();
         w.push(p("G", "name 7", "7"));
         dedupe_props_by(&mut w, |_| 0);
         assert_eq!(w.len(), 100);
-        assert_eq!(w[7].name, "name 7");
+        assert_eq!(&*w[7].name, "name 7");
         assert!(w.iter().enumerate().all(|(i, x)| x.value == i.to_string()));
     }
 }
@@ -1036,5 +1059,27 @@ mod from_raw_tests {
         assert_eq!((m.pos[0].x, m.pos[3].x, m.pos[6].x), (-1000.0, -990.0, -900.0));
         assert_eq!(m.tri_color, vec![red, red, [200, 200, 200, 255]], "a missing colour is grey");
         assert!(!m.elements[1].aabb.is_valid() && m.elements[2].aabb.is_valid());
+    }
+}
+
+#[cfg(test)]
+mod shared_text_tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[test]
+    fn the_same_text_is_one_allocation_and_the_list_stays_small() {
+        let a = shared_text("Pset_WallCommon");
+        let b = shared_text("Pset_WallCommon");
+        assert!(Arc::ptr_eq(&a, &b), "the same text is shared");
+        assert!(!Arc::ptr_eq(&a, &shared_text("Pset_SlabCommon")));
+        assert_eq!(&*a, "Pset_WallCommon");
+        // a file with a new name on every property: the list starts again, the texts stay right
+        for i in 0..50_000 {
+            assert_eq!(&*shared_text(&format!("name {i}")), format!("name {i}"));
+        }
+        let count = TEXTS.with(|c| c.borrow().len());
+        assert!(count <= 20_000, "{count}");
+        assert_eq!(&*shared_text("Pset_WallCommon"), "Pset_WallCommon");
     }
 }

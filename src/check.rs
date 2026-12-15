@@ -230,7 +230,7 @@ impl Facet {
                 }
                 for p in &e.props {
                     let g = p.group.to_ascii_lowercase();
-                    if (g == "element" || g == "attributes" || g == "ifc" || g == "identity data") && self.name.matches(&p.name) && !p.value.trim().is_empty() && !matches!(p.name.as_str(), "Name" | "GlobalId") {
+                    if (g == "element" || g == "attributes" || g == "ifc" || g == "identity data") && self.name.matches(&p.name) && !p.value.trim().is_empty() && !matches!(&*p.name, "Name" | "GlobalId") {
                         out.push(p.value.as_str());
                     }
                 }
@@ -258,7 +258,7 @@ impl Facet {
     /// the element meets the condition (for applicability: the type / property exists with the required value)
     pub fn holds(&self, e: &Element) -> bool {
         if self.kind == Kind::Entity {
-            return entity_matches(&self.name, &e.ifc_type) && (self.value.is_any() || e.props.iter().any(|p| matches!(p.name.as_str(), "PredefinedType" | "ObjectType") && self.value.matches(&p.value)));
+            return entity_matches(&self.name, &e.ifc_type) && (self.value.is_any() || e.props.iter().any(|p| matches!(&*p.name, "PredefinedType" | "ObjectType") && self.value.matches(&p.value)));
         }
         self.found(e).iter().any(|v| self.value.matches(v))
     }

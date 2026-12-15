@@ -31,7 +31,7 @@ fn size(e: &RawElement) -> DVec3 {
 }
 
 fn prop<'a>(e: &'a RawElement, n: &str) -> &'a str {
-    e.props.iter().find(|p| p.name == n).map(|p| p.value.as_str()).unwrap_or("")
+    e.props.iter().find(|p| p.name == n.into()).map(|p| p.value.as_str()).unwrap_or("")
 }
 
 /// signed volume (positive = outward normals)

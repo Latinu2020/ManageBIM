@@ -34,7 +34,7 @@ fn flat_grating_becomes_a_closed_slab() {
     let vol: f64 = e.tris.iter().map(|t| t[0].dot(t[1].cross(t[2])) / 6.0).sum();
     assert!(vol > 0.002 && vol < 0.03, "volume {vol}");
     // the bearing bars in the short direction (Y): a bar is ~1 m long along Y
-    assert!(e.props.iter().any(|p| p.name == "Grating" && p.value.contains("2000 x 1000")));
+    assert!(e.props.iter().any(|p| &*p.name == "Grating" && p.value.contains("2000 x 1000")));
 }
 
 #[test]
@@ -47,7 +47,7 @@ fn thickness_from_plant3d_size_in_inches() {
     let e = &m.elements[0];
     let zmin = e.tris.iter().flatten().map(|p| p.z).fold(f64::INFINITY, f64::min);
     assert!((5.0 - zmin - 1.375 * 0.0254).abs() < 1e-4, "thickness from the database: {}", 5.0 - zmin);
-    assert!(e.props.iter().any(|p| p.name == "Grating" && p.value.contains("from the Plant 3D project")));
+    assert!(e.props.iter().any(|p| &*p.name == "Grating" && p.value.contains("from the Plant 3D project")));
 }
 
 #[test]

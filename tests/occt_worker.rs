@@ -81,7 +81,7 @@ fn assert_same(a: &RawModel, b: &RawModel, what: &str) {
 }
 
 fn prop<'a>(e: &'a RawElement, n: &str) -> &'a str {
-    e.props.iter().find(|p| p.name == n).map(|p| p.value.as_str()).unwrap_or("")
+    e.props.iter().find(|p| &*p.name == n).map(|p| p.value.as_str()).unwrap_or("")
 }
 
 #[test]
@@ -106,7 +106,7 @@ fn the_properties_of_the_parts_come_through_the_worker() {
         let w = &e.name;
         // what the reader says about every part
         for n in ["Assembly path", "Shape type", "Solids", "Faces", "Source format", "XCAF id"] {
-            assert!(e.props.iter().any(|p| p.name == n && p.group == "CAD" && !p.value.is_empty()), "{w}: property {n} missing: {:?}", e.props);
+            assert!(e.props.iter().any(|p| &*p.name == n && &*p.group == "CAD" && !p.value.is_empty()), "{w}: property {n} missing: {:?}", e.props);
         }
         assert_eq!(e.ifc_type, "Part", "{w}");
         assert!(e.guid.starts_with("STEP:"), "{w}: stable id {:?}", e.guid);
