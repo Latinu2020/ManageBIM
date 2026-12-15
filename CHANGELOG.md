@@ -13,6 +13,9 @@ Grids and levels defined faster, and 2D sheets whose labels stay readable:
 - **Levels on the sheet are dashed and green** - in the 2D preview, the Multi-view, the PDF and the DWG / DXF (layer `LEVELS`, the markers on `LEVEL_MARKS`) - so they are never taken for an element edge.
 - **Nothing falls outside the sheet frame**: the 2D preview, the PDF and the DWG sheet fit the labels, bubbles and dimensions too, not only the lines; the scale of the sheet leaves room for them.
 - **The DWG sheet is drawn to its scale** (the 1:N of the title block, in paper millimetres). Before, the drawing stayed in metres on a sheet in millimetres and came out small, in a corner.
+- **Shared issues (common folder)**: a colleague's change is no longer ignored when the two PCs' clocks differ, and an issue you changed while a colleague deleted it is kept as "(my copy)" instead of disappearing.
+- **Saving a project** keeps the file in its place until the new one replaces it: a save that fails (an antivirus holding the file, a network folder that drops) no longer leaves only the `.bak`.
+- **Large E57 point clouds** are thinned while they are read, so a scan over the point budget needs far less memory before it is shown.
 - The website workflow uses actions pinned to a commit, and a test covers two properties with the same hash.
 
 ## 0.32.1 - 2026-12-14

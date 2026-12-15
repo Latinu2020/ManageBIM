@@ -1359,12 +1359,9 @@ pub fn write_atomic(path: &Path, data: &[u8], backup: bool) -> std::io::Result<(
         f.write_all(data)?;
         f.sync_all()?;
     }
+    // the backup is a copy: the file stays in its place until the new one replaces it (a failed save leaves it as it was)
     if backup && path.is_file() {
-        let bak = backup_path(path);
-        let _ = std::fs::remove_file(&bak);
-        if std::fs::rename(path, &bak).is_err() {
-            let _ = std::fs::copy(path, &bak);
-        }
+        let _ = std::fs::copy(path, backup_path(path));
     }
     match std::fs::rename(&tmp, path) {
         Ok(()) => Ok(()),

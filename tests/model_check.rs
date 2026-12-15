@@ -593,6 +593,16 @@ fn atomic_write_keeps_backup_and_never_half_files() {
     assert_eq!(std::fs::read(bimrust::formats::backup_path(&p)).unwrap(), b"version 1");
     // no temporary file left behind
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+    // a save that fails (the file held open by another program, as an antivirus does) leaves the file in its place
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&p).unwrap(); // FILE_SHARE_READ only
+        assert!(bimrust::formats::write_atomic(&p, b"version 3", true).is_err());
+        drop(held);
+        assert_eq!(std::fs::read(&p).unwrap(), b"version 2");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "no temporary file left behind");
+    }
 }
 
 #[test]

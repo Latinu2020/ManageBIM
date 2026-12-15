@@ -162,14 +162,24 @@ impl App {
                     self.shared.mtimes.insert(key, mt);
                 }
                 let known = self.shared.known.get(&si.guid).copied();
-                if known.is_some_and(|k| si.modified <= k.0) {
+                // a stamp other than the one we know = a change; "older" is not compared, since the stamps come
+                // from the clocks of different PCs (the date of the file already skips unchanged files)
+                if known.is_some_and(|k| si.modified == k.0) {
                     continue;
                 }
                 let local = self.viewpoints.iter().position(|v| v.issue.guid == si.guid);
                 if si.deleted {
                     if let Some(i) = local {
-                        self.viewpoints.remove(i);
-                        self.active_vp = None;
+                        // deleted by a colleague but changed here since the last sync: our variant stays, as a copy
+                        if known.is_some_and(|k| k.1 != 0 && k.1 != hash_vp(&self.viewpoints[i])) {
+                            let mine = &mut self.viewpoints[i];
+                            mine.name = format!("{} (my copy)", mine.name);
+                            mine.issue.guid = new_guid();
+                            conflicts += 1;
+                        } else {
+                            self.viewpoints.remove(i);
+                            self.active_vp = None;
+                        }
                         pulled += 1;
                     }
                     self.shared.known.insert(si.guid.clone(), (si.modified, 0));

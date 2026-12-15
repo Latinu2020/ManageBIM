@@ -229,8 +229,10 @@ fn field_of(n: &Node) -> Result<Field, String> {
     Ok(Field { name: n.name.clone(), kind, lo, hi })
 }
 
-/// Decodes `count` values from a byte stream (bits in little-endian order).
-fn decode(kind: Kind, bytes: &[u8], count: usize) -> Vec<f64> {
+/// Decodes `count` values from a byte stream (bits in little-endian order), keeping one value out of `stride`
+/// (values 0, stride, 2 * stride ...): a large scan is thinned while it is read, not after.
+fn decode(kind: Kind, bytes: &[u8], count: usize, stride: usize) -> Vec<f64> {
+    let stride = stride.max(1);
     // `count` (recordCount) comes from the file: a damaged value must not allocate terabytes
     let count = match kind {
         Kind::F32 => count.min(bytes.len() / 4),
@@ -239,28 +241,30 @@ fn decode(kind: Kind, bytes: &[u8], count: usize) -> Vec<f64> {
         Kind::Int { bits, .. } => count.min(bytes.len().saturating_mul(8) / bits as usize),
     };
     match kind {
-        Kind::F32 => bytes.as_chunks::<4>().0.iter().take(count).map(|c| f32::from_le_bytes(*c) as f64).collect(),
-        Kind::F64 => bytes.as_chunks::<8>().0.iter().take(count).map(|c| f64::from_le_bytes(*c)).collect(),
+        Kind::F32 => bytes.as_chunks::<4>().0.iter().take(count).step_by(stride).map(|c| f32::from_le_bytes(*c) as f64).collect(),
+        Kind::F64 => bytes.as_chunks::<8>().0.iter().take(count).step_by(stride).map(|c| f64::from_le_bytes(*c)).collect(),
         Kind::Int { min, bits, scale, offset } => {
             let conv = |raw: u64| (raw as i128 + min as i128) as f64 * scale + offset;
             if bits == 0 {
-                return vec![conv(0); count];
+                return vec![conv(0); count.div_ceil(stride)];
             }
             if bits == 8 {
-                return bytes.iter().take(count).map(|&b| conv(b as u64)).collect();
+                return bytes.iter().take(count).step_by(stride).map(|&b| conv(b as u64)).collect();
             }
-            let mut out = Vec::with_capacity(count);
+            let mut out = Vec::with_capacity(count.div_ceil(stride));
             let mask: u128 = if bits >= 64 { u64::MAX as u128 } else { (1u128 << bits) - 1 };
             let mut acc: u128 = 0;
             let mut have = 0u32;
             let mut it = bytes.iter();
-            while out.len() < count {
+            for k in 0..count {
                 while have < bits {
                     let Some(&b) = it.next() else { return out };
                     acc |= (b as u128) << have;
                     have += 8;
                 }
-                out.push(conv((acc & mask) as u64));
+                if k % stride == 0 {
+                    out.push(conv((acc & mask) as u64));
+                }
                 acc >>= bits;
                 have -= bits;
             }
@@ -399,7 +403,7 @@ fn parse_source(src: Box<dyn Source>, progress: &dyn Fn(f32, &str)) -> Result<(R
         let proto = pts.kid("prototype").ok_or("E57: scan without a point prototype")?;
         let fields: Vec<Field> = proto.kids.iter().map(field_of).collect::<Result<_, _>>()?;
         let streams = read_streams(&f, off, fields.len())?;
-        let get = |n: &str| fields.iter().position(|x| x.name == n).map(|i| decode(fields[i].kind, &streams[i], count));
+        let get = |n: &str| fields.iter().position(|x| x.name == n).map(|i| decode(fields[i].kind, &streams[i], count, stride));
         let (xs, ys, zs) = match (get("cartesianX"), get("cartesianY"), get("cartesianZ")) {
             (Some(x), Some(y), Some(z)) => (x, y, z),
             _ => match (get("sphericalRange"), get("sphericalAzimuth"), get("sphericalElevation")) {
@@ -424,7 +428,7 @@ fn parse_source(src: Box<dyn Source>, progress: &dyn Fn(f32, &str)) -> Result<(R
         let invalid = get("cartesianInvalidState").or_else(|| get("sphericalInvalidState"));
         let norm = |field: &str, limits: Option<(f64, f64)>| -> Option<Vec<u8>> {
             let i = fields.iter().position(|x| x.name == field)?;
-            let v = decode(fields[i].kind, &streams[i], count);
+            let v = decode(fields[i].kind, &streams[i], count, stride);
             let (lo, hi) = limits.or_else(|| (fields[i].hi > fields[i].lo).then_some((fields[i].lo, fields[i].hi))).unwrap_or((0.0, 255.0));
             Some(v.iter().map(|x| ((x - lo) / (hi - lo) * 255.0).clamp(0.0, 255.0) as u8).collect())
         };
@@ -444,12 +448,12 @@ fn parse_source(src: Box<dyn Source>, progress: &dyn Fn(f32, &str)) -> Result<(R
         let mut i = 0;
         while i < n {
             if invalid.as_ref().is_some_and(|v| v.get(i).copied().unwrap_or(0.0) != 0.0) {
-                i += stride;
+                i += 1;
                 continue;
             }
             let p = rot * DVec3::new(xs[i], ys[i], zs[i]) + tr;
             if !p.is_finite() {
-                i += stride;
+                i += 1;
                 continue;
             }
             lo = lo.min(p);
@@ -466,7 +470,7 @@ fn parse_source(src: Box<dyn Source>, progress: &dyn Fn(f32, &str)) -> Result<(R
                 _ => [190, 190, 190, 255],
             };
             cloud.col.push(c);
-            i += stride;
+            i += 1;
         }
         let kept = cloud.pos.len() - start;
         // random shuffle (Fisher-Yates) -> density = the first N% points of the scan
@@ -591,9 +595,14 @@ mod tests {
             bytes.push(acc as u8);
         }
         let k = Kind::Int { min: 0, bits: 10, scale: 1.0, offset: 0.0 };
-        let d = decode(k, &bytes, vals.len());
+        let d = decode(k, &bytes, vals.len(), 1);
         assert_eq!(d, vals.iter().map(|v| *v as f64).collect::<Vec<_>>());
-        let s = decode(Kind::Int { min: -5, bits: 4, scale: 0.5, offset: 1.0 }, &[0x21], 2);
+        // thinned while read: one value in 3, the same as the full decode taken one in 3
+        let full: Vec<f64> = vals.iter().map(|v| *v as f64).collect();
+        assert_eq!(decode(k, &bytes, vals.len(), 3), full.iter().step_by(3).copied().collect::<Vec<_>>());
+        assert_eq!(decode(Kind::F32, &[0u8; 40], 10, 4).len(), 3);
+        assert_eq!(decode(Kind::Int { min: 7, bits: 0, scale: 1.0, offset: 0.0 }, &[], 10, 4), vec![7.0; 3]);
+        let s = decode(Kind::Int { min: -5, bits: 4, scale: 0.5, offset: 1.0 }, &[0x21], 2, 1);
         assert_eq!(s, vec![(1.0 - 5.0) * 0.5 + 1.0, (2.0 - 5.0) * 0.5 + 1.0]);
     }
 

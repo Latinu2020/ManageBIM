@@ -340,6 +340,26 @@ fn shared_issues_sync_between_two_colleagues() {
     b.shared_sync(true);
     a.shared_sync(true);
     assert_eq!(a.viewpoints[0].issue.status, "Resolved");
+    // B's clock is behind A's: B's next change carries an older stamp, and A still takes it
+    b.viewpoints[0].issue.status = "Closed".into();
+    b.shared_sync(true);
+    let f = std::fs::read_dir(&dir).unwrap().flatten().find(|e| e.path().extension().is_some_and(|x| x == "json")).unwrap().path();
+    let mut j: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    j["modified"] = serde_json::json!(1);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(&f, j.to_string()).unwrap();
+    a.shared_sync(true);
+    b.shared_sync(true);
+    assert_eq!(a.viewpoints[0].issue.status, "Closed", "a change with an older clock is not lost");
+    // A adds a comment while B deletes the issue: A keeps its work as "(my copy)", and B gets it
+    a.viewpoints[0].comment = "moved 20 cm up".into();
+    b.viewpoints.clear();
+    b.shared_sync(true);
+    a.shared_sync(true);
+    assert_eq!(a.viewpoints.len(), 1);
+    assert!(a.viewpoints[0].name.ends_with("(my copy)") && a.viewpoints[0].comment == "moved 20 cm up", "{}", a.viewpoints[0].name);
+    b.shared_sync(true);
+    assert_eq!(b.viewpoints.len(), 1, "the copy reaches the colleague");
     // A deletes -> it disappears for B too
     std::thread::sleep(std::time::Duration::from_millis(20));
     a.viewpoints.clear();
