@@ -3,6 +3,17 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## 0.32.2 - 2026-12-15
+
+Grids and levels defined faster, and 2D sheets whose labels stay readable:
+- **Grids with bays written short.** *Grids › Generate a grid*: the bays of each direction as text, `3x6, 7.5` = three bays of 6 m, then one of 7.5 m. The number of axes is shown next to the field; a wrong text shows the error there and does not generate.
+- **Levels: N storeys at once.** *Levels › Add N storeys of h m*, above the highest level (from ±0.00 when there are none).
+- **2D plan**: every grid has a bubble at both ends; grids closer than a bubble get theirs one row further out, and the dimensions stay beyond the bubbles.
+- **2D section**: level labels a few centimetres apart are moved up with a short leader instead of covering each other; close grid bubbles on top go on two rows.
+- **Levels on the sheet are dashed and green** - in the 2D preview, the Multi-view, the PDF and the DWG / DXF (layer `LEVELS`, the markers on `LEVEL_MARKS`) - so they are never taken for an element edge.
+- **Nothing falls outside the sheet frame**: the 2D preview and the PDF fit the labels, bubbles and dimensions too, not only the lines.
+- The website workflow uses actions pinned to a commit, and a test covers two properties with the same hash.
+
 ## 0.32.1 - 2026-12-14
 
 0.32.0 was never published: two tests that passed only on Windows stopped its build on Linux and FreeBSD. 0.32.1 carries everything listed under 0.32.0, and:
