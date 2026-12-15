@@ -2383,6 +2383,41 @@ fn fit_scale(tb: &crate::pdf::TitleBlock, w: f64, h: f64, aw: f64, ah: f64) -> u
     crate::pdf::SCALES.into_iter().find(|n| w * 1000.0 / *n as f64 <= aw && h * 1000.0 / *n as f64 <= ah).unwrap_or(10000)
 }
 
+/// Fits the lines AND the texts of a drawing in an area: `size(t)` = a text's width and height in the output units
+/// (screen pixels, PDF points), `fit(w, h)` = output units per metre that make a w x h m drawing fit. Returns the
+/// extent in metres and the units per metre. A few rounds: as the drawing shrinks, a text covers more metres.
+pub fn fit_with_texts(segs: &[(String, [f64; 4])], texts: &[CadText], size: impl Fn(&CadText) -> (f64, f64), fit: impl Fn(f64, f64) -> f64) -> ([f64; 4], f64) {
+    let mut g = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+    for (_, p) in segs {
+        g = [g[0].min(p[0]).min(p[2]), g[1].min(p[1]).min(p[3]), g[2].max(p[0]).max(p[2]), g[3].max(p[1]).max(p[3])];
+    }
+    if g[0] > g[2] {
+        return ([0.0, 0.0, 1.0, 1.0], fit(1.0, 1.0));
+    }
+    let mut sc = fit((g[2] - g[0]).max(1e-3), (g[3] - g[1]).max(1e-3));
+    let mut b = g;
+    for _ in 0..16 {
+        b = g;
+        for t in texts {
+            let (w, h) = size(t);
+            let (w, h) = (w / sc, h / sc);
+            let (s, c) = t.rot.to_radians().sin_cos();
+            // the text box from its bottom-left corner, turned by its angle
+            for (dx, dy) in [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)] {
+                let (x, y) = (t.x + dx * c - dy * s, t.y + dx * s + dy * c);
+                b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+            }
+        }
+        let next = fit((b[2] - b[0]).max(1e-3), (b[3] - b[1]).max(1e-3));
+        let done = (next - sc).abs() <= sc * 1e-3;
+        sc = next;
+        if done {
+            break;
+        }
+    }
+    (b, sc)
+}
+
 /// The scale at which `cut_sheet_dxf` would put the lines on the sheet (to size the texts beforehand).
 pub fn sheet_scale(segs: &[(String, [f64; 4])], tb: &crate::pdf::TitleBlock) -> u32 {
     let (sw, sh) = crate::pdf::paper_mm(&tb.paper);

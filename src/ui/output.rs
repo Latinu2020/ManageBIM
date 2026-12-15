@@ -1,4 +1,6 @@
 //! Section of `impl App` (see the parent file for the rest).
+/// The levels in the 2D preview: a green that no other layer uses.
+const LEVEL_INK: Color32 = Color32::from_rgb(0, 140, 90);
 use super::*;
 
 /// Measuring on the sheet of the 2D section window: the points clicked, in the coordinates of the drawing.
@@ -725,16 +727,19 @@ impl App {
                     self.prev_zoom = 1.0;
                     self.prev_pan = [0.0, 0.0];
                 }
-                let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-                for (_, s) in &segs {
-                    x0 = x0.min(s[0]).min(s[2]);
-                    y0 = y0.min(s[1]).min(s[3]);
-                    x1 = x1.max(s[0]).max(s[2]);
-                    y1 = y1.max(s[1]).max(s[3]);
-                }
-                let (w, h) = ((x1 - x0).max(1e-3), (y1 - y0).max(1e-3));
-                let fit = ((draw_area.width() as f64 / w).min(draw_area.height() as f64 / h)) as f32;
-                let sc = fit * self.prev_zoom;
+                // the labels count too (level names, bubbles, dimensions): nothing falls outside the sheet frame
+                let text_px = |t: &crate::app::CadText| -> f32 { (t.mm as f32 * 2.2 * self.prev_zoom.sqrt()).clamp(7.0, 18.0) };
+                let (dw, dh) = (draw_area.width() as f64, draw_area.height() as f64);
+                let ([x0, y0, x1, y1], fit) = crate::app::fit_with_texts(
+                    &segs,
+                    &texts,
+                    |t| {
+                        let px = (t.mm * 2.2).clamp(7.0, 18.0);
+                        (t.s.chars().count() as f64 * px * 0.55, px)
+                    },
+                    |w, h| (dw / w).min(dh / h),
+                );
+                let sc = fit as f32 * self.prev_zoom;
                 let c = draw_area.center() + egui::vec2(self.prev_pan[0], self.prev_pan[1]);
                 let (cx, cy) = ((x0 + x1) * 0.5, (y0 + y1) * 0.5);
                 let pt = |x: f64, y: f64| egui::pos2(c.x + ((x - cx) as f32) * sc, c.y - ((y - cy) as f32) * sc);
@@ -768,6 +773,10 @@ impl App {
                         continue;
                     }
                     match rank(layer) {
+                        // the levels: dashed, in their own colour, so they never pass for an element edge
+                        0 if layer == "LEVELS" => {
+                            clip.extend(egui::Shape::dashed_line(&[a, b], Stroke::new(0.9_f32, LEVEL_INK), 7.0, 4.0));
+                        }
                         0 => {
                             let col = if layer.eq_ignore_ascii_case("HATCH") { Color32::from_rgb(150, 150, 145) } else { Color32::from_rgb(70, 95, 140) };
                             clip.line_segment([a, b], Stroke::new(0.6_f32, col));
@@ -784,8 +793,8 @@ impl App {
                     }
                 }
                 for t in &texts {
-                    let size = (t.mm as f32 * 2.2 * self.prev_zoom.sqrt()).clamp(7.0, 18.0);
-                    clip.text(pt(t.x, t.y), Align2::LEFT_BOTTOM, &t.s, FontId::proportional(size), Color32::from_rgb(25, 30, 40));
+                    let col = if t.layer == "LEVELS_TEXT" { LEVEL_INK } else { Color32::from_rgb(25, 30, 40) };
+                    clip.text(pt(t.x, t.y), Align2::LEFT_BOTTOM, &t.s, FontId::proportional(text_px(t)), col);
                 }
                 // ---- the scale bar: a round length, about 120 pixels
                 {

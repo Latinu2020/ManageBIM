@@ -1702,6 +1702,20 @@ mod grid_label_tests {
     }
 
     #[test]
+    fn the_fit_makes_room_for_the_texts() {
+        // a 10 m line and a label 50 px wide right of it, in a 100 px wide area: everything fits in 100 px
+        let segs = vec![("L".to_string(), [0.0, 0.0, 10.0, 0.0])];
+        let texts = vec![CadText::new("LEVELS_TEXT", 10.0, 0.0, 2.5, 0.0, "Level 1")];
+        let (b, sc) = crate::app::fit_with_texts(&segs, &texts, |_| (50.0, 10.0), |w, _| 100.0 / w);
+        assert!(((b[2] - b[0]) * sc - 100.0).abs() < 1.0, "{b:?} {sc}");
+        assert!((10.0 * sc - 50.0).abs() < 1.0, "the line takes the other half: {sc}");
+        // turned 90°: the text goes up, not right
+        let texts = vec![CadText::new("TAGS", 10.0, 0.0, 2.5, 90.0, "Level 1")];
+        let (b, _) = crate::app::fit_with_texts(&segs, &texts, |_| (50.0, 10.0), |w, h| (100.0 / w).min(100.0 / h));
+        assert!(b[2] <= 10.0 + 1e-9 && b[3] > 0.0);
+    }
+
+    #[test]
     fn section_level_labels_and_bubbles_do_not_overlap() {
         let u = 0.1;
         let levels: Vec<(String, f64)> = vec![("L1_35_Low".into(), 3.35), ("L1_37_Med".into(), 3.37), ("L1_43_High".into(), 3.43), ("L2".into(), 7.0)];
