@@ -2690,7 +2690,7 @@ pub fn section_annotations(levels: &[(String, f64)], grids: &[UserGrid], axis: u
     if levels_on {
         let shown: Vec<&(String, f64)> = levels.iter().filter(|(_, z)| *z >= y0 - 5.0 && *z <= y1 + 5.0).collect();
         // levels a few cm apart: the labels slide up so none overlap, with a leader from the marker
-        let ty = slide_apart(&shown.iter().map(|(_, z)| *z + 0.5 * u).collect::<Vec<_>>(), 3.0 * u);
+        let ty = slide_apart(&shown.iter().map(|(_, z)| *z + 0.5 * u).collect::<Vec<_>>(), 3.5 * u);
         for ((name, z), ty) in shown.into_iter().zip(ty) {
             segs.push(("LEVELS".into(), [x0 - 10.0 * u, *z, x1 + 10.0 * u, *z]));
             // the elevation marker (triangle with its tip on the line)
