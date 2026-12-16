@@ -12,6 +12,21 @@ impl App {
     // ------------------------------------------------------------------ loading
     pub fn open_path(&mut self, path: &str, append: bool) {
         let lower = path.to_lowercase();
+        // a ReCap project: its scans are opened, one model each
+        if lower.ends_with(".rcp") {
+            match crate::rcs::project_scans(path) {
+                Ok((scans, missing)) => {
+                    for (i, s) in scans.iter().enumerate() {
+                        self.open_path(s, append || i > 0);
+                    }
+                    if missing > 0 {
+                        self.error(format!("{}: {missing} scan(s) of the project were not found.", crate::file_name(path)));
+                    }
+                }
+                Err(e) => self.error(e),
+            }
+            return;
+        }
         if lower.ends_with(".bimr") {
             self.load_project(path);
             return;

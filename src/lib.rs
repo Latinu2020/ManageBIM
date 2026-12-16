@@ -162,7 +162,7 @@ fn load_by_ext(path: &str, ext: &str, progress: &dyn Fn(f32, &str), layer_filter
         "dae" | "abc" | "3ds" | "max" => Err("Export this model to glTF / GLB (best: keeps materials and object names) or FBX and open that file.".into()),
         "skp" => Err("SketchUp: export to IFC (best: keeps the BIM data), FBX or OBJ and open that file.".into()),
         "ifczip" => load_ifczip(path, progress),
-        "e57" | "las" | "laz" | "rcs" => Err("Point clouds (E57 / LAS / LAZ / RCS) open directly in ManageBIM (they are not converted to .bimc).".into()),
+        "e57" | "las" | "laz" | "rcs" | "rcp" => Err("Point clouds (E57 / LAS / LAZ / RCS) open directly in ManageBIM (they are not converted to .bimc).".into()),
 
         _ => Err(format!("Unknown format .{ext}. Supported: {}", SUPPORTED.join(", "))),
     }
@@ -188,7 +188,7 @@ fn load_ifczip(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, Str
 
 /// Every extension ManageBIM can open (natively or through a converter).
 /// The models are the first `SUPPORTED_MODELS` entries (the filter in the Open dialog); .bimr / .csv at the end.
-pub const SUPPORTED: [&str; 39] = ["ifc", "ifczip", "ifcxml", "bimc", "glb", "gltf", "fbx", "obj", "stl", "ply", "3mf", "landxml", "xml", "dxf", "dwg", "fcstd", "step", "stp", "iges", "igs", "brep", "brp", "nwd", "nwc", "nwf", "rvt", "e57", "las", "laz", "rcs", "json", "jsonl", "usda", "usd", "b3dm", "cmpt", "bimd", "bimr", "csv"];
+pub const SUPPORTED: [&str; 40] = ["ifc", "ifczip", "ifcxml", "bimc", "glb", "gltf", "fbx", "obj", "stl", "ply", "3mf", "landxml", "xml", "dxf", "dwg", "fcstd", "step", "stp", "iges", "igs", "brep", "brp", "nwd", "nwc", "nwf", "rvt", "e57", "las", "laz", "rcs", "rcp", "json", "jsonl", "usda", "usd", "b3dm", "cmpt", "bimd", "bimr", "csv"];
 pub const SUPPORTED_MODELS: usize = 35;
 
 pub fn file_name(path: &str) -> String {

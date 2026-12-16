@@ -39,7 +39,7 @@ ManageBIM is a native desktop application for reviewing and coordinating federat
 | **Connected to your tools** | Add-ins for Revit, Navisworks and AutoCAD / Plant 3D send models, bring issues back, sync the selection live and load ManageBIM models as references. |
 | **Coordination, not only viewing** | Clash detection with rules and severity, clearance zones, automatic provisions for void, model checking against buildingSMART IDS. |
 | **Drawings and presentation** | 2D views with visible and hidden lines (PDF / DWG), sheets with title blocks, GPU path tracing with scanned PBR materials. |
-| **Open standards** | IFC 2x3 / IFC4 (MVD), BCF 2.1 / 3.0, IDS 1.0, bSDD, CityJSON, 3D Tiles, USD, 3MF, E57 / LAS / LAZ / RCS, glTF, MaterialX. |
+| **Open standards** | IFC 2x3 / IFC4 (MVD), BCF 2.1 / 3.0, IDS 1.0, bSDD, CityJSON, 3D Tiles, USD, 3MF, E57 / LAS / LAZ / RCS / RCP, glTF, MaterialX. |
 | **Free and open source** | MIT licence. No account and no subscription. |
 
 **A typical review**
@@ -158,7 +158,7 @@ Open the **[latest stable release](https://github.com/Latinu2020/ManageBIM/relea
 | FBX, OBJ, STL, PLY | ● | | |
 | CityJSON / CityJSONSeq, 3D Tiles 1.0 / 1.1 | ● | | Attributes, LoD, semantic surfaces, batch tables |
 | USD (`.usda`), 3MF | ● | | |
-| E57, LAS, LAZ, RCS | ● | | Per-scan items, classification, intensity, GPS time (RCS: one scan per file, colour or intensity) |
+| E57, LAS, LAZ, RCS, RCP | ● | | Per-scan items, classification, intensity, GPS time (RCS: one scan per file, colour or intensity; RCP: opens its scans) |
 | BCF 2.1 / 3.0 | ● | ● | Issues, viewpoints, markups |
 | buildingSMART IDS 1.0 | ● | ● | Model Checker rules |
 | MaterialX / OpenPBR | ● | ● | Material parameters and texture paths |

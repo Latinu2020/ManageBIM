@@ -31,6 +31,42 @@ fn vec_at(b: &[u8], at: usize) -> DVec3 {
     DVec3::from_array([0, 1, 2].map(|k| f64::from_bits(u64_at(b, at + 8 * k))))
 }
 
+/// The scans of a ReCap project (`.rcp`: a ZIP with one XML): the `.rcs` files to open, and the number not found.
+/// The paths in the project are those of the computer that wrote it, so each scan is looked for next to the project
+/// first. The points of an `.rcs` are already in project coordinates (the node's translation is their centre).
+pub fn project_scans(path: &str) -> Result<(Vec<String>, usize), String> {
+    let zip = crate::zip::Archive::open(path).map_err(|e| format!("RCP: {e}"))?;
+    let xml = zip.names().find(|n| n.ends_with(".xml")).and_then(|n| zip.text(n)).ok_or("RCP: no project description inside.")?;
+    let root = crate::e57::parse_xml(&xml)?;
+    let rcp = std::path::Path::new(path);
+    let dir = rcp.parent().unwrap_or(std::path::Path::new("."));
+    let support = dir.join(format!("{} Support", rcp.file_stem().unwrap_or_default().to_string_lossy()));
+    let (mut found, mut missing) = (Vec::new(), 0);
+    let mut stack = vec![&root];
+    while let Some(n) = stack.pop() {
+        stack.extend(n.kids.iter().rev());
+        if n.name != "VoxelTreeRunTime" {
+            continue;
+        }
+        let value = |k: &str| n.kids.iter().find(|c| c.name == k).and_then(|c| c.attr("Value")).unwrap_or("");
+        let (full, relative) = (value("Path"), value("RelativePath"));
+        // the separators of Windows, whatever system reads the file
+        let name = full.rsplit(['\\', '/']).next().unwrap_or("");
+        if !name.to_lowercase().ends_with(".rcs") {
+            continue;
+        }
+        let relative = (!relative.is_empty()).then(|| dir.join(relative.replace('\\', "/")));
+        match relative.into_iter().chain([support.join(name), dir.join(name), full.into()]).find(|p| p.is_file()) {
+            Some(p) => found.push(p.to_string_lossy().to_string()),
+            None => missing += 1,
+        }
+    }
+    if found.is_empty() {
+        return Err(if missing > 0 { format!("RCP: none of the {missing} scans of the project was found next to it.") } else { "RCP: the project has no scans.".into() });
+    }
+    Ok((found, missing))
+}
+
 pub fn read(path: &str, progress: &dyn Fn(f32, &str)) -> Result<(RawModel, RawCloud), String> {
     let bad = || "Unknown or damaged RCS file.".to_string();
     let io = |e: std::io::Error| format!("Cannot read the file: {e}");
@@ -181,6 +217,23 @@ mod tests {
         let r = read(&path.to_string_lossy(), &|_, _| {});
         std::fs::remove_file(path).ok();
         r
+    }
+
+    #[test]
+    fn a_project_finds_its_scans_next_to_it() {
+        let dir = std::env::temp_dir().join(format!("managebim_rcp_{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("site Support")).unwrap();
+        std::fs::write(dir.join("site Support").join("a.rcs"), file(1)).unwrap();
+        // paths of another computer: one scan is here, one is not
+        let node = |f: &str| format!("<VoxelTreeRunTime><Path Value=\"C:\\other\\pc\\{f}\"/><RelativePath Value=\"\"/></VoxelTreeRunTime>");
+        let xml = format!("<?xml version=\"1.0\"?><Autodesk><Nodes>{}{}</Nodes></Autodesk>", node("a.rcs"), node("gone.rcs"));
+        let mut zip = crate::zip::Writer::new(Vec::new());
+        zip.add("p.xml", xml.as_bytes());
+        std::fs::write(dir.join("site.rcp"), zip.finish()).unwrap();
+        let (found, missing) = project_scans(&dir.join("site.rcp").to_string_lossy()).unwrap();
+        assert_eq!((found.len(), missing), (1, 1));
+        assert!(found[0].ends_with("a.rcs"), "{found:?}");
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
