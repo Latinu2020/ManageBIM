@@ -2865,6 +2865,26 @@ pub struct ViewSnap {
     /// the model data changed by the user (properties, colors, materials) - Undo restores them too;
     /// shared (Arc) with the previous snapshot when they did not change
     pub model: Arc<ModelSnap>,
+    /// the coordination data (clashes, viewpoints, sets, measures, grids, levels, moves); shared the same way
+    pub coord: Arc<CoordSnap>,
+}
+
+/// The coordination data in the Undo / Redo history: what the project saves besides the model changes.
+#[derive(Clone, Default, PartialEq)]
+pub struct CoordSnap {
+    pub measures: Vec<Measure>,
+    pub sets: Vec<SelSet>,
+    pub user_grids: Vec<UserGrid>,
+    pub use_user_grids: bool,
+    pub user_levels: Vec<UserLevel>,
+    pub level_zero: f64,
+    pub use_user_levels: bool,
+    pub model_xf: Vec<ModelXf>,
+    pub elem_offsets: HashMap<ElemId, [f32; 3]>,
+    pub elem_scale: HashMap<ElemId, [f32; 3]>,
+    pub viewpoints: Vec<Viewpoint>,
+    /// last: the largest, compared only when everything else is equal
+    pub clash_tests: Vec<ClashTest>,
 }
 
 /// The user changes to the model, in the Undo / Redo history.

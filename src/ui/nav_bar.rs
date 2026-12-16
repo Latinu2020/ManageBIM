@@ -40,10 +40,10 @@ impl App {
                             ui.painter().line_segment([r.center_top() + EV::new(0.0, 5.0), r.center_bottom() - EV::new(0.0, 5.0)], Stroke::new(1.0_f32, Color32::from_white_alpha(28)));
                         };
                         // ---- back / forward (selection, visibility, section, camera)
-                        if big(ui, "⟲", "Undo", "Undo: selection, hidden items, section, camera, properties, colours and materials (Ctrl+Z)", false, self.can_undo()) {
+                        if big(ui, "⟲", "Undo", "Undo: selection, hidden items, section, camera, properties, colours, materials, clash statuses and tests, viewpoints, sets, measures, grids, levels and moves (Ctrl+Z)", false, self.can_undo()) {
                             self.undo_view();
                         }
-                        if big(ui, "⟳", "Redo", "Redo view (Ctrl+Y)", false, self.can_redo()) {
+                        if big(ui, "⟳", "Redo", "Redo (Ctrl+Y)", false, self.can_redo()) {
                             self.redo_view();
                         }
                         sep(ui);

@@ -41,7 +41,7 @@ impl MeasureKind {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Measure {
     pub kind: MeasureKind,
     pub pts: Vec<[f32; 3]>,

@@ -41,7 +41,7 @@ impl SearchOp {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct SearchRule {
     pub field: String,
     pub op: SearchOp,
@@ -102,13 +102,13 @@ pub fn leading_number(s: &str) -> Option<f64> {
 
 pub const STD_FIELDS: [&str; 6] = ["Any", "Name", "IFC Type", "Level", "Model", "GlobalId"];
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub enum SetKind {
     Explicit(Vec<ElemId>),
     Search(Vec<SearchRule>),
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SelSet {
     pub name: String,
     pub kind: SetKind,

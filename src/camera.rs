@@ -3,7 +3,7 @@ use crate::model::Aabb;
 use glam::{Mat4, Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Camera {
     pub eye: [f32; 3],
     pub yaw: f32,

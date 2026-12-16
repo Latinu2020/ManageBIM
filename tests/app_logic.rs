@@ -696,3 +696,62 @@ fn the_clash_map_computes_its_edges_on_a_thread_and_ends_with_the_exported_plan(
     assert!(live.0.iter().any(|s| s.0 == "VISIBLE"), "the edges arrived");
     assert_eq!(live.0, app.clash_map_drawing().expect("a plan").0, "the window shows what the export writes");
 }
+
+#[test]
+fn undo_and_redo_cover_the_coordination_data() {
+    let mut app = app();
+    app.clash.tests[0].a = Selector { kind: SelKind::Model, value: "Block_A_Architecture_Structure.ifc".into() };
+    app.clash.tests[0].b = Selector { kind: SelKind::Model, value: "Block_A_MEP.ifc".into() };
+    app.run_clash_blocking(0);
+    assert!(!app.clash.tests[0].results.is_empty());
+    // one history step per edit (the camera has been still long enough)
+    let step = |app: &mut App| {
+        app.lod_moved = std::time::Instant::now() - std::time::Duration::from_secs(2);
+        app.history_tick(false);
+    };
+    step(&mut app);
+    let start = app.hist_pos;
+    app.clash.tests[0].results[0].status = ClashStatus::Approved;
+    step(&mut app);
+    app.save_viewpoint();
+    step(&mut app);
+    app.viewpoints.clear();
+    step(&mut app);
+    app.sets.push(SelSet { name: "Doors".into(), kind: SetKind::Explicit(vec![]) });
+    step(&mut app);
+    app.user_grids.push(UserGrid { name: "A".into(), a: [0.0, 0.0], b: [0.0, 10.0] });
+    step(&mut app);
+    app.level.user.push(UserLevel { name: "L1".into(), elev: 3.0 });
+    step(&mut app);
+    app.elem_offsets.insert(bimrust::model::ElemId { m: 0, e: 0 }, [1.0, 0.0, 0.0]);
+    step(&mut app);
+    app.clash.tests.remove(0);
+    step(&mut app);
+    assert_eq!(app.hist_pos, start + 8, "every edit is one step");
+    // undo, newest first
+    app.undo_view();
+    assert!(!app.clash.tests.is_empty() && app.clash.tests[0].results[0].status == ClashStatus::Approved, "the deleted test is back");
+    app.undo_view();
+    assert!(app.elem_offsets.is_empty(), "the move is undone");
+    app.undo_view();
+    assert!(app.level.user.is_empty(), "the level is undone");
+    app.undo_view();
+    assert!(app.user_grids.is_empty(), "the grid is undone");
+    app.undo_view();
+    assert!(app.sets.is_empty(), "the set is undone");
+    app.undo_view();
+    assert_eq!(app.viewpoints.len(), 1, "the deleted viewpoint is back");
+    app.undo_view();
+    assert!(app.viewpoints.is_empty(), "the new viewpoint is undone");
+    app.undo_view();
+    assert_ne!(app.clash.tests[0].results[0].status, ClashStatus::Approved, "the status is undone");
+    // redo walks forward again, and an undone step is not recorded once more
+    step(&mut app);
+    assert_eq!(app.hist_pos, start);
+    for _ in 0..8 {
+        app.redo_view();
+    }
+    assert!(app.clash.tests.is_empty(), "the test is deleted again");
+    assert_eq!(app.level.user.len(), 1);
+    assert_eq!(app.elem_offsets.len(), 1);
+}

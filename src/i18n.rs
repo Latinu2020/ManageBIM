@@ -301,7 +301,7 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("Command Palette — search any command", "Paleta de comenzi — caută orice comandă"),
     ("Open Model", "Deschide Model"),
     ("Save Project", "Salvează Proiectul"),
-    ("Undo / Redo view (selection, camera, section)", "Anulează / Refacă vizualizarea (seleție, cameră, secțiune)"),
+    ("Undo / Redo (view, properties, clashes, viewpoints, sets, measures, grids, levels, moves)", "Anulează / Refă (vedere, proprietăți, coliziuni, viewpoint-uri, seturi, măsurători, grid-uri, niveluri, mutări)"),
     ("All keyboard shortcuts", "Toate scurtăturile de la tastatură"),
     ("Refresh / Reload all models", "Reîmprospătează / Reîncarcă toate modelele"),
     ("Open Settings", "Deschide Setările"),

@@ -2182,7 +2182,7 @@ impl App {
                                 ("Ctrl+K", crate::i18n::tr("Command Palette — search any command")),
                                 ("Ctrl+O", crate::i18n::tr("Open Model")),
                                 ("Ctrl+S", crate::i18n::tr("Save Project")),
-                                ("Ctrl+Z / Y", crate::i18n::tr("Undo / Redo view (selection, camera, section)")),
+                                ("Ctrl+Z / Y", crate::i18n::tr("Undo / Redo (view, properties, clashes, viewpoints, sets, measures, grids, levels, moves)")),
                                 ("F1", crate::i18n::tr("All keyboard shortcuts")),
                                 ("F5 / Ctrl+F5", crate::i18n::tr("Refresh / Reload all models")),
                                 ("Ctrl+F", crate::i18n::tr("Find Items")),

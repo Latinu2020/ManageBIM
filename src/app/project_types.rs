@@ -52,7 +52,7 @@ impl CadView {
     }
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 pub struct PlaneDef {
     pub enabled: bool,
     /// 0 Top(+Z) 1 Bottom(-Z) 2 +X 3 -X 4 +Y 5 -Y
@@ -62,7 +62,7 @@ pub struct PlaneDef {
 
 pub const PLANE_DIRS: [&str; 6] = ["Top (cut above)", "Bottom (cut below)", "+X", "−X", "+Y", "−Y"];
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Section {
     pub enabled: bool,
     pub mode: SectionMode,
@@ -146,7 +146,7 @@ impl ModelXf {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Viewpoint {
     pub name: String,
     pub cam: Camera,
@@ -211,7 +211,7 @@ pub struct MultiViewSheet {
 }
 
 /// The look saved with a viewpoint (independent of View Templates).
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct VpLook {
     pub visual_style: crate::render::VisualStyle,
     pub show_grids: bool,

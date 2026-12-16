@@ -319,14 +319,49 @@ impl App {
         h.finish()
     }
 
+    /// True when the coordination data equal `s` (cheap fields first, the clash results last).
+    fn coord_same(&self, s: &CoordSnap) -> bool {
+        self.measures == s.measures
+            && self.sets == s.sets
+            && self.user_grids == s.user_grids
+            && self.use_user_grids == s.use_user_grids
+            && self.level.user == s.user_levels
+            && self.level.zero == s.level_zero
+            && self.level.custom == s.use_user_levels
+            && self.model_xf == s.model_xf
+            && self.elem_offsets == s.elem_offsets
+            && self.elem_scale == s.elem_scale
+            && self.viewpoints == s.viewpoints
+            && self.clash.tests == s.clash_tests
+    }
+
+    fn coord_snap(&self) -> CoordSnap {
+        CoordSnap {
+            measures: self.measures.clone(),
+            sets: self.sets.clone(),
+            user_grids: self.user_grids.clone(),
+            use_user_grids: self.use_user_grids,
+            user_levels: self.level.user.clone(),
+            level_zero: self.level.zero,
+            use_user_levels: self.level.custom,
+            model_xf: self.model_xf.clone(),
+            elem_offsets: self.elem_offsets.clone(),
+            elem_scale: self.elem_scale.clone(),
+            viewpoints: self.viewpoints.clone(),
+            clash_tests: self.clash.tests.clone(),
+        }
+    }
+
     /// Called on every frame: when the state changed and the camera stopped, it puts it in the history.
     pub fn history_tick(&mut self, pointer_down: bool) {
-        if pointer_down || self.cam_anim.is_some() || self.lod_moved.elapsed().as_secs_f32() < 0.35 {
+        // a clash run writes its results over several frames: one step when it ends, not one per frame
+        if pointer_down || self.cam_anim.is_some() || self.lod_moved.elapsed().as_secs_f32() < 0.35 || self.clash.job.is_some() {
             return;
         }
         let msig = self.model_sig();
         let sig = self.view_sig() ^ msig.rotate_left(17);
-        if sig == self.hist_sig {
+        let coord_same = self.hist.get(self.hist_pos).is_some_and(|p| self.coord_same(&p.coord));
+        if sig == self.hist_sig && coord_same {
             return;
         }
         self.hist_sig = sig;
@@ -335,7 +370,11 @@ impl App {
             Some(prev) if prev.model.sig == msig => prev.model.clone(),
             _ => Arc::new(ModelSnap { sig: msig, user_params: self.user_params.clone(), overrides: self.overrides.clone(), materials: self.materials.clone(), mat_assign: self.mats.assign.clone() }),
         };
-        let snap = ViewSnap { selected: self.selected.clone(), hidden: Arc::new(self.hidden.clone()), section: self.section.clone(), cam: self.cam, model };
+        let coord = match self.hist.get(self.hist_pos) {
+            Some(prev) if coord_same => prev.coord.clone(),
+            _ => Arc::new(self.coord_snap()),
+        };
+        let snap = ViewSnap { selected: self.selected.clone(), hidden: Arc::new(self.hidden.clone()), section: self.section.clone(), cam: self.cam, model, coord };
         self.hist.truncate(self.hist_pos + 1);
         self.hist.push(snap);
         if self.hist.len() > 60 {
@@ -345,11 +384,11 @@ impl App {
     }
 
     pub fn can_undo(&self) -> bool {
-        self.hist_pos > 0 && !self.hist.is_empty()
+        self.hist_pos > 0 && !self.hist.is_empty() && self.clash.job.is_none()
     }
 
     pub fn can_redo(&self) -> bool {
-        self.hist_pos + 1 < self.hist.len()
+        self.hist_pos + 1 < self.hist.len() && self.clash.job.is_none()
     }
 
     /// Ctrl+Z: the previous state (selection, visibility, section, camera)
@@ -390,6 +429,9 @@ impl App {
             }
             self.materials_changed();
         }
+        if !self.coord_same(&s.coord) {
+            self.restore_coord(&s.coord);
+        }
         self.fly_to(s.cam);
         self.colors_dirty = true;
         // the restored state is not recorded once more
@@ -398,6 +440,48 @@ impl App {
         self.cam = s.cam;
         self.hist_sig = self.view_sig() ^ self.model_sig().rotate_left(17);
         self.cam = tmp;
+    }
+
+    /// Puts the coordination data of a history step back; the models whose position differs are rebuilt.
+    fn restore_coord(&mut self, c: &CoordSnap) {
+        let moved: BTreeSet<usize> = (0..self.models.len())
+            .filter(|&slot| {
+                let ids_of = |m: &HashMap<ElemId, [f32; 3]>| m.iter().filter(|(k, _)| k.m as usize == slot).map(|(k, v)| (*k, *v)).collect::<Vec<_>>();
+                let sorted = |mut v: Vec<(ElemId, [f32; 3])>| {
+                    v.sort_by_key(|(k, _)| *k);
+                    v
+                };
+                self.model_xf.get(slot) != c.model_xf.get(slot)
+                    || sorted(ids_of(&self.elem_offsets)) != sorted(ids_of(&c.elem_offsets))
+                    || sorted(ids_of(&self.elem_scale)) != sorted(ids_of(&c.elem_scale))
+            })
+            .collect();
+        self.measures = c.measures.clone();
+        self.sets = c.sets.clone();
+        self.editing_set = None;
+        self.user_grids = c.user_grids.clone();
+        self.use_user_grids = c.use_user_grids;
+        self.level.user = c.user_levels.clone();
+        self.level.zero = c.level_zero;
+        self.level.custom = c.use_user_levels;
+        self.model_xf = c.model_xf.clone();
+        self.elem_offsets = c.elem_offsets.clone();
+        self.elem_scale = c.elem_scale.clone();
+        for slot in moved {
+            self.apply_transform(slot);
+        }
+        if self.viewpoints != c.viewpoints {
+            self.viewpoints = c.viewpoints.clone();
+            if self.active_vp.is_some_and(|i| i >= self.viewpoints.len()) {
+                self.active_vp = None;
+            }
+            self.vp_sel = self.vp_sel.min(self.viewpoints.len().saturating_sub(1));
+        }
+        if self.clash.tests != c.clash_tests {
+            self.clash.tests = c.clash_tests.clone();
+            self.clash.focus = None;
+            self.cur_test = self.cur_test.min(self.clash.tests.len().saturating_sub(1));
+        }
     }
 
     /// Shaded / Realistic / Concept / Wireframe (kept in the settings).

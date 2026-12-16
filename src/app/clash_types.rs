@@ -1,7 +1,7 @@
 //! Clash Detective data: tests, results, rules, grouping and severity.
 use super::*;
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ClashResult {
     pub name: String,
     pub a: ElemId,
@@ -37,7 +37,7 @@ pub struct ClashResult {
 }
 
 /// Navisworks-style rules: what the test must ignore.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct ClashRules {
     /// ignore clashes between items on the same level
     #[serde(default)]
@@ -149,7 +149,7 @@ pub struct ClashFocus {
     pub points: Vec<Vec3>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ClashTest {
     pub name: String,
     pub a: Selector,

@@ -40,7 +40,7 @@ impl RedKind {
 
 /// Points are in viewport units: (pixel - viewport centre) / viewport height,
 /// so redlines keep their place when the window is resized.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Redline {
     pub kind: RedKind,
     pub pts: Vec<[f32; 2]>,
@@ -50,7 +50,7 @@ pub struct Redline {
     pub text: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[derive(Clone, Debug, Serialize, Deserialize, Default, PartialEq)]
 pub struct VpComment {
     pub author: String,
     pub date: String,
@@ -60,7 +60,7 @@ pub struct VpComment {
 pub const STATUSES: [&str; 4] = ["Open", "In Progress", "Resolved", "Closed"];
 pub const PRIORITIES: [&str; 4] = ["Low", "Normal", "High", "Critical"];
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Issue {
     pub guid: String,
     pub status: String,
