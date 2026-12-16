@@ -11,7 +11,12 @@ pub struct WebStats {
     pub elements: usize,
     pub triangles: usize,
     pub bytes: usize,
+    /// the triangles before the simplification for phones (0 = not simplified)
+    pub simplified_from: usize,
 }
+
+/// The light version for phones: at most this many triangles (a mid-range phone turns it smoothly).
+pub const PHONE_TRIANGLES: usize = 1_500_000;
 
 /// A viewpoint / issue in the web viewer: the camera as an eye and a target (local coordinates, metres), the
 /// elements as indexes into `items`, and the data of the issue.
@@ -65,11 +70,36 @@ pub fn html(items: &[(&Model, &Element)], title: &str, date: &str) -> (String, W
 
 /// Like `html`, with the issues and viewpoints of the project (the "Issues" tab of the viewer, with field notes).
 pub fn html_with_views(items: &[(&Model, &Element)], title: &str, date: &str, views: &[WebView]) -> (String, WebStats) {
-    html_full(items, title, date, views, &[])
+    html_full(items, title, date, views, &[], None)
 }
 
-/// Like `html_with_views`, with the clashes too (the "Clashes" tab).
-pub fn html_full(items: &[(&Model, &Element)], title: &str, date: &str, views: &[WebView], clashes: &[WebClash]) -> (String, WebStats) {
+/// The triangles (local positions) and their colours of an element; with a cap, simplified to at most that many.
+fn element_tris(m: &Model, e: &Element, cap: Option<usize>) -> (Vec<[glam::Vec3; 3]>, Vec<[u8; 4]>) {
+    let range = e.tri_start as usize..(e.tri_start + e.tri_count) as usize;
+    let tri = |t: usize| [0, 1, 2].map(|v| m.pos.get(t * 3 + v).copied().unwrap_or_default());
+    let col = |t: usize| m.tri_color.get(t).copied().unwrap_or([200, 200, 200, 255]);
+    match cap {
+        Some(cap) if cap < e.tri_count as usize => {
+            let mut raw = crate::model::RawElement {
+                name: String::new(),
+                ifc_type: String::new(),
+                guid: String::new(),
+                storey: String::new(),
+                props: Vec::new(),
+                tris: range.clone().map(|t| tri(t).map(|p| p.as_dvec3())).collect(),
+                colors: range.map(col).collect(),
+                default_hidden: false,
+            };
+            crate::bimc::simplify_element(&mut raw, cap);
+            (raw.tris.iter().map(|t| t.map(|p| p.as_vec3())).collect(), raw.colors)
+        }
+        _ => (range.clone().map(tri).collect(), range.map(col).collect()),
+    }
+}
+
+/// Like `html_with_views`, with the clashes too (the "Clashes" tab). `max_tris`: the light version for phones -
+/// over that many triangles every element is simplified (the same shapes, fewer triangles).
+pub fn html_full(items: &[(&Model, &Element)], title: &str, date: &str, views: &[WebView], clashes: &[WebClash], max_tris: Option<usize>) -> (String, WebStats) {
     // the models, in order of appearance
     let mut models: Vec<*const Model> = Vec::new();
     let mut model_names: Vec<String> = Vec::new();
@@ -81,6 +111,21 @@ pub fn html_full(items: &[(&Model, &Element)], title: &str, date: &str, views: &
         }
         tris += e.tri_count as usize;
     }
+    // the light version: how many triangles each element may keep (by its size), as for very large models
+    let caps: Option<Vec<usize>> = max_tris.filter(|&b| tris > b).map(|budget| {
+        let els: Vec<(usize, f64)> = items
+            .iter()
+            .map(|(m, e)| {
+                let (t, _) = element_tris(m, e, None);
+                let area: f32 = t.iter().map(|t| (t[1] - t[0]).cross(t[2] - t[0]).length() * 0.5).sum();
+                (e.tri_count as usize, (area as f64).sqrt())
+            })
+            .collect();
+        crate::bimc::element_caps(&els, budget)
+    });
+    let simplified_from = if caps.is_some() { tris } else { 0 };
+    let geo: Vec<_> = items.iter().enumerate().map(|(k, (m, e))| element_tris(m, e, caps.as_ref().map(|c| c[k]))).collect();
+    let tris: usize = geo.iter().map(|g| g.0.len()).sum();
     let vc = tris * 3;
     let mut pos: Vec<u8> = Vec::with_capacity(vc * 12);
     let mut col: Vec<u8> = Vec::with_capacity(vc * 4);
@@ -88,14 +133,13 @@ pub fn html_full(items: &[(&Model, &Element)], title: &str, date: &str, views: &
     let mut elems: Vec<serde_json::Value> = Vec::with_capacity(items.len());
     for (k, (m, e)) in items.iter().enumerate() {
         let mi = models.iter().position(|p| std::ptr::eq(*p, *m)).unwrap_or(0);
-        for t in e.tri_start..e.tri_start + e.tri_count {
-            let c = m.tri_color.get(t as usize).copied().unwrap_or([200, 200, 200, 255]);
-            for v in 0..3 {
-                let p = m.pos.get(t as usize * 3 + v).copied().unwrap_or_default();
+        let (ts, cs) = &geo[k];
+        for (t, c) in ts.iter().zip(cs) {
+            for p in t {
                 for x in [p.x, p.y, p.z] {
                     pos.extend_from_slice(&x.to_le_bytes());
                 }
-                col.extend_from_slice(&c);
+                col.extend_from_slice(c);
                 ids.extend_from_slice(&(k as u32).to_le_bytes());
             }
         }
@@ -143,7 +187,7 @@ pub fn html_full(items: &[(&Model, &Element)], title: &str, date: &str, views: &
     let t = esc(title);
     let out = TEMPLATE.replace("__TITLE__", &t).replacen("__DATA__", &b64, 1);
     let bytes = out.len();
-    (out, WebStats { elements: items.len(), triangles: tris, bytes })
+    (out, WebStats { elements: items.len(), triangles: tris, bytes, simplified_from })
 }
 
 /// the compressed data from the exported file (for tests): (number of vertices, number of elements, JSON metadata)
@@ -170,6 +214,19 @@ pub struct ClashNote {
     pub author: String,
     pub date: String,
     pub text: String,
+    /// a photo: JPEG, base64 (empty = none)
+    pub photo: String,
+}
+
+/// The photo of a note: the JPEG of a `data:image/jpeg;base64,` address, checked (anything else is dropped).
+fn note_photo(n: &serde_json::Value) -> String {
+    let s = n.get("photo").and_then(|t| t.as_str()).unwrap_or("");
+    let Some(b64) = s.strip_prefix("data:image/jpeg;base64,") else { return String::new() };
+    match base64::engine::general_purpose::STANDARD.decode(b64) {
+        // a JPEG starts with FF D8; at most 8 MB, a photo made smaller by the viewer is a few hundred KB
+        Ok(b) if b.starts_with(&[0xFF, 0xD8]) && b.len() < 8 << 20 => b64.to_string(),
+        _ => String::new(),
+    }
 }
 
 /// The clash notes of a notes file (the entries with "clash": {"test", "result"}).
@@ -186,7 +243,7 @@ pub fn parse_clash_notes(text: &str) -> Vec<ClashNote> {
             a.iter()
                 .filter_map(|n| {
                     let c = n.get("clash")?;
-                    Some(ClashNote { test: s(c, "test"), result: s(c, "result"), status: s(n, "status"), author: if s(n, "author").is_empty() { who.clone() } else { s(n, "author") }, date: s(n, "date"), text: s(n, "text") })
+                    Some(ClashNote { test: s(c, "test"), result: s(c, "result"), status: s(n, "status"), author: if s(n, "author").is_empty() { who.clone() } else { s(n, "author") }, date: s(n, "date"), text: s(n, "text"), photo: note_photo(n) })
                 })
                 .filter(|c| !c.test.is_empty() && !c.result.is_empty())
                 .collect()
@@ -215,6 +272,7 @@ pub fn parse_notes(text: &str) -> Option<Vec<crate::app::IssueUpdate>> {
                 date: s(n, "date"),
                 source: "the web viewer".into(),
                 text: s(n, "text"),
+                photo: note_photo(n),
             })
             .collect(),
     )

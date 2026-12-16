@@ -395,7 +395,7 @@ impl App {
                         if let Some(from) = row.dnd_release_payload::<usize>() {
                             moved = Some((*from, i));
                         }
-                        ui.add_space(3.0);
+                        ui.add_space(4.0);
                     }
                 });
             if let Some((from, to)) = moved {

@@ -100,8 +100,8 @@ impl App {
                             } else {
                                 match state {
                                     TestState::New => ("New", ui.visuals().text_color()),
-                                    TestState::Done => ("Done", Color32::from_rgb(70, 170, 90)),
-                                    TestState::Old => ("Old", Color32::from_rgb(230, 150, 40)),
+                                    TestState::Done => ("Done", crate::theme::status_ok()),
+                                    TestState::Old => ("Old", crate::theme::status_warn()),
                                 }
                             };
                             ui.label(RichText::new(txt).color(col)).on_hover_text(match state {
@@ -467,7 +467,7 @@ impl App {
                             for b in &cands {
                                 let exists = self.clash.tests.iter().any(|t| (&t.a, &t.b) == (a, b));
                                 if exists {
-                                    ui.label(RichText::new("✔").color(Color32::from_rgb(70, 170, 90)));
+                                    ui.label(RichText::new("✔").color(crate::theme::status_ok()));
                                     continue;
                                 }
                                 let key = (a.label(), b.label());
@@ -1280,7 +1280,7 @@ Move it with the top blue arrow of the cube in 3D.");
                                 let xyz = self.clash_coords(pt);
                                 let grid = self.grid_location(pt);
                                 let lvl = self.clash.tests.get(ti).and_then(|t| t.results.get(i)).map(|r| self.clash_level_name(r)).unwrap_or_default();
-                                ui.add_space(3.0);
+                                ui.add_space(4.0);
                                 ui.horizontal_wrapped(|ui| {
                                     ui.label(RichText::new("Location").size(12.5).strong());
                                     if ui.add(egui::Button::new(RichText::new(egui_phosphor::regular::COPY).font(crate::theme::icon_font(12.0))).small()).on_hover_text("Copy the coordinates").clicked() {
@@ -1325,7 +1325,7 @@ Move it with the top blue arrow of the cube in 3D.");
                                         });
                                     }
                                     if !adv.checks.is_empty() {
-                                        ui.add_space(3.0);
+                                        ui.add_space(4.0);
                                         ui.label(RichText::new("Check").size(12.0).strong().weak());
                                         for chk in &adv.checks {
                                             ui.label(RichText::new(format!("•  {chk}")).size(11.5).weak());
@@ -2105,6 +2105,14 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                                 ui.add(egui::TextEdit::singleline(&mut r.assigned).desired_width(f32::INFINITY));
                             });
                             row.col(|ui| {
+                                if !r.photos.is_empty() {
+                                    // the site photos of this clash (web viewer notes): hover to see them
+                                    ui.label(crate::theme::icon_job(egui_phosphor::regular::CAMERA, &r.photos.len().to_string(), 12.5, ui.visuals().weak_text_color())).on_hover_ui(|ui| {
+                                        for p in &r.photos {
+                                            super::site_photo(ui, p, 320.0);
+                                        }
+                                    });
+                                }
                                 ui.add(egui::TextEdit::singleline(&mut r.comment).desired_width(f32::INFINITY));
                             });
                             let rr = row.response();
@@ -2255,7 +2263,7 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                 self.toast(format!("Viewpoint saved on {}.", r.name));
             }
             if r.view.is_some() {
-                ui.label(RichText::new("● saved view").small().color(Color32::from_rgb(80, 200, 120)));
+                ui.label(RichText::new("● saved view").small().color(crate::theme::status_ok()));
                 if ui.small_button("✖").on_hover_text("Forget the saved viewpoint (use auto-zoom again)").clicked() {
                     if let Some(x) = self.clash.tests.get_mut(ti).and_then(|t| t.results.get_mut(i)) {
                         x.view = None;

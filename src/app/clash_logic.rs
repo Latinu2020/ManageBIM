@@ -352,7 +352,7 @@ impl App {
                 None => {
                     let n = format!("Clash{next}");
                     next += 1;
-                    ClashResult { name: n, a: f.a, b: f.b, ga, gb, point: f.point.into(), dist: f.dist, status: ClashStatus::New, assigned: String::new(), comment: String::new(), found: now.clone(), group: String::new(), approved_by: String::new(), approved_at: String::new(), resolved_by: String::new(), resolved_at: String::new(), b_is_scan: false, view: None, zone: f.zone }
+                    ClashResult { photos: Vec::new(), name: n, a: f.a, b: f.b, ga, gb, point: f.point.into(), dist: f.dist, status: ClashStatus::New, assigned: String::new(), comment: String::new(), found: now.clone(), group: String::new(), approved_by: String::new(), approved_at: String::new(), resolved_by: String::new(), resolved_at: String::new(), b_is_scan: false, view: None, zone: f.zone }
                 }
             };
             if r.status == ClashStatus::New {
@@ -842,7 +842,7 @@ mod tests {
     use super::*;
 
     fn r(status: ClashStatus) -> ClashResult {
-        ClashResult {
+        ClashResult { photos: Vec::new(),
             name: String::new(), a: ElemId { m: 0, e: 0 }, b: ElemId { m: 0, e: 0 },
             ga: String::new(), gb: String::new(), point: [0.0; 3], dist: 0.0,
             status, assigned: String::new(), comment: String::new(), found: String::new(),

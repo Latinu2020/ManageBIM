@@ -55,6 +55,9 @@ pub struct VpComment {
     pub author: String,
     pub date: String,
     pub text: String,
+    /// a photo from the site (web viewer notes): a JPEG, base64, without the `data:` prefix
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub photo: String,
 }
 
 pub const STATUSES: [&str; 4] = ["Open", "In Progress", "Resolved", "Closed"];
@@ -1015,7 +1018,7 @@ pub fn parse_bcf(data: Vec<u8>) -> Result<Vec<BcfTopic>, String> {
         for (_, c) in xml_all(&m, "Comment").into_iter().filter(|(o, _)| o.contains("Guid=")) {
             let text = xml_text(c, "Comment");
             if !text.is_empty() {
-                t.comments.push(VpComment { author: xml_text(c, "Author"), date: xml_text(c, "Date"), text });
+                t.comments.push(VpComment { photo: String::new(), author: xml_text(c, "Author"), date: xml_text(c, "Date"), text });
             }
         }
         // the first viewpoint of the topic

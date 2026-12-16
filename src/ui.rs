@@ -79,6 +79,40 @@ mod drawing_text_tests {
     }
 }
 mod ifc_mapping;
+
+/// A site photo (web viewer notes: a JPEG, base64) at most `max_w` wide; decoded once and kept as a texture.
+/// Hovering shows it larger.
+pub(crate) fn site_photo(ui: &mut egui::Ui, b64: &str, max_w: f32) {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    b64.hash(&mut h);
+    let id = egui::Id::new(("site_photo", h.finish()));
+    let tex = match ui.ctx().data(|d| d.get_temp::<Option<egui::TextureHandle>>(id)) {
+        Some(t) => t,
+        None => {
+            use base64::Engine;
+            let t = base64::engine::general_purpose::STANDARD
+                .decode(b64)
+                .ok()
+                .and_then(|b| crate::materials::decode_bytes(&b).ok())
+                .map(|(w, h, px)| ui.ctx().load_texture(format!("site_photo_{id:?}"), egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &px), egui::TextureOptions::LINEAR));
+            ui.ctx().data_mut(|d| d.insert_temp(id, t.clone()));
+            t
+        }
+    };
+    match tex {
+        Some(t) => {
+            let size = t.size_vec2();
+            let fit = |w: f32| size * (w / size.x.max(1.0)).min(1.0);
+            ui.add(egui::Image::new((t.id(), fit(max_w))).rounding(4.0)).on_hover_ui(|ui| {
+                ui.add(egui::Image::new((t.id(), fit(720.0))));
+            });
+        }
+        None => {
+            ui.label(crate::theme::icon_job(egui_phosphor::regular::CAMERA, "photo (cannot be read)", 12.5, ui.visuals().weak_text_color()));
+        }
+    }
+}
 pub use prop_editor::PropEditor;
 
 /// accent color of the current theme (Dark / Light / Nord)
@@ -1123,7 +1157,7 @@ impl App {
 
     /// A small section title in the File menu.
     fn menu_title(ui: &mut egui::Ui, title: &str) {
-        ui.add_space(5.0);
+        ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.add_space(10.0);
             ui.label(RichText::new(title.to_uppercase()).size(10.0).strong().color(ui.visuals().weak_text_color()));
@@ -1155,7 +1189,7 @@ impl App {
             self.refresh_models(true);
         }
 
-        ui.add_space(3.0);
+        ui.add_space(4.0);
         ui.separator();
         Self::menu_title(ui, tr("Project"));
         if Self::menu_row(ui, tr("📁 Open Project (.bimr)…")).clicked() {
@@ -1194,7 +1228,7 @@ impl App {
             }
         });
 
-        ui.add_space(3.0);
+        ui.add_space(4.0);
         ui.separator();
         Self::menu_title(ui, tr("Share"));
         if Self::menu_row(ui, tr("📦 Publish .bimd…  (project + models in one file)")).on_hover_text("Like Navisworks NWD: one file with the project and all models - opens on any PC without the source files").clicked() {
@@ -1206,7 +1240,7 @@ impl App {
             self.export_all_caches();
         }
 
-        ui.add_space(3.0);
+        ui.add_space(4.0);
         ui.separator();
         Self::menu_title(ui, tr("Application"));
         if Self::menu_row(ui, tr("🏠 Start Page")).on_hover_text("Recent files, Open, New - the project stays open until you open something else").clicked() {
@@ -1224,7 +1258,7 @@ impl App {
         if Self::menu_row(ui, &format!("🚪 {}", tr("Exit"))).clicked() {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
-        ui.add_space(3.0);
+        ui.add_space(4.0);
     }
 
     /// Top bar, above the ribbon: search, Model focus, theme, Settings and
@@ -1285,10 +1319,10 @@ impl App {
                     ui.label(RichText::new("ManageBIM").strong().size(14.5).color(ui.visuals().strong_text_color()));
                     ui.label(RichText::new(format!("v{}", env!("CARGO_PKG_VERSION"))).size(10.0).weak());
                     // divider between the brand and the open project
-                    ui.add_space(5.0);
+                    ui.add_space(4.0);
                     let (d, _) = ui.allocate_exact_size(EV::new(1.0, 16.0), Sense::hover());
                     ui.painter().rect_filled(d, 0.0, crate::theme::border().gamma_multiply(0.75));
-                    ui.add_space(5.0);
+                    ui.add_space(4.0);
                     if let Some(p) = &self.project_path {
                         let name = crate::file_name(p);
                         egui::Frame::none().fill(surface).rounding(crate::theme::RADIUS_SM).inner_margin(egui::Margin::symmetric(8.0, 2.0)).show(ui, |ui| {
@@ -1593,7 +1627,7 @@ impl App {
                     ui.separator();
                     // green = an add-in replied in the last 10 minutes
                     let live: Vec<&str> = crate::sync::PEERS.iter().enumerate().filter(|(k, _)| self.sync.peer_seen[*k].map(|t| t.elapsed().as_secs() < 600).unwrap_or(false)).map(|(_, p)| p.1).collect();
-                    let (txt, col) = if live.is_empty() { ("Live Link: waiting for Revit / Navisworks".to_string(), ui.visuals().weak_text_color()) } else { (format!("Live Link: {}", live.join(" + ")), Color32::from_rgb(70, 190, 110)) };
+                    let (txt, col) = if live.is_empty() { ("Live Link: waiting for Revit / Navisworks".to_string(), ui.visuals().weak_text_color()) } else { (format!("Live Link: {}", live.join(" + ")), crate::theme::status_ok()) };
                     let r = ui.label(crate::theme::icon_job("🔗", &txt, 13.0, col));
                     if !self.sync.last_msg.is_empty() {
                         r.on_hover_text(&self.sync.last_msg);
@@ -1634,7 +1668,7 @@ impl App {
                     })
                     .response
                     .on_hover_text("Length unit for measurements, distances and coordinates (quantities stay in m, m², m³)");
-                    let os_col = if self.osnap_on { Color32::from_rgb(80, 200, 120) } else { ui.visuals().weak_text_color() };
+                    let os_col = if self.osnap_on { crate::theme::status_ok() } else { ui.visuals().weak_text_color() };
                     if ui.add(egui::Button::new(RichText::new("OSNAP").small().strong().color(os_col)).frame(false)).on_hover_text(if self.osnap_on { "Object snap ON - click or F3 to turn off" } else { "Object snap OFF - click or F3 to turn on" }).clicked() {
                         self.osnap_on = !self.osnap_on;
                     }
@@ -1940,7 +1974,7 @@ impl App {
                             ui.add(egui::TextEdit::singleline(s).desired_width(130.0).hint_text("3x6, 7.5")).on_hover_text(bays);
                             ui.label(match crate::app::parse_axes(s) {
                                 Ok(a) => RichText::new(format!("{} axes", a.len())).small().weak(),
-                                Err(e) => RichText::new(e).small().color(Color32::from_rgb(220, 70, 60)),
+                                Err(e) => RichText::new(e).small().color(crate::theme::status_bad()),
                             });
                             ui.add(egui::TextEdit::singleline(f).desired_width(40.0));
                             ui.end_row();
@@ -2166,10 +2200,9 @@ impl App {
             .show(ctx, |ui| {
                 ui.set_max_width(500.0);
                 ui.vertical_centered(|ui| {
-                    ui.add_space(10.0);
-                    ui.label(RichText::new(crate::i18n::tr("Welcome to ManageBIM!")).size(22.0).strong().color(accent()));
+                    // the window title already says welcome: the first line says what the program is
                     ui.add_space(8.0);
-                    ui.label(crate::i18n::tr("A native BIM viewer for IFC, DWG, NWD, Revit and Navisworks models."));
+                    ui.label(RichText::new(crate::i18n::tr("A native BIM viewer for IFC, DWG, NWD, Revit and Navisworks models.")).size(15.0));
                     ui.add_space(16.0);
                     
                     // Key shortcuts
@@ -2182,7 +2215,7 @@ impl App {
                                 ("Ctrl+K", crate::i18n::tr("Command Palette — search any command")),
                                 ("Ctrl+O", crate::i18n::tr("Open Model")),
                                 ("Ctrl+S", crate::i18n::tr("Save Project")),
-                                ("Ctrl+Z / Y", crate::i18n::tr("Undo / Redo (view, properties, clashes, viewpoints, sets, measures, grids, levels, moves)")),
+                                ("Ctrl+Z / Y", crate::i18n::tr("Undo / Redo (view and coordination edits)")),
                                 ("F1", crate::i18n::tr("All keyboard shortcuts")),
                                 ("F5 / Ctrl+F5", crate::i18n::tr("Refresh / Reload all models")),
                                 ("Ctrl+F", crate::i18n::tr("Find Items")),

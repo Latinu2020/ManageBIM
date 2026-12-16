@@ -3,6 +3,9 @@ use super::*;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ClashResult {
+    /// photos from the site (web viewer notes): JPEG, base64, without the `data:` prefix
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub photos: Vec<String>,
     pub name: String,
     pub a: ElemId,
     pub b: ElemId,

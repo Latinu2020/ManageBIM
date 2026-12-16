@@ -134,6 +134,30 @@ pub fn os_dark() -> bool {
 /// The accent colour of the current theme (active buttons, selection, progress) - set by `apply`.
 static ACCENT_RGB: AtomicU32 = AtomicU32::new(0x3b82f6);
 
+/// The status colours of the current theme (text and marks for pass / warning / fail) - set by `apply`, so they
+/// read well on every theme instead of one fixed green and red.
+static STATUS_RGB: [AtomicU32; 3] = [AtomicU32::new(0x6ed67d), AtomicU32::new(0xf0aa3c), AtomicU32::new(0xf57064)];
+
+fn status(i: usize) -> Color32 {
+    let v = STATUS_RGB[i].load(Ordering::Relaxed);
+    Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
+}
+
+/// passed, done, connected
+pub fn status_ok() -> Color32 {
+    status(0)
+}
+
+/// needs attention, out of date
+pub fn status_warn() -> Color32 {
+    status(1)
+}
+
+/// failed, error
+pub fn status_bad() -> Color32 {
+    status(2)
+}
+
 pub fn accent() -> Color32 {
     let v = ACCENT_RGB.load(Ordering::Relaxed);
     Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
@@ -906,6 +930,14 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
     let p = palette(t);
     ACCENT_RGB.store(((p.accent.r() as u32) << 16) | ((p.accent.g() as u32) << 8) | p.accent.b() as u32, Ordering::Relaxed);
     BORDER_RGB.store(((p.border.r() as u32) << 16) | ((p.border.g() as u32) << 8) | p.border.b() as u32, Ordering::Relaxed);
+    let warn = match t {
+        Theme::Light => Color32::from_rgb(176, 104, 0),
+        Theme::HighContrast => Color32::from_rgb(255, 214, 0),
+        _ => Color32::from_rgb(240, 170, 60),
+    };
+    for (s, c) in STATUS_RGB.iter().zip([p.elem_b, warn, p.elem_a]) {
+        s.store(((c.r() as u32) << 16) | ((c.g() as u32) << 8) | c.b() as u32, Ordering::Relaxed);
+    }
     let mut style = (*ctx.style()).clone();
     let mut v = if t.is_dark() { egui::Visuals::dark() } else { egui::Visuals::light() };
     match t {
@@ -1174,7 +1206,7 @@ pub fn icon_tint(s: &str, dark: bool) -> Option<Color32> {
         // files and quick actions
         "📁" | "📂" | "📄" | "💾" | "⚡" | "✨" => yellow,
         // import / export, links, navigation and undo / redo
-        "📤" | "📥" | "🌐" | "🔗" | "☁" | "🗺" | "⬇" | "🔄" | "⟳" | "⟲" | "↶" | "⏩" | "🖱" | "👆" | "✋" | "↕" => blue,
+        "📤" | "📥" | "🌐" | "📱" | "🔗" | "☁" | "🗺" | "⬇" | "🔄" | "⟳" | "⟲" | "↶" | "⏩" | "🖱" | "👆" | "✋" | "↕" => blue,
         // delete, stop, warnings
         "🗑" | "⛔" | "🚫" | "✖" | "⚠" | "⏹" => red,
         // measure, check, add, tag
@@ -1335,6 +1367,7 @@ pub fn ph(s: &str) -> &str {
         "👁" => P::EYE,
         "🎞" | "🎬" => P::FILM_STRIP,
         "🌐" => P::GLOBE,
+        "📱" => P::DEVICE_MOBILE,
         "⧉" => P::COPY,
         "🛤" => P::PATH,
         "⟳" => P::ARROW_CLOCKWISE,

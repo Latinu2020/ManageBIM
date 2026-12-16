@@ -36,7 +36,7 @@ impl App {
                 }
             });
             if !self.cad2d.error.is_empty() {
-                ui.colored_label(Color32::from_rgb(235, 85, 85), self.cad2d.error.clone());
+                ui.colored_label(crate::theme::status_bad(), self.cad2d.error.clone());
             }
             let Some(d) = self.cad2d.drawing.clone() else {
                 if self.cad2d.loading.is_empty() {

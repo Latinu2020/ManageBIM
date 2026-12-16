@@ -113,6 +113,33 @@ fn ids_file_is_imported_as_rules() {
     assert!(parse_ids("<foo/>", "x").is_err());
 }
 
+/// The light version for phones: over the budget the elements are simplified, under it nothing changes.
+#[test]
+fn web_viewer_for_phones_is_simplified_to_the_budget() {
+    // a flat 40 x 40 grid: 3200 triangles in one element
+    let mut a = el("Slab", "IfcSlab", &[]);
+    let n = 40;
+    let mut pos = Vec::new();
+    for i in 0..n {
+        for j in 0..n {
+            let p = |x: usize, y: usize| glam::Vec3::new(x as f32 * 0.1, y as f32 * 0.1, 0.0);
+            pos.extend([p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j), p(i + 1, j + 1), p(i, j + 1)]);
+        }
+    }
+    a.tri_count = (pos.len() / 3) as u32;
+    let mut m = model(vec![a]);
+    m.tri_color = vec![[200, 200, 200, 255]; pos.len() / 3];
+    m.pos = pos;
+    let items: Vec<(&Model, &Element)> = m.elements.iter().map(|e| (&m, e)).collect();
+    let (_, full) = bimrust::web::html_full(&items, "T", "d", &[], &[], Some(1_000_000));
+    assert_eq!((full.triangles, full.simplified_from), (3200, 0), "under the budget: untouched");
+    let (html, light) = bimrust::web::html_full(&items, "T", "d", &[], &[], Some(500));
+    assert!(light.triangles <= 500 && light.triangles >= 2, "{}", light.triangles);
+    assert_eq!(light.simplified_from, 3200);
+    let (vc, ec, _) = bimrust::web::read_back(&html).unwrap();
+    assert_eq!((vc, ec), (light.triangles as u32 * 3, 1));
+}
+
 #[test]
 fn web_viewer_embeds_geometry_and_properties() {
     let mut a = el("Wall 1", "IfcWall", &[("Pset_WallCommon", "FireRating", "EI60")]);
@@ -180,7 +207,7 @@ fn web_viewer_carries_the_issues_and_reads_the_site_notes_back() {
     assert_eq!(ups[1].status, "Resolved");
     assert!(bimrust::web::parse_notes("{\"something\": 1}").is_none());
     let cn = bimrust::web::parse_clash_notes(r#"{"managebim_notes":1,"author":"Ion","notes":[{"clash":{"test":"S vs A","result":"Clash 3"},"text":"seen","date":"d","author":"","status":"Active"},{"guid":"g-1","text":"x"}]}"#);
-    assert_eq!(cn, vec![bimrust::web::ClashNote { test: "S vs A".into(), result: "Clash 3".into(), status: "Active".into(), author: "Ion".into(), date: "d".into(), text: "seen".into() }]);
+    assert_eq!(cn, vec![bimrust::web::ClashNote { photo: String::new(), test: "S vs A".into(), result: "Clash 3".into(), status: "Active".into(), author: "Ion".into(), date: "d".into(), text: "seen".into() }]);
     assert!(bimrust::web::parse_notes("not json").is_none());
 }
 
@@ -265,7 +292,7 @@ fn export_sample_web_viewer_with_issues() {
         zone: None,
     };
     let clashes = vec![cl(10, 11, "New", "Critical", 120.0, "Structure vs Architecture"), cl(20, 21, "Active", "Major", 40.0, "Structure vs Architecture"), cl(30, 31, "Resolved", "Minor", 5.0, "Walls vs Doors")];
-    let (html, _) = bimrust::web::html_full(&items, "Block A", "2026-12-02", &views, &clashes);
+    let (html, _) = bimrust::web::html_full(&items, "Block A", "2026-12-02", &views, &clashes, None);
     let out = std::env::var("MB_WEB_OUT").unwrap_or_else(|_| "target/sample_web_issues.html".into());
     std::fs::write(out, html).unwrap();
 }
@@ -349,7 +376,7 @@ fn pdf_sheets_are_written() {
         name: "Clash C-4 / Level 2 (duct vs beam)".into(),
         description: "The supply duct crosses the beam at grid C-4. Lower the duct by 150 mm or reroute it.".into(),
         issue: Issue { guid: "g".into(), status: "Open".into(), priority: "High".into(), assigned: "MEP team".into(), author: "reviewer".into(), created: "2026-11-20T10:00:00Z".into() },
-        comments: vec![VpComment { author: "reviewer".into(), date: "2026-11-20".into(), text: "Checked on site (paranteze) and ș diacritics.".into() }],
+        comments: vec![VpComment { photo: String::new(), author: "reviewer".into(), date: "2026-11-20".into(), text: "Checked on site (paranteze) and ș diacritics.".into() }],
         redlines: 0,
         eye: [0.0; 3],
         dir: [1.0, 0.0, 0.0],
@@ -543,7 +570,7 @@ fn export_demo_sheet() {
         name: "Level 2 - duct crossing beam at C-4".into(),
         description: "The supply duct DN400 crosses the concrete beam at grid C-4 / Level 2. Lower the duct by 150 mm or reroute it through the corridor. Structure to confirm whether a sleeve is possible.".into(),
         issue: Issue { guid: "g".into(), status: "Open".into(), priority: "High".into(), assigned: "MEP team".into(), author: "BIM coordinator".into(), created: "2026-11-20T10:00:00Z".into() },
-        comments: vec![VpComment { author: "Structure".into(), date: "2026-11-20".into(), text: "No sleeve possible in this beam - please reroute.".into() }],
+        comments: vec![VpComment { photo: String::new(), author: "Structure".into(), date: "2026-11-20".into(), text: "No sleeve possible in this beam - please reroute.".into() }],
         redlines: 0,
         eye: [0.0; 3],
         dir: [1.0, 0.0, 0.0],

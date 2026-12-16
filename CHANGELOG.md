@@ -3,11 +3,17 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
-## Unreleased
+## 0.33.0 - 2026-12-16
 
+Site photos, notes without passing files by hand, a lighter web viewer for phones and Undo for the coordination work:
+
+- **Photos on site notes**: in the web viewer each issue and clash has a 📷 *Photo* button (the phone camera or a picture). The photo is made smaller (1280 px) and goes with the note; ManageBIM shows it under the issue comment and on the clash (hover 📷 for the full view).
+- **Notes without passing a file by hand**: *📤 Send notes* opens the phone's share menu (OneDrive, Google Drive, e-mail...). A notes file that lands in the project's shared folder is applied by itself, once - a status changed afterwards in ManageBIM is not put back by the same file. *Download notes* and *Import site notes* still work.
+- **Web viewer for phones**: *Share › 📱 For phones* saves the same viewer with a large model simplified to at most 1.5 M triangles (the same shapes, less detail), so a phone turns it smoothly; on touch screens the viewer also draws at a lower resolution.
 - **Undo covers the coordination work**: Ctrl+Z / Ctrl+Y now also bring back clash statuses and a deleted clash test, viewpoints (a deleted one with its issue and comments), selection and search sets, measures, grids, levels and moved models or elements - before, only the view, the properties, the colours and the materials were undone.
 - **The section box no longer freezes the 2D View and the Clash Map**: moving the box or the cut redrew the edges beyond the cut on every step (about 0.45 s on a medical clinic MEP model) while the whole window waited. They are now computed in the background and the previous ones stay until the new ones are ready: a step takes about 6 ms. The PDF / DWG export still waits for the exact drawing.
 - **Reference models measure the frame rate too** (camera still and turning), so a slower 3D view is caught before a release.
+- **Consistent status colours**: pass / warning / fail texts in the panels (checks, clash tests, path trace, workflows, Live Link) use one set of colours that follows the theme, so they stay readable on the light and high-contrast themes; small spacing steps evened out.
 - **Very large models use less memory again**: a property takes half the room (24 bytes instead of 48). On `BCP-FM.nwd` (39.6 M properties) the peak goes from 8.5 to 7.5 GB, and the open model from 7.3 to 6.3 GB.
 
 ## 0.32.3 - 2026-12-16

@@ -704,7 +704,7 @@ impl App {
         let filter_id = ui.make_persistent_id("prop_filter");
         let mut filter: String = ui.data_mut(|d| d.get_temp(filter_id)).unwrap_or_default();
         ui.add(egui::TextEdit::singleline(&mut filter).hint_text("🔍 Filter properties").desired_width(f32::INFINITY));
-        ui.add_space(3.0);
+        ui.add_space(4.0);
         // the main action at the top, not at the bottom
         let b = egui::Button::new(RichText::new("🎯  Show in Model").strong().size(13.0).color(Color32::WHITE)).fill(accent()).rounding(7.0);
         if ui.add_sized([ui.available_width(), 28.0], b).on_hover_text("Zoom to the selected item(s)").clicked() {
@@ -1150,7 +1150,7 @@ impl App {
             let props: Vec<&String> = head.iter().enumerate().filter(|(i, h)| *i != imp.key_col && !h.is_empty()).map(|(_, h)| h).collect();
             ui.label(RichText::new(format!("Properties (one per column): {}", props.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "))).small());
             let total = imp.rows.len() - imp.header - 1;
-            let col = if ok_rows == 0 { Color32::from_rgb(230, 90, 70) } else { Color32::from_rgb(70, 170, 90) };
+            let col = if ok_rows == 0 { crate::theme::status_bad() } else { crate::theme::status_ok() };
             ui.label(RichText::new(format!("{ok_rows} of {total} rows match {n_el} elements")).strong().color(col));
             ui.add_space(4.0);
             ui.horizontal(|ui| {

@@ -425,7 +425,7 @@ impl App {
                     }
                     issue.created = date.clone();
                 }
-                comments.push(crate::markup::VpComment { author: user.clone(), date: date.clone(), text: body.clone() });
+                comments.push(crate::markup::VpComment { photo: String::new(), author: user.clone(), date: date.clone(), text: body.clone() });
             }
             if let Some(first) = comments.first() {
                 if comments.len() == 1 {
@@ -609,10 +609,12 @@ impl App {
                 });
             }
         }
-        let (html, st) = crate::web::html_full(&items, &title, &now_string(), &views, &clashes);
+        let light = std::mem::take(&mut self.web_light).then_some(crate::web::PHONE_TRIANGLES);
+        let (html, st) = crate::web::html_full(&items, &title, &now_string(), &views, &clashes, light);
         match std::fs::write(&path, html) {
             Ok(()) => {
-                self.toast(format!("Web viewer saved: {} ({} items, {} triangles, {:.1} MB) - open it in any browser", crate::file_name(&path), st.elements, st.triangles, st.bytes as f64 / 1e6));
+                let light = if st.simplified_from > 0 { format!(", simplified for phones from {} triangles", st.simplified_from) } else { String::new() };
+                self.toast(format!("Web viewer saved: {} ({} items, {} triangles{light}, {:.1} MB) - open it in any browser", crate::file_name(&path), st.elements, st.triangles, st.bytes as f64 / 1e6));
                 crate::formats::open_with_system(std::path::Path::new(&path));
             }
             Err(e) => self.error(format!("Cannot write {path}: {e}")),

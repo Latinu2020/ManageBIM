@@ -141,6 +141,7 @@ impl App {
         let mut pulled = 0;
         let mut conflicts = 0;
         let mut files = 0;
+        let (mut notes, mut notes_files) = (0, 0);
         if let Ok(rd) = std::fs::read_dir(&dirp) {
             for e in rd.flatten() {
                 let p = e.path();
@@ -155,6 +156,22 @@ impl App {
                     continue;
                 }
                 let Ok(txt) = std::fs::read_to_string(&p) else { continue };
+                // notes sent from the web viewer on site: applied once (the file name is kept in the project), so a
+                // status changed here later is not put back by the same file
+                if let Some(ups) = crate::web::parse_notes(&txt) {
+                    files -= 1;
+                    if let Some(mt) = mt {
+                        self.shared.mtimes.insert(key, mt);
+                    }
+                    let name = crate::file_name(&p.to_string_lossy());
+                    if !self.site_notes_done.contains(&name) {
+                        notes += ups.iter().filter(|u| self.apply_issue_update(u)).count();
+                        notes += crate::web::parse_clash_notes(&txt).iter().filter(|c| self.apply_clash_note(c)).count();
+                        notes_files += 1;
+                        self.site_notes_done.push(name);
+                    }
+                    continue;
+                }
                 let Ok(si) = serde_json::from_str::<SharedIssue>(&txt) else { continue };
                 if si.guid.is_empty() || safe_guid(&si.guid) != si.guid {
                     continue; // invalid GUID: we ignore the file (we do not use it as a file name)
@@ -262,6 +279,9 @@ impl App {
             }
             self.shared.known.insert(g, (si.modified, 0));
             pushed += 1;
+        }
+        if notes_files > 0 {
+            self.toast(format!("Site notes: {notes} notes from {notes_files} file(s) in the shared folder applied to the issues and clashes."));
         }
         if conflicts > 0 {
             self.toast(format!("Shared issues: {conflicts} changed by you and by a colleague - their version is kept, yours is saved as \"(my copy)\"."));

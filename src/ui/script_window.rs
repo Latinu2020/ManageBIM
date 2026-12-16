@@ -86,7 +86,7 @@ impl App {
                                 });
                             }
                         });
-                        ui.add_space(3.0);
+                        ui.add_space(4.0);
                     }
                     ui.separator();
                     ui.label(RichText::new("MY SCRIPTS (.rhai)").size(12.0).strong().color(ui.visuals().weak_text_color()));

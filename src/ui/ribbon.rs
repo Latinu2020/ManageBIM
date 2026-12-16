@@ -926,6 +926,12 @@ impl App {
         rgroup(ui, "Web", |ui| {
             if rbtn(ui, "🌐", "Web viewer", &format!("One .html file with {what}: 3D view, tree, search, properties, hide / isolate, X-ray.\nOpens in Chrome / Edge / Firefox / Safari, offline, nothing to install."), false, has).clicked() {
                 self.web_selection = !self.selected.is_empty();
+                self.web_light = false;
+                self.request_path(Purpose::ExportWeb);
+            }
+            if rbtn(ui, "📱", "For phones", &format!("The same web viewer with {what}, lighter: a large model is simplified to at most {:.1} million triangles (the same shapes, less detail), so a phone on site turns it smoothly and downloads it faster.", crate::web::PHONE_TRIANGLES as f64 / 1e6), false, has).clicked() {
+                self.web_selection = !self.selected.is_empty();
+                self.web_light = true;
                 self.request_path(Purpose::ExportWeb);
             }
         });
@@ -1115,7 +1121,7 @@ impl App {
                         ui.close_menu();
                     }
                 }
-                ui.add_space(3.0);
+                ui.add_space(4.0);
             }
         });
     }

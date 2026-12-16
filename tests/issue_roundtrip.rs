@@ -201,7 +201,7 @@ fn updates_from_the_add_ins_set_the_status_and_add_the_comment_once() {
     assert_eq!(ups.iter().filter(|u| app.apply_issue_update(u)).count(), 0);
     assert_eq!(app.viewpoints[0].comments.len(), n);
     // a status that is not ours is ignored, the comment still arrives
-    let u = bimrust::app::IssueUpdate {
+    let u = bimrust::app::IssueUpdate { photo: String::new(),
         guid,
         status: "whatever".into(),
         author: "Ion".into(),
@@ -218,7 +218,7 @@ fn site_notes_from_the_web_viewer_reach_the_clashes() {
     let (v1, _) = versions();
     let mut app = app_with_issues(&v1);
     let mut t = ClashTest::new("S vs A".into());
-    t.results.push(ClashResult {
+    t.results.push(ClashResult { photos: Vec::new(),
         name: "Clash 3".into(),
         a: ElemId { m: 0, e: 0 },
         b: ElemId { m: 0, e: 1 },

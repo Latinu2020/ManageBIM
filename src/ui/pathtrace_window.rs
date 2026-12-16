@@ -180,16 +180,16 @@ impl App {
                     ui.add(egui::ProgressBar::new(frac).text(txt).animate(dn == crate::pathtrace::DN_RUNNING));
                     match dn {
                         crate::pathtrace::DN_DONE => {
-                            ui.label(RichText::new("✔ Denoised with Intel Open Image Denoise").small().color(Color32::from_rgb(80, 200, 120)));
+                            ui.label(RichText::new("✔ Denoised with Intel Open Image Denoise").small().color(crate::theme::status_ok()));
                         }
                         crate::pathtrace::DN_FAILED => {
                             let m = job.denoise_msg.lock().map(|m| m.clone()).unwrap_or_default();
-                            ui.label(RichText::new(format!("⚠ Denoise failed - the noisy image is kept. {m}")).small().color(Color32::from_rgb(230, 170, 60)));
+                            ui.label(RichText::new(format!("⚠ Denoise failed - the noisy image is kept. {m}")).small().color(crate::theme::status_warn()));
                         }
                         _ => {}
                     }
                     if done && n > 0 {
-                        ui.label(RichText::new(crate::i18n::tr("Ready - press Export PNG to save the image.")).strong().color(Color32::from_rgb(80, 200, 120)));
+                        ui.label(RichText::new(crate::i18n::tr("Ready - press Export PNG to save the image.")).strong().color(crate::theme::status_ok()));
                     }
                 }
                 });

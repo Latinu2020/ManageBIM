@@ -343,7 +343,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                     };
                     ui.horizontal(|ui| {
                         ui.painter().circle_filled(ui.cursor().min + egui::vec2(4.0, 7.0), 3.5, scol);
-                        ui.add_space(9.0);
+                        ui.add_space(8.0);
                         egui::ComboBox::from_id_salt("vp_status").width(110.0).selected_text(v.issue.status.clone()).show_ui(ui, |ui| {
                             for st in STATUSES {
                                 ui.selectable_value(&mut v.issue.status, st.to_string(), st);
@@ -366,7 +366,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                 ui.label("Description");
                 ui.add(egui::TextEdit::multiline(&mut v.comment).desired_rows(2).desired_width(f32::INFINITY));
                 ui.label(RichText::new(format!("Comments ({})", v.comments.len())).strong());
-                egui::ScrollArea::vertical().id_salt("vp_comments").max_height(110.0).show(ui, |ui| {
+                egui::ScrollArea::vertical().id_salt("vp_comments").max_height(if v.comments.iter().any(|c| !c.photo.is_empty()) { 320.0 } else { 110.0 }).show(ui, |ui| {
                     let mut rm = None;
                     for (k, c) in v.comments.iter().enumerate() {
                         ui.horizontal_wrapped(|ui| {
@@ -377,6 +377,9 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                                 rm = Some(k);
                             }
                         });
+                        if !c.photo.is_empty() {
+                            super::site_photo(ui, &c.photo, 220.0);
+                        }
                     }
                     if let Some(k) = rm {
                         v.comments.remove(k);
@@ -388,7 +391,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                     let r = ui.add(egui::TextEdit::singleline(&mut txt).hint_text("add a comment…").desired_width(320.0));
                     let send = ui.button("Add").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)));
                     if send && !txt.trim().is_empty() {
-                        v.comments.push(crate::markup::VpComment { author: who.clone(), date: crate::markup::now_iso(), text: txt.trim().to_string() });
+                        v.comments.push(crate::markup::VpComment { photo: String::new(), author: who.clone(), date: crate::markup::now_iso(), text: txt.trim().to_string() });
                         txt.clear();
                     }
                 });
@@ -809,7 +812,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                             ui.add(egui::ProgressBar::new((self.anim_time / d).clamp(0.0, 1.0)).desired_height(4.0));
                         }
                     });
-                    ui.add_space(3.0);
+                    ui.add_space(4.0);
                 }
             });
             if let Some(i) = play_row {
@@ -933,7 +936,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                 ui.set_width(ui.available_width());
                 match &info {
                     None => {
-                        ui.label(RichText::new("No animation to export yet.").color(Color32::from_rgb(230, 150, 40)));
+                        ui.label(RichText::new("No animation to export yet.").color(crate::theme::status_warn()));
                     }
                     Some((name, dur, _nk, ns, sim)) => {
                         let frames = (dur * fps as f32).ceil() as u32 + 1;
@@ -968,7 +971,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                 self.request_path(Purpose::ExportVideo);
             }
             if self.anim_rec.is_some() {
-                ui.label(RichText::new("Stop the recording first.").color(Color32::from_rgb(230, 150, 40)));
+                ui.label(RichText::new("Stop the recording first.").color(crate::theme::status_warn()));
             }
             ui.add_space(4.0);
             egui::CollapsingHeader::new("⚙ Video settings").id_salt("vid_settings").default_open(false).show(ui, |ui| {

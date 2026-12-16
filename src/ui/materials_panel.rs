@@ -525,7 +525,7 @@ impl App {
                 });
             }
         });
-        ui.add_space(3.0);
+        ui.add_space(4.0);
     }
 }
 

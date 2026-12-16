@@ -251,7 +251,19 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ## What's new
 
-**0.32.3** (December 2026)
+**0.33.0** (December 2026)
+
+| Area | Changes |
+|---|---|
+| **Site notes** | A photo on every note in the web viewer; notes sent from the phone to the shared folder are applied by themselves |
+| **Web viewer for phones** | *Share › For phones*: a large model simplified to 1.5 M triangles, smooth on a phone |
+| **Undo** | Also clash statuses, viewpoints, sets, measures, grids, levels and moved models |
+| **Section box** | The 2D View and the Clash Map follow the box without freezing (about 6 ms a step) |
+| **Very large models** | Another 1 GB less memory on a 1.3 GB model |
+| **Look** | Status colours that follow the theme |
+
+<details>
+<summary><b>0.32.3</b></summary>
 
 | Area | Changes |
 |---|---|
@@ -263,6 +275,8 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 | **Navisworks** | NWD and NWC files open without Navisworks: tree, properties, colours and geometry. A 1.3 GB model with 728 000 elements is read in about four minutes, and the last step before it is shown takes seconds instead of a minute |
 | **Clashes** | Excel report with images; coordination objects, headroom and egress shown with the clashes; clearer Clash Detective panel |
 | **Large models** | Keep their shapes when they are simplified to fit in memory |
+
+</details>
 
 <details>
 <summary><b>0.31.x - design, reliability, IFC</b></summary>

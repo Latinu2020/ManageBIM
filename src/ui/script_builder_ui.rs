@@ -54,7 +54,7 @@ impl App {
                             ui.memory_mut(|m| m.close_popup());
                         }
                         ui.label(RichText::new(desc).small().weak());
-                        ui.add_space(3.0);
+                        ui.add_space(4.0);
                     }
                 });
                 if ui.button("📂 Open…").on_hover_text("Open a scenario saved from this editor (.rhai)").clicked() {
@@ -74,7 +74,7 @@ impl App {
                 }
             });
             if ix.total == 0 {
-                ui.label(RichText::new(crate::i18n::tr("ℹ Load a model to see the property lists and the preview.")).small().color(Color32::from_rgb(230, 170, 60)));
+                ui.label(RichText::new(crate::i18n::tr("ℹ Load a model to see the property lists and the preview.")).small().color(crate::theme::status_warn()));
             }
             // add-step menu
             let add_id = ui.make_persistent_id("vb_add_menu");
@@ -186,7 +186,7 @@ impl App {
                             _ => None,
                         };
                         if let Some(m) = msg {
-                            let col = if m.starts_with('⚠') { Color32::from_rgb(230, 170, 60) } else { crate::theme::accent() };
+                            let col = if m.starts_with('⚠') { crate::theme::status_warn() } else { crate::theme::accent() };
                             ui.label(RichText::new(m).small().color(col));
                         }
                     }

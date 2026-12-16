@@ -359,6 +359,11 @@ pub fn load_texture_at(path: &str, n: u32) -> Result<Vec<u8>, String> {
 /// PNG / JPG -> (width, height, RGBA)
 pub fn decode_file(path: &str) -> Result<(u32, u32, Vec<u8>), String> {
     let data = std::fs::read(path).map_err(|e| format!("Cannot read texture {path}: {e}"))?;
+    decode_bytes(&data).map_err(|e| if e.is_empty() { format!("{path}: only PNG and JPG textures are supported.") } else { e })
+}
+
+/// A PNG or JPEG in memory as RGBA (width, height, pixels). An empty error: neither PNG nor JPEG.
+pub fn decode_bytes(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     let (w, h, rgba): (u32, u32, Vec<u8>) = if data.starts_with(&[0x89, b'P', b'N', b'G']) {
         let mut dec = png::Decoder::new(std::io::Cursor::new(&data));
         dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
@@ -388,7 +393,7 @@ pub fn decode_file(path: &str) -> Result<(u32, u32, Vec<u8>), String> {
         };
         (info.width as u32, info.height as u32, rgba)
     } else {
-        return Err(format!("{path}: only PNG and JPG textures are supported."));
+        return Err(String::new());
     };
     if w == 0 || h == 0 {
         return Err("Empty image".into());

@@ -284,6 +284,8 @@ pub struct ProjectFile {
     pub show_levels: bool,
     #[serde(default)]
     pub shared_dir: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub site_notes_done: Vec<String>,
     #[serde(default)]
     pub user_grids: Vec<UserGrid>,
     #[serde(default)]

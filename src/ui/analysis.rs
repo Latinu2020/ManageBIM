@@ -469,7 +469,7 @@ impl App {
             egui::Grid::new("quick_checks").striped(true).num_columns(3).show(ui, |ui| {
                 for q in &self.quick_checks {
                     let n = q.result.failed.len();
-                    let (txt, col) = if n == 0 { ("✔", Color32::from_rgb(70, 190, 110)) } else { ("✖", Color32::from_rgb(235, 85, 85)) };
+                    let (txt, col) = if n == 0 { ("✔", crate::theme::status_ok()) } else { ("✖", crate::theme::status_bad()) };
                     ui.label(RichText::new(txt).color(col));
                     ui.label(q.name).on_hover_text(q.about);
                     ui.horizontal(|ui| {
@@ -500,8 +500,8 @@ impl App {
             let na = active.iter().filter(|i| res.get(**i).map(|r| r.checked == 0).unwrap_or(true)).count();
             let bad = self.check_failed_ids(None).len();
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("✔ {} pass", active.len() - fail - na)).color(Color32::from_rgb(70, 190, 110)).strong());
-                ui.label(RichText::new(format!("✖ {fail} fail")).color(Color32::from_rgb(235, 85, 85)).strong());
+                ui.label(RichText::new(format!("✔ {} pass", active.len() - fail - na)).color(crate::theme::status_ok()).strong());
+                ui.label(RichText::new(format!("✖ {fail} fail")).color(crate::theme::status_bad()).strong());
                 if na > 0 {
                     ui.label(RichText::new(format!("○ {na} not applicable")).weak());
                 }
@@ -543,8 +543,8 @@ impl App {
                             _ if !r.enabled => ("○", ui.visuals().weak_text_color()),
                             None => ("•", ui.visuals().weak_text_color()),
                             Some(x) if x.checked == 0 => ("○", ui.visuals().weak_text_color()),
-                            Some(x) if x.failed.is_empty() => ("✔", Color32::from_rgb(70, 190, 110)),
-                            Some(_) => ("✖", Color32::from_rgb(235, 85, 85)),
+                            Some(x) if x.failed.is_empty() => ("✔", crate::theme::status_ok()),
+                            Some(_) => ("✖", crate::theme::status_bad()),
                         };
                         ui.label(RichText::new(icon).color(col).strong());
                         let txt = match res {
@@ -594,18 +594,18 @@ impl App {
                     if r.enabled {
                         ui.add_space(4.0);
                         if !x.note.is_empty() {
-                            ui.label(RichText::new(format!("✖ {}", crate::i18n::tr(&x.note))).color(Color32::from_rgb(235, 85, 85)).strong());
+                            ui.label(RichText::new(format!("✖ {}", crate::i18n::tr(&x.note))).color(crate::theme::status_bad()).strong());
                         }
                         if x.checked == 0 {
                             if x.note.is_empty() {
                                 ui.label(RichText::new("No element matches \"Applies to\" - nothing was checked.").weak());
                             }
                         } else if x.failed.is_empty() {
-                            ui.label(RichText::new(format!("✔ All {} elements pass.", x.checked)).color(Color32::from_rgb(70, 190, 110)));
+                            ui.label(RichText::new(format!("✔ All {} elements pass.", x.checked)).color(crate::theme::status_ok()));
                         } else {
                             let ids: Vec<ElemId> = x.failed.iter().map(|f| f.0).collect();
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new(format!("✖ {} of {} elements fail", x.failed.len(), x.checked)).color(Color32::from_rgb(235, 85, 85)).strong());
+                                ui.label(RichText::new(format!("✖ {} of {} elements fail", x.failed.len(), x.checked)).color(crate::theme::status_bad()).strong());
                                 if ui.small_button("Select").clicked() {
                                     acts.push(Action::Select(ids.clone(), false));
                                 }

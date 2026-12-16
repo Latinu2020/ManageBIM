@@ -138,12 +138,12 @@ impl App {
             if v.issue.status != st {
                 v.issue.status = st.to_string();
                 changed = true;
-                v.comments.push(crate::markup::VpComment { author: u.author.clone(), date: u.date.clone(), text: format!("Status set to {st} in {}.", if u.source.is_empty() { "the add-in" } else { &u.source }) });
+                v.comments.push(crate::markup::VpComment { photo: String::new(), author: u.author.clone(), date: u.date.clone(), text: format!("Status set to {st} in {}.", if u.source.is_empty() { "the add-in" } else { &u.source }) });
             }
         }
         let t = u.text.trim();
-        if !t.is_empty() && !v.comments.iter().any(|c| c.text.trim() == t && c.author == u.author) {
-            v.comments.push(crate::markup::VpComment { author: u.author.clone(), date: u.date.clone(), text: t.to_string() });
+        if (!t.is_empty() || !u.photo.is_empty()) && !v.comments.iter().any(|c| c.text.trim() == t && c.author == u.author && c.photo == u.photo) {
+            v.comments.push(crate::markup::VpComment { author: u.author.clone(), date: u.date.clone(), text: t.to_string(), photo: u.photo.clone() });
             changed = true;
         }
         changed
@@ -160,6 +160,10 @@ impl App {
                 r.status = *st;
                 changed = true;
             }
+        }
+        if !c.photo.is_empty() && !r.photos.contains(&c.photo) {
+            r.photos.push(c.photo.clone());
+            changed = true;
         }
         let t = c.text.trim();
         if !t.is_empty() {
@@ -226,6 +230,8 @@ pub struct IssueUpdate {
     pub date: String,
     pub source: String,
     pub text: String,
+    /// a photo from the site: JPEG, base64 (empty = none)
+    pub photo: String,
 }
 
 /// The lines `UPD <tab> guid <tab> status <tab> author <tab> date <tab> source <tab> text` of an update file.
@@ -249,7 +255,7 @@ pub fn parse_issue_updates(text: &str) -> Vec<IssueUpdate> {
         .filter(|l| l.starts_with("UPD\t"))
         .filter_map(|l| {
             let t: Vec<&str> = l.split('\t').collect();
-            (t.len() >= 3 && !t[1].trim().is_empty()).then(|| IssueUpdate {
+            (t.len() >= 3 && !t[1].trim().is_empty()).then(|| IssueUpdate { photo: String::new(),
                 guid: t[1].trim().to_string(),
                 status: t[2].trim().to_string(),
                 author: t.get(3).map(|s| un(s)).unwrap_or_default(),

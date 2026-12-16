@@ -246,7 +246,7 @@ impl App {
                         }
                         if self.mcp.server.is_none() {
                             ui.add_space(4.0);
-                            ui.label(crate::theme::icon_job(P::WARNING, crate::i18n::tr("Turn on the server above before connecting."), 14.0, Color32::from_rgb(230, 170, 60)));
+                            ui.label(crate::theme::icon_job(P::WARNING, crate::i18n::tr("Turn on the server above before connecting."), 14.0, crate::theme::status_warn()));
                         }
                     });
                     ui.data_mut(|d| d.insert_temp(tab_id, tab));

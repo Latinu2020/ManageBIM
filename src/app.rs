@@ -513,6 +513,8 @@ pub struct App {
     pub autosave: Autosave,
     /// the shared folder for issues (network / SharePoint); None = not shared
     pub shared_dir: Option<String>,
+    /// the notes files of the web viewer already applied from the shared folder (by file name: each is applied once)
+    pub site_notes_done: Vec<String>,
     pub shared: crate::shared::SharedState,
     /// new, empty project (New): no start page, with Save available
     pub blank_project: bool,
@@ -535,6 +537,8 @@ pub struct App {
     pub ifc_selection: bool,
     /// the web export: only the selection
     pub web_selection: bool,
+    /// the next web export is the light version for phones (`web::PHONE_TRIANGLES`)
+    pub web_light: bool,
     /// Live Link (selection synchronized with Revit / Navisworks)
     pub sync: crate::sync::SyncState,
     /// as-built: the result, the parameters, the window, the elements colored by us
@@ -1033,6 +1037,7 @@ impl App {
             show_grids: true,
             autosave: Autosave::default(),
             shared_dir: None,
+            site_notes_done: Vec::new(),
             shared: Default::default(),
             blank_project: false,
             user_grids: Vec::new(),
@@ -1047,6 +1052,7 @@ impl App {
             box_start: None,
             ifc_selection: false,
             web_selection: false,
+            web_light: false,
             sync: Default::default(),
             asbuilt: None,
             asbuilt_params: Default::default(),

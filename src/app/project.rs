@@ -412,7 +412,7 @@ impl App {
             let extra = if what.len() > 3 { format!(" and {} more", what.len() - 3) } else { String::new() };
             let text = format!("Resolved automatically: in the new version of {} {}{extra}.", new.name, what.iter().take(3).cloned().collect::<Vec<_>>().join("; "));
             v.issue.status = "Resolved".into();
-            v.comments.push(crate::markup::VpComment { author: "ManageBIM".into(), date: now.clone(), text });
+            v.comments.push(crate::markup::VpComment { photo: String::new(), author: "ManageBIM".into(), date: now.clone(), text });
             closed += 1;
         }
         if closed > 0 {
@@ -844,6 +844,7 @@ impl App {
             show_grids: self.show_grids,
             show_levels: self.level.show_lines,
             shared_dir: self.shared_dir.clone(),
+            site_notes_done: self.site_notes_done.clone(),
             user_grids: self.user_grids.clone(),
             use_user_grids: self.use_user_grids,
             grid_bubble: self.grid_bubble,
@@ -1034,6 +1035,7 @@ impl App {
         self.show_grids = pf.show_grids;
         self.level.show_lines = pf.show_levels;
         self.shared_dir = pf.shared_dir;
+        self.site_notes_done = pf.site_notes_done;
         self.user_grids = pf.user_grids;
         self.use_user_grids = pf.use_user_grids;
         self.grid_bubble = pf.grid_bubble;

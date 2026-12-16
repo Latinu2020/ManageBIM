@@ -234,7 +234,7 @@ impl App {
                         ui.menu_button(RichText::new(egui_phosphor::regular::DOTS_THREE).font(crate::theme::icon_font(15.0)), |ui| self.panel_menu(ui, a));
                     });
                 });
-                ui.add_space(3.0);
+                ui.add_space(4.0);
                 egui::ScrollArea::vertical().id_salt(("side_scroll", d.idx())).auto_shrink([false, false]).show(ui, |ui| self.panel_body(ui, a));
             }
             return;

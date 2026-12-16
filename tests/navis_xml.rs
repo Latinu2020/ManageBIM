@@ -944,3 +944,43 @@ fn save_asks_when_the_file_changed_on_the_disk() {
         let _ = std::fs::remove_file(bimrust::formats::backup_path(f));
     }
 }
+
+/// Notes sent from the web viewer into the shared folder are applied by themselves, with their photo, and only once:
+/// a status changed here afterwards is not put back by the same file, also after the project is saved and reopened.
+#[test]
+fn site_notes_in_the_shared_folder_are_applied_once() {
+    let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = std::env::temp_dir().join(format!("mb_site_notes_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut a = app();
+    a.shared_dir = Some(dir.to_string_lossy().to_string());
+    a.save_viewpoint();
+    a.viewpoints[0].issue.guid = "11111111-2222".into();
+    // a tiny JPEG (only the start marker is checked) and a fake one, which is dropped
+    use base64::Engine;
+    let jpg = base64::engine::general_purpose::STANDARD.encode([0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10]);
+    let notes = format!(
+        r#"{{"managebim_notes":1,"author":"Ion","notes":[
+        {{"guid":"11111111-2222","text":"crack in the slab","photo":"data:image/jpeg;base64,{jpg}","date":"2026-12-16 09:00","author":"","status":""}},
+        {{"guid":"11111111-2222","text":"","photo":"data:image/png;base64,AAAA","date":"2026-12-16 09:01","author":"Ion","status":"Resolved"}}]}}"#
+    );
+    std::fs::write(dir.join("site-notes-Ion-20261216-0900.json"), notes).unwrap();
+    a.shared_sync(true);
+    let v = &a.viewpoints[0];
+    assert_eq!(v.issue.status, "Resolved");
+    let c = v.comments.iter().find(|c| c.text == "crack in the slab").expect("the note is applied");
+    assert_eq!(c.photo, jpg, "the photo travels with the note");
+    assert!(v.comments.iter().all(|c| c.photo.is_empty() || c.photo == jpg), "only a JPEG is kept");
+    // changed here; the same file seen again (a new date on the file) does not undo it
+    a.viewpoints[0].issue.status = "Open".into();
+    let pf = serde_json::to_string(&a.project_file()).unwrap();
+    std::fs::write(dir.join("site-notes-Ion-20261216-0900.json"), std::fs::read(dir.join("site-notes-Ion-20261216-0900.json")).unwrap()).unwrap();
+    a.shared.mtimes.clear();
+    a.shared_sync(true);
+    assert_eq!(a.viewpoints[0].issue.status, "Open");
+    assert_eq!(a.viewpoints[0].comments.iter().filter(|c| c.text == "crack in the slab").count(), 1);
+    // the list of applied files is saved with the project
+    assert!(pf.contains("site-notes-Ion-20261216-0900.json"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
