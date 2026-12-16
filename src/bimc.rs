@@ -382,9 +382,9 @@ impl<'a> R<'a> {
 }
 
 /// One element (the same encoding in v1 and in the ELEMENTS chunks of v2).
-fn read_element(r: &mut R, strs: &[std::sync::Arc<str>], lim: usize, verts: &mut Vec<DVec3>) -> Result<RawElement, String> {
+fn read_element(r: &mut R, strs: &[crate::model::Txt], lim: usize, verts: &mut Vec<DVec3>) -> Result<RawElement, String> {
     // a: the text of the table itself (the properties share it), s: a copy
-    let a = |i: u64| -> Result<std::sync::Arc<str>, String> { strs.get(i as usize).cloned().ok_or_else(|| "Bad string index".to_string()) };
+    let a = |i: u64| -> Result<crate::model::Txt, String> { strs.get(i as usize).cloned().ok_or_else(|| "Bad string index".to_string()) };
     let s = |i: u64| a(i).map(|x| x.to_string());
     let name = s(r.u()?)?;
     let ifc_type = s(r.u()?)?;
@@ -428,9 +428,9 @@ fn read_element(r: &mut R, strs: &[std::sync::Arc<str>], lim: usize, verts: &mut
 }
 
 /// v3: metadata as in v1, then the geometry tag (0 own, 2 own + shared, 1 reference), then the colours.
-fn read_element_v3(r: &mut R, strs: &[std::sync::Arc<str>], lim: usize, shared: &mut Vec<(Vec<[i64; 3]>, Vec<u32>)>) -> Result<RawElement, String> {
+fn read_element_v3(r: &mut R, strs: &[crate::model::Txt], lim: usize, shared: &mut Vec<(Vec<[i64; 3]>, Vec<u32>)>) -> Result<RawElement, String> {
     // a: the text of the table itself (the properties share it), s: a copy
-    let a = |i: u64| -> Result<std::sync::Arc<str>, String> { strs.get(i as usize).cloned().ok_or_else(|| "Bad string index".to_string()) };
+    let a = |i: u64| -> Result<crate::model::Txt, String> { strs.get(i as usize).cloned().ok_or_else(|| "Bad string index".to_string()) };
     let s = |i: u64| a(i).map(|x| x.to_string());
     let name = s(r.u()?)?;
     let ifc_type = s(r.u()?)?;
@@ -508,7 +508,7 @@ fn decode_v2(b: &[u8], budget: Option<usize>) -> Result<RawModel, String> {
         Some(bud) => plan_cap(&chunks, bud)?,
         None => None,
     };
-    let mut strs: Vec<std::sync::Arc<str>> = Vec::new();
+    let mut strs: Vec<crate::model::Txt> = Vec::new();
     let mut elements: Vec<RawElement> = Vec::new();
     let mut info = Vec::new();
     let mut warnings = Vec::new();
@@ -1195,7 +1195,7 @@ pub fn decode_budget(data: &[u8], budget: Option<usize>) -> Result<RawModel, Str
     };
     let mut r = R { b: &payload, p: 0 };
     let ns = r.n(payload.len())?;
-    let mut strs: Vec<std::sync::Arc<str>> = Vec::with_capacity(ns);
+    let mut strs: Vec<crate::model::Txt> = Vec::with_capacity(ns);
     for _ in 0..ns {
         let l = r.n(payload.len())?;
         let s = payload.get(r.p..r.p + l).ok_or("Corrupt string table")?;

@@ -3,6 +3,10 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## Unreleased
+
+- **Very large models use less memory again**: a property takes half the room (24 bytes instead of 48). On `BCP-FM.nwd` (39.6 M properties) the peak goes from 8.5 to 7.5 GB, and the open model from 7.3 to 6.3 GB.
+
 ## 0.32.3 - 2026-12-16
 
 ReCap scans, far less memory for very large models, and a review that groups clashes:

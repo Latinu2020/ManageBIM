@@ -454,7 +454,7 @@ struct Tab {
 #[derive(Default)]
 struct Tree {
     /// shared with the properties of the model: a text of the file is kept once
-    strs: Vec<std::sync::Arc<str>>,
+    strs: Vec<crate::model::Txt>,
     ids: HashMap<Box<str>, u32>,
     /// (shown name, internal name)
     users: Vec<(u32, u32)>,
@@ -529,7 +529,7 @@ impl Tree {
         i
     }
     /// the text itself, to be kept by a property
-    fn arc(&self, i: u32) -> std::sync::Arc<str> {
+    fn arc(&self, i: u32) -> crate::model::Txt {
         self.strs.get(i as usize).cloned().unwrap_or_else(|| "".into())
     }
     fn text(&self, i: u32) -> &str {

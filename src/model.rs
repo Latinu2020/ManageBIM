@@ -53,14 +53,76 @@ impl Aabb {
     }
 }
 
+/// A shared text in 8 bytes (`Arc<str>` takes 16): a large model holds tens of millions of property texts.
+/// shortcut: two allocations per distinct text (the Arc, then the str), fine since most texts are shared.
+#[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Txt(std::sync::Arc<Box<str>>);
+
+impl Txt {
+    pub fn ptr_eq(a: &Txt, b: &Txt) -> bool {
+        std::sync::Arc::ptr_eq(&a.0, &b.0)
+    }
+}
+impl std::ops::Deref for Txt {
+    type Target = str;
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+impl AsRef<str> for Txt {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+impl std::borrow::Borrow<str> for Txt {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+impl std::fmt::Display for Txt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self)
+    }
+}
+impl std::fmt::Debug for Txt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&**self, f)
+    }
+}
+impl From<&str> for Txt {
+    fn from(s: &str) -> Txt {
+        Txt(std::sync::Arc::new(s.into()))
+    }
+}
+impl From<&String> for Txt {
+    fn from(s: &String) -> Txt {
+        s.as_str().into()
+    }
+}
+impl From<String> for Txt {
+    fn from(s: String) -> Txt {
+        Txt(std::sync::Arc::new(s.into_boxed_str()))
+    }
+}
+impl From<std::borrow::Cow<'_, str>> for Txt {
+    fn from(s: std::borrow::Cow<'_, str>) -> Txt {
+        s.into_owned().into()
+    }
+}
+impl From<Txt> for String {
+    fn from(t: Txt) -> String {
+        t.to_string()
+    }
+}
+
 thread_local! {
-    static TEXTS: std::cell::RefCell<std::collections::HashSet<std::sync::Arc<str>>> = Default::default();
+    static TEXTS: std::cell::RefCell<std::collections::HashSet<Txt>> = Default::default();
 }
 
 /// The same text, shared: a property group or name is met millions of times in a large model. One list per thread (no
 /// lock while the elements are read in parallel); it starts again after 20 000 different texts, so a file with a new
 /// name on every property cannot make it grow.
-pub fn shared_text(s: &str) -> std::sync::Arc<str> {
+pub fn shared_text(s: &str) -> Txt {
     TEXTS.with(|c| {
         let mut c = c.borrow_mut();
         if let Some(a) = c.get(s) {
@@ -69,7 +131,7 @@ pub fn shared_text(s: &str) -> std::sync::Arc<str> {
         if c.len() >= 20_000 {
             c.clear();
         }
-        let a: std::sync::Arc<str> = s.into();
+        let a: Txt = s.into();
         c.insert(a.clone());
         a
     })
@@ -78,9 +140,9 @@ pub fn shared_text(s: &str) -> std::sync::Arc<str> {
 #[derive(Clone, Debug)]
 pub struct Prop {
     /// the group and the name are shared texts: a model has a few hundred of each and millions of properties
-    pub group: std::sync::Arc<str>,
-    pub name: std::sync::Arc<str>,
-    pub value: std::sync::Arc<str>,
+    pub group: Txt,
+    pub name: Txt,
+    pub value: Txt,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
@@ -1065,14 +1127,18 @@ mod from_raw_tests {
 #[cfg(test)]
 mod shared_text_tests {
     use super::*;
-    use std::sync::Arc;
+
+    #[test]
+    fn a_property_takes_24_bytes() {
+        assert_eq!(std::mem::size_of::<Prop>(), 24);
+    }
 
     #[test]
     fn the_same_text_is_one_allocation_and_the_list_stays_small() {
         let a = shared_text("Pset_WallCommon");
         let b = shared_text("Pset_WallCommon");
-        assert!(Arc::ptr_eq(&a, &b), "the same text is shared");
-        assert!(!Arc::ptr_eq(&a, &shared_text("Pset_SlabCommon")));
+        assert!(Txt::ptr_eq(&a, &b), "the same text is shared");
+        assert!(!Txt::ptr_eq(&a, &shared_text("Pset_SlabCommon")));
         assert_eq!(&*a, "Pset_WallCommon");
         // a file with a new name on every property: the list starts again, the texts stay right
         for i in 0..50_000 {
