@@ -104,7 +104,7 @@ impl App {
             let lower = p2.to_lowercase();
             // .bimc cache for everything that is not already .bimc (the DWG / STEP / Navisworks conversions are slow)
             // point clouds have no .bimc cache (the points do not fit in the cache format)
-            let is_e57 = lower.ends_with(".e57") || lower.ends_with(".las") || lower.ends_with(".laz");
+            let is_e57 = lower.ends_with(".e57") || lower.ends_with(".las") || lower.ends_with(".laz") || lower.ends_with(".rcs");
             // DWG / DXF too: their lines and texts are kept next to the cache (`bimc::write_lines`)
             let is_drawing = lower.ends_with(".dwg") || lower.ends_with(".dxf") || lower.ends_with(".landxml") || lower.ends_with(".xml");
             let is_ifc = !lower.ends_with(".bimc") && !is_e57;
@@ -135,7 +135,7 @@ impl App {
             let loaded = loaded.unwrap_or_else(|| {
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     if is_e57 {
-                        if lower.ends_with(".las") || lower.ends_with(".laz") { crate::e57::read_las(&p2, &prog) } else { crate::e57::read(&p2, &prog) }.map(|(raw, c)| {
+                        if lower.ends_with(".las") || lower.ends_with(".laz") { crate::e57::read_las(&p2, &prog) } else if lower.ends_with(".rcs") { crate::rcs::read(&p2, &prog) } else { crate::e57::read(&p2, &prog) }.map(|(raw, c)| {
                             cloud_raw = Some(c);
                             raw
                         })
@@ -1340,7 +1340,7 @@ pub const CANCELLED: &str = "cancelled by the user";
 pub fn estimated_memory(path: &str, size: u64) -> u64 {
     let ext = std::path::Path::new(path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let factor = match ext.as_str() {
-        "bimc" | "e57" | "las" | "laz" | "glb" | "landxml" | "xml" => 2,
+        "bimc" | "e57" | "las" | "laz" | "rcs" | "glb" | "landxml" | "xml" => 2,
         "ifc" | "ifczip" | "dxf" | "obj" | "fbx" | "stl" | "ply" => 4,
         // DWG / STEP / Navisworks: external conversion, the resulting geometry is much larger than the file
         _ => 6,

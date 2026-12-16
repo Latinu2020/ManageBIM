@@ -28,7 +28,7 @@ pub fn point_budget() -> usize {
 }
 
 /// The note shown when a point cloud is thinned out.
-fn thinned_note(total: u64, stride: usize, shown: usize) -> String {
+pub(crate) fn thinned_note(total: u64, stride: usize, shown: usize) -> String {
     let why = if (total as f64 / stride as f64) < MAX_POINTS as f64 * 0.99 && point_budget() < MAX_POINTS { " to fit in the free memory" } else { "" };
     format!("{total} points in the file: one point in {stride} kept{why} ({shown} shown).")
 }
@@ -346,9 +346,9 @@ fn scaled_value(n: &Node) -> f64 {
     if n.attr("type") == Some("ScaledInteger") { v * n.attr_num("scale").unwrap_or(1.0) + n.attr_num("offset").unwrap_or(0.0) } else { v }
 }
 
-struct Rng(u64);
+pub(crate) struct Rng(pub(crate) u64);
 impl Rng {
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         // xorshift64*
         self.0 ^= self.0 >> 12;
         self.0 ^= self.0 << 25;
@@ -524,7 +524,7 @@ fn parse_source(src: Box<dyn Source>, progress: &dyn Fn(f32, &str)) -> Result<(R
 
 /// Automatic classification of a cloud with scans (E57): each scan becomes a group (the level in the tree)
 /// with one element per class; the points stay shuffled inside each class.
-fn classify_scans(raw: &mut RawModel, cloud: &mut RawCloud, has_rgb: bool) {
+pub(crate) fn classify_scans(raw: &mut RawModel, cloud: &mut RawCloud, has_rgb: bool) {
     let classes = auto_classify(&cloud.pos, &cloud.col, has_rgb);
     let old_elems = std::mem::take(&mut raw.elements);
     let old_scans = std::mem::take(&mut cloud.scans);

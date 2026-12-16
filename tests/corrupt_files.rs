@@ -250,6 +250,10 @@ fn one_file() {
         let _ = e57::read_las(&p, &|_, _| {});
         return;
     }
+    if p.ends_with(".rcs") {
+        let _ = bimrust::rcs::read(&p, &|_, _| {});
+        return;
+    }
     if p.ends_with(".e57") {
         let _ = e57::read(&p, &|_, _| {});
         return;

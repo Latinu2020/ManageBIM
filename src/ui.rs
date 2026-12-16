@@ -2700,7 +2700,7 @@ fn file_badge(path: &str) -> (&'static str, Color32) {
         "rvt" => ("R", Color32::from_rgb(30, 110, 200)),
         "dwg" | "dxf" => ("DWG", Color32::from_rgb(200, 60, 55)),
         "landxml" | "xml" => ("XML", Color32::from_rgb(150, 120, 60)),
-        "e57" => ("E57", Color32::from_rgb(150, 100, 210)),
+        "e57" | "rcs" => ("E57", Color32::from_rgb(150, 100, 210)),
         "bimc" => ("BIMC", Color32::from_rgb(90, 110, 140)),
         "step" | "stp" | "iges" | "igs" | "brep" | "brp" | "fcstd" => ("CAD", Color32::from_rgb(220, 130, 40)),
         "fbx" | "glb" | "gltf" | "obj" | "stl" | "ply" => ("3D", Color32::from_rgb(110, 150, 70)),
