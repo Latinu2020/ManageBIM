@@ -36,11 +36,18 @@ fn vec_at(b: &[u8], at: usize) -> DVec3 {
 /// first. The points of an `.rcs` are already in project coordinates (the node's translation is their centre).
 pub fn project_scans(path: &str) -> Result<(Vec<String>, usize), String> {
     let zip = crate::zip::Archive::open(path).map_err(|e| format!("RCP: {e}"))?;
-    let xml = zip.names().find(|n| n.ends_with(".xml")).and_then(|n| zip.text(n)).ok_or("RCP: no project description inside.")?;
+    let xml = zip
+        .names()
+        .find(|n| n.ends_with(".xml"))
+        .and_then(|n| zip.text(n))
+        .ok_or("RCP: no project description inside.")?;
     let root = crate::e57::parse_xml(&xml)?;
     let rcp = std::path::Path::new(path);
     let dir = rcp.parent().unwrap_or(std::path::Path::new("."));
-    let support = dir.join(format!("{} Support", rcp.file_stem().unwrap_or_default().to_string_lossy()));
+    let support = dir.join(format!(
+        "{} Support",
+        rcp.file_stem().unwrap_or_default().to_string_lossy()
+    ));
     let (mut found, mut missing) = (Vec::new(), 0);
     let mut stack = vec![&root];
     while let Some(n) = stack.pop() {
@@ -48,7 +55,13 @@ pub fn project_scans(path: &str) -> Result<(Vec<String>, usize), String> {
         if n.name != "VoxelTreeRunTime" {
             continue;
         }
-        let value = |k: &str| n.kids.iter().find(|c| c.name == k).and_then(|c| c.attr("Value")).unwrap_or("");
+        let value = |k: &str| {
+            n.kids
+                .iter()
+                .find(|c| c.name == k)
+                .and_then(|c| c.attr("Value"))
+                .unwrap_or("")
+        };
         let (full, relative) = (value("Path"), value("RelativePath"));
         // the separators of Windows, whatever system reads the file
         let name = full.rsplit(['\\', '/']).next().unwrap_or("");
@@ -56,13 +69,21 @@ pub fn project_scans(path: &str) -> Result<(Vec<String>, usize), String> {
             continue;
         }
         let relative = (!relative.is_empty()).then(|| dir.join(relative.replace('\\', "/")));
-        match relative.into_iter().chain([support.join(name), dir.join(name), full.into()]).find(|p| p.is_file()) {
+        match relative
+            .into_iter()
+            .chain([support.join(name), dir.join(name), full.into()])
+            .find(|p| p.is_file())
+        {
             Some(p) => found.push(p.to_string_lossy().to_string()),
             None => missing += 1,
         }
     }
     if found.is_empty() {
-        return Err(if missing > 0 { format!("RCP: none of the {missing} scans of the project was found next to it.") } else { "RCP: the project has no scans.".into() });
+        return Err(if missing > 0 {
+            format!("RCP: none of the {missing} scans of the project was found next to it.")
+        } else {
+            "RCP: the project has no scans.".into()
+        });
     }
     Ok((found, missing))
 }
@@ -82,8 +103,19 @@ pub fn read(path: &str, progress: &dyn Fn(f32, &str)) -> Result<(RawModel, RawCl
     let mut table = vec![0u8; sections * 24];
     file.read_exact(&mut table).map_err(|_| bad())?;
     // (offset, length) of a section, only when it lies inside the file
-    let section = |kind: u64| table.as_chunks::<24>().0.iter().find(|e| u64_at(*e, 0) == kind).map(|e| (u64_at(e, 8), u64_at(e, 16))).filter(|&(at, len)| at.checked_add(len).is_some_and(|end| end <= size));
-    let (Some((leaves_at, leaves_len)), Some((points_at, points_len))) = (section(2), section(1)) else { return Err(bad()) };
+    let section = |kind: u64| {
+        table
+            .as_chunks::<24>()
+            .0
+            .iter()
+            .find(|e| u64_at(*e, 0) == kind)
+            .map(|e| (u64_at(e, 8), u64_at(e, 16)))
+            .filter(|&(at, len)| at.checked_add(len).is_some_and(|end| end <= size))
+    };
+    let (Some((leaves_at, leaves_len)), Some((points_at, points_len))) = (section(2), section(1))
+    else {
+        return Err(bad());
+    };
     let mut records = vec![0u8; leaves_len as usize];
     file.seek(SeekFrom::Start(leaves_at)).map_err(io)?;
     file.read_exact(&mut records).map_err(|_| bad())?;
@@ -91,7 +123,10 @@ pub fn read(path: &str, progress: &dyn Fn(f32, &str)) -> Result<(RawModel, RawCl
         return Err(bad());
     }
     let count = u32_at(&records, 0) as usize;
-    if count.checked_mul(LEAF).is_none_or(|n| n + 8 > records.len()) {
+    if count
+        .checked_mul(LEAF)
+        .is_none_or(|n| n + 8 > records.len())
+    {
         return Err(bad());
     }
     let mut at = points_at;
@@ -99,8 +134,15 @@ pub fn read(path: &str, progress: &dyn Fn(f32, &str)) -> Result<(RawModel, RawCl
     // a leaf's block: the words of its own octree (at least one a point), then the points
     for r in records[8..8 + count * LEAF].as_chunks::<LEAF>().0 {
         let (points, block) = (u32_at(r, 100) as u64, u32_at(r, 104) as u64);
-        let words = block.checked_sub(points * POINT as u64).filter(|w| *w >= 4 * points).ok_or_else(bad)?;
-        leaves.push(Leaf { min: vec_at(r, 0), points, at: at + words });
+        let words = block
+            .checked_sub(points * POINT as u64)
+            .filter(|w| *w >= 4 * points)
+            .ok_or_else(bad)?;
+        leaves.push(Leaf {
+            min: vec_at(r, 0),
+            points,
+            at: at + words,
+        });
         at += block;
     }
     if at != points_at + points_len {
@@ -113,7 +155,12 @@ pub fn read(path: &str, progress: &dyn Fn(f32, &str)) -> Result<(RawModel, RawCl
     let colour = head[0xE0] != 0;
     let stride = total.div_ceil(point_budget() as u64).max(1);
     let cap = (total / stride) as usize + 1;
-    let mut cloud = RawCloud { base: centre, pos: Vec::new(), col: Vec::new(), scans: Vec::new() };
+    let mut cloud = RawCloud {
+        base: centre,
+        pos: Vec::new(),
+        col: Vec::new(),
+        scans: Vec::new(),
+    };
     let mem = |_| "Not enough memory to read the point cloud.".to_string();
     cloud.pos.try_reserve_exact(cap).map_err(mem)?;
     cloud.col.try_reserve_exact(cap).map_err(mem)?;
@@ -127,12 +174,19 @@ pub fn read(path: &str, progress: &dyn Fn(f32, &str)) -> Result<(RawModel, RawCl
             if i % stride == 0 {
                 // x, y, z: 18 bits each, on a 1 mm grid from the leaf's corner
                 let packed = u64_at(r, 0);
-                let p = leaf.min + DVec3::from_array([0, 1, 2].map(|k| ((packed >> (18 * k)) & 0x3FFFF) as f64 * 0.001));
+                let p = leaf.min
+                    + DVec3::from_array(
+                        [0, 1, 2].map(|k| ((packed >> (18 * k)) & 0x3FFFF) as f64 * 0.001),
+                    );
                 if p.is_finite() {
                     lo = lo.min(p);
                     hi = hi.max(p);
                     cloud.pos.push([p.x as f32, p.y as f32, p.z as f32]);
-                    cloud.col.push(if colour { [r[11], r[10], r[9], 255] } else { [r[8], r[8], r[8], 255] });
+                    cloud.col.push(if colour {
+                        [r[11], r[10], r[9], 255]
+                    } else {
+                        [r[8], r[8], r[8], 255]
+                    });
                 }
             }
             i += 1;
@@ -151,21 +205,54 @@ pub fn read(path: &str, progress: &dyn Fn(f32, &str)) -> Result<(RawModel, RawCl
         cloud.col.swap(k, j);
     }
     cloud.scans.push((0, 0, kept as u32));
-    let pc = |n: &str, v: String| Prop { group: "Point cloud".into(), name: n.into(), value: v.into() };
+    let pc = |n: &str, v: String| Prop {
+        group: "Point cloud".into(),
+        name: n.into(),
+        value: v.into(),
+    };
     let size = hi - lo;
     let props = vec![
         pc("Points", kept.to_string()),
         pc("Points in file", total.to_string()),
-        pc("Colour", if colour { "RGB".into() } else { "Intensity".into() }),
-        pc("Size X × Y × Z", format!("{:.2} × {:.2} × {:.2} m", size.x, size.y, size.z)),
+        pc(
+            "Colour",
+            if colour {
+                "RGB".into()
+            } else {
+                "Intensity".into()
+            },
+        ),
+        pc(
+            "Size X × Y × Z",
+            format!("{:.2} × {:.2} × {:.2} m", size.x, size.y, size.z),
+        ),
     ];
-    let name = std::path::Path::new(path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "Scan".into());
-    let mut raw = RawModel { lines: None, elements: Vec::new(), info: Vec::new(), warnings: Vec::new() };
-    raw.elements.push(RawElement { name, ifc_type: "PointCloudScan".into(), guid: String::new(), storey: String::new(), props, tris: Vec::new(), colors: Vec::new(), default_hidden: false });
-    raw.info.push(("Format".into(), "Autodesk ReCap scan (RCS)".into()));
+    let name = std::path::Path::new(path)
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "Scan".into());
+    let mut raw = RawModel {
+        lines: None,
+        elements: Vec::new(),
+        info: Vec::new(),
+        warnings: Vec::new(),
+    };
+    raw.elements.push(RawElement {
+        name,
+        ifc_type: "PointCloudScan".into(),
+        guid: String::new(),
+        storey: String::new(),
+        props,
+        tris: Vec::new(),
+        colors: Vec::new(),
+        default_hidden: false,
+    });
+    raw.info
+        .push(("Format".into(), "Autodesk ReCap scan (RCS)".into()));
     raw.info.push(("Points".into(), kept.to_string()));
     if stride > 1 {
-        raw.warnings.push(thinned_note(total, stride as usize, kept));
+        raw.warnings
+            .push(thinned_note(total, stride as usize, kept));
     }
     // like E57: no classification in the file, so ground / vegetation / buildings are found here
     if kept > 1000 && std::env::var_os("MB_NOAUTOCLASS").is_none() {
@@ -212,7 +299,8 @@ mod tests {
     }
 
     fn open(data: &[u8], name: &str) -> Result<(RawModel, RawCloud), String> {
-        let path = std::env::temp_dir().join(format!("managebim_{}_{name}.rcs", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("managebim_{}_{name}.rcs", std::process::id()));
         std::fs::write(&path, data).unwrap();
         let r = read(&path.to_string_lossy(), &|_, _| {});
         std::fs::remove_file(path).ok();
@@ -225,8 +313,14 @@ mod tests {
         std::fs::create_dir_all(dir.join("site Support")).unwrap();
         std::fs::write(dir.join("site Support").join("a.rcs"), file(1)).unwrap();
         // paths of another computer: one scan is here, one is not
-        let node = |f: &str| format!("<VoxelTreeRunTime><Path Value=\"C:\\other\\pc\\{f}\"/><RelativePath Value=\"\"/></VoxelTreeRunTime>");
-        let xml = format!("<?xml version=\"1.0\"?><Autodesk><Nodes>{}{}</Nodes></Autodesk>", node("a.rcs"), node("gone.rcs"));
+        let node = |f: &str| {
+            format!("<VoxelTreeRunTime><Path Value=\"C:\\other\\pc\\{f}\"/><RelativePath Value=\"\"/></VoxelTreeRunTime>")
+        };
+        let xml = format!(
+            "<?xml version=\"1.0\"?><Autodesk><Nodes>{}{}</Nodes></Autodesk>",
+            node("a.rcs"),
+            node("gone.rcs")
+        );
         let mut zip = crate::zip::Writer::new(Vec::new());
         zip.add("p.xml", xml.as_bytes());
         std::fs::write(dir.join("site.rcp"), zip.finish()).unwrap();
