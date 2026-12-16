@@ -647,3 +647,52 @@ fn a_review_proposes_grouping_and_keeps_a_log_in_the_project() {
     assert_eq!(b.review_log, a.review_log);
     let _ = std::fs::remove_file(path);
 }
+
+#[test]
+fn the_2d_view_computes_the_edges_on_a_thread_and_ends_with_the_exported_drawing() {
+    let mut app = app();
+    app.section.enabled = true;
+    app.section.mode = SectionMode::Box;
+    app.section.bmin = [-8.0, -8.0, 0.0];
+    app.section.bmax = [40.0, 40.0, 10.0];
+    app.settings.cad_view = CadView::Top;
+    app.settings.cad_view_pos = 0.5;
+    app.cad_visible_edges = true;
+    // the window does not wait: the first answer has the cut, the edges come later
+    let first = app.section_drawing_live().expect("a drawing");
+    assert!(app.section_edges_busy(), "the edges are computed on a thread");
+    assert!(!first.0.iter().any(|s| s.0 == "VISIBLE"), "no edges before the thread ends");
+    let start = std::time::Instant::now();
+    while app.section_edges_busy() {
+        assert!(start.elapsed().as_secs() < 60, "the thread never ended");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let live = app.section_drawing_live().expect("a drawing");
+    let exported = app.section_drawing().expect("a drawing");
+    assert!(live.0.iter().any(|s| s.0 == "VISIBLE"), "the edges arrived");
+    assert_eq!(live.0, exported.0, "the window shows what the export writes");
+    // the box moves: the previous edges stay on screen until the new ones are ready
+    app.section.bmax = [30.0, 30.0, 10.0];
+    let moved = app.section_drawing_live().expect("a drawing");
+    assert!(moved.0.iter().any(|s| s.0 == "VISIBLE"), "the previous edges stay meanwhile");
+}
+
+#[test]
+fn the_clash_map_computes_its_edges_on_a_thread_and_ends_with_the_exported_plan() {
+    let mut app = app();
+    app.section.enabled = true;
+    app.section.mode = SectionMode::Box;
+    app.section.bmin = [-8.0, -8.0, 0.0];
+    app.section.bmax = [40.0, 40.0, 10.0];
+    let first = app.clash_map_drawing_live().expect("a plan");
+    assert!(app.section_edges_busy(), "the edges are computed on a thread");
+    assert!(!first.0.iter().any(|s| s.0 == "VISIBLE"), "no edges before the thread ends");
+    let start = std::time::Instant::now();
+    while app.section_edges_busy() {
+        assert!(start.elapsed().as_secs() < 60, "the thread never ended");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let live = app.clash_map_drawing_live().expect("a plan");
+    assert!(live.0.iter().any(|s| s.0 == "VISIBLE"), "the edges arrived");
+    assert_eq!(live.0, app.clash_map_drawing().expect("a plan").0, "the window shows what the export writes");
+}

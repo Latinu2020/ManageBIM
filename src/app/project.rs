@@ -547,7 +547,6 @@ impl App {
         // "restore" the old section over this one
         self.clash_map_band = None;
         self.clash_map_saved_section = None;
-        self.clash_map_last = None;
         self.viewpoints.clear();
         self.lights.clear();
         self.light_sel = None;
@@ -1072,7 +1071,6 @@ impl App {
         // "restore" the old section over this one
         self.clash_map_band = None;
         self.clash_map_saved_section = None;
-        self.clash_map_last = None;
         self.measures = pf.measures;
         self.profile = pf.profile.unwrap_or_default();
         self.profile_map = None;

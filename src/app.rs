@@ -402,6 +402,9 @@ pub enum Action {
 /// A grid import waiting for confirmation: (file, (layer, count) rows, chosen layer).
 pub type GridImport = (String, Vec<(String, usize)>, String);
 
+/// The edges beyond a cut, by the key of the view and the models; shared with the thread that computes them.
+pub type HlrCache = Arc<std::sync::Mutex<Option<(String, Arc<crate::hlr::HlrResult>)>>>;
+
 pub struct App {
     pub models: Vec<Option<Arc<Model>>>,
     pub trees: Vec<Option<ModelTree>>,
@@ -566,10 +569,13 @@ pub struct App {
     /// the 2D drawing: the hidden edges, with a dashed line
     pub cad_hidden_edges: bool,
     /// the cache of the visible / hidden lines (key = the view + the models), the computation is expensive
-    pub hlr_cache: std::sync::Mutex<Option<(String, CadSegs)>>,
+    pub hlr_cache: HlrCache,
+    /// the key of the 2D View edges being computed on a thread (None = none)
+    pub hlr_busy: Arc<std::sync::Mutex<Option<String>>>,
     /// the same for the Clash Map plan: its own slot, so the Clash Map and the 2D View windows never
     /// overwrite each other's projection (each would recompute it, ~0.3 s, on every frame)
-    pub hlr_cache_map: std::sync::Mutex<Option<(String, CadSegs)>>,
+    pub hlr_cache_map: HlrCache,
+    pub hlr_busy_map: Arc<std::sync::Mutex<Option<String>>>,
     /// the point cloud drawing of the 2D section (the contour lines cost more than a frame): by the cut and the settings
     pub cloud_cache: std::sync::Mutex<Option<(String, CadSegs)>>,
     /// picking a face of the section box with the mouse, for the 2D drawing
@@ -701,11 +707,6 @@ pub struct App {
     pub font_family_cur: String,
     /// the cut plane is dragged with the mouse in 3D (the part from the cube)
     pub cut_drag: bool,
-    /// the cut is moving (the slider or the cube's top arrow): the plan keeps its last drawing until it stops
-    pub clash_map_dragging: bool,
-    pub clash_map_last: Option<(CadSegs, Vec<CadText>, usize, f32)>,
-    /// when `clash_map_last` was drawn (while the cut moves it is redrawn at most ~3 times a second)
-    pub clash_map_last_at: Option<std::time::Instant>,
     /// the script console window (the Rhai engine is enabled in 0.28)
     pub script_open: bool,
     pub script_help_open: bool,
@@ -1067,8 +1068,10 @@ impl App {
             cad_hatch: true,
             cad_visible_edges: true,
             cad_hidden_edges: false,
-            hlr_cache: std::sync::Mutex::new(None),
-            hlr_cache_map: std::sync::Mutex::new(None),
+            hlr_cache: Default::default(),
+            hlr_busy: Default::default(),
+            hlr_cache_map: Default::default(),
+            hlr_busy_map: Default::default(),
             cloud_cache: std::sync::Mutex::new(None),
             face_pick: false,
             hist: Vec::new(),
@@ -1151,9 +1154,6 @@ impl App {
             pt: PathTraceState::default(),
             font_family_cur: "Inter".into(),
             cut_drag: false,
-            clash_map_dragging: false,
-            clash_map_last: None,
-            clash_map_last_at: None,
             script_open: false,
             scenario: crate::script_builder::Scenario { name: "My script".into(), steps: Vec::new() },
             scenario_index: None,

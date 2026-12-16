@@ -694,6 +694,9 @@ impl App {
                     return;
                 }
                 let (segs, texts) = self.section_preview_drawing();
+                if self.section_edges_busy() {
+                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+                }
                 if segs.is_empty() {
                     painter.text(frame.center(), Align2::CENTER_CENTER, "Nothing to draw here - move the cube or the cut over the model", FontId::proportional(13.0), Color32::from_rgb(90, 90, 90));
                     return;
@@ -1071,7 +1074,7 @@ impl App {
     /// The same functions used by the DWG / PDF export (`hatch_lines`, `section_annotations`).
     fn section_preview_drawing(&self) -> (crate::model::CadSegs, Vec<crate::app::CadText>) {
         // EXACTLY the same source as the DWG / PDF export - there is no discrepancy anymore.
-        match self.section_drawing() {
+        match self.section_drawing_live() {
             Some((segs, texts, _, _)) => (segs, texts),
             None => (Vec::new(), Vec::new()),
         }

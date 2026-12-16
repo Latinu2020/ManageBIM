@@ -291,6 +291,18 @@ impl App {
         self.section_drawing_view(self.settings.cad_view, false, None, true)
     }
 
+    /// The 2D View window: the same drawing, but a change of the box does not wait for the edges beyond the cut
+    /// (~0.5 s on a large model): they are computed on a thread and the previous ones stay until then.
+    pub fn section_drawing_live(&self) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
+        let edges = Edges { visible: self.cad_visible_edges, hidden: self.cad_hidden_edges, depth_below: 0.0, cloud_lines: true, live: true };
+        self.section_drawing_view_with(self.settings.cad_view, false, None, edges)
+    }
+
+    /// True while the edges of the 2D View or the Clash Map are computed on a thread (the window repaints until they arrive).
+    pub fn section_edges_busy(&self) -> bool {
+        [&self.hlr_busy, &self.hlr_busy_map].iter().any(|b| b.lock().unwrap_or_else(|e| e.into_inner()).is_some())
+    }
+
     /// The same cut for the Multi-view: a point cloud stays as dots there (the contour lines are for the 2D section).
     pub fn section_drawing_dots(&self) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
         self.section_drawing_view(self.settings.cad_view, false, None, false)
@@ -321,7 +333,6 @@ impl App {
         // clash is on the plan; never above the storey (the slab above would cover everything)
         let top = (p.z + 0.15).max(floor + 1.2).min(ceil - 0.02).max(floor + 0.3);
         self.clash_map_band = Some((floor, ceil));
-        self.clash_map_last = None;
         // the cut plane IS the top face of the cube (green); the cube's top arrow and the slider move it
         self.section.enabled = true;
         self.section.mode = crate::app::SectionMode::Box;
@@ -367,9 +378,6 @@ impl App {
 
     /// Closing the Clash Map gives the user's section back.
     pub fn clash_map_teardown(&mut self) {
-        self.clash_map_last = None;
-        self.clash_map_last_at = None;
-        self.clash_map_dragging = false;
         if self.clash_map_band.take().is_some() {
             if let Some(s) = self.clash_map_saved_section.take() {
                 self.section = s;
@@ -391,24 +399,16 @@ impl App {
     }
 
     pub fn clash_map_drawing(&mut self) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
-        // while the cut moves (slider or the cube's top arrow) the plan is redrawn at most ~3 times a
-        // second - a new projection takes ~0.3 s on a large model - and once more when the drag ends
-        if self.clash_map_dragging {
-            if let (Some(last), Some(at)) = (&self.clash_map_last, self.clash_map_last_at) {
-                if at.elapsed().as_millis() < 350 {
-                    return Some(last.clone());
-                }
-            }
-        }
-        let r = self.clash_map_drawing_now();
-        if self.clash_map_band.is_some() {
-            self.clash_map_last = r.clone();
-            self.clash_map_last_at = Some(std::time::Instant::now());
-        }
-        r
+        self.clash_map_drawing_with(PLAN_EDGES)
     }
 
-    fn clash_map_drawing_now(&mut self) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
+    /// The Clash Map window: a moved cut does not wait for the edges of the plan (~0.4 s on a large model),
+    /// they come from a thread and the previous ones stay until then.
+    pub fn clash_map_drawing_live(&mut self) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
+        self.clash_map_drawing_with(Edges { live: true, ..PLAN_EDGES })
+    }
+
+    fn clash_map_drawing_with(&mut self, edges: Edges) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
         let (floor, ceil) = if self.section.enabled && self.section.mode == crate::app::SectionMode::Box {
             (self.section.bmin[2], self.section.bmax[2])
         } else {
@@ -433,7 +433,7 @@ impl App {
         ];
         candidates.dedup_by(|a, b| (*a - *b).abs() < 0.02);
         for z in candidates {
-            if let Some((segs, texts, axis, value)) = self.section_drawing_view_with(crate::app::CadView::Top, true, Some(z), PLAN_EDGES) {
+            if let Some((segs, texts, axis, value)) = self.section_drawing_view_with(crate::app::CadView::Top, true, Some(z), edges) {
                 if let Some(r) = box_rect {
                     // only what is inside the section-box cube (grids and dimensions included)
                     let clipped = clip_cad_segs_to_rect(segs.clone(), r);
@@ -454,14 +454,14 @@ impl App {
         // last resort: a full plan ignoring the section box, so the sheet is never empty
         let was_enabled = self.section.enabled;
         self.section.enabled = false;
-        let res = self.section_drawing_view_with(crate::app::CadView::Top, true, None, PLAN_EDGES);
+        let res = self.section_drawing_view_with(crate::app::CadView::Top, true, None, edges);
         self.section.enabled = was_enabled;
         res
     }
 
     /// The 2D View drawing: its own edge settings (Settings > 2D view), unchanged.
     fn section_drawing_view(&self, view: crate::app::CadView, plan: bool, z_override: Option<f32>, cloud_lines: bool) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
-        self.section_drawing_view_with(view, plan, z_override, Edges { visible: self.cad_visible_edges, hidden: self.cad_hidden_edges, depth_below: 0.0, cloud_lines })
+        self.section_drawing_view_with(view, plan, z_override, Edges { visible: self.cad_visible_edges, hidden: self.cad_hidden_edges, depth_below: 0.0, cloud_lines, live: false })
     }
 
     fn section_drawing_view_with(&self, view: crate::app::CadView, plan: bool, z_override: Option<f32>, edges: Edges) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
@@ -832,45 +832,69 @@ impl App {
             models.iter().map(|(i, m)| format!("{i}:{:p}", Arc::as_ptr(m))).collect::<Vec<_>>().join(",")
         );
         // the Clash Map plan (the only drawing that looks below the box floor) has its own cache slot
-        let cache = if edges.depth_below > 0.0 { &self.hlr_cache_map } else { &self.hlr_cache };
-        if let Some((k, v)) = cache.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-            if *k == key {
-                return v.clone();
-            }
-        }
+        let (cache, busy) = if edges.depth_below > 0.0 { (&self.hlr_cache_map, &self.hlr_busy_map) } else { (&self.hlr_cache, &self.hlr_busy) };
+        let cached = cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let hv = crate::hlr::HlrView { axis, plane: value, sign, bmin, bmax, res: 1600 };
         // the triangles of the elements in the zone beyond the plane (one list per element)
         let (lo, hi) = if sign > 0.0 { (value, bmax[axis]) } else { (bmin[axis], value) };
-        let mut elements: Vec<Vec<[Vec3; 3]>> = Vec::new();
-        let mut total = 0usize;
-        for (mi, m) in models {
-            if m.cloud.is_some() {
-                continue;
-            }
-            for (ei, e) in m.elements.iter().enumerate() {
-                let id = ElemId { m: *mi as u32, e: ei as u32 };
-                if e.tri_count == 0 || e.default_hidden || self.hidden.contains(&id) {
+        let (models_c, hidden, want_hidden) = (models.to_vec(), self.hidden.clone(), edges.hidden);
+        let run = move || {
+            let mut elements: Vec<Vec<[Vec3; 3]>> = Vec::new();
+            let mut total = 0usize;
+            for (mi, m) in &models_c {
+                if m.cloud.is_some() {
                     continue;
                 }
-                if (0..3).any(|d| e.aabb.min[d] > bmax[d] || e.aabb.max[d] < bmin[d]) || e.aabb.max[axis] < lo || e.aabb.min[axis] > hi {
-                    continue;
-                }
-                let mut tris = Vec::with_capacity(e.tri_count as usize);
-                for t in e.tri_start..e.tri_start + e.tri_count {
-                    let i = t as usize * 3;
-                    if let (Some(a), Some(b), Some(c)) = (m.pos.get(i), m.pos.get(i + 1), m.pos.get(i + 2)) {
-                        tris.push([(*a), (*b), (*c)]);
+                for (ei, e) in m.elements.iter().enumerate() {
+                    let id = ElemId { m: *mi as u32, e: ei as u32 };
+                    if e.tri_count == 0 || e.default_hidden || hidden.contains(&id) {
+                        continue;
+                    }
+                    if (0..3).any(|d| e.aabb.min[d] > bmax[d] || e.aabb.max[d] < bmin[d]) || e.aabb.max[axis] < lo || e.aabb.min[axis] > hi {
+                        continue;
+                    }
+                    let mut tris = Vec::with_capacity(e.tri_count as usize);
+                    for t in e.tri_start..e.tri_start + e.tri_count {
+                        let i = t as usize * 3;
+                        if let (Some(a), Some(b), Some(c)) = (m.pos.get(i), m.pos.get(i + 1), m.pos.get(i + 2)) {
+                            tris.push([(*a), (*b), (*c)]);
+                        }
+                    }
+                    total += tris.len();
+                    elements.push(tris);
+                    // huge models: a limit, so the preview stays fluid (a smaller box = more detail)
+                    if total > 3_000_000 {
+                        break;
                     }
                 }
-                total += tris.len();
-                elements.push(tris);
-                // huge models: a limit, so the preview stays fluid (a smaller box = more detail)
-                if total > 3_000_000 {
-                    break;
+            }
+            Arc::new(crate::hlr::compute(&hv, &elements, want_hidden, 250_000))
+        };
+        let r = match cached {
+            Some((k, r)) if k == key => r,
+            stale if edges.live => {
+                // one thread at a time; a newer box waits for it and is started on a later frame
+                let mut running = busy.lock().unwrap_or_else(|e| e.into_inner());
+                if running.is_none() {
+                    *running = Some(key.clone());
+                    let (cache, busy_c) = (cache.clone(), busy.clone());
+                    std::thread::spawn(move || {
+                        let r = run();
+                        *cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, r));
+                        *busy_c.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                    });
+                }
+                match stale {
+                    Some((_, r)) => r,
+                    None => return Vec::new(),
                 }
             }
-        }
-        let r = crate::hlr::compute(&hv, &elements, edges.hidden, 250_000);
+            _ => {
+                let r = run();
+                *cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, r.clone()));
+                r
+            }
+        };
         let mut out = Vec::with_capacity(r.visible.len() + r.hidden.len());
         let mut push = |layer: &str, a: Vec3, b: Vec3| {
             let (p, q) = (to2d(a), to2d(b));
@@ -886,7 +910,6 @@ impl App {
         for (a, b) in &r.hidden {
             push("HIDDEN", *a, *b);
         }
-        *cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, out.clone()));
         out
     }
 
@@ -1600,11 +1623,13 @@ struct Edges {
     depth_below: f32,
     /// the point cloud as contour lines (2D section only; the Multi-view and the Clash Map keep the dots)
     cloud_lines: bool,
+    /// the 2D View window: the edges are computed on a thread, the previous ones are shown meanwhile
+    live: bool,
 }
 
 /// The Clash Map plan: always the visible edges below the cut (a real floor plan), whatever the
 /// 2D View window is set to, and 1 m below the storey floor so the floor slab is on the plan.
-const PLAN_EDGES: Edges = Edges { visible: true, hidden: false, depth_below: 1.0, cloud_lines: false };
+const PLAN_EDGES: Edges = Edges { visible: true, hidden: false, depth_below: 1.0, cloud_lines: false, live: false };
 
 /// The storey band that contains height `z` (local): (floor, ceiling, level name).
 /// Levels closer than 1.5 m above the floor (e.g. "L2 TOS" under "L2") do not end the band;

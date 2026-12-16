@@ -5,6 +5,8 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
+- **The section box no longer freezes the 2D View and the Clash Map**: moving the box or the cut redrew the edges beyond the cut on every step (about 0.45 s on a medical clinic MEP model) while the whole window waited. They are now computed in the background and the previous ones stay until the new ones are ready: a step takes about 6 ms. The PDF / DWG export still waits for the exact drawing.
+- **Reference models measure the frame rate too** (camera still and turning), so a slower 3D view is caught before a release.
 - **Very large models use less memory again**: a property takes half the room (24 bytes instead of 48). On `BCP-FM.nwd` (39.6 M properties) the peak goes from 8.5 to 7.5 GB, and the open model from 7.3 to 6.3 GB.
 
 ## 0.32.3 - 2026-12-16

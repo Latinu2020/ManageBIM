@@ -851,9 +851,6 @@ impl App {
                     .on_hover_text("The plan is cut at the green top face of the cube (height above the storey floor) and shows everything seen from it looking down.
 Move it with the top blue arrow of the cube in 3D.");
             }
-            // while the cube's top arrow moves, the plan is redrawn at most ~3 times a second (a new
-            // projection takes ~0.3 s on a large model) and once more when it stops
-            self.clash_map_dragging = self.box_drag.is_some();
             if ui.add(ib(P::FILE_PDF, "PDF")).on_hover_text("Export this exact sheet as PDF, with coloured clash markers and a legend").clicked() {
                 *export = Some(Purpose::ExportClashMapPdf);
             }
@@ -892,7 +889,10 @@ Move it with the top blue arrow of the cube in 3D.");
                 // edges, dashed hidden lines, hatch, dimensions.
                 // Always a TOP plan at the plan height, independent of Settings > 2D view:
                 // opening the Clash Map must not change the 2D Drawing Preview direction.
-                let drawing = self.clash_map_drawing();
+                let drawing = self.clash_map_drawing_live();
+                if self.section_edges_busy() {
+                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+                }
                 let o = self.origin_f64();
                 let draw_area = frame.shrink(6.0);
                 let (segs, texts) = drawing.map(|(s, t, _, _)| (s, t)).unwrap_or_default();
