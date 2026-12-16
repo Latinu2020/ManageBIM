@@ -1388,6 +1388,8 @@ Move it with the top blue arrow of the cube in 3D.");
                                 if let Some(r) = self.clash.tests.get_mut(ti).and_then(|t| t.results.get_mut(i)) { r.comment = comment.clone(); }
                                 self.toast("Comment saved");
                             }
+                            let photos = self.clash.tests.get(ti).and_then(|t| t.results.get(i)).map(|r| r.photos.clone()).unwrap_or_default();
+                            site_photos_strip(ui, &photos, ("map_photos", ti, i));
                         }
                     } else {
                         ui.label("Click a dot on the map to see its details.");
@@ -2066,6 +2068,14 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                                 }
                                 let name = ui.label(&r.name);
                                 if let Some(Some(p)) = provenance.get(i) { name.on_hover_text(p); }
+                                if !r.photos.is_empty() {
+                                    // site photos (web viewer notes): shown large under the table when the clash is selected
+                                    ui.label(crate::theme::icon_job(egui_phosphor::regular::CAMERA, &r.photos.len().to_string(), 12.5, accent())).on_hover_ui(|ui| {
+                                        for p in &r.photos {
+                                            super::site_photo(ui, p, 320.0);
+                                        }
+                                    });
+                                }
                             });
                             row.col(|ui| {
                                 let mut st = r.status;
@@ -2105,14 +2115,6 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                                 ui.add(egui::TextEdit::singleline(&mut r.assigned).desired_width(f32::INFINITY));
                             });
                             row.col(|ui| {
-                                if !r.photos.is_empty() {
-                                    // the site photos of this clash (web viewer notes): hover to see them
-                                    ui.label(crate::theme::icon_job(egui_phosphor::regular::CAMERA, &r.photos.len().to_string(), 12.5, ui.visuals().weak_text_color())).on_hover_ui(|ui| {
-                                        for p in &r.photos {
-                                            super::site_photo(ui, p, 320.0);
-                                        }
-                                    });
-                                }
                                 ui.add(egui::TextEdit::singleline(&mut r.comment).desired_width(f32::INFINITY));
                             });
                             let rr = row.response();
@@ -2281,6 +2283,7 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
             ui.label(RichText::new(p.to_string()).small().weak())
                 .on_hover_text(format!("{}\n{}\nA: {} / {}\nB: {} / {}", p.test, p.rule, p.model_a, p.guid_a, p.model_b, p.guid_b));
         }
+        site_photos_strip(ui, &r.photos, ("clash_photos", ti, i));
         let (ca, cb) = crate::theme::effective_clash_colors(&self.settings);
         let items = [("Item 1", r.a, ca, false), ("Item 2", r.b, cb, r.b_is_scan)];
         ui.columns(2, |cols| {
@@ -2358,4 +2361,21 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
             self.toast(format!("The task now has {n} attached elements."));
         }
     }
+}
+
+/// The site photos of a clash (web viewer notes) as a row of thumbnails; hover one to see it large.
+fn site_photos_strip(ui: &mut egui::Ui, photos: &[String], id: impl std::hash::Hash) {
+    if photos.is_empty() {
+        return;
+    }
+    ui.add_space(4.0);
+    ui.label(crate::theme::icon_job(egui_phosphor::regular::CAMERA, &format!("Site photos ({})", photos.len()), 13.0, ui.visuals().text_color()));
+    egui::ScrollArea::horizontal().id_salt(id).max_height(132.0).auto_shrink([false, true]).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            for p in photos {
+                super::site_photo(ui, p, 120.0);
+            }
+        });
+    });
+    ui.add_space(4.0);
 }

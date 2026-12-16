@@ -104,6 +104,24 @@ pub fn shift_vp(v: &mut Viewpoint, d: Vec3) {
 }
 
 impl App {
+    /// The "Site updates" button: the notes and photos sent from the web viewer. With a shared folder it is read now;
+    /// without one, the notes file (received by e-mail, chat...) is chosen by hand.
+    pub fn site_updates(&mut self) {
+        if self.shared_dir.is_none() {
+            self.request_path(crate::app::Purpose::ImportSiteNotes);
+            return;
+        }
+        if self.loaded_models().next().is_none() {
+            self.toast("Site updates: open the project first - the notes are matched to its issues and clashes.");
+            return;
+        }
+        let before = self.site_notes_done.len();
+        self.shared_sync(true);
+        if self.site_notes_done.len() == before {
+            self.toast("Site updates: nothing new in the shared folder. On site use Send notes and save the file in this folder.");
+        }
+    }
+
     /// Sync with the common folder (at most once every 4 seconds, or immediately with `force`).
     pub fn shared_sync(&mut self, force: bool) {
         let Some(dir) = self.shared_dir.clone() else { return };
@@ -141,7 +159,7 @@ impl App {
         let mut pulled = 0;
         let mut conflicts = 0;
         let mut files = 0;
-        let (mut notes, mut notes_files) = (0, 0);
+        let (mut notes, mut notes_files, mut photos) = (0, 0, 0);
         if let Ok(rd) = std::fs::read_dir(&dirp) {
             for e in rd.flatten() {
                 let p = e.path();
@@ -165,8 +183,18 @@ impl App {
                     }
                     let name = crate::file_name(&p.to_string_lossy());
                     if !self.site_notes_done.contains(&name) {
-                        notes += ups.iter().filter(|u| self.apply_issue_update(u)).count();
-                        notes += crate::web::parse_clash_notes(&txt).iter().filter(|c| self.apply_clash_note(c)).count();
+                        for u in &ups {
+                            if self.apply_issue_update(u) {
+                                notes += 1;
+                                photos += !u.photo.is_empty() as usize;
+                            }
+                        }
+                        for c in crate::web::parse_clash_notes(&txt) {
+                            if self.apply_clash_note(&c) {
+                                notes += 1;
+                                photos += !c.photo.is_empty() as usize;
+                            }
+                        }
                         notes_files += 1;
                         self.site_notes_done.push(name);
                     }
@@ -281,7 +309,7 @@ impl App {
             pushed += 1;
         }
         if notes_files > 0 {
-            self.toast(format!("Site notes: {notes} notes from {notes_files} file(s) in the shared folder applied to the issues and clashes."));
+            self.toast(format!("Site updates: {notes} notes ({photos} with a photo) from {notes_files} file(s) applied to the issues and clashes."));
         }
         if conflicts > 0 {
             self.toast(format!("Shared issues: {conflicts} changed by you and by a colleague - their version is kept, yours is saved as \"(my copy)\"."));

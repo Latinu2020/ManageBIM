@@ -198,7 +198,8 @@ impl App {
                         let n = ups.iter().filter(|u| self.apply_issue_update(u)).count();
                         let cn = crate::web::parse_clash_notes(&text);
                         let m = cn.iter().filter(|c| self.apply_clash_note(c)).count();
-                        self.toast(format!("Site notes: {n} of {} notes applied to the issues, {m} of {} to the clashes.", ups.len(), cn.len()));
+                        let ph = ups.iter().filter(|u| !u.photo.is_empty()).count() + cn.iter().filter(|c| !c.photo.is_empty()).count();
+                        self.toast(format!("Site notes: {n} of {} notes applied to the issues, {m} of {} to the clashes ({ph} photos in the file).", ups.len(), cn.len()));
                     }
                     None => self.error(format!("{} is not a notes file from the web viewer (Download notes).", crate::file_name(&path))),
                 }

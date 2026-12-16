@@ -253,4 +253,20 @@ fn site_notes_from_the_web_viewer_reach_the_clashes() {
     assert_eq!(r.comment, "Old comment\nIon 2026-12-02 19:31: Columns checked on site");
     // the same file imported twice adds nothing
     assert!(!notes.iter().any(|n| app.apply_clash_note(n)));
+    // a photo taken in the browser (a real JPEG, as the canvas of the viewer makes it) reaches the clash and can be shown
+    let (w, h) = (48u16, 32u16);
+    let rgb: Vec<u8> = (0..w as usize * h as usize).flat_map(|k| [(k % 256) as u8, 120, 200]).collect();
+    let mut jpg = Vec::new();
+    jpeg_encoder::Encoder::new(&mut jpg, 70).encode(&rgb, w, h, jpeg_encoder::ColorType::Rgb).unwrap();
+    use base64::Engine;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&jpg);
+    let file = format!(r#"{{"managebim_notes":1,"author":"Ion","notes":[{{"clash":{{"test":"S vs A","result":"Clash 3"}},"text":"","photo":"data:image/jpeg;base64,{b64}","date":"2026-12-17 08:00","author":"Ion","status":""}}]}}"#);
+    let notes = bimrust::web::parse_clash_notes(&file);
+    assert!(app.apply_clash_note(&notes[0]), "a note with only a photo is applied");
+    let r = &app.clash.tests.iter().find(|t| &*t.name == "S vs A").unwrap().results[0];
+    assert_eq!(r.photos, vec![b64.clone()]);
+    let px = base64::engine::general_purpose::STANDARD.decode(&r.photos[0]).unwrap();
+    let (dw, dh, rgba) = bimrust::materials::decode_bytes(&px).expect("the photo decodes for the panel");
+    assert_eq!((dw, dh, rgba.len()), (48, 32, 48 * 32 * 4));
+    assert!(!notes.iter().any(|n| app.apply_clash_note(n)), "the same photo is not added twice");
 }

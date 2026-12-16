@@ -238,7 +238,7 @@ function showProps(){
 }
 function setVis(list,on){for(const e of list){if(on){if(flags[e]===0)flags[e]=base(e);}else{flags[e]=0;if(e===sel)sel=-1;}}upFlags();refreshEyes();}
 $("bFit").onclick=fit;
-$("bAll").onclick=()=>{for(let i=0;i<meta.elems.length;i++)if(flags[i]===0)flags[i]=base(i);upFlags();refreshEyes();};
+$("bAll").onclick=()=>{leaveClash();for(let i=0;i<meta.elems.length;i++)if(flags[i]===0)flags[i]=base(i);upFlags();refreshEyes();};
 $("bHide").onclick=()=>{if(sel>=0){setVis([sel],false);select(-1);}};
 $("bIso").onclick=()=>{if(sel<0)return;for(let i=0;i<meta.elems.length;i++)if(i!==sel)flags[i]=0;upFlags();refreshEyes();frame(boxOf([sel]));};
 $("bXray").onclick=()=>{xray=!xray;$("bXray").style.borderColor=xray?"var(--accent)":"";draw();};
@@ -331,7 +331,7 @@ function stKey(s){return String(s||"Open").replace(/\s+/g,"");}
 function curStatus(v){const n=notes[v.guid];return (n&&n.status)||v.status;}
 function camKey(){return [cam.t[0],cam.t[1],cam.t[2],cam.d,cam.yaw,cam.pitch,cam.fov].map(x=>x.toFixed(5)).join(",");}
 let redView=null,clSel=-1,clFilter="open",clTest="";
-function tab(name){for(const [b,pn] of [["tModel","pModel"],["tIssues","pIss"],["tClash","pClash"]]){const on=b===name;$(pn).hidden=!on;$(b).classList.toggle("on",on);}
+function tab(name){if(name!=="tClash")leaveClash();for(const [b,pn] of [["tModel","pModel"],["tIssues","pIss"],["tClash","pClash"]]){const on=b===name;$(pn).hidden=!on;$(b).classList.toggle("on",on);}
   if(name==="tIssues")renderIssues();if(name==="tClash")renderClashes();}
 function initIssues(){
   const V=meta.views||[],C=meta.clashes||[];if(!V.length&&!C.length)return;
@@ -429,6 +429,11 @@ const CL_ST=["New","Active","Reviewed","Approved","Resolved"];
 function clKey(c){return "clash:"+c.test+"#"+c.name;}
 function clStatus(c){const n=notes[clKey(c)];return (n&&n.status)||c.status;}
 let zHid=[];
+// back to the plain model: the clash view (see-through, the two items lit, the other zones hidden, the red mark) ends
+function leaveClash(){if(clSel<0&&!zHid.length)return;clSel=-1;
+  for(const k of zHid)flags[k]=base(k);zHid=[];
+  for(let k=0;k<meta.elems.length;k++)if(flags[k]===255)flags[k]=base(k);
+  xray=false;$("bXray").style.borderColor="";cam.fov=0.8;sel=-1;upFlags();refreshEyes();renderClashes();}
 function goClash(i){
   const c=meta.clashes[i];clSel=i;issSel=-1;redView=null;cam.fov=0.8;
   // the clashing elements are often inside a wall or a slab: see-through, like Navisworks dims the rest

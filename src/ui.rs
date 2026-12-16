@@ -80,7 +80,8 @@ mod drawing_text_tests {
 }
 mod ifc_mapping;
 
-/// A site photo (web viewer notes: a JPEG, base64) at most `max_w` wide; decoded once and kept as a texture.
+/// A site photo (web viewer notes: a JPEG, base64) at most `max_w` wide and high (a portrait photo from a phone
+/// stays as small as a landscape one); decoded once and kept as a texture.
 /// Hovering shows it larger.
 pub(crate) fn site_photo(ui: &mut egui::Ui, b64: &str, max_w: f32) {
     use std::hash::{Hash, Hasher};
@@ -103,7 +104,7 @@ pub(crate) fn site_photo(ui: &mut egui::Ui, b64: &str, max_w: f32) {
     match tex {
         Some(t) => {
             let size = t.size_vec2();
-            let fit = |w: f32| size * (w / size.x.max(1.0)).min(1.0);
+            let fit = |w: f32| size * (w / size.max_elem().max(1.0)).min(1.0);
             ui.add(egui::Image::new((t.id(), fit(max_w))).rounding(4.0)).on_hover_ui(|ui| {
                 ui.add(egui::Image::new((t.id(), fit(720.0))));
             });
