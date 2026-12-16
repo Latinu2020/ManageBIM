@@ -204,5 +204,11 @@ mod tests {
         let mut huge = good.clone();
         huge[SECTIONS + 4 + 16..SECTIONS + 4 + 24].copy_from_slice(&u64::MAX.to_le_bytes());
         assert!(open(&huge, "huge").is_err());
+        // every byte damaged in turn: an error or a cloud, never a panic
+        for at in 0..good.len() {
+            let mut b = good.clone();
+            b[at] ^= 0xFF;
+            let _ = open(&b, "flip");
+        }
     }
 }
