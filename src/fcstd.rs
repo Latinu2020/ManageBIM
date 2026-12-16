@@ -173,7 +173,7 @@ pub fn load_fcstd(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, 
             continue;
         }
         let short = o.kind.rsplit("::").next().unwrap_or(&o.kind).to_string();
-        let p = |n: &str, v: String| Prop { group: "FreeCAD".into(), name: n.into(), value: v };
+        let p = |n: &str, v: String| Prop { group: "FreeCAD".into(), name: n.into(), value: v.into() };
         let props = vec![p("Label", o.label.clone()), p("Name", o.name.clone()), p("Type", o.kind.clone()), p("Solids", solids.to_string())];
         elements.push(RawElement { name: o.label.clone(), ifc_type: if short.is_empty() { "Part".into() } else { short }, guid: format!("FCStd:{}", o.name), storey: doc_label.clone(), props, tris, colors, default_hidden: false });
     }

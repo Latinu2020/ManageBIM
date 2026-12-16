@@ -8,7 +8,7 @@ impl App {
     /// The facts the technical advice needs about one element (type, name, box, properties).
     pub fn clash_facts(&self, id: ElemId) -> Option<crate::clash_advice::Facts> {
         let (_, e) = self.elem(id)?;
-        Some(crate::clash_advice::Facts::new(&e.ifc_type, &e.name, e.aabb, e.props.iter().map(|p| (&*p.name, p.value.as_str()))))
+        Some(crate::clash_advice::Facts::new(&e.ifc_type, &e.name, e.aabb, e.props.iter().map(|p| (&*p.name, &*p.value))))
     }
 
     /// A clash point in project coordinates (the model origin added back), for the details

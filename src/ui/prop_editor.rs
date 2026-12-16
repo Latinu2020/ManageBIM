@@ -47,9 +47,9 @@ impl App {
         let mut val: Option<String> = None;
         let mut varies = false;
         for id in ids {
-            let v = self.elem(*id).and_then(|(_, e)| e.props.iter().find(|p| *p.group == *group && p.name.eq_ignore_ascii_case(name)).map(|p| p.value.clone())).unwrap_or_default();
+            let v = self.elem(*id).and_then(|(_, e)| e.props.iter().find(|p| *p.group == *group && p.name.eq_ignore_ascii_case(name)).map(|p| p.value.to_string())).unwrap_or_default();
             match &val {
-                None => val = Some(v),
+                None => val = Some(v.to_string()),
                 Some(x) if *x != v => varies = true,
                 _ => {}
             }

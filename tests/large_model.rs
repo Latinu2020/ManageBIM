@@ -22,7 +22,7 @@ fn grid(raw: &RawModel, n: usize, dx: f64, dy: f64) -> RawModel {
                     colors: e.colors.clone(),
                     default_hidden: e.default_hidden,
                 };
-                c.props.push(bimrust::model::Prop { group: "Grid".into(), name: "Block".into(), value: format!("{i}-{j}") });
+                c.props.push(bimrust::model::Prop { group: "Grid".into(), name: "Block".into(), value: format!("{i}-{j}").into() });
                 out.elements.push(c);
             }
         }

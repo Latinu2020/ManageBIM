@@ -24,7 +24,7 @@ pub(crate) fn elem(name: String, ty: &str, level: &str, props: Vec<Prop>, tris: 
 }
 
 pub(crate) fn prop(g: &str, n: &str, v: impl Into<String>) -> Prop {
-    Prop { group: crate::model::shared_text(g), name: crate::model::shared_text(n), value: v.into() }
+    Prop { group: crate::model::shared_text(g), name: crate::model::shared_text(n), value: v.into().into() }
 }
 
 pub(crate) fn valid(t: &[DVec3; 3]) -> bool {

@@ -231,12 +231,12 @@ impl Facet {
                 for p in &e.props {
                     let g = p.group.to_ascii_lowercase();
                     if (g == "element" || g == "attributes" || g == "ifc" || g == "identity data") && self.name.matches(&p.name) && !p.value.trim().is_empty() && !matches!(&*p.name, "Name" | "GlobalId") {
-                        out.push(p.value.as_str());
+                        out.push(&*p.value);
                     }
                 }
                 out
             }
-            Kind::Property => e.props.iter().filter(|p| (self.set.is_any() || self.set.matches(&p.group)) && self.name.matches(&p.name) && !p.value.trim().is_empty()).map(|p| p.value.as_str()).collect(),
+            Kind::Property => e.props.iter().filter(|p| (self.set.is_any() || self.set.matches(&p.group)) && self.name.matches(&p.name) && !p.value.trim().is_empty()).map(|p| &*p.value).collect(),
             Kind::Classification => e
                 .props
                 .iter()
@@ -247,9 +247,9 @@ impl Facet {
                         && (self.set.is_any() || self.set.matches(&p.group) || self.set.matches(&p.name))
                         && !p.value.trim().is_empty()
                 })
-                .map(|p| p.value.as_str())
+                .map(|p| &*p.value)
                 .collect(),
-            Kind::Material => e.props.iter().filter(|p| p.name.to_ascii_lowercase().contains("material") && !p.value.trim().is_empty()).map(|p| p.value.as_str()).collect(),
+            Kind::Material => e.props.iter().filter(|p| p.name.to_ascii_lowercase().contains("material") && !p.value.trim().is_empty()).map(|p| &*p.value).collect(),
             // the level the element is on (an unsupported relation finds nothing, so it never passes)
             Kind::PartOf => if matches!(self.name, Value::Unsupported(_)) || e.storey.trim().is_empty() { Vec::new() } else { vec![e.storey.as_str()] },
         }

@@ -116,7 +116,7 @@ fn el<'a>(m: &'a RawModel, handle: &str) -> &'a RawElement {
 }
 
 fn prop<'a>(e: &'a RawElement, name: &str) -> Option<&'a str> {
-    e.props.iter().find(|p| p.name == name.into()).map(|p| p.value.as_str())
+    e.props.iter().find(|p| p.name == name.into()).map(|p| &*p.value)
 }
 
 #[test]
@@ -399,7 +399,7 @@ fn plant3d_project_database_properties() {
     for hidden in ["Part Family Id", "Item Code", "Spec Record Id", "PnPGuid"] {
         assert!(!v.props.iter().any(|p| p.group.starts_with("Plant 3D") && p.name.replace(' ', "") == hidden.replace(' ', "")), "{hidden} is internal");
     }
-    assert!(!v.props.iter().any(|p| p.group.starts_with("Plant 3D") && (p.value == "?" || p.value.is_empty())), "no empty / unassigned values");
+    assert!(!v.props.iter().any(|p| p.group.starts_with("Plant 3D") && (&*p.value == "?" || p.value.is_empty())), "no empty / unassigned values");
 
     let p = el(&m, &h_pipe);
     assert_eq!(p.name, format!("Pipe 1002 / {h_pipe}"));

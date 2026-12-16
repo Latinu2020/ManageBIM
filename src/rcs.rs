@@ -115,7 +115,7 @@ pub fn read(path: &str, progress: &dyn Fn(f32, &str)) -> Result<(RawModel, RawCl
         cloud.col.swap(k, j);
     }
     cloud.scans.push((0, 0, kept as u32));
-    let pc = |n: &str, v: String| Prop { group: "Point cloud".into(), name: n.into(), value: v };
+    let pc = |n: &str, v: String| Prop { group: "Point cloud".into(), name: n.into(), value: v.into() };
     let size = hi - lo;
     let props = vec![
         pc("Points", kept.to_string()),

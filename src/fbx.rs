@@ -79,7 +79,7 @@ pub fn load_fbx(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, St
         let name = s(unsafe { mbfbx_name(r, i) });
         let path_s = s(unsafe { mbfbx_path(r, i) });
         let parent = path_s.rsplit(" / ").next().unwrap_or("").to_string();
-        let p = |n: &str, v: String| Prop { group: "FBX".into(), name: n.into(), value: v };
+        let p = |n: &str, v: String| Prop { group: "FBX".into(), name: n.into(), value: v.into() };
         let props = vec![p("Node", name.clone()), p("Hierarchy", if path_s.is_empty() { stem.clone() } else { path_s.clone() })];
         elements.push(RawElement {
             name: if name.is_empty() { format!("Mesh {}", i + 1) } else { name },

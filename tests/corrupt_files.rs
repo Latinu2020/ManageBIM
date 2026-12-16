@@ -150,7 +150,7 @@ fn glb_sample() -> Vec<u8> {
                 name: &e.name,
                 guid: &e.guid,
                 ifc_type: &e.ifc_type,
-                props: e.props.iter().map(|p| (&*p.group, &*p.name, p.value.as_str())).collect(),
+                props: e.props.iter().map(|p| (&*p.group, &*p.name, &*p.value)).collect(),
                 tris,
                 gloss_metal: vec![[0, 0]; t1 - t0],
                 colors: (t0..t1).map(|t| m.tri_color.get(t).copied().unwrap_or([200, 200, 200, 255])).collect(),

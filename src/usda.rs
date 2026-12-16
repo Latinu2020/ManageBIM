@@ -609,7 +609,7 @@ fn emit(w: &mut Walk, p: &Prim, m: DMat4, path: &str, group: &str, col: [u8; 4],
         return;
     }
     let name = referrer.map(|r| r.name.clone()).unwrap_or_else(|| p.name.clone());
-    let mut props = vec![Prop { group: "Element".into(), name: "Name".into(), value: name.clone() }, Prop { group: "USD".into(), name: "Prim path".into(), value: path.to_string() }, Prop { group: "USD".into(), name: "Prim type".into(), value: p.ty.clone() }];
+    let mut props = vec![Prop { group: "Element".into(), name: "Name".into(), value: name.clone().into() }, Prop { group: "USD".into(), name: "Prim path".into(), value: path.to_string().into() }, Prop { group: "USD".into(), name: "Prim type".into(), value: p.ty.clone().into() }];
     let mut guid = path.to_string();
     let mut ifc_type = format!("USD {}", p.ty);
     let mut push_meta = |meta: &[(String, Val)], props: &mut Vec<Prop>| {
@@ -630,10 +630,10 @@ fn emit(w: &mut Walk, p: &Prim, m: DMat4, path: &str, group: &str, col: [u8; 4],
                         if low == "ifcclass" || low == "ifctype" || low.ends_with(".ifcclass") {
                             ifc_type = v.text();
                         }
-                        props.push(Prop { group: g.into(), name: n.into(), value: v.text() });
+                        props.push(Prop { group: g.into(), name: n.into(), value: v.text().into() });
                     }
                 }
-                ("kind", v) | ("doc", v) | ("instanceable", v) => props.push(Prop { group: "USD".into(), name: k.clone().into(), value: v.text() }),
+                ("kind", v) | ("doc", v) | ("instanceable", v) => props.push(Prop { group: "USD".into(), name: k.clone().into(), value: v.text().into() }),
                 _ => {}
             }
         }
@@ -648,7 +648,7 @@ fn emit(w: &mut Walk, p: &Prim, m: DMat4, path: &str, group: &str, col: [u8; 4],
             continue;
         }
         if ["size", "radius", "height", "axis"].contains(&n.as_str()) {
-            props.push(Prop { group: "Geometry".into(), name: n.clone().into(), value: v.text() });
+            props.push(Prop { group: "Geometry".into(), name: n.clone().into(), value: v.text().into() });
             continue;
         }
         let (g, nn) = n.rsplit_once(':').map(|(g, n)| (g.replace(':', " "), n.to_string())).unwrap_or(("Attributes".into(), n.clone()));
@@ -659,7 +659,7 @@ fn emit(w: &mut Walk, p: &Prim, m: DMat4, path: &str, group: &str, col: [u8; 4],
         if low == "ifcclass" || low == "class" && g.to_ascii_lowercase().contains("ifc") {
             ifc_type = v.text();
         }
-        props.push(Prop { group: g.into(), name: nn.into(), value: v.text() });
+        props.push(Prop { group: g.into(), name: nn.into(), value: v.text().into() });
     }
     let n = tris.len();
     w.out.push(RawElement { name, ifc_type, guid, storey: group.to_string(), props, tris, colors: vec![col; n], default_hidden: false });
@@ -776,8 +776,8 @@ def Xform "Building" (
         assert_eq!(wall.ifc_type, "IfcWall");
         assert_eq!(wall.storey, "Level1");
         assert_eq!(wall.colors[0], [255, 0, 0, 255]);
-        assert!(wall.props.iter().any(|p| &*p.name == "pset.FireRating" && p.value == "REI 60"), "{:?}", wall.props);
-        assert!(wall.props.iter().any(|p| &*p.group == "userProperties" && &*p.name == "Material" && p.value == "Concrete"));
+        assert!(wall.props.iter().any(|p| &*p.name == "pset.FireRating" && &*p.value == "REI 60"), "{:?}", wall.props);
+        assert!(wall.props.iter().any(|p| &*p.group == "userProperties" && &*p.name == "Material" && &*p.value == "Concrete"));
         let zmin = wall.tris.iter().flat_map(|t| t.iter()).map(|p| p.z).fold(f64::INFINITY, f64::min);
         assert!((zmin - 3.0).abs() < 1e-9, "parent translate");
         let col = m.elements.iter().find(|e| &*e.name == "Column").unwrap();

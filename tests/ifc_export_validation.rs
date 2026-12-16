@@ -367,7 +367,7 @@ fn a_real_model_round_trips_names_classes_levels_and_properties() {
     let src: HashMap<&str, &Element> = m.elements.iter().filter(|e| e.tri_count > 0).map(|e| (e.guid.as_str(), e)).collect();
     let (mut miss, mut name, mut class, mut level, mut props, mut checked) = (0, 0, 0, 0, 0, 0);
     for b in &back.elements {
-        let source_guid = b.props.iter().find(|p| &*p.name == "Source GUID").map(|p| p.value.as_str());
+        let source_guid = b.props.iter().find(|p| &*p.name == "Source GUID").map(|p| &*p.value);
         let Some(e) = src.get(b.guid.as_str()).or_else(|| source_guid.and_then(|g| src.get(g))) else {
             miss += 1;
             continue;

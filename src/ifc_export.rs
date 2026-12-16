@@ -368,7 +368,7 @@ pub fn write_ifc_sets(items: &[(&Model, &Element)], origin: DVec3, project: &str
         contained.entry(sid).or_default().push(el);
         st.elements += 1;
         // the properties of the set rule count first (a classification written there is a classification in the file)
-        let set_props: Vec<crate::model::Prop> = ov.map(|o| o.props.iter().map(|(g, n, v)| crate::model::Prop { group: g.clone().into(), name: n.clone().into(), value: v.clone() }).collect()).unwrap_or_default();
+        let set_props: Vec<crate::model::Prop> = ov.map(|o| o.props.iter().map(|(g, n, v)| crate::model::Prop { group: g.clone().into(), name: n.clone().into(), value: v.clone().into() }).collect()).unwrap_or_default();
         let all_props: Vec<crate::model::Prop> = if set_props.is_empty() { Vec::new() } else { set_props.iter().chain(e.props.iter()).cloned().collect() };
         for key in element_classes(if set_props.is_empty() { &e.props } else { &all_props }) {
             class_refs.entry(key).or_default().push(el);
@@ -388,7 +388,7 @@ pub fn write_ifc_sets(items: &[(&Model, &Element)], origin: DVec3, project: &str
             if !mvd.keep_prop(g, &p.name) {
                 continue;
             }
-            groups.entry(g.to_string()).or_default().push((&*p.name, p.value.as_str()));
+            groups.entry(g.to_string()).or_default().push((&*p.name, &*p.value));
         }
         // set properties: written before the element's own, so they win when a name is in both
         if let Some(o) = ov {

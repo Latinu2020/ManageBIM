@@ -378,7 +378,7 @@ pub fn load_inprocess(path: &str, kind: CadKind, q: MeshQuality, progress: &dyn 
             }
             tri_total += tris.len();
             let (solids, faces) = unsafe { ((api.part_int)(m, i, 0), (api.part_int)(m, i, 1)) };
-            let p = |n: &str, v: String| Prop { group: "CAD".into(), name: n.into(), value: v };
+            let p = |n: &str, v: String| Prop { group: "CAD".into(), name: n.into(), value: v.into() };
             let mut props = vec![p("Assembly path", if apath.is_empty() { stem.clone() } else { apath.clone() })];
             if !part.is_empty() {
                 props.push(p("Part name", part.clone()));
@@ -397,7 +397,7 @@ pub fn load_inprocess(path: &str, kind: CadKind, q: MeshQuality, progress: &dyn 
                     let f = |field: i32| ffi::s(unsafe { get(m, i, k, field) });
                     let (group, pname, value) = (f(0), f(1), f(2));
                     if !pname.is_empty() && !value.is_empty() {
-                        props.push(Prop { group: group.into(), name: pname.into(), value });
+                        props.push(Prop { group: group.into(), name: pname.into(), value: value.into() });
                     }
                 }
             }

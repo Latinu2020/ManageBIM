@@ -449,7 +449,7 @@ fn undo_covers_model_changes() {
     app.history_tick(false);
     app.overrides.insert(id, [255, 0, 0, 255]);
     app.history_tick(false);
-    let has = |a: &App| a.elem(id).map(|(_, e)| e.props.iter().any(|p| &*p.name == "FireRating" && p.value == "EI60")).unwrap_or(false);
+    let has = |a: &App| a.elem(id).map(|(_, e)| e.props.iter().any(|p| &*p.name == "FireRating" && &*p.value == "EI60")).unwrap_or(false);
     assert!(has(&app) && app.overrides.contains_key(&id));
     app.undo_view();
     assert!(!app.overrides.contains_key(&id), "colour undone");

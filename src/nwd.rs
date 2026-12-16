@@ -453,7 +453,8 @@ struct Tab {
 
 #[derive(Default)]
 struct Tree {
-    strs: Vec<Box<str>>,
+    /// shared with the properties of the model: a text of the file is kept once
+    strs: Vec<std::sync::Arc<str>>,
     ids: HashMap<Box<str>, u32>,
     /// (shown name, internal name)
     users: Vec<(u32, u32)>,
@@ -526,6 +527,10 @@ impl Tree {
         self.strs.push(s.into());
         self.ids.insert(s.into(), i);
         i
+    }
+    /// the text itself, to be kept by a property
+    fn arc(&self, i: u32) -> std::sync::Arc<str> {
+        self.strs.get(i as usize).cloned().unwrap_or_else(|| "".into())
     }
     fn text(&self, i: u32) -> &str {
         self.strs.get(i as usize).map_or("", |s| s)
@@ -1812,6 +1817,7 @@ fn describe(t: &Tree, it: &Item, paths: &[(u32, u32)], guids: &[u8]) -> RawEleme
             seen.push(tab.name);
             let group = t.text(tab.name);
             for (key, v, kind) in &t.items[tab.items.start as usize..tab.items.end as usize] {
+                let id = *v;
                 let (key, v) = (t.text(*key), t.text(*v));
                 let sized = if *kind == 0 {
                     None
@@ -1850,7 +1856,10 @@ fn describe(t: &Tree, it: &Item, paths: &[(u32, u32)], guids: &[u8]) -> RawEleme
                 props.push(Prop {
                     group: shared_text(group),
                     name: shared_text(key),
-                    value: v.to_string(),
+                    value: match &sized {
+                        Some(x) => shared_text(x),
+                        None => t.arc(id),
+                    },
                 });
             }
         }
@@ -1860,7 +1869,7 @@ fn describe(t: &Tree, it: &Item, paths: &[(u32, u32)], guids: &[u8]) -> RawEleme
             props.push(Prop {
                 group: shared_text(g),
                 name: shared_text(n),
-                value: v,
+                value: shared_text(&v),
             });
         }
     };

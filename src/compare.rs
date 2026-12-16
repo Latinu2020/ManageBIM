@@ -139,7 +139,7 @@ fn geometry_changed(a: &Element, b: &Element, tol: f32) -> Option<String> {
 
 fn prop_changes(a: &Element, b: &Element) -> Vec<String> {
     let key = |e: &Element| -> BTreeMap<(String, String), String> {
-        e.props.iter().filter(|p| !VOLATILE.contains(&&*p.name)).map(|p| ((p.group.to_string(), p.name.to_string()), p.value.clone())).collect()
+        e.props.iter().filter(|p| !VOLATILE.contains(&&*p.name)).map(|p| ((p.group.to_string(), p.name.to_string()), p.value.to_string())).collect()
     };
     let (pa, pb) = (key(a), key(b));
     let mut out = Vec::new();
@@ -361,7 +361,7 @@ pub fn param_changes(ma: &Model, mb: &Model, r: &CompareResult) -> Vec<ParamChan
         if a.name != b.name {
             out.push(ParamChange { id: *ib, param: "Name".into(), old: a.name.clone(), new: b.name.clone() });
         }
-        let key = |e: &Element| -> BTreeMap<String, String> { e.props.iter().filter(|p| !VOLATILE.contains(&&*p.name)).map(|p| (format!("{} / {}", p.group, p.name), p.value.clone())).collect() };
+        let key = |e: &Element| -> BTreeMap<String, String> { e.props.iter().filter(|p| !VOLATILE.contains(&&*p.name)).map(|p| (format!("{} / {}", p.group, p.name), p.value.to_string())).collect() };
         let (pa, pb) = (key(a), key(b));
         for (k, va) in &pa {
             match pb.get(k) {

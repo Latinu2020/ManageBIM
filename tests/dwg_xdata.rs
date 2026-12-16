@@ -53,7 +53,7 @@ fn xdata_of_a_dwg_solid_comes_back_as_properties() {
     let has = |g: &str, n: &str, v: &str| {
         e.props
             .iter()
-            .any(|p| p.group == g.into() && p.name == n.into() && p.value == v)
+            .any(|p| &*p.group == g && &*p.name == n && &*p.value == v)
     };
     let all: Vec<String> = e
         .props
@@ -76,14 +76,14 @@ fn xdata_of_a_dwg_solid_comes_back_as_properties() {
     assert!(
         e.props
             .iter()
-            .any(|p| &*p.group == "XData PUMPDATA" && p.value == "42"),
+            .any(|p| &*p.group == "XData PUMPDATA" && &*p.value == "42"),
         "the integer: {all:?}"
     );
     // another application's record stays in its own group (Civil 3D objects keep theirs under their own application names)
     assert!(
         e.props
             .iter()
-            .any(|p| &*p.group == "XData AeccDbPipe" && p.value == "Pipe network 1"),
+            .any(|p| &*p.group == "XData AeccDbPipe" && &*p.value == "Pipe network 1"),
         "{all:?}"
     );
 }

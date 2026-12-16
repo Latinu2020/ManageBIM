@@ -7,7 +7,7 @@ fn el(name: &str, ty: &str, props: &[(&str, &str, &str)]) -> Element {
         ifc_type: ty.into(),
         guid: format!("guid-{name}"),
         storey: "Level 1".into(),
-        props: props.iter().map(|(g, n, v)| Prop { group: g.to_string().into(), name: n.to_string().into(), value: v.to_string() }).collect(),
+        props: props.iter().map(|(g, n, v)| Prop { group: g.to_string().into(), name: n.to_string().into(), value: v.to_string().into() }).collect(),
         tri_start: 0,
         tri_count: 1,
         aabb: bimrust::model::Aabb::EMPTY,
@@ -879,7 +879,7 @@ fn user_params_apply_replace_and_remove() {
     let k0 = user_key(&m.elements[0], 0);
     let p = |name: &str, value: &str| UserParam { model: "wall.ifc".into(), key: k0.clone(), name: name.into(), value: value.into(), group: "User".into() };
     apply_user_params(&mut m, &[p("Status", "Approved"), p("Zone", "Z1"), UserParam { model: "other.ifc".into(), ..p("Status", "x") }]);
-    let user: Vec<(String, String)> = m.elements[0].props.iter().filter(|q| &*q.group == "User").map(|q| (q.name.to_string(), q.value.clone())).collect();
+    let user: Vec<(String, String)> = m.elements[0].props.iter().filter(|q| &*q.group == "User").map(|q| (q.name.to_string(), q.value.to_string())).collect();
     assert_eq!(user, vec![("Status".to_string(), "Approved".to_string()), ("Zone".to_string(), "Z1".to_string())]);
     assert!(m.elements.iter().skip(1).all(|e| e.props.iter().all(|q| &*q.group != "User")));
     // the second application rebuilds the group (does not duplicate it), an empty list deletes it
@@ -903,10 +903,10 @@ fn user_override_keeps_and_restores_originals() {
     m.elements.truncate(1);
     m.elements.push(e1);
     for (i, e) in m.elements.iter_mut().enumerate().take(2) {
-        e.props.push(Prop { group: "Pset_WallCommon".into(), name: "FireRating".into(), value: format!("REI {}", 60 + 30 * i) });
+        e.props.push(Prop { group: "Pset_WallCommon".into(), name: "FireRating".into(), value: format!("REI {}", 60 + 30 * i).into() });
     }
     let k0 = user_key(&m.elements[0], 0);
-    let fr = |m: &bimrust::model::Model, i: usize| m.elements[i].props.iter().filter(|p| &*p.group == "Pset_WallCommon" && &*p.name == "FireRating").map(|p| p.value.clone()).collect::<Vec<_>>();
+    let fr = |m: &bimrust::model::Model, i: usize| m.elements[i].props.iter().filter(|p| &*p.group == "Pset_WallCommon" && &*p.name == "FireRating").map(|p| p.value.to_string()).collect::<Vec<_>>();
     let mut sh = UserShadow::default();
     let prev_of = |sh: &UserShadow| sh.applied.iter().map(|k| (k.1.clone(), k.2.clone(), k.3.clone())).collect::<std::collections::HashSet<_>>();
     let over = vec![UserParam { model: "wall.ifc".into(), key: k0.clone(), name: "FireRating".into(), value: "REI 120".into(), group: "Pset_WallCommon".into() }];
@@ -1009,7 +1009,7 @@ fn compare_lists_changed_parameters() {
     let raw = bimrust::load_any("tests/data/wall_opening.ifc", &|_, _| {}, None).expect("ifc");
     let mut b = bimrust::model::Model::from_raw(raw, "b.ifc".into(), "b".into(), glam::DVec3::ZERO);
     let i = b.elements.iter().position(|e| !e.props.is_empty() && !e.guid.is_empty()).unwrap();
-    let old = b.elements[i].props[0].value.clone();
+    let old = b.elements[i].props[0].value.to_string();
     b.elements[i].props[0].value = "CHANGED".into();
     b.elements[i].props.push(bimrust::model::Prop { group: "Pset_X".into(), name: "New".into(), value: "1".into() });
     let r = bimrust::compare::compare(&a, 0, &b, 1, 1.0);

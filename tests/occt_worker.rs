@@ -81,7 +81,7 @@ fn assert_same(a: &RawModel, b: &RawModel, what: &str) {
 }
 
 fn prop<'a>(e: &'a RawElement, n: &str) -> &'a str {
-    e.props.iter().find(|p| &*p.name == n).map(|p| p.value.as_str()).unwrap_or("")
+    e.props.iter().find(|p| &*p.name == n).map(|p| &*p.value).unwrap_or("")
 }
 
 #[test]

@@ -40,7 +40,7 @@ fn element(name: &str, ty: &str, level: &str, x: f64, props: &[(&str, &str, &str
             .map(|(g, n, v)| Prop {
                 group: g.to_string().into(),
                 name: n.to_string().into(),
-                value: v.to_string(),
+                value: v.to_string().into(),
             })
             .collect(),
         colors: vec![[180, 180, 180, 255]; tris.len()],

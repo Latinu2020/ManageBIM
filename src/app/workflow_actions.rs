@@ -24,9 +24,9 @@ fn value_of(app: &App, id: ElemId, prop: &str) -> Option<String> {
                 let n = x.name.to_lowercase();
                 n == p || format!("{}|{}", x.group.to_lowercase(), n) == p
             })
-            .map(|x| x.value.clone())
+            .map(|x| x.value.to_string())
             .find(|v| !v.trim().is_empty())
-            .or_else(|| e.props.iter().find(|x| x.name.to_lowercase() == p).map(|x| x.value.clone())),
+            .or_else(|| e.props.iter().find(|x| x.name.to_lowercase() == p).map(|x| x.value.to_string())),
     }
 }
 
@@ -287,7 +287,7 @@ impl App {
         if self.wf_scan.as_ref().is_some_and(|s| s.key == key) {
             return;
         }
-        let mut scan = crate::workflow::scan_elements(self.loaded_models().filter(|(_, m)| m.cloud.is_none()).flat_map(|(_, m)| m.elements.iter()).map(|e| (e.ifc_type.as_str(), e.storey.as_str(), e.props.iter().map(|p| (&*p.name, p.value.as_str())).collect())));
+        let mut scan = crate::workflow::scan_elements(self.loaded_models().filter(|(_, m)| m.cloud.is_none()).flat_map(|(_, m)| m.elements.iter()).map(|e| (e.ifc_type.as_str(), e.storey.as_str(), e.props.iter().map(|p| (&*p.name, &*p.value)).collect())));
         scan.key = key;
         self.wf_scan = Some(scan);
     }

@@ -367,7 +367,7 @@ fn append_raw_properties(model: &mut crate::model::RawModel, db: &Path, dwg: &Pa
         for (g, vals) in &d.raw_groups {
             for (n, v) in vals {
                 if el.props.iter().any(|p| *p.group == **g && p.name.eq_ignore_ascii_case(n)) { continue; }
-                el.props.push(crate::model::Prop { group: g.clone().into(), name: n.clone().into(), value: v.clone() });
+                el.props.push(crate::model::Prop { group: g.clone().into(), name: n.clone().into(), value: v.clone().into() });
                 extra += 1;
             }
         }
@@ -394,7 +394,7 @@ type DrawingData = (PathBuf, HashMap<String, PlantData>);
 fn sent_object(el: &crate::model::RawElement, main: &Path) -> Option<(String, PathBuf)> {
     let g = el.guid.strip_prefix("acad:")?;
     let Some((_, h)) = g.rsplit_once('/') else { return Some((g.to_ascii_uppercase(), main.to_path_buf())) };
-    let f = el.props.iter().find(|p| &*p.group == "Item" && &*p.name == "Drawing").map(|p| PathBuf::from(&p.value))?;
+    let f = el.props.iter().find(|p| &*p.group == "Item" && &*p.name == "Drawing").map(|p| PathBuf::from(&*p.value))?;
     // a path relative to the main drawing
     let f = if f.is_absolute() { f } else { main.parent()?.join(f) };
     Some((h.to_ascii_uppercase(), f))
@@ -430,7 +430,7 @@ pub fn attach_sent(model: &mut crate::model::RawModel) -> Result<Option<(PathBuf
         // what the add-in could not read itself (an object of a reference): the class and the name, as in its own drawing
         if el.ifc_type.starts_with("ACPP") && !d.class.is_empty() {
             let old = std::mem::replace(&mut el.ifc_type, d.class.clone());
-            el.props.push(crate::model::Prop { group: "Item".into(), name: "AutoCAD type".into(), value: old });
+            el.props.push(crate::model::Prop { group: "Item".into(), name: "AutoCAD type".into(), value: old.into() });
             let desc = |n: &str| d.groups.iter().flat_map(|g| &g.1).find(|(k, _)| k == n).map(|(_, v)| v.clone());
             let name = d.tag.clone().filter(|t| !t.contains('?')).or_else(|| desc("Long Description (Family)")).or_else(|| desc("Description"));
             el.name = name.unwrap_or_else(|| format!("{} [{h}]", d.class));
@@ -440,13 +440,13 @@ pub fn attach_sent(model: &mut crate::model::RawModel) -> Result<Option<(PathBuf
                 // the add-in writes the "Plant 3D" group with the internal names; the database gives the display names - we do not duplicate
                 let dup = el.props.iter().any(|p| p.name.eq_ignore_ascii_case(n) && (*p.group == **g || p.group.starts_with("Plant 3D")));
                 if !dup {
-                    el.props.push(crate::model::Prop { group: g.clone().into(), name: n.clone().into(), value: v.clone() });
+                    el.props.push(crate::model::Prop { group: g.clone().into(), name: n.clone().into(), value: v.clone().into() });
                 }
             }
         }
         if let Some(l) = &d.line {
             if !el.props.iter().any(|p| p.name.eq_ignore_ascii_case("Line Number")) {
-                el.props.push(crate::model::Prop { group: "Plant 3D".into(), name: "Line Number".into(), value: l.clone() });
+                el.props.push(crate::model::Prop { group: "Plant 3D".into(), name: "Line Number".into(), value: l.clone().into() });
             }
         }
         if el.props.len() > before {
@@ -481,7 +481,7 @@ pub fn attach(model: &mut crate::model::RawModel, dwg: &Path) -> Result<Option<(
         hit += 1;
         for (g, vals) in &d.groups {
             for (n, v) in vals {
-                el.props.push(crate::model::Prop { group: g.clone().into(), name: n.clone().into(), value: v.clone() });
+                el.props.push(crate::model::Prop { group: g.clone().into(), name: n.clone().into(), value: v.clone().into() });
             }
         }
         if let Some(t) = &d.tag {
@@ -493,7 +493,7 @@ pub fn attach(model: &mut crate::model::RawModel, dwg: &Path) -> Result<Option<(
             el.storey = format!("Line {l}");
         }
         if let Some(p) = el.props.iter_mut().find(|p| &*p.group == "Element" && &*p.name == "Name") {
-            p.value = el.name.clone();
+            p.value = el.name.clone().into();
         }
     }
     if full_properties_enabled() {

@@ -484,17 +484,17 @@ fn parse_source(src: Box<dyn Source>, progress: &dyn Fn(f32, &str)) -> Result<(R
         cloud.scans.push((elem, start as u32, kept as u32));
         let guid = s.kid("guid").map(|n| n.text.trim().to_string()).unwrap_or_default();
         let mut props = vec![
-            Prop { group: "Point cloud".into(), name: "Points".into(), value: kept.to_string() },
-            Prop { group: "Point cloud".into(), name: "Points in file".into(), value: count.to_string() },
+            Prop { group: "Point cloud".into(), name: "Points".into(), value: kept.to_string().into() },
+            Prop { group: "Point cloud".into(), name: "Points in file".into(), value: count.to_string().into() },
             Prop { group: "Point cloud".into(), name: "Colour".into(), value: if r.is_some() { "RGB".into() } else if inten.is_some() { "Intensity".into() } else { "None".into() } },
-            Prop { group: "Point cloud".into(), name: "Scanner position".into(), value: format!("{:.3}, {:.3}, {:.3}", tr.x, tr.y, tr.z) },
+            Prop { group: "Point cloud".into(), name: "Scanner position".into(), value: format!("{:.3}, {:.3}, {:.3}", tr.x, tr.y, tr.z).into() },
         ];
         if lo.x.is_finite() {
-            props.push(Prop { group: "Point cloud".into(), name: "Size X × Y × Z".into(), value: format!("{:.2} × {:.2} × {:.2} m", hi.x - lo.x, hi.y - lo.y, hi.z - lo.z) });
+            props.push(Prop { group: "Point cloud".into(), name: "Size X × Y × Z".into(), value: format!("{:.2} × {:.2} × {:.2} m", hi.x - lo.x, hi.y - lo.y, hi.z - lo.z).into() });
         }
         for k in ["sensorVendor", "sensorModel", "sensorSerialNumber", "description"] {
             if let Some(v) = s.kid(k).map(|n| n.text.trim().to_string()).filter(|v| !v.is_empty()) {
-                props.push(Prop { group: "Point cloud".into(), name: k.into(), value: v });
+                props.push(Prop { group: "Point cloud".into(), name: k.into(), value: v.into() });
             }
         }
         raw.elements.push(RawElement { name, ifc_type: "PointCloudScan".into(), guid, storey: String::new(), props, tris: Vec::new(), colors: Vec::new(), default_hidden: false });
@@ -515,7 +515,7 @@ fn parse_source(src: Box<dyn Source>, progress: &dyn Fn(f32, &str)) -> Result<(R
     // E57 has no classification: automatic classification, each scan split into classes
     if cloud.pos.len() > 1000 && std::env::var_os("MB_NOAUTOCLASS").is_none() {
         progress(0.9, "Classifying points (ground / vegetation / buildings)");
-        let has_rgb = raw.elements.iter().any(|e| e.props.iter().any(|p| &*p.name == "Colour" && p.value == "RGB"));
+        let has_rgb = raw.elements.iter().any(|e| e.props.iter().any(|p| &*p.name == "Colour" && &*p.value == "RGB"));
         classify_scans(&mut raw, &mut cloud, has_rgb);
     }
     progress(0.95, "Point cloud read");
@@ -551,10 +551,10 @@ pub(crate) fn classify_scans(raw: &mut RawModel, cloud: &mut RawCloud, has_rgb: 
             *counts.entry(c).or_default() += e - s;
             let mut props = scan.map(|x| x.props.clone()).unwrap_or_default();
             props.retain(|p| &*p.name != "Points");
-            props.insert(0, Prop { group: "Point cloud".into(), name: "Points".into(), value: (e - s).to_string() });
-            props.insert(0, Prop { group: "Point cloud".into(), name: "Classification".into(), value: format!("{c} - {}", asprs_class(c)) });
+            props.insert(0, Prop { group: "Point cloud".into(), name: "Points".into(), value: (e - s).to_string().into() });
+            props.insert(0, Prop { group: "Point cloud".into(), name: "Classification".into(), value: format!("{c} - {}", asprs_class(c)).into() });
             props.push(Prop { group: "Point cloud".into(), name: "Classification source".into(), value: "automatic (ManageBIM: ground surface + height + colour)".into() });
-            props.push(Prop { group: "Point cloud".into(), name: "Scan".into(), value: scan_name.clone() });
+            props.push(Prop { group: "Point cloud".into(), name: "Scan".into(), value: scan_name.clone().into() });
             cloud.scans.push((raw.elements.len() as u32, (a + s) as u32, (e - s) as u32));
             raw.elements.push(RawElement {
                 name: asprs_class(c).to_string(),
@@ -1003,7 +1003,7 @@ fn parse_las_core(h: &[u8], file_len: usize, compressed: bool, src: &mut dyn Rec
     cloud.pos = order.iter().map(|&k| cloud.pos[k]).collect();
     cloud.col = order.iter().map(|&k| cloud.col[k]).collect();
     let mut raw = RawModel { lines: None, elements: Vec::new(), info: Vec::new(), warnings: Vec::new() };
-    let pc = |n: &str, v: String| Prop { group: "Point cloud".into(), name: n.into(), value: v };
+    let pc = |n: &str, v: String| Prop { group: "Point cloud".into(), name: n.into(), value: v.into() };
     for (gi, (cls, first, cnt)) in groups.iter().enumerate() {
         let st = stats.get(cls).cloned().unwrap_or_default();
         let mut props = vec![

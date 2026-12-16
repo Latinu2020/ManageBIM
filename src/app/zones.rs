@@ -98,7 +98,7 @@ impl App {
             let p = |n: &str, v: String| crate::model::Prop {
                 group: "Space check".into(),
                 name: n.into(),
-                value: v,
+                value: v.into(),
             };
             let name = |id: ElemId| {
                 self.elem(id)

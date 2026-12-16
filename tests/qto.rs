@@ -110,9 +110,9 @@ fn ifc_quantities_are_converted_to_si_and_summed() {
     let raw = bimrust::ifc::load_ifc_bytes(ifc.into_bytes(), &|_, _| {}).unwrap();
     let w = raw.elements.iter().find(|e| e.props.iter().any(|p| &*p.group == "Qto_WallBaseQuantities")).expect("quantities attached");
     let get = |n: &str| w.props.iter().find(|p| p.name == n.into()).unwrap().value.clone();
-    assert_eq!(get("Length"), "6 m");
-    assert_eq!(get("NetSideArea"), "15 m²");
-    assert_eq!(get("NetVolume"), "3.6 m³");
+    assert_eq!(get("Length"), "6 m".into());
+    assert_eq!(get("NetSideArea"), "15 m²".into());
+    assert_eq!(get("NetVolume"), "3.6 m³".into());
 
     let o = raw.center();
     let mut app = App::new(vec![]);

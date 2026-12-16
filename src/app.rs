@@ -132,7 +132,7 @@ pub fn elem_values<'a>(m: &'a Model, e: &'a Element, cat: &str, prop: &str) -> V
         };
         return vec![v];
     }
-    e.props.iter().filter(|p| p.group.eq_ignore_ascii_case(cat) && p.name.eq_ignore_ascii_case(prop)).map(|p| p.value.as_str()).collect()
+    e.props.iter().filter(|p| p.group.eq_ignore_ascii_case(cat) && p.name.eq_ignore_ascii_case(prop)).map(|p| &*p.value).collect()
 }
 
 /// The last modification date of a file (None if it does not exist / cannot be read).
@@ -3044,7 +3044,7 @@ pub fn apply_user_params_shadow(m: &mut Model, params: &[UserParam], prev: &Hash
                 if mine_before {
                     if let Some((n, v)) = sh.orig.get(&(model.clone(), k.clone(), p.group.to_string(), nl)) {
                         if !restored.iter().any(|r| r.group == p.group && r.name.eq_ignore_ascii_case(n)) {
-                            restored.push(crate::model::Prop { group: p.group.clone(), name: n.clone().into(), value: v.clone() });
+                            restored.push(crate::model::Prop { group: p.group.clone(), name: n.clone().into(), value: v.clone().into() });
                         }
                     }
                 }
@@ -3061,10 +3061,10 @@ pub fn apply_user_params_shadow(m: &mut Model, params: &[UserParam], prev: &Hash
                 let key = (model.clone(), k.clone(), p.group.clone(), nl.clone());
                 if let Some(pos) = e.props.iter().position(|q| *q.group == *p.group && q.name.to_lowercase() == nl) {
                     let q = e.props.remove(pos);
-                    sh.orig.entry(key.clone()).or_insert((q.name.to_string(), q.value));
+                    sh.orig.entry(key.clone()).or_insert((q.name.to_string(), q.value.to_string()));
                     e.props.retain(|q| !(*q.group == *p.group && q.name.to_lowercase() == nl));
                 }
-                e.props.push(crate::model::Prop { group: p.group.clone().into(), name: p.name.clone().into(), value: p.value.clone() });
+                e.props.push(crate::model::Prop { group: p.group.clone().into(), name: p.name.clone().into(), value: p.value.clone().into() });
                 sh.applied.insert(key);
             }
         }

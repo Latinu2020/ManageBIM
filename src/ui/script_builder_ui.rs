@@ -23,7 +23,7 @@ impl App {
         for (_, m) in self.loaded_models() {
             for e in &m.elements {
                 let mut r: Vec<(&str, &str)> = vec![("Category", e.ifc_type.as_str()), ("Name", e.name.as_str()), ("Level", e.storey.as_str()), ("GlobalId", e.guid.as_str())];
-                r.extend(e.props.iter().map(|p| (&*p.name, p.value.as_str())));
+                r.extend(e.props.iter().map(|p| (&*p.name, &*p.value)));
                 rows.push(r);
             }
         }

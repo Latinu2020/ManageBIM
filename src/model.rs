@@ -80,7 +80,7 @@ pub struct Prop {
     /// the group and the name are shared texts: a model has a few hundred of each and millions of properties
     pub group: std::sync::Arc<str>,
     pub name: std::sync::Arc<str>,
-    pub value: String,
+    pub value: std::sync::Arc<str>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
@@ -197,7 +197,7 @@ impl RawModel {
     pub fn thicken_flat_gratings(&mut self, thick: f64) {
         for e in &mut self.elements {
             let t = e.ifc_type.to_lowercase();
-            let is_grating = t.contains("grating") || e.props.iter().any(|p| p.value == "ACPPSTRUCTUREGRATING");
+            let is_grating = t.contains("grating") || e.props.iter().any(|p| &*p.value == "ACPPSTRUCTUREGRATING");
             if !is_grating || e.tris.is_empty() || e.tris.len() > 2000 {
                 continue;
             }
@@ -252,7 +252,7 @@ impl RawModel {
             }
             e.colors = vec![c0; tris.len()];
             e.tris = tris;
-            e.props.push(Prop { group: "Geometry".into(), name: "Grating".into(), value: info });
+            e.props.push(Prop { group: "Geometry".into(), name: "Grating".into(), value: info.into() });
         }
     }
 
@@ -989,21 +989,21 @@ mod dedupe_tests {
         let mut v = vec![p("G", "Length", "2.5 m"), p("G", "length", " 2.5 m "), p("G", "Length", "3 m")];
         dedupe_props(&mut v);
         assert_eq!(v.len(), 2);
-        assert_eq!(v[0].value, "2.5 m");
+        assert_eq!(v[0].value, "2.5 m".into());
         // a long list goes through the hashes: the same result
         let mut v: Vec<Prop> = (0..200).map(|i| p("G", &format!("Name{}", i % 100), &(i % 100).to_string())).collect();
         v.push(p("G", "name 7", "7"));
         dedupe_props(&mut v);
         assert_eq!(v.len(), 100);
         assert_eq!(&*v[7].name, "name 7");
-        assert!(v.iter().enumerate().all(|(i, x)| x.value == i.to_string()), "the order is kept");
+        assert!(v.iter().enumerate().all(|(i, x)| *x.value == *i.to_string().to_string()), "the order is kept");
         // every hash the same: different properties are not merged, real duplicates still are
         let mut w: Vec<Prop> = (0..200).map(|i| p("G", &format!("Name{}", i % 100), &(i % 100).to_string())).collect();
         w.push(p("G", "name 7", "7"));
         dedupe_props_by(&mut w, |_| 0);
         assert_eq!(w.len(), 100);
         assert_eq!(&*w[7].name, "name 7");
-        assert!(w.iter().enumerate().all(|(i, x)| x.value == i.to_string()));
+        assert!(w.iter().enumerate().all(|(i, x)| *x.value == *i.to_string().to_string()));
     }
 }
 

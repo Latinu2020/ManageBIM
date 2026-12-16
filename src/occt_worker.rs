@@ -241,7 +241,7 @@ pub fn decode_raw(b: &[u8]) -> Result<RawModel, String> {
         let mut props = Vec::new();
         for _ in 0..r.count(12)? {
             let (group, name, value) = (r.str()?, r.str()?, r.str()?);
-            props.push(Prop { group: group.into(), name: name.into(), value });
+            props.push(Prop { group: group.into(), name: name.into(), value: value.into() });
         }
         let mut tris = Vec::new();
         for _ in 0..r.count(72)? {
@@ -653,7 +653,7 @@ mod tests {
             ifc_type: "Part".into(),
             guid: format!("STEP:{n}"),
             storey: "Assembly ăâîșț".into(),
-            props: vec![Prop { group: "CAD".into(), name: "Assembly path".into(), value: format!("A/{n}") }, Prop { group: "CAD".into(), name: "Faces".into(), value: "12".into() }],
+            props: vec![Prop { group: "CAD".into(), name: "Assembly path".into(), value: format!("A/{n}").into() }, Prop { group: "CAD".into(), name: "Faces".into(), value: "12".into() }],
             tris: vec![[DVec3::new(0.1234567890123, -2.5, 1e-9), DVec3::new(1e6 + 0.001, 0.0, 3.0), DVec3::new(-0.0, f64::MIN_POSITIVE, 7.0)]],
             colors: vec![[1, 2, 3, 255]],
             default_hidden: n == "hidden",

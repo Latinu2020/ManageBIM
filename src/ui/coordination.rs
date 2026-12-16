@@ -2321,7 +2321,7 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                                 ui.end_row();
                             }
                             ui.label(RichText::new(&*p.name).small().weak());
-                            ui.label(RichText::new(&p.value).small());
+                            ui.label(RichText::new(&*p.value).small());
                             ui.end_row();
                         }
                     });

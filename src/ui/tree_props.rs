@@ -775,8 +775,8 @@ impl App {
                 continue;
             }
             match groups.iter_mut().find(|g| *g.0 == *p.group) {
-                Some(g) => g.1.push((p.name.to_string(), p.value.clone())),
-                None => groups.push((p.group.to_string(), vec![(p.name.to_string(), p.value.clone())])),
+                Some(g) => g.1.push((p.name.to_string(), p.value.to_string())),
+                None => groups.push((p.group.to_string(), vec![(p.name.to_string(), p.value.to_string())])),
             }
         }
         let bb = e.aabb;

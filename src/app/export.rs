@@ -255,7 +255,7 @@ impl App {
                     name: &e.name,
                     guid: &e.guid,
                     ifc_type: &e.ifc_type,
-                    props: e.props.iter().map(|p| (&*p.group, &*p.name, p.value.as_str())).collect(),
+                    props: e.props.iter().map(|p| (&*p.group, &*p.name, &*p.value)).collect(),
                     tris,
                     gloss_metal: vec![gm; t1 - t0],
                     colors,

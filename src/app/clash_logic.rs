@@ -289,8 +289,8 @@ impl App {
             return true;
         }
         for pn in &r.same_props {
-            let va = ea.props.iter().find(|p| p.name.eq_ignore_ascii_case(pn)).map(|p| p.value.as_str());
-            let vb = eb.props.iter().find(|p| p.name.eq_ignore_ascii_case(pn)).map(|p| p.value.as_str());
+            let va = ea.props.iter().find(|p| p.name.eq_ignore_ascii_case(pn)).map(|p| &*p.value);
+            let vb = eb.props.iter().find(|p| p.name.eq_ignore_ascii_case(pn)).map(|p| &*p.value);
             if let (Some(x), Some(y)) = (va, vb) {
                 if !x.is_empty() && x.eq_ignore_ascii_case(y) {
                     return true;

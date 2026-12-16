@@ -112,12 +112,12 @@ pub fn load_gltf_bytes(bytes: &[u8], path: &str, progress: &dyn Fn(f32, &str), b
         }
         let name = if !nname.is_empty() { nname } else { mesh.name().map(|s| s.to_string()).unwrap_or_else(|| format!("Mesh {}", mesh.index())) };
         let mut props = vec![
-            Prop { group: "Element".into(), name: "Name".into(), value: name.clone() },
+            Prop { group: "Element".into(), name: "Name".into(), value: name.clone().into() },
             Prop { group: "Element".into(), name: "Type".into(), value: "glTF Mesh".into() },
-            Prop { group: "Element".into(), name: "Triangles".into(), value: tris.len().to_string() },
+            Prop { group: "Element".into(), name: "Triangles".into(), value: tris.len().to_string().into() },
         ];
         if !mats.is_empty() {
-            props.push(Prop { group: "Material".into(), name: "Material".into(), value: mats.join(", ") });
+            props.push(Prop { group: "Material".into(), name: "Material".into(), value: mats.join(", ").into() });
         }
         // the user properties: Blender (Custom Properties), Rhino, or a GLB exported from ManageBIM
         let mut ifc_type = "glTF Mesh".to_string();
@@ -131,11 +131,11 @@ pub fn load_gltf_bytes(bytes: &[u8], path: &str, progress: &dyn Fn(f32, &str), b
                 _ => {}
             }
             let (g, n) = k.split_once('|').map(|(g, n)| (g.to_string(), n.to_string())).unwrap_or(("Properties".to_string(), k.clone()));
-            props.push(Prop { group: crate::model::shared_text(&g), name: crate::model::shared_text(&n), value: v });
+            props.push(Prop { group: crate::model::shared_text(&g), name: crate::model::shared_text(&n), value: v.into() });
         }
         if ifc_type != "glTF Mesh" {
             if let Some(p) = props.iter_mut().find(|p| &*p.group == "Element" && &*p.name == "Type") {
-                p.value = ifc_type.clone();
+                p.value = ifc_type.clone().into();
             }
         }
         if feats.iter().any(|f| f.is_some()) {
@@ -152,12 +152,12 @@ pub fn load_gltf_bytes(bytes: &[u8], path: &str, progress: &dyn Fn(f32, &str), b
                 let mut ename = name.clone();
                 let mut eguid = guid.clone();
                 if let Some((tbl, id)) = f {
-                    p.push(Prop { group: "Feature".into(), name: "Feature ID".into(), value: id.to_string() });
+                    p.push(Prop { group: "Feature".into(), name: "Feature ID".into(), value: id.to_string().into() });
                     eguid = format!("{guid}#{id}");
                     if let Some((title, rows)) = meta.tables.get(tbl) {
                         if let Some(row) = rows.get(id as usize) {
                             for (k, v) in row {
-                                p.push(Prop { group: crate::model::shared_text(title), name: crate::model::shared_text(k), value: v.clone() });
+                                p.push(Prop { group: crate::model::shared_text(title), name: crate::model::shared_text(k), value: v.clone().into() });
                             }
                             // the object name: the first name / id property in the row
                             if let Some((_, v)) = row.iter().find(|(k, _)| ["name", "Name", "NAME", "id", "ID", "gml_id", "objectid", "OBJECTID"].contains(&k.as_str())) {
@@ -171,7 +171,7 @@ pub fn load_gltf_bytes(bytes: &[u8], path: &str, progress: &dyn Fn(f32, &str), b
                     }
                 }
                 if let Some(x) = p.iter_mut().find(|x| &*x.group == "Element" && &*x.name == "Triangles") {
-                    x.value = tris.len().to_string();
+                    x.value = tris.len().to_string().into();
                 }
                 elements.push(RawElement { name: ename, ifc_type: ifc_type.clone(), guid: eguid, storey: storey.clone(), props: p, tris, colors, default_hidden: false });
             }

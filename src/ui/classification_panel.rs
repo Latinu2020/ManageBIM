@@ -112,7 +112,7 @@ impl App {
             .iter()
             .filter(|p| p.name.eq_ignore_ascii_case(P_CLASS) || p.group.eq_ignore_ascii_case(P_CLASS))
             .filter(|p| !p.value.trim().is_empty() && !p.name.ends_with(" name"))
-            .map(|p| (if p.name.eq_ignore_ascii_case(P_CLASS) { p.group.to_string() } else { p.name.to_string() }, p.value.clone()))
+            .map(|p| (if p.name.eq_ignore_ascii_case(P_CLASS) { p.group.to_string() } else { p.name.to_string() }, p.value.to_string()))
             .collect()
     }
 

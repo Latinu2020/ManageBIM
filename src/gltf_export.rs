@@ -243,7 +243,7 @@ mod tests {
         assert_eq!(e.guid, "2O2Fr$t4X7Zf8NOew3FLOH");
         assert_eq!(e.ifc_type, "IfcWall");
         assert_eq!(e.storey, "Level 1");
-        assert!(e.props.iter().any(|p| &*p.group == "Pset_WallCommon" && &*p.name == "FireRating" && p.value == "EI30"));
+        assert!(e.props.iter().any(|p| &*p.group == "Pset_WallCommon" && &*p.name == "FireRating" && &*p.value == "EI30"));
         assert_eq!(e.tris.len(), 2);
         // the geometry comes back in Z-up, at the same coordinates
         let all: Vec<glam::DVec3> = e.tris.iter().flatten().copied().collect();

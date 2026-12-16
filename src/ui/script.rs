@@ -101,8 +101,8 @@ impl App {
                     ("GlobalId".to_string(), e.guid.clone()),
                 ];
                 for p in &e.props {
-                    props.push((p.name.to_string(), p.value.clone()));
-                    props.push((format!("{}|{}", p.group, p.name), p.value.clone()));
+                    props.push((p.name.to_string(), p.value.to_string()));
+                    props.push((format!("{}|{}", p.group, p.name), p.value.to_string()));
                 }
                 elements.push((idx, props));
                 if self.selected.contains(&ElemId { m: mi as u32, e: ei as u32 }) {

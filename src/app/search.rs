@@ -133,14 +133,14 @@ impl App {
                 e.props
                     .iter()
                     .filter(|p| p.group.eq_ignore_ascii_case(&r.group) && (r.field == "(any)" || p.name.eq_ignore_ascii_case(&r.field)))
-                    .map(|p| p.value.as_str())
+                    .map(|p| &*p.value)
                     .collect()
             }
         } else {
             match r.field.as_str() {
             "Any" => {
                 let mut v: Vec<&str> = vec![e.name.as_str(), e.ifc_type.as_str(), e.storey.as_str(), e.guid.as_str()];
-                v.extend(e.props.iter().map(|p| p.value.as_str()));
+                v.extend(e.props.iter().map(|p| &*p.value));
                 v
             }
             "Name" => vec![e.name.as_str()],
@@ -152,7 +152,7 @@ impl App {
                 .props
                 .iter()
                 .filter(|p| p.name.eq_ignore_ascii_case(f) || format!("{} / {}", p.group, p.name).eq_ignore_ascii_case(f))
-                .map(|p| p.value.as_str())
+                .map(|p| &*p.value)
                 .collect(),
             }
         };

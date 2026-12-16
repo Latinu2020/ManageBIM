@@ -21,7 +21,7 @@ fn prop<'a>(e: &'a RawElement, group: &str, name: &str) -> Option<&'a str> {
     e.props
         .iter()
         .find(|p| p.group == group.into() && p.name == name.into())
-        .map(|p| p.value.as_str())
+        .map(|p| &*p.value)
 }
 
 fn part<'a>(m: &'a RawModel, name: &str) -> &'a RawElement {

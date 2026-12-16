@@ -174,7 +174,7 @@ pub fn to_raw(objs: &[CoordObject], origin: DVec3, color: impl Fn(CoordKind) -> 
         let tris: Vec<[DVec3; 3]> = box_tris(a, b).into_iter().map(|t| t.map(rot)).collect();
         let col = color(o.kind);
         let s = o.size();
-        let p = |g: &str, n: &str, v: String| Prop { group: g.into(), name: n.into(), value: v };
+        let p = |g: &str, n: &str, v: String| Prop { group: g.into(), name: n.into(), value: v.into() };
         let mut props = vec![
             p("Coordination", "Kind", o.kind.label().into()),
             p("Coordination", "Status", o.status.clone()),
@@ -246,7 +246,7 @@ mod tests {
         let e = &raw.elements[0];
         assert_eq!(e.tris.len(), 12);
         assert_eq!(e.ifc_type, "Provision for void");
-        assert!(e.props.iter().any(|p| p.value == "PROVISIONFORVOID"));
+        assert!(e.props.iter().any(|p| &*p.value == "PROVISIONFORVOID"));
         // faces outwards: the signed volume (divergence theorem) is positive and equal to the box volume
         let vol: f64 = e.tris.iter().map(|t| t[0].dot(t[1].cross(t[2])) / 6.0).sum();
         assert!((vol - 0.4 * 0.2 * 0.3).abs() < 1e-6, "{vol}");

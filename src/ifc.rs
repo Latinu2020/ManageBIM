@@ -432,7 +432,7 @@ fn make_element(c: &mut Ctx, sh: &Shared, id: u32) -> Option<RawElement> {
     let mut props: Vec<Prop> = Vec::new();
     let mut push = |g: &str, n: &str, v: String| {
         if !v.is_empty() {
-            props.push(Prop { group: crate::model::shared_text(g), name: crate::model::shared_text(n), value: v });
+            props.push(Prop { group: crate::model::shared_text(g), name: crate::model::shared_text(n), value: v.into() });
         }
     };
     push("Element", "Name", name.clone());
@@ -495,17 +495,17 @@ fn make_element(c: &mut Ctx, sh: &Shared, id: u32) -> Option<RawElement> {
     // systems / zones: "System" = the first system (used for grouping clashes and in Model Checker)
     if let Some(gs) = sh.groups.get(&id) {
         for (gty, gname) in gs {
-            props.push(Prop { group: crate::model::shared_text("Systems"), name: crate::model::shared_text(gty), value: gname.clone() });
+            props.push(Prop { group: crate::model::shared_text("Systems"), name: crate::model::shared_text(gty), value: gname.clone().into() });
         }
     }
     // classifications: the "Classification" group, name = the system, value = the code
     if let Some(cs) = sh.classes.get(&id) {
         for (system, code, cname) in cs {
             if !code.is_empty() {
-                props.push(Prop { group: crate::model::shared_text("Classification"), name: crate::model::shared_text(system), value: code.clone() });
+                props.push(Prop { group: crate::model::shared_text("Classification"), name: crate::model::shared_text(system), value: code.clone().into() });
             }
             if !cname.is_empty() {
-                props.push(Prop { group: crate::model::shared_text("Classification"), name: crate::model::shared_text(&format!("{system} name")), value: cname.clone() });
+                props.push(Prop { group: crate::model::shared_text("Classification"), name: crate::model::shared_text(&format!("{system} name")), value: cname.clone().into() });
             }
         }
     }
@@ -705,7 +705,7 @@ impl<'a> Ctx<'a> {
                 _ => continue,
             };
             if !pname.is_empty() && !value.is_empty() {
-                out.push(Prop { group: crate::model::shared_text(&gname), name: crate::model::shared_text(&pname), value });
+                out.push(Prop { group: crate::model::shared_text(&gname), name: crate::model::shared_text(&pname), value: value.into() });
             }
         }
     }
