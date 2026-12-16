@@ -16,8 +16,14 @@ impl App {
         if lower.ends_with(".rcp") {
             match crate::rcs::project_scans(path) {
                 Ok((scans, missing)) => {
+                    // the project goes into Recent, not each of its scans (they would push everything else out)
+                    let recent = self.settings.recent.clone();
                     for (i, s) in scans.iter().enumerate() {
                         self.open_path(s, append || i > 0);
+                    }
+                    if self.settings.recent != recent {
+                        self.settings.recent = recent;
+                        self.settings.add_recent(path);
                     }
                     if missing > 0 {
                         self.error(format!("{}: {missing} scan(s) of the project were not found.", crate::file_name(path)));

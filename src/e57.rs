@@ -20,7 +20,11 @@ pub const MAX_POINTS: usize = 40_000_000;
 
 /// Points that fit now: MAX_POINTS, or fewer when the free memory is low (a point costs about 48 bytes in
 /// memory and on the graphics card; at most 60 % of the free memory is used, at least 2 million points).
+/// MANAGEBIM_POINT_BUDGET=<millions> fixes it (the reference models: the same points whatever memory is free).
 pub fn point_budget() -> usize {
+    if let Some(m) = std::env::var("MANAGEBIM_POINT_BUDGET").ok().and_then(|v| v.trim().parse::<f64>().ok()) {
+        return ((m * 1e6) as usize).clamp(1_000, MAX_POINTS);
+    }
     match crate::app::available_memory() {
         Some(free) => ((free as f64 * 0.6 / 48.0) as usize).clamp(2_000_000, MAX_POINTS),
         None => MAX_POINTS,

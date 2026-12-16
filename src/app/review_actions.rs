@@ -24,7 +24,7 @@ impl App {
                 .filter(|(_, r)| on_level(self, r.a) || (!r.b_is_scan && on_level(self, r.b)))
                 .map(|(i, r)| (i, r.a, (!r.b_is_scan).then_some(r.b)))
                 .collect();
-            for (id, clashes) in crate::review::shared_element_groups(&pairs, 3).into_iter().take(10) {
+            for (id, clashes) in crate::review::shared_element_groups(&pairs, 3, 10) {
                 let name = self.elem(id).map(|(_, e)| e.name.clone()).unwrap_or_default();
                 let group = format!("{name} ({})", fmt_id(id));
                 steps.push(json!({

@@ -64,12 +64,12 @@ pub struct LogEntry {
 pub const LOG_MAX: usize = 500;
 
 /// Clashes that share an element (one duct through many beams): for each such element, the clashes it takes, when
-/// there are at least `min`. The busiest element first; a clash goes into one group only. `pairs`: (clash, element,
-/// element).
-pub fn shared_element_groups<K: Copy + Ord>(pairs: &[(usize, K, Option<K>)], min: usize) -> Vec<(K, Vec<usize>)> {
+/// there are at least `min`. The busiest element first; a clash goes into one group only; at most `max` groups (each
+/// one goes over all the clashes again). `pairs`: (clash, element, element).
+pub fn shared_element_groups<K: Copy + Ord>(pairs: &[(usize, K, Option<K>)], min: usize, max: usize) -> Vec<(K, Vec<usize>)> {
     let mut left: Vec<&(usize, K, Option<K>)> = pairs.iter().collect();
     let mut groups = Vec::new();
-    loop {
+    while groups.len() < max {
         let mut by: std::collections::BTreeMap<K, Vec<usize>> = Default::default();
         for (clash, a, b) in left.iter().copied() {
             by.entry(*a).or_default().push(*clash);
@@ -81,6 +81,7 @@ pub fn shared_element_groups<K: Copy + Ord>(pairs: &[(usize, K, Option<K>)], min
         left.retain(|p| !clashes.contains(&p.0));
         groups.push((key, clashes));
     }
+    groups
 }
 
 #[derive(Default, Debug)]
@@ -283,11 +284,12 @@ mod tests {
     fn clashes_that_share_an_element_are_grouped() {
         // element 1 is in clashes 0,1,2; element 9 in 2,3,4 (2 is already taken); 5-6 stand alone
         let pairs = [(0, 1, Some(2)), (1, 1, Some(3)), (2, 1, Some(9)), (3, 4, Some(9)), (4, 5, Some(9)), (5, 6, Some(7))];
-        let g = shared_element_groups(&pairs, 3);
+        let g = shared_element_groups(&pairs, 3, 10);
         assert_eq!(g.len(), 1, "{g:?}");
         assert_eq!((g[0].0, g[0].1.len()), (9, 3));
-        let g = shared_element_groups(&pairs, 2);
+        let g = shared_element_groups(&pairs, 2, 10);
         assert_eq!(g.iter().map(|(k, v)| (*k, v.clone())).collect::<Vec<_>>(), [(9, vec![2, 3, 4]), (1, vec![0, 1])]);
+        assert_eq!(shared_element_groups(&pairs, 2, 1).len(), 1, "stops at the limit");
     }
 
     #[test]

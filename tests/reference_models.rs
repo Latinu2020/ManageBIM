@@ -163,8 +163,8 @@ fn reference_models() {
     let mut now: BTreeMap<String, Measure> = baseline.clone();
     let mut problems: Vec<String> = Vec::new();
     println!(
-        "{:<26} {:>9} {:>11} {:>9} {:>9}   vs baseline",
-        "model", "elements", "triangles", "load s", "peak MB"
+        "{:<26} {:>9} {:>11} {:>10} {:>9} {:>9}   vs baseline",
+        "model", "elements", "triangles", "points", "load s", "peak MB"
     );
     let huge = std::env::var("MB_REF_HUGE").is_ok().then_some(&HUGE);
     for (name, rel) in MODELS.iter().chain(huge) {
@@ -181,6 +181,7 @@ fn reference_models() {
             .env("MB_REF_FILE", &path)
             // a fixed budget: the counts must not depend on the free memory of the moment
             .env("MANAGEBIM_TRI_BUDGET", "34.5")
+            .env("MANAGEBIM_POINT_BUDGET", "40")
             .output()
             .expect("start the measuring process");
         let text = String::from_utf8_lossy(&out.stdout);
@@ -227,8 +228,8 @@ fn reference_models() {
             }
         }
         println!(
-            "{name:<26} {:>9} {:>11} {:>9.2} {:>9.0}   {note}",
-            m.elements, m.triangles, m.load_s, m.peak_mb
+            "{name:<26} {:>9} {:>11} {:>10} {:>9.2} {:>9.0}   {note}",
+            m.elements, m.triangles, m.points, m.load_s, m.peak_mb
         );
         now.insert((*name).to_string(), m);
     }

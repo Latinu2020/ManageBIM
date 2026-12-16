@@ -62,16 +62,21 @@ pub fn project_scans(path: &str) -> Result<(Vec<String>, usize), String> {
                 .and_then(|c| c.attr("Value"))
                 .unwrap_or("")
         };
+        // a network path (\\server\share) is never tried: looking at it sends the Windows sign-in to that server
+        let local = |p: &str| !p.starts_with("\\\\") && !p.starts_with("//");
         let (full, relative) = (value("Path"), value("RelativePath"));
         // the separators of Windows, whatever system reads the file
         let name = full.rsplit(['\\', '/']).next().unwrap_or("");
         if !name.to_lowercase().ends_with(".rcs") {
             continue;
         }
-        let relative = (!relative.is_empty()).then(|| dir.join(relative.replace('\\', "/")));
+        let relative = (local(relative) && relative.to_lowercase().ends_with(".rcs"))
+            .then(|| dir.join(relative.replace('\\', "/")));
+        let full = local(full).then(|| full.into());
         match relative
             .into_iter()
-            .chain([support.join(name), dir.join(name), full.into()])
+            .chain([support.join(name), dir.join(name)])
+            .chain(full)
             .find(|p| p.is_file())
         {
             Some(p) => found.push(p.to_string_lossy().to_string()),
@@ -316,8 +321,9 @@ mod tests {
         let node = |f: &str| {
             format!("<VoxelTreeRunTime><Path Value=\"C:\\other\\pc\\{f}\"/><RelativePath Value=\"\"/></VoxelTreeRunTime>")
         };
+        let far = "<VoxelTreeRunTime><Path Value=\"\\\\server\\share\\far.rcs\"/><RelativePath Value=\"..\\site.rcp\"/></VoxelTreeRunTime>";
         let xml = format!(
-            "<?xml version=\"1.0\"?><Autodesk><Nodes>{}{}</Nodes></Autodesk>",
+            "<?xml version=\"1.0\"?><Autodesk><Nodes>{}{}{far}</Nodes></Autodesk>",
             node("a.rcs"),
             node("gone.rcs")
         );
@@ -325,7 +331,8 @@ mod tests {
         zip.add("p.xml", xml.as_bytes());
         std::fs::write(dir.join("site.rcp"), zip.finish()).unwrap();
         let (found, missing) = project_scans(&dir.join("site.rcp").to_string_lossy()).unwrap();
-        assert_eq!((found.len(), missing), (1, 1));
+        // the network scan is not looked for, and a relative path to something else than a scan is ignored
+        assert_eq!((found.len(), missing), (1, 2));
         assert!(found[0].ends_with("a.rcs"), "{found:?}");
         std::fs::remove_dir_all(&dir).ok();
     }
