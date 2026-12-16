@@ -35,7 +35,7 @@ pub struct SharedState {
     /// guid -> (modified in the folder, the hash of the local viewpoint at the last sync)
     pub known: HashMap<String, (u64, u64)>,
     /// file -> modification date (we do not re-read unchanged files)
-    pub mtimes: HashMap<String, std::time::SystemTime>,
+    pub mtimes: HashMap<String, (std::time::SystemTime, u64)>,
     pub last: Option<std::time::Instant>,
     pub status: String,
 }
@@ -149,7 +149,8 @@ impl App {
                 }
                 files += 1;
                 let key = p.to_string_lossy().to_string();
-                let mt = e.metadata().and_then(|m| m.modified()).ok();
+                // the date alone is not enough: it is coarse on Linux and on network folders, the size catches the rest
+                let mt = e.metadata().ok().and_then(|m| Some((m.modified().ok()?, m.len())));
                 if mt.is_some() && self.shared.mtimes.get(&key) == mt.as_ref() {
                     continue;
                 }
@@ -219,7 +220,7 @@ impl App {
         // moment do not overwrite each other (the rename stays atomic).
         let pid = std::process::id();
         let tmp_seq = std::sync::atomic::AtomicU64::new(0);
-        let write = |si: &SharedIssue| -> Option<std::time::SystemTime> {
+        let write = |si: &SharedIssue| -> Option<(std::time::SystemTime, u64)> {
             let guid = safe_guid(&si.guid);
             if guid.is_empty() {
                 return None;
@@ -233,7 +234,7 @@ impl App {
                 let _ = std::fs::remove_file(&tmp);
                 return None;
             }
-            std::fs::metadata(&f).and_then(|m| m.modified()).ok()
+            std::fs::metadata(&f).ok().and_then(|m| Some((m.modified().ok()?, m.len())))
         };
         for i in 0..self.viewpoints.len() {
             let v = &self.viewpoints[i];

@@ -354,7 +354,10 @@ fn shared_issues_sync_between_two_colleagues() {
     // A adds a comment while B deletes the issue: A keeps its work as "(my copy)", and B gets it
     a.viewpoints[0].comment = "moved 20 cm up".into();
     b.viewpoints.clear();
+    // the deletion gets the same file date as the version A has read (coarse dates: Linux, network folders)
+    let seen = std::fs::metadata(&f).unwrap().modified().unwrap();
     b.shared_sync(true);
+    std::fs::File::options().write(true).open(&f).unwrap().set_modified(seen).unwrap();
     a.shared_sync(true);
     assert_eq!(a.viewpoints.len(), 1);
     assert!(a.viewpoints[0].name.ends_with("(my copy)") && a.viewpoints[0].comment == "moved 20 cm up", "{}", a.viewpoints[0].name);
