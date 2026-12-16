@@ -787,6 +787,8 @@ pub struct App {
     pub review: crate::review::Review,
     pub review_open: bool,
     pub review_note: String,
+    /// the decisions taken in reviews, saved with the project
+    pub review_log: Vec<crate::review::LogEntry>,
     pub review_level: String,
     /// Workflows (prototype): the graph (saved in the project), the window, the result of the last run per node and the
     /// interaction of the canvas (the node being dragged, the wire being drawn)
@@ -1201,6 +1203,7 @@ impl App {
             review: Default::default(),
             review_open: false,
             review_note: String::new(),
+            review_log: Vec::new(),
             review_level: String::new(),
             workflow: Default::default(),
             wf_open: false,

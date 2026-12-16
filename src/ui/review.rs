@@ -53,6 +53,16 @@ impl App {
                     }
                 });
                 ui.separator();
+                if !self.review_log.is_empty() {
+                    egui::CollapsingHeader::new(format!("{} ({})", crate::i18n::tr("Decision log"), self.review_log.len())).id_salt("review_log").show(ui, |ui| {
+                        egui::ScrollArea::vertical().id_salt("review_log_list").max_height(180.0).show(ui, |ui| {
+                            for e in self.review_log.iter().rev() {
+                                let note = if e.note.is_empty() { String::new() } else { format!(" - {}", e.note) };
+                                ui.label(RichText::new(format!("{} · {} · {}{note}", e.when, crate::i18n::tr(&e.status), e.title)).small());
+                            }
+                        });
+                    });
+                }
                 if self.review.steps.is_empty() {
                     ui.label(RichText::new(crate::i18n::tr("No steps yet. Start a review above, or ask the AI assistant to review a level.")).weak());
                     return;

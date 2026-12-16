@@ -405,6 +405,7 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("show", "arată"),
     ("Title", "Titlu"),
     ("Assistant review", "Review asistat"),
+    ("Decision log", "Jurnalul deciziilor"),
     ("Nothing changes until you approve it. The steps come from the rules of the application (below, no AI needed) or from an AI assistant connected through Collaborate › AI connection (its flows: review_level, fix_critical_clashes, model_health_review).", "Nimic nu se schimbă până nu aprobi. Pașii vin din regulile aplicației (mai jos, fără AI) sau de la un asistent AI conectat prin Collaborate › AI connection (fluxurile lui: review_level, fix_critical_clashes, model_health_review)."),
     ("Assistant review: the steps proposed by the rules of the application or by an AI assistant wait here for your approval - nothing changes until you approve", "Review asistat: pașii propuși de regulile aplicației sau de un asistent AI așteaptă aici aprobarea ta - nimic nu se schimbă până nu aprobi"),
     ("Critical clashes", "Clash-uri critice"),

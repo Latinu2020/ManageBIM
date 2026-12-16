@@ -48,6 +48,41 @@ pub struct Step {
     pub result: String,
 }
 
+/// A decision taken in a review, kept in the project.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct LogEntry {
+    /// "2026-12-16 17:05", local time
+    pub when: String,
+    pub flow: String,
+    pub title: String,
+    pub status: String,
+    pub note: String,
+    pub result: String,
+}
+
+/// The log keeps the newest decisions only.
+pub const LOG_MAX: usize = 500;
+
+/// Clashes that share an element (one duct through many beams): for each such element, the clashes it takes, when
+/// there are at least `min`. The busiest element first; a clash goes into one group only. `pairs`: (clash, element,
+/// element).
+pub fn shared_element_groups<K: Copy + Ord>(pairs: &[(usize, K, Option<K>)], min: usize) -> Vec<(K, Vec<usize>)> {
+    let mut left: Vec<&(usize, K, Option<K>)> = pairs.iter().collect();
+    let mut groups = Vec::new();
+    loop {
+        let mut by: std::collections::BTreeMap<K, Vec<usize>> = Default::default();
+        for (clash, a, b) in left.iter().copied() {
+            by.entry(*a).or_default().push(*clash);
+            if let Some(b) = b.filter(|b| b != a) {
+                by.entry(b).or_default().push(*clash);
+            }
+        }
+        let Some((key, clashes)) = by.into_iter().filter(|(_, v)| v.len() >= min.max(2)).max_by_key(|(_, v)| v.len()) else { return groups };
+        left.retain(|p| !clashes.contains(&p.0));
+        groups.push((key, clashes));
+    }
+}
+
 #[derive(Default, Debug)]
 pub struct Review {
     pub steps: Vec<Step>,
@@ -243,6 +278,17 @@ pub fn prompts_json() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clashes_that_share_an_element_are_grouped() {
+        // element 1 is in clashes 0,1,2; element 9 in 2,3,4 (2 is already taken); 5-6 stand alone
+        let pairs = [(0, 1, Some(2)), (1, 1, Some(3)), (2, 1, Some(9)), (3, 4, Some(9)), (4, 5, Some(9)), (5, 6, Some(7))];
+        let g = shared_element_groups(&pairs, 3);
+        assert_eq!(g.len(), 1, "{g:?}");
+        assert_eq!((g[0].0, g[0].1.len()), (9, 3));
+        let g = shared_element_groups(&pairs, 2);
+        assert_eq!(g.iter().map(|(k, v)| (*k, v.clone())).collect::<Vec<_>>(), [(9, vec![2, 3, 4]), (1, vec![0, 1])]);
+    }
 
     #[test]
     fn a_step_waits_for_approval_and_returns_its_action() {

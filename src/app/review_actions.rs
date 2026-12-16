@@ -11,6 +11,33 @@ use serde_json::{json, Value};
 const MAX_STEPS: usize = 40;
 
 impl App {
+    /// One step per element that takes part in several open clashes: group them, so they are solved together.
+    fn review_group_steps(&mut self, level: Option<&str>) -> usize {
+        let on_level = |app: &App, id: ElemId| level.is_none_or(|l| app.elem(id).is_some_and(|(_, e)| e.storey.eq_ignore_ascii_case(l)));
+        let mut steps = Vec::new();
+        for t in &self.clash.tests {
+            let pairs: Vec<(usize, ElemId, Option<ElemId>)> = t
+                .results
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| matches!(r.status, ClashStatus::New | ClashStatus::Active) && r.group.is_empty())
+                .filter(|(_, r)| on_level(self, r.a) || (!r.b_is_scan && on_level(self, r.b)))
+                .map(|(i, r)| (i, r.a, (!r.b_is_scan).then_some(r.b)))
+                .collect();
+            for (id, clashes) in crate::review::shared_element_groups(&pairs, 3).into_iter().take(10) {
+                let name = self.elem(id).map(|(_, e)| e.name.clone()).unwrap_or_default();
+                let group = format!("{name} ({})", fmt_id(id));
+                steps.push(json!({
+                    "title": format!("Group {} clashes of {name} (test \"{}\")", clashes.len(), t.name),
+                    "why": "The same element is in all of them: moving or changing it solves them together.",
+                    "elements": [fmt_id(id)],
+                    "action": { "tool": "update_clash_results", "args": { "test": t.name, "results": clashes, "group": group } }
+                }));
+            }
+        }
+        steps.iter().filter(|s| self.review.propose(s).is_ok()).count()
+    }
+
     fn review_clash_steps(&mut self, level: Option<&str>) -> usize {
         // the open (New / Active) critical clashes, the deepest first; on a level: those with an element on it
         let on_level = |app: &App, id: ElemId| level.is_none_or(|l| app.elem(id).is_some_and(|(_, e)| e.storey.eq_ignore_ascii_case(l)));
@@ -115,9 +142,9 @@ impl App {
             _ => format!("Level {level} (offline)"),
         };
         let n = match kind {
-            "clashes" => self.review_clash_steps(None),
+            "clashes" => self.review_group_steps(None) + self.review_clash_steps(None),
             "health" => self.review_health_steps(None),
-            _ => self.review_clash_steps(Some(level)) + self.review_health_steps(Some(level)),
+            _ => self.review_group_steps(Some(level)) + self.review_clash_steps(Some(level)) + self.review_health_steps(Some(level)),
         };
         self.review_open = true;
         if n == 0 {
@@ -134,11 +161,35 @@ impl App {
             let r: Result<Value, String> = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.mcp_tool(&tool, &args))).unwrap_or_else(|_| Err("internal error".into()));
             self.review.finish(id, r);
         }
+        self.review_log_step(id);
     }
 
     pub fn review_reject(&mut self, id: u32) {
         let note = std::mem::take(&mut self.review_note);
         self.review.reject(id, &note);
+        self.review_log_step(id);
+    }
+
+    /// Writes the decision on a step into the log of the project.
+    fn review_log_step(&mut self, id: u32) {
+        let Some(s) = self.review.get(id).filter(|s| s.status != crate::review::Status::Pending) else { return };
+        let local = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64) + crate::ui::local_offset_secs();
+        let (y, m, d) = crate::timeline::civil_from_days(local.div_euclid(86_400) as i32);
+        let time = local.rem_euclid(86_400);
+        let entry = crate::review::LogEntry {
+            when: format!("{y:04}-{m:02}-{d:02} {:02}:{:02}", time / 3600, time / 60 % 60),
+            flow: self.review.flow.clone(),
+            title: s.title.clone(),
+            status: s.status.label().into(),
+            note: s.note.clone(),
+            result: s.result.clone(),
+        };
+        // the same step again (a second click): once
+        if self.review_log.last() != Some(&entry) {
+            self.review_log.push(entry);
+        }
+        let extra = self.review_log.len().saturating_sub(crate::review::LOG_MAX);
+        self.review_log.drain(..extra);
     }
 
     /// Selects and frames the elements of a step so you can see them before you decide.

@@ -612,3 +612,38 @@ fn tree_files_are_picked_with_ctrl_and_shift() {
     app.apply(bimrust::app::Action::Select(vec![ElemId { m: 0, e: 0 }], false));
     assert!(picked(&app).is_empty());
 }
+
+#[test]
+fn a_review_proposes_grouping_and_keeps_a_log_in_the_project() {
+    // the settings (Recent list) in a test folder, not in the user's
+    let d = std::env::temp_dir().join("mb_test_appdata");
+    std::env::set_var("APPDATA", &d);
+    std::env::set_var("LOCALAPPDATA", d.join("local"));
+    let mut a = app();
+    // one wall (model 0, element 0) against four MEP elements
+    let results: Vec<_> = (0..4)
+        .map(|i| serde_json::json!({ "name": format!("C{i}"), "a": { "m": 0, "e": 0 }, "b": { "m": 1, "e": i }, "ga": "", "gb": "", "point": [0.0, 0.0, 0.0], "dist": -0.001, "status": "New", "assigned": "", "comment": "", "found": "" }))
+        .collect();
+    let mut test = bimrust::app::ClashTest::new("T".into());
+    test.results = serde_json::from_value(serde_json::Value::Array(results)).unwrap();
+    a.clash.tests = vec![test];
+    a.review_offline("clashes", "");
+    let group = a.review.steps.iter().find(|s| s.title.starts_with("Group 4 clashes")).expect("a grouping step").id;
+    a.review_approve(group);
+    assert!(a.clash.tests[0].results.iter().all(|r| !r.group.is_empty()), "{:?}", a.review.get(group));
+    assert_eq!(a.review_log.len(), 1);
+    assert_eq!(a.review_log[0].status, "done");
+    let path = std::env::temp_dir().join(format!("managebim_review_{}.bimr", std::process::id())).to_string_lossy().to_string();
+    assert!(a.save_project(&path));
+    let mut b = App::new(vec![]);
+    b.load_project(&path);
+    // the project state is applied after the models are loaded
+    let t0 = std::time::Instant::now();
+    while !b.loads.is_empty() && t0.elapsed().as_secs() < 60 {
+        b.poll_jobs();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    b.poll_jobs();
+    assert_eq!(b.review_log, a.review_log);
+    let _ = std::fs::remove_file(path);
+}

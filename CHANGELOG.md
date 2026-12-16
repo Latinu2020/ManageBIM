@@ -3,6 +3,14 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## 0.32.3 - not released yet
+
+ReCap scans, far less memory for very large models, and a review that groups clashes:
+- **Autodesk ReCap scans (`.rcs`) and projects (`.rcp`)** open directly; a project opens its scans, one model each.
+- **Very large models use much less memory**: on `BCP-FM.nwd` (1.3 GB, 39.6 M properties) the peak went from 14.2 to 8.5 GB, and the wait at 99 % from 11.6 to 3.9 s. Closing such a model is quick.
+- **Guided review**: elements that take part in three or more open clashes get a "group these clashes" step, and the decisions of every review are kept in the project (*Decision log*).
+- **Shared issues**: a change made right after a sync is no longer missed where file dates are coarse (Linux, some network folders).
+
 ## 0.32.2 - 2026-12-15
 
 Grids and levels defined faster, and 2D sheets whose labels stay readable:

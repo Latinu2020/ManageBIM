@@ -265,6 +265,9 @@ pub struct ProjectFile {
     /// the snapshots of the model health (one per version of the models)
     #[serde(default)]
     pub health_history: Vec<crate::health::HealthSnapshot>,
+    /// the decisions of the guided reviews
+    #[serde(default)]
+    pub review_log: Vec<crate::review::LogEntry>,
     /// the workflow (node graph) of the project
     #[serde(default)]
     pub workflow: crate::workflow::Graph,

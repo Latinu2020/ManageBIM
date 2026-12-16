@@ -523,6 +523,7 @@ impl App {
         self.loads.clear();
         *self.origin.lock().unwrap_or_else(|e| e.into_inner()) = None;
         self.health_history.clear();
+        self.review_log.clear();
         self.health_cache = None;
         self.health_compare = None;
         self.recent_issue_updates.clear();
@@ -830,6 +831,7 @@ impl App {
             render: self.render.clone(),
             clash_clearances: self.clash_clearances,
             health_history: self.health_history.clone(),
+            review_log: self.review_log.clone(),
             workflow: self.workflow.clone(),
             user_levels: self.level.user.clone(),
             level_zero: self.level.zero,
@@ -1013,6 +1015,7 @@ impl App {
         self.render = pf.render;
         self.clash_clearances = pf.clash_clearances.sane();
         self.health_history = pf.health_history;
+        self.review_log = pf.review_log;
         self.workflow = pf.workflow;
         self.wf_undo = Default::default();
         self.wf_results.clear();
