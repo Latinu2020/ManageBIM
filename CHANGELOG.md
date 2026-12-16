@@ -3,7 +3,7 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
-## 0.32.3 - not released yet
+## 0.32.3 - 2026-12-16
 
 ReCap scans, far less memory for very large models, and a review that groups clashes:
 - **Autodesk ReCap scans (`.rcs`) and projects (`.rcp`)** open directly; a project opens its scans, one model each.

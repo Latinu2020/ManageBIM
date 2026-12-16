@@ -251,10 +251,13 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ## What's new
 
-**0.32.2** (December 2026)
+**0.32.3** (December 2026)
 
 | Area | Changes |
 |---|---|
+| **Point clouds** | Autodesk ReCap scans (`.rcs`) and projects (`.rcp`) open directly |
+| **Very large models** | About 40 % less memory on a 1.3 GB model, a shorter wait before it is shown and a quick close |
+| **Guided review** | A step that groups the clashes of one element; the decisions are kept in the project |
 | **Grids and levels** | Bays written short (`3x6, 7.5`); N storeys added at once |
 | **2D sheets** | Grid bubbles at both ends, level labels that do not cover each other, levels dashed in green, nothing outside the sheet frame |
 | **Navisworks** | NWD and NWC files open without Navisworks: tree, properties, colours and geometry. A 1.3 GB model with 728 000 elements is read in about four minutes, and the last step before it is shown takes seconds instead of a minute |
