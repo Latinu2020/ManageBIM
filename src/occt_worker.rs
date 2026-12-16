@@ -727,3 +727,42 @@ mod tests {
         assert_eq!(read_frame(&mut &huge[..]), None);
     }
 }
+
+#[cfg(all(test, windows))]
+mod parent_death_tests {
+    use std::process::{Command, Stdio};
+
+    /// A worker must not outlive ManageBIM, even after a crash where no Drop runs: the Windows job ends it.
+    #[test]
+    fn a_worker_dies_with_its_parent() {
+        if std::env::var_os("MB_JOB_PARENT").is_some() {
+            // the parent: a long-running child in the workers' job, its id on stdout, then an exit with no clean-up
+            let child = Command::new("ping").args(["-n", "60", "127.0.0.1"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+            super::job::assign(&child);
+            println!("CHILD {}", child.id());
+            std::process::exit(3);
+        }
+        let mut parent = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "occt_worker::parent_death_tests::a_worker_dies_with_its_parent", "--nocapture"])
+            .env("MB_JOB_PARENT", "1")
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        // read only up to the id: the child inherits the pipe, so its end would mean the child's end too
+        use std::io::BufRead;
+        let lines = std::io::BufReader::new(parent.stdout.take().unwrap()).lines();
+        let pid: u32 = lines.map_while(Result::ok).find_map(|l| l.trim().strip_prefix("CHILD ")?.parse().ok()).expect("the parent printed no child id");
+        parent.wait().unwrap();
+        let alive = || {
+            let l = Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/NH"]).output().unwrap();
+            String::from_utf8_lossy(&l.stdout).to_ascii_lowercase().contains("ping")
+        };
+        for _ in 0..50 {
+            if !alive() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        panic!("the child {pid} outlived its parent");
+    }
+}
