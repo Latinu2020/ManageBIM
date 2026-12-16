@@ -1,11 +1,13 @@
 # Reference models
 
 A regression check on real models, from small to very large. Each model is loaded in a fresh process and measured:
-elements, triangles, cloud points, loading time and the peak memory (`tests/reference_models.rs`). The result is compared with
+elements, triangles, cloud points, loading time and the peak memory (`tests/reference_models.rs`); then the model is
+opened in ManageBIM itself (`MANAGEBIM_BENCH`, its settings in a temporary folder, vsync off) and the median frame time is
+measured with the camera still and while it turns around the model. The result is compared with
 `baseline.json`:
 
 - elements, triangles and points must be **equal** (a different count means a reader changed what it loads);
-- loading time may grow by 1.5x (+1 s), peak memory by 1.25x - more than that fails.
+- loading time may grow by 1.5x (+1 s), peak memory by 1.25x, a frame by 1.5x (+2 ms) - more than that fails.
 
 ```powershell
 cargo test --test reference_models -- --ignored --nocapture reference_models
@@ -22,4 +24,5 @@ clouds (RCS, LAZ, E57). `BCP-FM.nwd` (1.3 GB) runs only with `MB_REF_HUGE=1`. `t
 when the reference folder exists (`-SkipReference` leaves it out).
 
 The baseline was written on the development PC (Windows, `test` profile): the times belong to that machine. On another
-computer write its own baseline before comparing. Not measured yet: the frame rate.
+computer write its own baseline before comparing. A window opens for a few seconds per model: leave the PC alone while
+it runs, another program on the screen or the processor changes the frame times.

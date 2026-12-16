@@ -3,77 +3,99 @@
     "elements": 120,
     "triangles": 1872,
     "points": 0,
-    "load_s": 0.028416,
-    "peak_mb": 7.76171875
+    "load_s": 0.0275973,
+    "peak_mb": 7.26171875,
+    "still_ms": 1.4278000593185425,
+    "orbit_ms": 1.3382999897003174
   },
   "building_architecture": {
     "elements": 14,
     "triangles": 1167,
     "points": 0,
-    "load_s": 0.0288471,
-    "peak_mb": 7.2734375
+    "load_s": 0.0272164,
+    "peak_mb": 6.98046875,
+    "still_ms": 1.3808000087738037,
+    "orbit_ms": 1.2268999814987185
   },
   "canford_e57": {
     "elements": 6,
     "triangles": 0,
     "points": 12945381,
-    "load_s": 2.3967576,
-    "peak_mb": 905.16796875
+    "load_s": 2.4482536,
+    "peak_mb": 904.85546875,
+    "still_ms": 11.127400398254396,
+    "orbit_ms": 10.433300018310549
   },
   "enviro_dome_nwd": {
     "elements": 5375,
     "triangles": 430390,
     "points": 0,
-    "load_s": 0.0945406,
-    "peak_mb": 61.66015625
+    "load_s": 0.0994067,
+    "peak_mb": 60.1328125,
+    "still_ms": 1.2969000339508057,
+    "orbit_ms": 1.3407999277114868
   },
   "fojab": {
     "elements": 10056,
     "triangles": 4212299,
     "points": 0,
-    "load_s": 3.3914292,
-    "peak_mb": 769.0703125
+    "load_s": 3.5396735,
+    "peak_mb": 780.42578125,
+    "still_ms": 17.284198760986328,
+    "orbit_ms": 7.632500171661377
   },
   "infra_road": {
     "elements": 65,
     "triangles": 2580,
     "points": 0,
-    "load_s": 0.029832,
-    "peak_mb": 8.1875
+    "load_s": 0.0275834,
+    "peak_mb": 8.0390625,
+    "still_ms": 1.6538000106811523,
+    "orbit_ms": 1.4864000082015991
   },
   "nbu_arch": {
     "elements": 2855,
     "triangles": 245061,
     "points": 0,
-    "load_s": 0.181388,
-    "peak_mb": 87.46875
+    "load_s": 0.1521261,
+    "peak_mb": 84.8515625,
+    "still_ms": 3.357100009918213,
+    "orbit_ms": 3.3966000080108643
   },
   "nbu_mep": {
     "elements": 16538,
     "triangles": 4597498,
     "points": 0,
-    "load_s": 1.6785987,
-    "peak_mb": 759.73046875
+    "load_s": 1.7856469,
+    "peak_mb": 756.86328125,
+    "still_ms": 4.349599838256836,
+    "orbit_ms": 2.071799993515014
   },
   "palac_moszna_laz": {
     "elements": 6,
     "triangles": 0,
     "points": 5677589,
-    "load_s": 3.2976201,
-    "peak_mb": 208.80859375
+    "load_s": 3.5991249,
+    "peak_mb": 208.48828125,
+    "still_ms": 3.323199987411499,
+    "orbit_ms": 3.315200090408325
   },
   "snowdon_structural_rvt": {
     "elements": 1274,
     "triangles": 30780,
     "points": 0,
-    "load_s": 3.3791794,
-    "peak_mb": 236.890625
+    "load_s": 3.470783,
+    "peak_mb": 236.18359375,
+    "still_ms": 1.6552000045776367,
+    "orbit_ms": 1.657900094985962
   },
   "trakai_rcs": {
     "elements": 6,
     "triangles": 0,
     "points": 17819475,
-    "load_s": 2.0557949,
-    "peak_mb": 727.0703125
+    "load_s": 2.1629889,
+    "peak_mb": 726.70703125,
+    "still_ms": 8.374500274658203,
+    "orbit_ms": 8.412799835205078
   }
 }

@@ -54,6 +54,40 @@ struct Measure {
     points: usize,
     load_s: f64,
     peak_mb: f64,
+    /// median frame time in the application, camera still / turning (0 = not measured)
+    #[serde(default)]
+    still_ms: f64,
+    #[serde(default)]
+    orbit_ms: f64,
+}
+
+/// Opens the model in ManageBIM (`MANAGEBIM_BENCH`, settings in a temporary folder) and returns the median frame
+/// times (camera still, camera turning). None when the window could not run or did not finish in 10 minutes.
+fn frame_times(path: &std::path::Path) -> Option<(f64, f64)> {
+    let dir = std::env::temp_dir().join(format!("mb_ref_bench_{}", std::process::id()));
+    let json = dir.join("bench.json");
+    std::fs::create_dir_all(dir.join("local")).ok()?;
+    let _ = std::fs::remove_file(&json);
+    let mut app = Command::new(env!("CARGO_BIN_EXE_ManageBIM"))
+        .arg(path)
+        .env("MANAGEBIM_BENCH", &json)
+        .env("APPDATA", &dir)
+        .env("LOCALAPPDATA", dir.join("local"))
+        .env("MANAGEBIM_TRI_BUDGET", "34.5")
+        .env("MANAGEBIM_POINT_BUDGET", "40")
+        .spawn()
+        .ok()?;
+    let start = Instant::now();
+    while app.try_wait().ok()?.is_none() {
+        if start.elapsed().as_secs() > 600 {
+            let _ = app.kill();
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&json).ok()?).ok()?;
+    let _ = std::fs::remove_dir_all(&dir);
+    Some((v["still_ms"].as_f64()?, v["orbit_ms"].as_f64()?))
 }
 
 #[cfg(windows)]
@@ -129,6 +163,8 @@ fn reference_one() {
         points,
         load_s,
         peak_mb: peak_working_set_mb(),
+        still_ms: 0.0,
+        orbit_ms: 0.0,
     };
     println!("MEASURE {}", serde_json::to_string(&me).unwrap());
 }
@@ -163,8 +199,8 @@ fn reference_models() {
     let mut now: BTreeMap<String, Measure> = baseline.clone();
     let mut problems: Vec<String> = Vec::new();
     println!(
-        "{:<26} {:>9} {:>11} {:>10} {:>9} {:>9}   vs baseline",
-        "model", "elements", "triangles", "points", "load s", "peak MB"
+        "{:<26} {:>9} {:>11} {:>10} {:>9} {:>9} {:>9} {:>9}   vs baseline",
+        "model", "elements", "triangles", "points", "load s", "peak MB", "still ms", "orbit ms"
     );
     let huge = std::env::var("MB_REF_HUGE").is_ok().then_some(&HUGE);
     for (name, rel) in MODELS.iter().chain(huge) {
@@ -185,7 +221,7 @@ fn reference_models() {
             .output()
             .expect("start the measuring process");
         let text = String::from_utf8_lossy(&out.stdout);
-        let Some(m) = text
+        let Some(mut m) = text
             .lines()
             .find_map(|l| l.strip_prefix("MEASURE "))
             .and_then(|j| serde_json::from_str::<Measure>(j).ok())
@@ -201,6 +237,10 @@ fn reference_models() {
             println!("{name:<26} FAILED to load");
             continue;
         };
+        match frame_times(&path) {
+            Some((still, orbit)) => (m.still_ms, m.orbit_ms) = (still, orbit),
+            None => problems.push(format!("{name}: the frame times could not be measured")),
+        }
         let mut note = String::from("new");
         if let Some(b) = baseline.get(*name) {
             note = format!(
@@ -220,6 +260,12 @@ fn reference_models() {
                     b.load_s, m.load_s
                 ));
             }
+            // a frame may be 2 ms slower before it counts (timer and driver noise on small models)
+            for (what, was, is) in [("camera still", b.still_ms, m.still_ms), ("camera turning", b.orbit_ms, m.orbit_ms)] {
+                if was > 0.0 && is > was * TIME_MARGIN + 2.0 {
+                    problems.push(format!("{name}: frame time, {what}: {was:.1} ms -> {is:.1} ms"));
+                }
+            }
             if m.peak_mb > b.peak_mb * MEM_MARGIN {
                 problems.push(format!(
                     "{name}: peak memory {:.0} MB -> {:.0} MB",
@@ -228,8 +274,8 @@ fn reference_models() {
             }
         }
         println!(
-            "{name:<26} {:>9} {:>11} {:>10} {:>9.2} {:>9.0}   {note}",
-            m.elements, m.triangles, m.points, m.load_s, m.peak_mb
+            "{name:<26} {:>9} {:>11} {:>10} {:>9.2} {:>9.0} {:>9.1} {:>9.1}   {note}",
+            m.elements, m.triangles, m.points, m.load_s, m.peak_mb, m.still_ms, m.orbit_ms
         );
         now.insert((*name).to_string(), m);
     }
