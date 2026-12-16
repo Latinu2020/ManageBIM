@@ -30,7 +30,17 @@ const MODELS: &[(&str, &str)] = &[
         "NBU_MedicalClinic/NBU_MedicalClinic_Eng-MEP-Optimized.ifc",
     ),
     ("fojab", "FOJAB_Landsarkivet.ifc"),
+    ("enviro_dome_nwd", "enviro-dome.nwd"),
+    (
+        "trakai_rcs",
+        "Trakai Castle drone mapping/Trakai Castle drone mapping_Project_Files/Recap/GridSkelet4RCP Support/GridSkelet4RCP.rcs",
+    ),
+    ("palac_moszna_laz", "pointclouds/Palac_Moszna.laz"),
+    ("canford_e57", "Canford School E57 files/External_000.e57"),
 ];
+
+/// 1.3 GB, minutes and ~9 GB of memory: only with MB_REF_HUGE=1
+const HUGE: (&str, &str) = ("bcp_fm_nwd", "BCP-FM.nwd");
 
 /// time may grow by this factor (plus a second), memory by this factor, before it counts as a regression
 const TIME_MARGIN: f64 = 1.5;
@@ -40,6 +50,8 @@ const MEM_MARGIN: f64 = 1.25;
 struct Measure {
     elements: usize,
     triangles: usize,
+    #[serde(default)]
+    points: usize,
     load_s: f64,
     peak_mb: f64,
 }
@@ -93,13 +105,28 @@ fn reference_one() {
         return;
     };
     let t = Instant::now();
-    let raw = bimrust::load_any(&path, &|_, _| {}, None).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let quiet = |_: f32, _: &str| {};
+    let lower = path.to_lowercase();
+    let cloud = |r: Result<(bimrust::model::RawModel, bimrust::e57::RawCloud), String>| {
+        r.map(|(raw, c)| (raw, c.col.len()))
+    };
+    let (raw, points) = if lower.ends_with(".rcs") {
+        cloud(bimrust::rcs::read(&path, &quiet))
+    } else if lower.ends_with(".e57") {
+        cloud(bimrust::e57::read(&path, &quiet))
+    } else if lower.ends_with(".las") || lower.ends_with(".laz") {
+        cloud(bimrust::e57::read_las(&path, &quiet))
+    } else {
+        bimrust::load_any(&path, &quiet, None).map(|raw| (raw, 0))
+    }
+    .unwrap_or_else(|e| panic!("{path}: {e}"));
     let triangles: usize = raw.elements.iter().map(|e| e.tris.len()).sum();
     let m = bimrust::build_model(raw, &path, glam::DVec3::ZERO);
     let load_s = t.elapsed().as_secs_f64();
     let me = Measure {
         elements: m.elements.len(),
         triangles,
+        points,
         load_s,
         peak_mb: peak_working_set_mb(),
     };
@@ -139,7 +166,8 @@ fn reference_models() {
         "{:<26} {:>9} {:>11} {:>9} {:>9}   vs baseline",
         "model", "elements", "triangles", "load s", "peak MB"
     );
-    for (name, rel) in MODELS {
+    let huge = std::env::var("MB_REF_HUGE").is_ok().then_some(&HUGE);
+    for (name, rel) in MODELS.iter().chain(huge) {
         let path = match rel.strip_prefix("repo:") {
             Some(r) => PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(r),
             None => dir.join(rel),
@@ -151,6 +179,8 @@ fn reference_models() {
         let out = Command::new(&exe)
             .args(["reference_one", "--exact", "--ignored", "--nocapture"])
             .env("MB_REF_FILE", &path)
+            // a fixed budget: the counts must not depend on the free memory of the moment
+            .env("MANAGEBIM_TRI_BUDGET", "34.5")
             .output()
             .expect("start the measuring process");
         let text = String::from_utf8_lossy(&out.stdout);
@@ -177,10 +207,10 @@ fn reference_models() {
                 m.load_s / b.load_s.max(0.01),
                 m.peak_mb / b.peak_mb.max(1.0)
             );
-            if m.elements != b.elements || m.triangles != b.triangles {
+            if (m.elements, m.triangles, m.points) != (b.elements, b.triangles, b.points) {
                 problems.push(format!(
-                    "{name}: elements {} -> {}, triangles {} -> {}",
-                    b.elements, m.elements, b.triangles, m.triangles
+                    "{name}: elements {} -> {}, triangles {} -> {}, points {} -> {}",
+                    b.elements, m.elements, b.triangles, m.triangles, b.points, m.points
                 ));
             }
             if m.load_s > b.load_s * TIME_MARGIN + 1.0 {

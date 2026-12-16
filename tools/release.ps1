@@ -6,7 +6,8 @@
 #
 # The version comes from Cargo.toml. -SkipClippy leaves out the slowest check; -SkipDeps leaves out cargo deny / audit
 # (they need cargo-deny and cargo-audit installed, and the internet for the advisory database).
-param([switch]$Publish, [switch]$SkipClippy, [switch]$SkipDeps)
+# -SkipReference leaves out the reference models (tests/reference/README.md; they run only where the folder exists).
+param([switch]$Publish, [switch]$SkipClippy, [switch]$SkipDeps, [switch]$SkipReference)
 
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
@@ -78,6 +79,16 @@ if (-not (Test-Path $bash)) {
     $name = 'clippy and rustfmt'
     if ($SkipClippy) { $name = 'rustfmt (clippy skipped)' }
     Test-Step ($quality -eq 0) $name 'see the messages above'
+}
+
+# ---- reference models: the same elements / points, and no slower or hungrier than the baseline
+$refDir = $env:MB_REFERENCE_DIR
+if (-not $refDir) { $refDir = Join-Path $env:USERPROFILE 'Documents\Sample' }
+if ($SkipReference -or -not (Test-Path $refDir)) {
+    Write-Host '  skip  reference models' -ForegroundColor Yellow
+} else {
+    cargo test --test reference_models -- --ignored --nocapture reference_models
+    Test-Step ($LASTEXITCODE -eq 0) 'reference models' 'see the table above (tests/reference/README.md)'
 }
 
 # ---- dependencies: advisories, licences, sources (cargo-deny) and known vulnerabilities (cargo-audit)

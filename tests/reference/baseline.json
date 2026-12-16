@@ -2,43 +2,78 @@
   "block_a_arch": {
     "elements": 120,
     "triangles": 1872,
-    "load_s": 0.0274515,
-    "peak_mb": 7.69140625
+    "points": 0,
+    "load_s": 0.028416,
+    "peak_mb": 7.76171875
   },
   "building_architecture": {
     "elements": 14,
     "triangles": 1167,
-    "load_s": 0.0323872,
-    "peak_mb": 7.08203125
+    "points": 0,
+    "load_s": 0.0288471,
+    "peak_mb": 7.2734375
+  },
+  "canford_e57": {
+    "elements": 6,
+    "triangles": 0,
+    "points": 12945381,
+    "load_s": 2.3967576,
+    "peak_mb": 905.16796875
+  },
+  "enviro_dome_nwd": {
+    "elements": 5375,
+    "triangles": 430390,
+    "points": 0,
+    "load_s": 0.0945406,
+    "peak_mb": 61.66015625
   },
   "fojab": {
     "elements": 10056,
     "triangles": 4212299,
-    "load_s": 3.6038926,
-    "peak_mb": 801.26953125
+    "points": 0,
+    "load_s": 3.3914292,
+    "peak_mb": 769.0703125
   },
   "infra_road": {
     "elements": 65,
     "triangles": 2580,
-    "load_s": 0.0281757,
-    "peak_mb": 8.13671875
+    "points": 0,
+    "load_s": 0.029832,
+    "peak_mb": 8.1875
   },
   "nbu_arch": {
     "elements": 2855,
     "triangles": 245061,
-    "load_s": 0.1975951,
-    "peak_mb": 113.4375
+    "points": 0,
+    "load_s": 0.181388,
+    "peak_mb": 87.46875
   },
   "nbu_mep": {
     "elements": 16538,
     "triangles": 4597498,
-    "load_s": 1.8345081,
-    "peak_mb": 865.44140625
+    "points": 0,
+    "load_s": 1.6785987,
+    "peak_mb": 759.73046875
+  },
+  "palac_moszna_laz": {
+    "elements": 6,
+    "triangles": 0,
+    "points": 5677589,
+    "load_s": 3.2976201,
+    "peak_mb": 208.80859375
   },
   "snowdon_structural_rvt": {
     "elements": 1274,
     "triangles": 30780,
-    "load_s": 3.4354139,
-    "peak_mb": 236.578125
+    "points": 0,
+    "load_s": 3.3791794,
+    "peak_mb": 236.890625
+  },
+  "trakai_rcs": {
+    "elements": 6,
+    "triangles": 0,
+    "points": 17819475,
+    "load_s": 2.0557949,
+    "peak_mb": 727.0703125
   }
 }
