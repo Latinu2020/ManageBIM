@@ -3,6 +3,17 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## Unreleased
+
+- **Coordination meeting minutes** (*Share › Minutes*, also in the Assistant review window): a Word file with where the project stands, the actions by person (open issues and clashes, the most severe first, "not assigned yet" last), what was resolved and decided since the last minutes, the notes and photos from site, and room for who was present and the next meeting. The date is kept with the project, so the next minutes show only what is new.
+- **Handover check** (Assistant review): the issues still open, the clash tests with clashes not resolved or approved, the notes from site not read yet and the failing model checks - each one to confirm or to fix; "Ready for handover" when nothing is open. The AI assistant has the same two flows (`meeting_minutes`, `handover_check`).
+- **E57 scans use much less memory while they open**: the points are decoded packet by packet instead of keeping the whole scan in memory first - a 62 million point scan peaks at 1.76 GB instead of 3.16 GB, with exactly the same points.
+- **Send notes on a PC too**: the web viewer has the *Send notes* button in Chrome / Edge on a PC as well, and it saves the notes and photos straight into the shared folder of the project (chosen once, the browser remembers it), so ManageBIM picks them up by itself; a browser without that (Firefox) saves them in Downloads. Before, the button was only on phones and the notes written on a PC never left the browser.
+- A second send in the same minute is no longer lost: the notes file has the second in its name (ManageBIM applies every file name once).
+- **The Site updates window, redone**: the shared folder with a status dot (connected / not saved with the project / not set), the notes files in Downloads with *Import new*, All / Clashes / Issues with counts and a search, and for the chosen item its status, the photo large with thumbnails, the notes as cards with who and when, and *Show in 3D*. Translated into Romanian.
+- **A new installer look**, like a technical drawing: an isometric structure with services and a clash on the welcome page, capabilities and results as ruled tables, a title block with version and platform, the add-ins with the versions found, the space needed, and the Windows fonts for drawings (Bahnschrift, Consolas). The installation itself is unchanged.
+- The README screenshots and the online page show the current interface; the page has a live demo model (turn it in the browser) and a Romanian version.
+
 ## 0.33.1 - 2026-12-17
 
 Site updates in one window, and the shared folder always in sight:

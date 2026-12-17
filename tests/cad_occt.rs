@@ -6,6 +6,8 @@ use glam::DVec3;
 /// None if ManageBIM was compiled without OCCT (third_party\occt missing) - the tests are then skipped.
 fn load(f: &str) -> Option<RawModel> {
     if !occt::BUILT_WITH_OCCT {
+        // the CI job that builds OpenCascade sets it: there a skipped test would hide a broken build
+        assert!(std::env::var_os("MB_REQUIRE_OCCT").is_none(), "MB_REQUIRE_OCCT is set but ManageBIM was compiled without OpenCascade");
         eprintln!("OpenCascade not built - skipping {f}");
         return None;
     }

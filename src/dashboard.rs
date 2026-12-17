@@ -974,14 +974,14 @@ pub fn pdf_with(s: &Summary, t: &crate::report_template::ReportTemplate) -> Vec<
 
 // ---------------------------------------------------------------- Word (.docx)
 
-fn w_par(text: &str, style: &str) -> String {
+pub(crate) fn w_par(text: &str, style: &str) -> String {
     format!("<w:p><w:pPr><w:pStyle w:val=\"{style}\"/></w:pPr><w:r><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>", esc(text))
 }
 
-const W_PAGE_BREAK: &str = "<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>";
+pub(crate) const W_PAGE_BREAK: &str = "<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>";
 
 /// image `n` (word/media/clash<n>.jpeg) over the full page width (16 cm), centered
-fn w_image(n: usize, w: u32, h: u32) -> String {
+pub(crate) fn w_image(n: usize, w: u32, h: u32) -> String {
     let cx: u64 = 16 * 360_000;
     let cy: u64 = cx * h.max(1) as u64 / w.max(1) as u64;
     format!(
@@ -998,7 +998,7 @@ fn w_image_cm(n: usize, w_cm: f32, h_cm: f32, align: &str) -> String {
     )
 }
 
-fn w_table(head: &[&str], rows: &[Vec<String>]) -> String {
+pub(crate) fn w_table(head: &[&str], rows: &[Vec<String>]) -> String {
     let cell = |t: &str, header: bool| {
         let shade = if header { "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"DCE6F8\"/>" } else { "" };
         let bold = if header { "<w:rPr><w:b/></w:rPr>" } else { "" };
@@ -1228,6 +1228,11 @@ pub fn docx_with(s: &Summary, t: &crate::report_template::ReportTemplate) -> Vec
         b.push_str(&w_par(t.footer.trim(), "Footer"));
     }
 
+    docx_package(&b, &media, t.accent)
+}
+
+/// A Word file from its body (paragraphs and tables) and its pictures (word/media/clash<n>.jpeg), headings in `accent`.
+pub(crate) fn docx_package(b: &str, media: &[Vec<u8>], accent: [u8; 3]) -> Vec<u8> {
     let document = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><w:body>{b}<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1134\" w:right=\"1134\" w:bottom=\"1134\" w:left=\"1134\" w:header=\"567\" w:footer=\"567\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>"
     );
@@ -1243,7 +1248,7 @@ pub fn docx_with(s: &Summary, t: &crate::report_template::ReportTemplate) -> Vec
 <w:style w:type="table" w:styleId="MBTable"><w:name w:val="ManageBIM Table"/><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="C8D0E0"/><w:bottom w:val="single" w:sz="4" w:color="C8D0E0"/><w:insideH w:val="single" w:sz="4" w:color="E2E6EF"/></w:tblBorders><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>
 </w:styles>"#;
     // the template accent colour on the headings and the subtitle rule
-    let styles = styles.replace("2563DE", &format!("{:02X}{:02X}{:02X}", t.accent[0], t.accent[1], t.accent[2]));
+    let styles = styles.replace("2563DE", &format!("{:02X}{:02X}{:02X}", accent[0], accent[1], accent[2]));
     let content_types = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>"#;
     let rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

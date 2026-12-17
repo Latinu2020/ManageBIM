@@ -132,22 +132,66 @@ impl App {
         n
     }
 
-    /// Starts a review with the rules of the application. kind: "clashes" | "health" | "level".
+    /// Before handing the model over: what is still open (issues, clashes, notes from site not read yet) - one step
+    /// each, to confirm or to reject with a note (the handover goes on with it as an accepted exception).
+    fn review_handover_steps(&mut self) -> usize {
+        let mut steps = Vec::new();
+        for v in &self.viewpoints {
+            if v.issue.guid.is_empty() && v.comments.is_empty() || matches!(v.issue.status.as_str(), "Closed" | "Resolved") {
+                continue;
+            }
+            let who = if v.issue.assigned.trim().is_empty() { "nobody".to_string() } else { v.issue.assigned.clone() };
+            steps.push(json!({
+                "title": format!("Issue still open: {} ({}, {})", v.name, v.issue.status, v.issue.priority),
+                "why": format!("Assigned to {who}. Close it, or approve to hand over with it as a known exception."),
+                "elements": v.selected.iter().map(|e| fmt_id(*e)).collect::<Vec<_>>(),
+            }));
+        }
+        for t in &self.clash.tests {
+            let open: Vec<&ClashResult> = t.results.iter().filter(|r| !matches!(r.status, ClashStatus::Resolved | ClashStatus::Approved)).collect();
+            if open.is_empty() {
+                continue;
+            }
+            let critical = open.iter().filter(|r| t.severity(r.dist) == Severity::Critical).count();
+            let unassigned = open.iter().filter(|r| r.assigned.trim().is_empty()).count();
+            steps.push(json!({
+                "title": format!("Clash test \"{}\": {} clashes not resolved or approved ({critical} critical)", t.name, open.len()),
+                "why": format!("{unassigned} of them without anyone to act on them. Resolve them, or approve them as accepted (Approved) before the handover."),
+                "elements": open.iter().take(200).map(|r| fmt_id(r.a)).collect::<Vec<_>>(),
+            }));
+        }
+        if self.shared_dir.is_some() {
+            let read = |n: &String| self.site_notes_done.contains(n);
+            let waiting = std::fs::read_dir(self.shared_dir.as_deref().unwrap_or("")).map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.to_lowercase().starts_with("site-notes") && n.to_lowercase().ends_with(".json") && !read(n)).count()).unwrap_or(0);
+            if waiting > 0 {
+                steps.push(json!({ "title": format!("{waiting} notes files from site not read yet"), "why": "In the shared folder of the project: Share › Site updates › Sync now." }));
+            }
+        }
+        let n = steps.iter().take(MAX_STEPS).filter(|s| self.review.propose(s).is_ok()).count();
+        n + self.review_health_steps(None)
+    }
+
+    /// Starts a review with the rules of the application. kind: "clashes" | "health" | "level" | "handover".
     pub fn review_offline(&mut self, kind: &str, level: &str) {
         // a new run replaces what is still waiting
         self.review.end();
         self.review.flow = match kind {
             "clashes" => "Critical clashes (offline)".into(),
             "health" => "Model health (offline)".into(),
+            "handover" => "Handover check (offline)".into(),
             _ => format!("Level {level} (offline)"),
         };
         let n = match kind {
             "clashes" => self.review_group_steps(None) + self.review_clash_steps(None),
             "health" => self.review_health_steps(None),
+            "handover" => self.review_handover_steps(),
             _ => self.review_group_steps(Some(level)) + self.review_clash_steps(Some(level)) + self.review_health_steps(Some(level)),
         };
         self.review_open = true;
-        if n == 0 {
+        if n == 0 && kind == "handover" {
+            let _ = self.review.propose(&json!({ "title": "Ready for handover", "why": "No open issue, every clash resolved or approved, every model check passes." }));
+            self.toast("Ready for handover: nothing open.");
+        } else if n == 0 {
             self.toast("Nothing to propose: no open critical clashes or failing checks for this review.");
         } else {
             self.toast(format!("{n} steps proposed - approve or reject each one in the Assistant review window."));

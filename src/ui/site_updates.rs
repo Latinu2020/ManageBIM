@@ -1,8 +1,9 @@
 //! The Site updates window: what was written on site in the web viewer (notes, statuses, photos) - where it comes
 //! from (the shared folder of the project, the notes files in Downloads), and the clashes and issues it reached, each
-//! with its photo and its notes.
+//! with its photos and its notes.
 
 use super::*;
+use crate::i18n::tr;
 use egui_phosphor::regular as P;
 
 /// One clash or issue that has something from site.
@@ -10,6 +11,17 @@ use egui_phosphor::regular as P;
 enum Item {
     Clash(usize, usize),
     Issue(usize),
+}
+
+/// A row of the list: what it is, its name, the test / "Issue", the status and its colour, photos, notes.
+struct Row {
+    it: Item,
+    name: String,
+    group: String,
+    status: String,
+    color: Color32,
+    photos: usize,
+    notes: usize,
 }
 
 /// The notes files of the web viewer in the Downloads folder (name, path), newest first.
@@ -41,6 +53,57 @@ fn downloaded_notes() -> Vec<(String, String)> {
     v.into_iter().take(20).map(|(_, n, p)| (n, p)).collect()
 }
 
+/// A clash comment line written by the web viewer import, "<author> <YYYY-MM-DD HH:MM>: <text>", as (header, text);
+/// any other line is all text.
+fn split_note(line: &str) -> (String, String) {
+    if let Some(i) = line.find(": ") {
+        let head = &line[..i];
+        let date = head.get(head.len().saturating_sub(16)..).unwrap_or("");
+        let b = date.as_bytes();
+        if b.len() == 16 && b[4] == b'-' && b[7] == b'-' && b[10] == b' ' && b[13] == b':' {
+            let who = head[..head.len() - 16].trim();
+            let when = crate::markup::pretty_date(date);
+            let hdr = if who.is_empty() {
+                when
+            } else {
+                format!("{who} · {when}")
+            };
+            return (hdr, line[i + 2..].to_string());
+        }
+    }
+    (String::new(), line.to_string())
+}
+
+/// The colour of an issue status (Open / In progress / Closed ...).
+fn issue_color(s: &str) -> Color32 {
+    match s.to_lowercase().as_str() {
+        "closed" | "resolved" | "done" => crate::theme::status_ok(),
+        "open" | "new" | "active" => crate::theme::status_warn(),
+        _ => accent(),
+    }
+}
+
+/// A small coloured status pill.
+fn pill(ui: &mut egui::Ui, text: &str, c: Color32) {
+    egui::Frame::none()
+        .fill(c.gamma_multiply(0.18))
+        .stroke(egui::Stroke::new(1.0_f32, c.gamma_multiply(0.6)))
+        .rounding(8.0)
+        .inner_margin(egui::Margin::symmetric(6.0, 1.0))
+        .show(ui, |ui| {
+            ui.label(RichText::new(text).small().color(c));
+        });
+}
+
+/// A section with a quiet background, used for the sources and the notes.
+fn card(ui: &egui::Ui) -> egui::Frame {
+    egui::Frame::none()
+        .fill(ui.visuals().faint_bg_color)
+        .stroke(egui::Stroke::new(1.0_f32, crate::theme::border()))
+        .rounding(6.0)
+        .inner_margin(egui::Margin::same(10.0))
+}
+
 impl App {
     pub(super) fn site_window(&mut self, ctx: &egui::Context) {
         if !self.site_open {
@@ -60,195 +123,319 @@ impl App {
             };
         let mut tab: u8 = ctx.data(|d| d.get_temp(id.with("tab")).unwrap_or(0));
         let mut sel: Option<Item> = ctx.data(|d| d.get_temp(id.with("sel")));
+        let mut find: String = ctx.data(|d| d.get_temp(id.with("find")).unwrap_or_default());
         let mut act: Option<Action> = None;
         let mut go_vp: Option<usize> = None;
-        let mut import: Option<String> = None;
+        let mut import: Vec<String> = Vec::new();
         let mut pick = false;
         let mut sync = false;
         let mut refresh = false;
-        egui::Window::new(crate::theme::icon_job(P::DOWNLOAD_SIMPLE, crate::i18n::tr("Site updates"), 15.0, ctx.style().visuals.strong_text_color()))
+
+        // ---- everything that came from site, as rows
+        let mut rows: Vec<Row> = Vec::new();
+        for (ti, t) in self.clash.tests.iter().enumerate() {
+            for (ri, r) in t.results.iter().enumerate() {
+                if !r.photos.is_empty() || !r.comment.trim().is_empty() {
+                    let [cr, cg, cb] = r.status.color();
+                    rows.push(Row {
+                        it: Item::Clash(ti, ri),
+                        name: r.name.clone(),
+                        group: t.name.clone(),
+                        status: tr(r.status.label()).to_string(),
+                        color: Color32::from_rgb(cr, cg, cb),
+                        photos: r.photos.len(),
+                        notes: r.comment.lines().filter(|l| !l.trim().is_empty()).count(),
+                    });
+                }
+            }
+        }
+        for (vi, v) in self.viewpoints.iter().enumerate() {
+            if !v.comments.is_empty() {
+                rows.push(Row {
+                    it: Item::Issue(vi),
+                    name: v.name.clone(),
+                    group: tr("Issue").to_string(),
+                    status: v.issue.status.clone(),
+                    color: issue_color(&v.issue.status),
+                    photos: v.comments.iter().filter(|c| !c.photo.is_empty()).count(),
+                    notes: v
+                        .comments
+                        .iter()
+                        .filter(|c| !c.text.trim().is_empty())
+                        .count(),
+                });
+            }
+        }
+        let n_clash = rows
+            .iter()
+            .filter(|r| matches!(r.it, Item::Clash(..)))
+            .count();
+        let n_issue = rows.len() - n_clash;
+        let q = find.trim().to_lowercase();
+        let shown: Vec<&Row> = rows
+            .iter()
+            .filter(|r| match tab {
+                1 => matches!(r.it, Item::Clash(..)),
+                2 => matches!(r.it, Item::Issue(..)),
+                _ => true,
+            })
+            .filter(|r| {
+                q.is_empty()
+                    || r.name.to_lowercase().contains(&q)
+                    || r.group.to_lowercase().contains(&q)
+            })
+            .collect();
+        if sel.is_some_and(|s| !shown.iter().any(|r| r.it == s)) {
+            sel = None;
+        }
+        if sel.is_none() {
+            sel = shown.first().map(|r| r.it);
+        }
+
+        let strong = ctx.style().visuals.strong_text_color();
+        egui::Window::new(crate::theme::icon_job(P::DOWNLOAD_SIMPLE, tr("Site updates"), 15.0, strong))
             .open(&mut open)
-            .default_size([760.0, 520.0])
+            .default_size([900.0, 600.0])
+            .min_size([640.0, 420.0])
             .resizable(true)
             .collapsible(false)
             .show(ctx, |ui| {
                 // ---- where the notes come from
-                egui::Frame::group(ui.style()).show(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new("Shared folder").strong());
+                card(ui).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    // the shared folder: a dot that says if the notes arrive by themselves
+                    let (dot, hint) = match (&self.shared_dir, &self.project_path) {
+                        (Some(_), Some(_)) => (crate::theme::status_ok(), tr("Connected: the notes sent into this folder arrive by themselves")),
+                        (Some(_), None) => (crate::theme::status_warn(), tr("The folder is kept with the project: save the project (Ctrl+S), or it is forgotten when ManageBIM closes.")),
+                        _ => (ui.visuals().weak_text_color(), tr("Not set: choose a OneDrive / Google Drive / network folder, the notes sent into it arrive by themselves")),
+                    };
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("●").color(dot)).on_hover_text(hint);
+                        ui.label(RichText::new(tr("Shared folder")).strong());
                         match &self.shared_dir {
                             Some(d) => {
-                                ui.label(RichText::new(d).monospace().small());
-                                if ui.button("Sync now").on_hover_text("Read the folder now (it is also read by itself every few seconds)").clicked() {
+                                ui.add(egui::Label::new(RichText::new(d).monospace().small()).truncate()).on_hover_text(d.as_str());
+                            }
+                            None => {
+                                ui.label(RichText::new(tr("not set")).weak());
+                            }
+                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if self.shared_dir.is_some() {
+                                if ui.button(tr("Change…")).clicked() {
+                                    pick = true;
+                                }
+                                if ui.button(crate::theme::icon_job(P::ARROWS_CLOCKWISE, tr("Sync now"), 13.0, ui.visuals().text_color())).on_hover_text(tr("Read the folder now (it is also read by itself every few seconds)")).clicked() {
                                     sync = true;
                                 }
-                                if ui.button("Change…").clicked() {
-                                    pick = true;
-                                }
-                            }
-                            None => {
-                                ui.label(RichText::new("not set").weak());
-                                if ui.button("Choose…").on_hover_text("A OneDrive / Google Drive / network folder: the notes sent from the phone into it arrive by themselves").clicked() {
-                                    pick = true;
-                                }
-                            }
-                        }
-                    });
-                    if self.shared_dir.is_some() && self.project_path.is_none() {
-                        ui.label(RichText::new("The folder is kept with the project: save the project (Ctrl+S), or it is forgotten when ManageBIM closes.").small().color(crate::theme::status_warn()));
-                    } else if !self.shared.status.is_empty() && self.shared_dir.is_some() {
-                        ui.label(RichText::new(&self.shared.status).small().weak());
-                    }
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new("Notes files in Downloads").strong());
-                        if ui.small_button("Refresh").clicked() {
-                            refresh = true;
-                        }
-                        if ui.button("Import file…").on_hover_text("A notes file received by e-mail or chat (site-notes-....json)").clicked() {
-                            import = Some(String::new());
-                        }
-                    });
-                    if files.is_empty() {
-                        ui.label(RichText::new("None - in the web viewer use Download notes, or Send notes into the shared folder.").small().weak());
-                    }
-                    for (name, path) in files.iter().take(5) {
-                        ui.horizontal(|ui| {
-                            let done = self.site_notes_done.contains(name);
-                            ui.label(RichText::new(name).small().monospace());
-                            if done {
-                                ui.label(RichText::new("imported").small().color(crate::theme::status_ok()));
-                            } else if ui.small_button("Import").clicked() {
-                                import = Some(path.clone());
+                            } else if ui.button(tr("Choose…")).clicked() {
+                                pick = true;
                             }
                         });
+                    });
+                    let line = if self.shared_dir.is_some() && self.project_path.is_some() && !self.shared.status.is_empty() { self.shared.status.as_str() } else { hint };
+                    ui.label(RichText::new(line).small().color(if dot == crate::theme::status_warn() { dot } else { ui.visuals().weak_text_color() }));
+                    ui.add_space(6.0);
+                    ui.separator();
+                    // the notes files downloaded on this PC
+                    let new: Vec<&(String, String)> = files.iter().filter(|f| !self.site_notes_done.contains(&f.0)).collect();
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(tr("Downloads")).strong());
+                        let txt = if files.is_empty() { tr("no notes files").to_string() } else { format!("{} {} · {} {}", files.len(), tr("notes files"), new.len(), tr("not imported")) };
+                        ui.label(RichText::new(txt).small().weak());
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button(tr("Import file…")).on_hover_text(tr("A notes file received by e-mail or chat (site-notes-....json)")).clicked() {
+                                import.push(String::new());
+                            }
+                            if ui.button(tr("Refresh")).clicked() {
+                                refresh = true;
+                            }
+                            if !new.is_empty() && ui.button(RichText::new(format!("{} ({})", tr("Import new"), new.len())).color(accent())).clicked() {
+                                import.extend(new.iter().rev().map(|f| f.1.clone()));
+                            }
+                        });
+                    });
+                    if files.is_empty() && self.shared_dir.is_none() {
+                        ui.label(RichText::new(tr("In the web viewer use Send notes (straight into the shared folder) or Download notes.")).small().weak());
                     }
+                });
+                ui.add_space(8.0);
+
+                // ---- filter and search
+                ui.horizontal(|ui| {
+                    for (k, t, n) in [(0u8, tr("All"), rows.len()), (1, tr("Clashes"), n_clash), (2, tr("Issues"), n_issue)] {
+                        if ui.selectable_label(tab == k, format!("{t}  {n}")).clicked() {
+                            tab = k;
+                        }
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.add(egui::TextEdit::singleline(&mut find).hint_text(tr("Search")).desired_width(200.0));
+                    });
                 });
                 ui.add_space(4.0);
-                // ---- Browser (everything from site) / Clashes / Issues
-                ui.horizontal(|ui| {
-                    for (k, t) in ["Browser", "Clashes", "Issues"].into_iter().enumerate() {
-                        if ui.selectable_label(tab == k as u8, t).clicked() {
-                            tab = k as u8;
-                        }
-                    }
-                });
-                ui.separator();
-                let mut items: Vec<(Item, String, String, usize)> = Vec::new();
-                if tab != 2 {
-                    for (ti, t) in self.clash.tests.iter().enumerate() {
-                        for (ri, r) in t.results.iter().enumerate() {
-                            if !r.photos.is_empty() || !r.comment.trim().is_empty() {
-                                items.push((Item::Clash(ti, ri), r.name.clone(), format!("{} · {}", t.name, r.status.label()), r.photos.len()));
+
+                // ---- the list and the chosen item
+                let h = ui.available_height().max(240.0);
+                ui.horizontal_top(|ui| {
+                    let list_w = (ui.available_width() * 0.36).clamp(240.0, 340.0);
+                    ui.allocate_ui_with_layout(egui::vec2(list_w, h), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        egui::ScrollArea::vertical().id_salt("site_list").auto_shrink([false, false]).show(ui, |ui| {
+                            if shown.is_empty() {
+                                ui.add_space(8.0);
+                                ui.label(RichText::new(if rows.is_empty() { tr("Nothing from site yet.") } else { tr("Nothing matches the search.") }).weak());
                             }
-                        }
-                    }
-                }
-                if tab != 1 {
-                    for (vi, v) in self.viewpoints.iter().enumerate() {
-                        if !v.comments.is_empty() {
-                            items.push((Item::Issue(vi), v.name.clone(), format!("Issue · {}", v.issue.status), v.comments.iter().filter(|c| !c.photo.is_empty()).count()));
-                        }
-                    }
-                }
-                if sel.is_some_and(|s| !items.iter().any(|i| i.0 == s)) {
-                    sel = None;
-                }
-                if sel.is_none() {
-                    sel = items.first().map(|i| i.0);
-                }
-                let h = ui.available_height().max(200.0);
-                ui.columns(2, |cols| {
-                    // the list
-                    egui::ScrollArea::vertical().id_salt("site_list").max_height(h).auto_shrink([false, false]).show(&mut cols[0], |ui| {
-                        if items.is_empty() {
-                            ui.label(RichText::new("Nothing from site yet.").weak());
-                        }
-                        for (it, name, sub, photos) in &items {
-                            let r = ui.horizontal(|ui| {
-                                let on = sel == Some(*it);
-                                let resp = ui.selectable_label(on, RichText::new(name).strong());
-                                if *photos > 0 {
-                                    ui.label(crate::theme::icon_job(P::CAMERA, &photos.to_string(), 12.0, accent()));
+                            for r in &shown {
+                                let on = sel == Some(r.it);
+                                let fill = if on { ui.visuals().selection.bg_fill.gamma_multiply(0.45) } else { Color32::TRANSPARENT };
+                                let resp = egui::Frame::none()
+                                    .fill(fill)
+                                    .rounding(4.0)
+                                    .inner_margin(egui::Margin::symmetric(8.0, 5.0))
+                                    .show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        ui.horizontal(|ui| {
+                                            ui.add(egui::Label::new(RichText::new(&r.name).strong()).truncate().selectable(false));
+                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                let weak = ui.visuals().weak_text_color();
+                                                if r.notes > 0 {
+                                                    ui.label(crate::theme::icon_job(P::CHAT_TEXT, &r.notes.to_string(), 12.0, weak));
+                                                }
+                                                if r.photos > 0 {
+                                                    ui.label(crate::theme::icon_job(P::CAMERA, &r.photos.to_string(), 12.0, weak));
+                                                }
+                                            });
+                                        });
+                                        ui.horizontal(|ui| {
+                                            ui.label(RichText::new("●").small().color(r.color));
+                                            ui.label(RichText::new(&r.status).small().color(r.color));
+                                            ui.add(egui::Label::new(RichText::new(format!("· {}", r.group)).small().weak()).truncate().selectable(false));
+                                        });
+                                    })
+                                    .response;
+                                let resp = ui.interact(resp.rect, id.with(("row", r.name.as_str(), r.group.as_str())), egui::Sense::click());
+                                if resp.hovered() && !on {
+                                    ui.painter().rect_filled(resp.rect, 4.0, ui.visuals().widgets.hovered.weak_bg_fill.gamma_multiply(0.35));
                                 }
-                                ui.label(RichText::new(sub).small().weak());
-                                resp
+                                if resp.clicked() {
+                                    sel = Some(r.it);
+                                }
+                                ui.add_space(2.0);
+                            }
+                        });
+                    });
+                    ui.separator();
+
+                    // the photos and the notes of the chosen item
+                    ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), h), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        let Some(it) = sel else {
+                            ui.add_space(8.0);
+                            ui.label(RichText::new(tr("Choose a clash or an issue on the left.")).weak());
+                            return;
+                        };
+                        let Some(row) = rows.iter().find(|r| r.it == it) else { return };
+                        let (photos, notes): (Vec<String>, Vec<(String, String)>) = match it {
+                            Item::Clash(ti, ri) => {
+                                let r = &self.clash.tests[ti].results[ri];
+                                (r.photos.clone(), r.comment.lines().filter(|l| !l.trim().is_empty()).map(split_note).collect())
+                            }
+                            Item::Issue(vi) => {
+                                let v = &self.viewpoints[vi];
+                                (
+                                    v.comments.iter().filter(|c| !c.photo.is_empty()).map(|c| c.photo.clone()).collect(),
+                                    v.comments.iter().filter(|c| !c.text.trim().is_empty()).map(|c| (format!("{} · {}", c.author, crate::markup::pretty_date(&c.date)), c.text.clone())).collect(),
+                                )
+                            }
+                        };
+                        // title: name, status, where it belongs, and Show in 3D
+                        ui.horizontal(|ui| {
+                            ui.add(egui::Label::new(RichText::new(&row.name).size(16.0).strong()).truncate());
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.button(crate::theme::icon_job(P::CROSSHAIR, tr("Show in 3D"), 13.0, ui.visuals().text_color())).on_hover_text(tr("Zoom to it in the 3D view")).clicked() {
+                                    match it {
+                                        Item::Clash(ti, ri) => act = Some(Action::FocusClash(ti, ri)),
+                                        Item::Issue(vi) => go_vp = Some(vi),
+                                    }
+                                }
                             });
-                            if r.inner.clicked() {
-                                sel = Some(*it);
-                            }
-                        }
-                    });
-                    // the photo and the notes of the chosen item
-                    let ui = &mut cols[1];
-                    let Some(it) = sel else { return };
-                    let (photos, notes, status): (Vec<String>, Vec<(String, String)>, String) = match it {
-                        Item::Clash(ti, ri) => {
-                            let r = &self.clash.tests[ti].results[ri];
-                            (r.photos.clone(), r.comment.lines().filter(|l| !l.trim().is_empty()).map(|l| (String::new(), l.to_string())).collect(), r.status.label().to_string())
-                        }
-                        Item::Issue(vi) => {
-                            let v = &self.viewpoints[vi];
-                            (v.comments.iter().filter(|c| !c.photo.is_empty()).map(|c| c.photo.clone()).collect(), v.comments.iter().map(|c| (format!("{} {}", c.author, crate::markup::pretty_date(&c.date)), c.text.clone())).collect(), v.issue.status.clone())
-                        }
-                    };
-                    let pid = id.with(("photo", match it { Item::Clash(a, b) => (0, a, b), Item::Issue(v) => (1, v, 0) }));
-                    let mut k: usize = ui.ctx().data(|d| d.get_temp(pid).unwrap_or(0)).min(photos.len().saturating_sub(1));
-                    let w = ui.available_width();
-                    egui::Frame::group(ui.style()).show(ui, |ui| {
-                        ui.set_min_height(h * 0.55);
-                        ui.set_width(w - 12.0);
-                        match photos.get(k) {
-                            Some(p) => {
-                                ui.vertical_centered(|ui| super::site_photo(ui, p, (w - 24.0).min(h * 0.5)));
-                                if photos.len() > 1 {
-                                    ui.horizontal(|ui| {
-                                        if ui.small_button("◀").clicked() {
-                                            k = (k + photos.len() - 1) % photos.len();
-                                        }
-                                        ui.label(format!("{} / {}", k + 1, photos.len()));
-                                        if ui.small_button("▶").clicked() {
-                                            k = (k + 1) % photos.len();
-                                        }
-                                    });
-                                }
-                            }
-                            None => {
-                                ui.label(RichText::new("No photo").weak());
-                            }
-                        }
-                    });
-                    ui.ctx().data_mut(|d| d.insert_temp(pid, k));
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(&status).strong());
-                        if ui.button("Go to").on_hover_text("Show it in the 3D view").clicked() {
-                            match it {
-                                Item::Clash(ti, ri) => act = Some(Action::FocusClash(ti, ri)),
-                                Item::Issue(vi) => go_vp = Some(vi),
-                            }
-                        }
-                    });
-                    egui::ScrollArea::vertical().id_salt("site_notes").auto_shrink([false, false]).show(ui, |ui| {
-                        if notes.is_empty() {
-                            ui.label(RichText::new("No notes").weak());
-                        }
-                        for (who, text) in &notes {
-                            if !who.trim().is_empty() {
-                                ui.label(RichText::new(who).small().weak());
-                            }
-                            ui.label(text);
+                        });
+                        ui.horizontal(|ui| {
+                            pill(ui, &row.status, row.color);
+                            ui.label(RichText::new(&row.group).small().weak());
+                        });
+                        ui.add_space(6.0);
+
+                        // the photo, large, with the thumbnails of the others under it
+                        let pid = id.with(("photo", match it { Item::Clash(a, b) => (0, a, b), Item::Issue(v) => (1, v, 0) }));
+                        let mut k: usize = ui.ctx().data(|d| d.get_temp(pid).unwrap_or(0)).min(photos.len().saturating_sub(1));
+                        let ph = (h * 0.5).clamp(160.0, 340.0);
+                        let w = ui.available_width();
+                        egui::Frame::none()
+                            .fill(ui.visuals().extreme_bg_color)
+                            .stroke(egui::Stroke::new(1.0_f32, crate::theme::border()))
+                            .rounding(6.0)
+                            .show(ui, |ui| {
+                                ui.set_width(w - 2.0);
+                                ui.set_height(ph);
+                                ui.centered_and_justified(|ui| match photos.get(k) {
+                                    Some(p) => {
+                                        super::site_photo_in(ui, p, egui::vec2(w - 24.0, ph - 16.0));
+                                    }
+                                    None => {
+                                        ui.label(crate::theme::icon_job(P::CAMERA_SLASH, tr("No photo from site"), 13.0, ui.visuals().weak_text_color()));
+                                    }
+                                });
+                            });
+                        if photos.len() > 1 {
                             ui.add_space(4.0);
+                            egui::ScrollArea::horizontal().id_salt(pid.with("thumbs")).max_height(64.0).auto_shrink([false, true]).show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    for (i, p) in photos.iter().enumerate() {
+                                        let r = super::site_photo(ui, p, 56.0);
+                                        let r = ui.interact(r.rect, pid.with(i), egui::Sense::click());
+                                        if i == k {
+                                            ui.painter().rect_stroke(r.rect.expand(1.5), 4.0, egui::Stroke::new(2.0_f32, accent()));
+                                        }
+                                        if r.clicked() {
+                                            k = i;
+                                        }
+                                    }
+                                    ui.label(RichText::new(format!("{} / {}", k + 1, photos.len())).small().weak());
+                                });
+                            });
                         }
+                        ui.ctx().data_mut(|d| d.insert_temp(pid, k));
+                        ui.add_space(8.0);
+
+                        // the notes, one card each
+                        ui.label(RichText::new(format!("{} ({})", tr("Notes from site"), notes.len())).strong());
+                        ui.add_space(2.0);
+                        egui::ScrollArea::vertical().id_salt(pid.with("notes")).auto_shrink([false, false]).show(ui, |ui| {
+                            if notes.is_empty() {
+                                ui.label(RichText::new(tr("No notes")).weak());
+                            }
+                            for (who, text) in &notes {
+                                card(ui).inner_margin(egui::Margin::symmetric(10.0, 6.0)).show(ui, |ui| {
+                                    ui.set_width(ui.available_width());
+                                    if !who.trim().is_empty() {
+                                        ui.label(RichText::new(who).small().weak());
+                                    }
+                                    ui.label(text);
+                                });
+                                ui.add_space(4.0);
+                            }
+                        });
                     });
                 });
             });
         ctx.data_mut(|d| {
             d.insert_temp(id.with("tab"), tab);
+            d.insert_temp(id.with("find"), find);
             match sel {
                 Some(s) => d.insert_temp(id.with("sel"), s),
                 None => d.remove::<Item>(id.with("sel")),
             }
         });
-        if refresh || !open {
+        if refresh || !open || !import.is_empty() {
             ctx.data_mut(|d| d.remove::<Vec<(String, String)>>(id.with("files")));
         }
         if let Some(a) = act {
@@ -263,13 +450,30 @@ impl App {
         if sync {
             self.site_updates();
         }
-        match import.as_deref() {
-            Some("") => self.request_path(Purpose::ImportSiteNotes),
-            Some(p) => self.handle_path(Purpose::ImportSiteNotes, p.to_string()),
-            None => {}
+        for p in import {
+            if p.is_empty() {
+                self.request_path(Purpose::ImportSiteNotes);
+            } else {
+                self.handle_path(Purpose::ImportSiteNotes, p);
+            }
         }
         if !open {
             self.site_open = false;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_site_note_line_splits_into_who_when_and_text() {
+        let (h, t) =
+            super::split_note("Ion Pop 2026-12-17 15:27: the duct is 5 cm too low: move it");
+        assert!(h.starts_with("Ion Pop · "), "{h}");
+        assert_eq!(t, "the duct is 5 cm too low: move it");
+        let (h, t) = super::split_note("a plain comment: with a colon");
+        assert!(h.is_empty());
+        assert_eq!(t, "a plain comment: with a colon");
+        assert_eq!(super::split_note("2026-12-17 15:27: x").1, "x");
     }
 }

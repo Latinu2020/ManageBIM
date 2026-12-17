@@ -227,19 +227,18 @@ struct Wizard {
     logo: Option<egui::TextureHandle>,
 }
 
-// Paleta aplicatiei (tema inchisa): consecventa cu ManageBIM.
-const NORD_BG: Color32 = Color32::from_rgb(15, 20, 32);
-const NORD_PANEL: Color32 = Color32::from_rgb(22, 29, 44);
-const NORD_PANEL2: Color32 = Color32::from_rgb(29, 38, 56);
-const NORD_LINE: Color32 = Color32::from_rgb(42, 53, 73);
-const NORD_ACCENT: Color32 = Color32::from_rgb(59, 130, 246);
-const NORD_CYAN: Color32 = Color32::from_rgb(34, 211, 238);
-const NORD_GREEN: Color32 = Color32::from_rgb(74, 222, 128);
-const NORD_YELLOW: Color32 = Color32::from_rgb(250, 204, 21);
-const NORD_RED: Color32 = Color32::from_rgb(248, 113, 113);
-const NORD_VIOLET: Color32 = Color32::from_rgb(167, 139, 250);
-const NORD_TEXT: Color32 = Color32::from_rgb(230, 236, 245);
-const NORD_MUTED: Color32 = Color32::from_rgb(141, 155, 179);
+// The look of a technical drawing: graphite neutrals, hairlines, square corners, one accent (the application's blue).
+const BG: Color32 = Color32::from_rgb(24, 26, 30);
+const PANEL: Color32 = Color32::from_rgb(31, 34, 39);
+const SHEET: Color32 = Color32::from_rgb(20, 22, 26);
+const LINE: Color32 = Color32::from_rgb(54, 59, 68);
+const GRID: Color32 = Color32::from_rgb(31, 35, 42);
+const ACCENT: Color32 = Color32::from_rgb(59, 130, 246);
+const TEXT: Color32 = Color32::from_rgb(224, 228, 234);
+const MUTED: Color32 = Color32::from_rgb(140, 148, 160);
+const OK: Color32 = Color32::from_rgb(108, 188, 138);
+const WARN: Color32 = Color32::from_rgb(218, 172, 82);
+const BAD: Color32 = Color32::from_rgb(224, 112, 112);
 
 fn running(names: &[&str]) -> Vec<String> {
     // tasklist (fara consola): programele care trebuie inchise inainte de actualizare
@@ -280,10 +279,147 @@ fn needs_admin(p: &Path) -> bool {
 
 /// Buton principal (albastru plin, text alb) / secundar (contur).
 fn primary(t: &str) -> egui::Button<'static> {
-    egui::Button::new(RichText::new(t.to_string()).size(14.0).strong().color(Color32::WHITE)).fill(NORD_ACCENT).rounding(7.0).min_size(egui::vec2(110.0, 34.0))
+    egui::Button::new(RichText::new(t.to_string()).size(14.0).color(Color32::WHITE)).fill(ACCENT).rounding(2.0).min_size(egui::vec2(112.0, 32.0))
 }
 fn secondary(t: &str) -> egui::Button<'static> {
-    egui::Button::new(RichText::new(t.to_string()).size(14.0).color(NORD_TEXT)).fill(NORD_PANEL2).stroke(egui::Stroke::new(1.0_f32, NORD_LINE)).rounding(7.0).min_size(egui::vec2(96.0, 34.0))
+    egui::Button::new(RichText::new(t.to_string()).size(14.0).color(TEXT)).fill(Color32::TRANSPARENT).stroke(egui::Stroke::new(1.0_f32, LINE)).rounding(2.0).min_size(egui::vec2(96.0, 32.0))
+}
+
+fn mono(s: f32) -> egui::FontId {
+    egui::FontId::monospace(s)
+}
+fn prop(s: f32) -> egui::FontId {
+    egui::FontId::proportional(s)
+}
+
+/// The fonts of Windows made for drawings and data: Bahnschrift (DIN) for the text, Consolas for figures.
+/// Without them the built-in egui fonts stay.
+fn fonts(ctx: &egui::Context) {
+    let dir = PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into())).join("Fonts");
+    let mut f = egui::FontDefinitions::default();
+    for (file, family) in [("bahnschrift.ttf", egui::FontFamily::Proportional), ("consola.ttf", egui::FontFamily::Monospace)] {
+        if let Ok(data) = std::fs::read(dir.join(file)) {
+            f.font_data.insert(file.into(), egui::FontData::from_owned(data));
+            f.families.entry(family).or_default().insert(0, file.into());
+        }
+    }
+    ctx.set_fonts(f);
+}
+
+/// The unpacked size of the package in bytes, read from the file headers of the payload.
+fn payload_size() -> u64 {
+    let b = PAYLOAD;
+    let le = |p: usize, k: usize| b.get(p..p + k).map(|s| s.iter().rev().fold(0u64, |a, &x| (a << 8) | x as u64));
+    if b.len() < 9 || &b[..5] != b"MBPK1" {
+        return 0;
+    }
+    let (mut p, mut total) = (9usize, 0u64);
+    for _ in 0..le(5, 4).unwrap_or(0) {
+        let Some(nl) = le(p, 2) else { break };
+        p += 2 + nl as usize;
+        let (Some(orig), Some(cl)) = (le(p, 8), le(p + 8, 8)) else { break };
+        total += orig;
+        p += 16 + cl as usize;
+    }
+    total
+}
+
+/// A table row: the key in the first column, the value after it, a hairline under both.
+fn row(ui: &mut egui::Ui, key: &str, value: &str, key_w: f32, key_col: Color32, value_col: Color32) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 22.0), egui::Sense::hover());
+    let p = ui.painter().with_clip_rect(r);
+    p.text(egui::pos2(r.left() + 2.0, r.center().y), egui::Align2::LEFT_CENTER, key, prop(13.0), key_col);
+    p.text(egui::pos2(r.left() + key_w, r.center().y), egui::Align2::LEFT_CENTER, value, prop(12.5), value_col);
+    p.hline(r.x_range(), r.bottom() - 0.5, egui::Stroke::new(1.0_f32, LINE));
+}
+
+/// A section heading with the rule of a table header.
+fn section(ui: &mut egui::Ui, t: &str) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 20.0), egui::Sense::hover());
+    let p = ui.painter();
+    p.text(egui::pos2(r.left() + 2.0, r.center().y - 1.0), egui::Align2::LEFT_CENTER, t, mono(11.5), MUTED);
+    p.hline(r.x_range(), r.bottom() - 0.5, egui::Stroke::new(1.0_f32, MUTED.gamma_multiply(0.6)));
+}
+
+/// The drawing of the welcome page: an isometric frame with grid bubbles and level marks, a duct run, and the one
+/// clash between the duct and a beam. Drawn here, so it is sharp at every scale and never shows an old version.
+fn drawing(ui: &mut egui::Ui, height: f32) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), egui::Sense::hover());
+    let p = ui.painter().with_clip_rect(r);
+    p.rect(r, 2.0, SHEET, egui::Stroke::new(1.0_f32, LINE));
+    let mut x = r.left() + 16.0;
+    while x < r.right() {
+        p.vline(x, r.y_range(), egui::Stroke::new(1.0_f32, GRID));
+        x += 16.0;
+    }
+    let mut y = r.top() + 16.0;
+    while y < r.bottom() {
+        p.hline(r.x_range(), y, egui::Stroke::new(1.0_f32, GRID));
+        y += 16.0;
+    }
+    // 4 x 3 columns, 3 storeys; grid units -> isometric screen points
+    let (nx, ny, nz) = (3, 2, 3);
+    let (bx, by, h) = (egui::vec2(58.0, 12.0), egui::vec2(46.0, -20.0), 29.0);
+    let origin = egui::pos2(r.center().x - (bx.x * nx as f32 + by.x * ny as f32) / 2.0, r.bottom() - 66.0);
+    let at = |i: f32, j: f32, k: f32| origin + bx * i + by * j - egui::vec2(0.0, h * k);
+    let thin = egui::Stroke::new(1.0_f32, TEXT.gamma_multiply(0.45));
+    let edge = egui::Stroke::new(1.5_f32, TEXT.gamma_multiply(0.8));
+    for k in 0..=nz {
+        let k = k as f32;
+        for j in 0..=ny {
+            let s = if j == 0 && k > 0.0 { edge } else { thin };
+            p.line_segment([at(0.0, j as f32, k), at(nx as f32, j as f32, k)], s);
+        }
+        for i in 0..=nx {
+            let s = if i == nx && k > 0.0 { edge } else { thin };
+            p.line_segment([at(i as f32, 0.0, k), at(i as f32, ny as f32, k)], s);
+        }
+    }
+    for i in 0..=nx {
+        for j in 0..=ny {
+            p.line_segment([at(i as f32, j as f32, 0.0), at(i as f32, j as f32, nz as f32)], if j == 0 || i == nx { edge } else { thin });
+        }
+    }
+    // grid axes with their bubbles
+    let bubble = |c: egui::Pos2, t: &str| {
+        p.circle(c, 9.0, SHEET, egui::Stroke::new(1.0_f32, MUTED));
+        p.text(c, egui::Align2::CENTER_CENTER, t, mono(10.5), TEXT);
+    };
+    for (i, t) in ["A", "B", "C", "D"].iter().enumerate() {
+        let a = at(i as f32, 0.0, 0.0);
+        let b = a - by * 0.5;
+        p.extend(egui::Shape::dashed_line(&[a, b], egui::Stroke::new(1.0_f32, MUTED), 4.0, 3.0));
+        bubble(b - by.normalized() * 9.0, t);
+    }
+    for (j, t) in ["1", "2", "3"].iter().enumerate() {
+        let a = at(nx as f32, j as f32, 0.0);
+        let b = a + bx * 0.45;
+        p.extend(egui::Shape::dashed_line(&[a, b], egui::Stroke::new(1.0_f32, MUTED), 4.0, 3.0));
+        bubble(b + bx.normalized() * 9.0, t);
+    }
+    // level marks
+    for (k, t) in ["+0.00", "+3.30", "+6.60", "+9.90"].iter().enumerate() {
+        let a = at(0.0, 0.0, k as f32);
+        let b = a - egui::vec2(46.0, 0.0);
+        p.line_segment([a, b], egui::Stroke::new(1.0_f32, MUTED.gamma_multiply(0.7)));
+        p.text(b - egui::vec2(6.0, 0.0), egui::Align2::RIGHT_CENTER, *t, mono(11.0), MUTED);
+    }
+    // the duct run under the second floor, and where it meets the beam
+    let duct = egui::Stroke::new(3.0_f32, ACCENT);
+    let z = 1.8;
+    p.line_segment([at(0.0, 1.0, z), at(2.0, 1.0, z)], duct);
+    p.line_segment([at(2.0, 1.0, z), at(2.0, 0.0, z)], duct);
+    p.line_segment([at(2.0, 0.0, z), at(3.0, 0.0, z)], duct);
+    let c = at(2.0, 0.0, z);
+    let red = egui::Stroke::new(1.5_f32, BAD);
+    p.circle_stroke(c, 9.0, red);
+    p.line_segment([c - egui::vec2(14.0, 0.0), c + egui::vec2(14.0, 0.0)], red);
+    p.line_segment([c - egui::vec2(0.0, 14.0), c + egui::vec2(0.0, 14.0)], red);
+    let l = egui::pos2(r.right() - 110.0, r.top() + 26.0);
+    p.line_segment([c + egui::vec2(7.0, -7.0), l + egui::vec2(-6.0, 0.0)], egui::Stroke::new(1.0_f32, BAD));
+    p.text(l, egui::Align2::LEFT_CENTER, "CLASH 01", mono(11.5), BAD);
+    p.text(l + egui::vec2(0.0, 14.0), egui::Align2::LEFT_CENTER, "duct / beam", mono(10.5), MUTED);
+    p.text(r.right_bottom() + egui::vec2(-10.0, -10.0), egui::Align2::RIGHT_CENTER, "FIG. 1  Structure + services", mono(10.5), MUTED);
 }
 
 impl Wizard {
@@ -347,143 +483,108 @@ impl Wizard {
         });
     }
 
-    /// Bara laterala: sigla, versiunea si pasii numerotati (cerc + linie de legatura).
+    /// Sidebar: the logo, the four steps and the title block of a drawing.
     fn steps(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(24.0);
-        // the current ManageBIM icon, drawn by tools/icon_gen.rs (high resolution, shown at 34 px)
+        ui.add_space(20.0);
+        // the current ManageBIM icon, drawn by tools/icon_gen.rs (high resolution, shown at 30 px)
         let logo = self.logo.get_or_insert_with(|| {
             let n = 128usize;
             let img = egui::ColorImage::from_rgba_unmultiplied([n, n], &icon_rgba(n as u32));
             ui.ctx().load_texture("managebim-logo", img, egui::TextureOptions::LINEAR)
         });
-        let logo = egui::load::SizedTexture::new(logo.id(), egui::vec2(34.0, 34.0));
+        let logo = egui::load::SizedTexture::new(logo.id(), egui::vec2(30.0, 30.0));
         ui.horizontal(|ui| {
             ui.add(egui::Image::new(logo));
-            ui.label(RichText::new("ManageBIM").size(19.0).strong().color(NORD_TEXT));
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.label(RichText::new("ManageBIM").size(18.0).color(TEXT));
+                ui.label(RichText::new("Setup").size(11.5).color(MUTED));
+            });
         });
-        ui.add_space(4.0);
-        egui::Frame::none().fill(NORD_ACCENT.gamma_multiply(0.18)).rounding(10.0).inner_margin(egui::Margin::symmetric(8.0, 2.0)).show(ui, |ui| {
-            ui.label(RichText::new(format!("v{VERSION}")).size(11.0).color(NORD_CYAN));
-        });
-        ui.add_space(30.0);
-        let steps = [(Page::Welcome, "Welcome", "Overview"), (Page::Components, "Options", "Folder & add-ins"), (Page::Installing, "Install", "Copying files"), (Page::Finish, "Finish", "Ready to use")];
-        for (i, (p, name, sub)) in steps.iter().enumerate() {
-            let cur = *p == self.page;
-            let done = (*p as u8) < (self.page as u8) || (self.page == Page::Finish && *p == Page::Finish);
-            let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 46.0), egui::Sense::hover());
-            let painter = ui.painter();
-            let c = egui::pos2(r.left() + 14.0, r.top() + 14.0);
-            if i + 1 < steps.len() {
-                let col = if done { NORD_GREEN.gamma_multiply(0.7) } else { NORD_LINE };
-                painter.line_segment([c + egui::vec2(0.0, 15.0), egui::pos2(c.x, r.bottom() + 2.0)], egui::Stroke::new(2.0_f32, col));
+        ui.add_space(26.0);
+        let steps = [(Page::Welcome, "Overview"), (Page::Components, "Options"), (Page::Installing, "Installation"), (Page::Finish, "Finish")];
+        for (i, (page, name)) in steps.iter().enumerate() {
+            let cur = *page == self.page;
+            let done = (*page as u8) < (self.page as u8);
+            let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 32.0), egui::Sense::hover());
+            let p = ui.painter();
+            if cur {
+                p.rect_filled(r, 0.0, ACCENT.gamma_multiply(0.14));
+                p.rect_filled(egui::Rect::from_min_size(r.min, egui::vec2(2.0, r.height())), 0.0, ACCENT);
             }
-            let (fill, ring, txt) = if done {
-                (NORD_GREEN, NORD_GREEN, "✔".to_string())
-            } else if cur {
-                (NORD_ACCENT, NORD_CYAN, format!("{}", i + 1))
-            } else {
-                (NORD_PANEL2, NORD_LINE, format!("{}", i + 1))
-            };
-            painter.circle(c, 13.0, fill, egui::Stroke::new(1.5_f32, ring));
-            painter.text(c, egui::Align2::CENTER_CENTER, txt, egui::FontId::proportional(12.0), if done { NORD_BG } else { Color32::WHITE });
-            let tc = if cur { NORD_TEXT } else if done { NORD_TEXT.gamma_multiply(0.8) } else { NORD_MUTED };
-            painter.text(egui::pos2(c.x + 24.0, c.y - 8.0), egui::Align2::LEFT_TOP, *name, egui::FontId::proportional(if cur { 14.5 } else { 13.5 }), tc);
-            painter.text(egui::pos2(c.x + 24.0, c.y + 8.0), egui::Align2::LEFT_TOP, *sub, egui::FontId::proportional(10.5), NORD_MUTED.gamma_multiply(0.85));
+            p.text(egui::pos2(r.left() + 12.0, r.center().y), egui::Align2::LEFT_CENTER, format!("{:02}", i + 1), mono(11.5), if cur { ACCENT } else { MUTED });
+            p.text(egui::pos2(r.left() + 40.0, r.center().y), egui::Align2::LEFT_CENTER, *name, prop(14.0), if cur || done { TEXT } else { MUTED });
+            if done {
+                p.text(egui::pos2(r.right() - 6.0, r.center().y), egui::Align2::RIGHT_CENTER, "OK", mono(10.5), OK);
+            }
         }
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            ui.add_space(14.0);
-            ui.label(RichText::new("No administrator rights needed").size(10.5).color(NORD_GREEN.gamma_multiply(0.85)));
-            ui.label(RichText::new("BIM coordination & presentation").size(10.5).color(NORD_MUTED));
+            ui.add_space(8.0);
+            // the title block
+            let cells = [("PRODUCT", "ManageBIM"), ("VERSION", VERSION), ("PLATFORM", "Windows x64"), ("SCOPE", "Current user"), ("LICENCE", "MIT")];
+            let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 20.0 * cells.len() as f32), egui::Sense::hover());
+            let p = ui.painter();
+            let s = egui::Stroke::new(1.0_f32, LINE);
+            p.rect_stroke(r, 0.0, s);
+            p.vline(r.left() + 66.0, r.y_range(), s);
+            for (i, (k, v)) in cells.iter().enumerate() {
+                let y = r.top() + 20.0 * i as f32;
+                if i > 0 {
+                    p.hline(r.x_range(), y, s);
+                }
+                p.text(egui::pos2(r.left() + 6.0, y + 10.0), egui::Align2::LEFT_CENTER, *k, mono(10.0), MUTED);
+                p.text(egui::pos2(r.left() + 72.0, y + 10.0), egui::Align2::LEFT_CENTER, *v, mono(10.5), TEXT);
+            }
         });
     }
 
     fn page_ui(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        ui.spacing_mut().item_spacing.y = 4.0;
         let title = |ui: &mut egui::Ui, t: &str, sub: &str| {
-            ui.add_space(18.0);
-            ui.label(RichText::new(t).size(23.0).strong().color(NORD_TEXT));
+            ui.add_space(10.0);
+            ui.label(RichText::new(t).size(22.0).color(TEXT));
             if !sub.is_empty() {
-                ui.add_space(2.0);
-                ui.label(RichText::new(sub).size(13.0).color(NORD_MUTED));
+                ui.label(RichText::new(sub).size(12.5).color(MUTED));
             }
-            ui.add_space(14.0);
+            ui.add_space(10.0);
         };
-        let card_frame = |col: Color32| egui::Frame::none().fill(NORD_PANEL2).rounding(10.0).stroke(egui::Stroke::new(1.0_f32, col)).inner_margin(egui::Margin::symmetric(12.0, 9.0));
         match self.page {
             Page::Welcome => {
                 let (t, sub) = match &self.old {
-                    Some(v) if v == VERSION => ("Repair ManageBIM".to_string(), format!("ManageBIM {v} is already installed - it will be reinstalled. Settings, projects and models are kept.")),
-                    Some(v) => ("Upgrade ManageBIM".to_string(), format!("ManageBIM {v} is installed - it will be upgraded to {VERSION}. Settings, projects and models are kept.")),
-                    None => ("Welcome to ManageBIM".to_string(), format!("This wizard installs ManageBIM {VERSION} for {}.", std::env::var("USERNAME").unwrap_or_else(|_| "you".into()))),
+                    Some(v) if v == VERSION => ("Repair ManageBIM".to_string(), format!("ManageBIM {v} is already installed and will be reinstalled. Settings, projects and models are kept.")),
+                    Some(v) => ("Upgrade ManageBIM".to_string(), format!("ManageBIM {v} is installed and will be upgraded to {VERSION}. Settings, projects and models are kept.")),
+                    None => ("Install ManageBIM".to_string(), format!("Federated BIM review, coordination and clash detection. Installs for {} without administrator rights.", std::env::var("USERNAME").unwrap_or_else(|_| "you".into()))),
                 };
                 title(ui, &t, &sub);
-                // banner: a rounded card in the accent colour (no gradient band)
-                let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 78.0), egui::Sense::hover());
-                let p = ui.painter();
-                p.rect_filled(r, egui::Rounding::same(12.0), Color32::from_rgb(23, 46, 92));
-                p.circle_filled(egui::pos2(r.right() - 34.0, r.center().y), 52.0, Color32::from_rgba_unmultiplied(59, 130, 246, 30));
-                p.rect_filled(
-                    egui::Rect::from_min_max(egui::pos2(r.left() + 1.0, r.top() + 16.0), egui::pos2(r.left() + 4.0, r.bottom() - 16.0)),
-                    1.5,
-                    NORD_CYAN,
-                );
-                p.text(r.left_top() + egui::vec2(18.0, 15.0), egui::Align2::LEFT_TOP, "Review, coordinate and present BIM models", egui::FontId::proportional(17.0), Color32::WHITE);
-                p.text(r.left_top() + egui::vec2(18.0, 44.0), egui::Align2::LEFT_TOP, "IFC · Revit · Navisworks · DWG · STEP · point clouds - in one fast 3D view", egui::FontId::proportional(12.0), Color32::from_rgb(190, 215, 250));
-                ui.add_space(14.0);
-                let feats = [
-                    ("⚠", "Clash Detective", "Hard & clearance tests, voids, BCF issues", NORD_RED),
-                    ("🧭", "Federated review", "Selection tree, properties, sets, viewpoints", NORD_ACCENT),
-                    ("☀", "Photoreal render", "Scanned PBR materials, lights, sun, path tracing", NORD_YELLOW),
-                    ("📐", "2D drawings", "Inventor-style views, PDF / DWG export", NORD_CYAN),
-                    ("🏷", "Open BIM", "IFC4 + MVD, bSDD classification, IDS, COBie", NORD_GREEN),
-                    ("🎞", "4D & automation", "TimeLiner, animations, video, Rhai scripts", NORD_VIOLET),
-                ];
-                let w = (ui.available_width() - 10.0) / 2.0;
-                for row in feats.chunks(2) {
-                    ui.horizontal(|ui| {
-                        for (icon, name, desc, col) in row {
-                            ui.allocate_ui(egui::vec2(w, 58.0), |ui| {
-                                card_frame(col.gamma_multiply(0.45)).show(ui, |ui| {
-                                    ui.set_width(w - 26.0);
-                                    ui.set_height(38.0);
-                                    ui.horizontal(|ui| {
-                                        let (ir, _) = ui.allocate_exact_size(egui::vec2(26.0, 26.0), egui::Sense::hover());
-                                        ui.painter().circle_filled(ir.center(), 13.0, col.gamma_multiply(0.16));
-                                        ui.painter().text(ir.center(), egui::Align2::CENTER_CENTER, *icon, egui::FontId::proportional(14.0), *col);
-                                        ui.vertical(|ui| {
-                                            ui.label(RichText::new(*name).strong().size(13.0).color(NORD_TEXT));
-                                            ui.label(RichText::new(*desc).size(11.0).color(NORD_MUTED));
-                                        });
-                                    });
-                                });
-                            });
-                        }
-                    });
-                    ui.add_space(4.0);
-                }
+                drawing(ui, 210.0);
                 ui.add_space(8.0);
+                section(ui, "CAPABILITIES");
+                for (k, v) in [
+                    ("Formats", "IFC, Revit, Navisworks, DWG, STEP, point clouds"),
+                    ("Coordination", "Hard and clearance clash tests, voids, BCF issues"),
+                    ("Documentation", "2D views, PDF / DWG sheets, reports, meeting minutes"),
+                    ("Open BIM", "IFC4 with MVD, bSDD, IDS, COBie"),
+                    ("Presentation", "Path-traced render, PBR materials, 4D TimeLiner"),
+                ] {
+                    row(ui, k, v, 112.0, TEXT, MUTED);
+                }
                 // this version's highlights, taken from CHANGELOG.md when the installer is built
                 let notes: Vec<&str> = WHATS_NEW.lines().filter(|l| !l.trim().is_empty()).collect();
                 if !notes.is_empty() {
-                    card_frame(NORD_ACCENT.gamma_multiply(0.5)).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new("✨").size(16.0));
-                            ui.label(RichText::new(format!("What's new in {VERSION}")).strong().size(13.0).color(NORD_ACCENT));
-                        });
-                        for n in notes {
-                            ui.label(RichText::new(format!("•  {n}")).size(11.5).color(NORD_MUTED));
-                        }
-                    });
+                    ui.add_space(8.0);
+                    section(ui, &format!("CHANGES IN {VERSION}"));
+                    for n in notes {
+                        ui.add(egui::Label::new(RichText::new(n).size(12.0).color(MUTED)).truncate());
+                    }
                 }
             }
             Page::Components => {
-                title(ui, "Installation options", "Choose where ManageBIM goes and which add-ins to install.");
-                // ---- folderul
-                ui.label(RichText::new("Install location").strong().color(NORD_TEXT));
+                title(ui, "Installation options", "Destination folder and the add-ins for the programs found on this PC.");
+                section(ui, "DESTINATION");
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.dir).desired_width(ui.available_width() - 110.0).font(egui::TextStyle::Monospace));
-                    if ui.add(secondary("📁 Browse…")).clicked() {
+                    ui.add(egui::TextEdit::singleline(&mut self.dir).desired_width(ui.available_width() - 196.0).font(mono(12.0)).margin(egui::Margin::symmetric(8.0, 8.0)));
+                    if ui.add(secondary("Browse…")).clicked() {
                         let start = PathBuf::from(self.dir.trim());
                         let mut d = rfd::FileDialog::new().set_title("Choose the ManageBIM installation folder");
                         if let Some(parent) = start.parent().filter(|p| p.is_dir()) {
@@ -495,38 +596,42 @@ impl Wizard {
                             self.dir = p.display().to_string();
                         }
                     }
+                    if ui.add(egui::Button::new(RichText::new("Default").color(MUTED)).frame(false)).on_hover_text("Your user folder, no administrator rights").clicked() {
+                        self.dir = self.paths.local.join("Programs").join("ManageBIM").display().to_string();
+                    }
                 });
                 let dir = PathBuf::from(self.dir.trim());
+                let mb = payload_size() / 1_000_000;
                 if needs_admin(&dir) {
-                    ui.label(RichText::new("⚠ This folder needs administrator rights - choose a folder in your user profile or on a data drive.").size(11.5).color(NORD_YELLOW));
+                    ui.label(RichText::new("This folder needs administrator rights: choose a folder in your user profile or on a data drive.").size(12.0).color(WARN));
                 } else if self.test_root.is_none() && dir != self.paths.local.join("Programs").join("ManageBIM") {
-                    ui.label(RichText::new("Custom folder - upgrades will install here too.").size(11.5).color(NORD_MUTED));
+                    ui.label(RichText::new(format!("Custom folder, upgrades will install here too. Required space: {mb} MB.")).size(12.0).color(MUTED));
                 } else {
-                    ui.label(RichText::new("Default: your user folder, no administrator rights.").size(11.5).color(NORD_MUTED));
+                    ui.label(RichText::new(format!("No administrator rights needed. Required space: {mb} MB.")).size(12.0).color(MUTED));
                 }
-                if ui.small_button("↺ Default folder").clicked() {
-                    self.dir = self.paths.local.join("Programs").join("ManageBIM").display().to_string();
-                }
-                ui.add_space(12.0);
-                // ---- componente
-                ui.label(RichText::new("Components").strong().color(NORD_TEXT));
-                ui.add_space(4.0);
-                let comp = |ui: &mut egui::Ui, on: &mut bool, enabled: bool, name: &str, desc: &str, col: Color32| {
-                    card_frame(if *on { col.gamma_multiply(0.55) } else { NORD_LINE }).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.horizontal(|ui| {
-                            ui.add_enabled(enabled, egui::Checkbox::without_text(on));
-                            ui.vertical(|ui| {
-                                ui.label(RichText::new(name).strong().size(13.0).color(if enabled { NORD_TEXT } else { NORD_MUTED }));
-                                ui.label(RichText::new(desc).size(11.0).color(NORD_MUTED));
-                            });
+                ui.add_space(14.0);
+                section(ui, "COMPONENTS");
+                let comp = |ui: &mut egui::Ui, on: &mut bool, enabled: bool, name: &str, desc: &str, state: &str, state_col: Color32| {
+                    let top = ui.cursor().top();
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.add_enabled(enabled, egui::Checkbox::without_text(on));
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 1.0;
+                            ui.label(RichText::new(name).size(13.5).color(if enabled || *on { TEXT } else { MUTED }));
+                            ui.label(RichText::new(desc).size(11.5).color(MUTED));
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(RichText::new(state).font(mono(11.0)).color(state_col));
                         });
                     });
                     ui.add_space(4.0);
+                    let r = ui.max_rect();
+                    ui.painter().hline(r.x_range(), ui.cursor().top().max(top), egui::Stroke::new(1.0_f32, LINE));
                 };
-                comp(ui, &mut true, false, "ManageBIM application", "Viewer, clash detection, 2D drawings, render, 28 scanned PBR materials, OpenCascade, denoiser", NORD_ACCENT);
-                comp(ui, &mut self.desktop, true, "Desktop shortcut", "Start ManageBIM from the desktop", NORD_ACCENT);
-                let addin = |found: &[String], what: &str| if found.is_empty() { "Not installed on this PC".to_string() } else { format!("{what} - found: {}", found.join(", ")) };
+                comp(ui, &mut true, false, "ManageBIM application", "Viewer, clash detection, 2D drawings, render, PBR materials, OpenCascade", "required", MUTED);
+                comp(ui, &mut self.desktop, true, "Desktop shortcut", "The Start menu entry is always created", "optional", MUTED);
+                let state = |found: &[String]| if found.is_empty() { ("not found".to_string(), MUTED) } else { (format!("found {}", found.join(", ")), OK) };
                 let (rf, af, nf) = (self.found.revit.clone(), self.found.acad.clone(), self.found.navis.clone());
                 if rf.is_empty() {
                     self.revit = false;
@@ -537,34 +642,38 @@ impl Wizard {
                 if nf.is_empty() {
                     self.navis = false;
                 }
-                comp(ui, &mut self.revit, !rf.is_empty(), "Revit add-in", &addin(&rf, "Export, Send to ManageBIM, Issues"), NORD_ACCENT);
-                comp(ui, &mut self.acad, !af.is_empty(), "AutoCAD / Plant 3D add-in", &addin(&af, "Send to ManageBIM with Plant 3D properties"), NORD_ACCENT);
-                comp(ui, &mut self.navis, !nf.is_empty(), "Navisworks add-in", &addin(&nf, "Export, Send to ManageBIM, Issues"), NORD_ACCENT);
+                let (s, c) = state(&rf);
+                comp(ui, &mut self.revit, !rf.is_empty(), "Revit add-in", "Export, Send to ManageBIM, issues", &s, c);
+                let (s, c) = state(&af);
+                comp(ui, &mut self.acad, !af.is_empty(), "AutoCAD / Plant 3D add-in", "Send to ManageBIM with Plant 3D properties", &s, c);
+                let (s, c) = state(&nf);
+                comp(ui, &mut self.navis, !nf.is_empty(), "Navisworks add-in", "Export, Send to ManageBIM, issues", &s, c);
                 if !self.running_programs.is_empty() {
-                    ui.add_space(4.0);
-                    ui.label(RichText::new(format!("⚠ Close these programs before installing: {}", self.running_programs.join(", "))).color(NORD_YELLOW));
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(format!("Close these programs before installing: {}", self.running_programs.join(", "))).color(WARN));
                 }
             }
             Page::Installing => {
-                title(ui, if self.old.is_some() { "Upgrading ManageBIM…" } else { "Installing ManageBIM…" }, &format!("Into {}", self.dir.trim()));
+                title(ui, if self.old.is_some() { "Upgrading ManageBIM" } else { "Installing ManageBIM" }, &format!("Into {}", self.dir.trim()));
                 self.start(ctx);
                 let j = self.job.lock().unwrap();
                 // ~14 linii de progres la o instalare completa
                 let frac = ((j.lines.len() as f32) / 14.0).min(0.97);
-                ui.add(egui::ProgressBar::new(frac).desired_height(14.0).fill(NORD_ACCENT).text(RichText::new(format!("{:.0}%", frac * 100.0)).color(Color32::WHITE)).rounding(7.0));
-                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.add(egui::ProgressBar::new(frac).desired_width(ui.available_width() - 48.0).desired_height(6.0).fill(ACCENT).rounding(0.0));
+                    ui.label(RichText::new(format!("{:>3.0}%", frac * 100.0)).font(mono(12.0)).color(TEXT));
+                });
+                ui.add_space(4.0);
                 if let Some(last) = j.lines.last() {
-                    ui.label(RichText::new(last.trim_start_matches("[OK]").trim()).size(12.5).color(NORD_TEXT));
+                    ui.label(RichText::new(last.trim_start_matches("[OK]").trim()).size(13.0).color(TEXT));
                 }
                 ui.add_space(8.0);
-                card_frame(NORD_LINE).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    egui::ScrollArea::vertical().max_height(220.0).stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
-                        for l in &j.lines {
-                            let (t, c) = if let Some(r) = l.strip_prefix("[OK]") { (format!("✔ {}", r.trim()), NORD_GREEN) } else if l.contains("WARNING") { (l.clone(), NORD_YELLOW) } else { (l.clone(), NORD_TEXT.gamma_multiply(0.75)) };
-                            ui.label(RichText::new(t).color(c).size(11.5).monospace());
-                        }
-                    });
+                section(ui, "LOG");
+                egui::ScrollArea::vertical().max_height(320.0).stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
+                    for (i, l) in j.lines.iter().enumerate() {
+                        let (t, c) = if let Some(r) = l.strip_prefix("[OK]") { (r.trim(), TEXT) } else if l.contains("WARNING") { (l.as_str(), WARN) } else { (l.as_str(), MUTED) };
+                        ui.add(egui::Label::new(RichText::new(format!("{:02}  {t}", i + 1)).font(mono(11.5)).color(c)).truncate());
+                    }
                 });
                 let finished = j.done.is_some();
                 drop(j);
@@ -576,48 +685,35 @@ impl Wizard {
                 let j = self.job.lock().unwrap();
                 match &j.done {
                     Some(Ok(log)) => {
-                        ui.add_space(18.0);
-                        ui.horizontal(|ui| {
-                            let (r, _) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
-                            ui.painter().circle_filled(r.center(), 21.0, NORD_GREEN);
-                            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "✔", egui::FontId::proportional(22.0), NORD_BG);
-                            ui.vertical(|ui| {
-                                ui.label(RichText::new(if self.old.is_some() { "ManageBIM has been upgraded" } else { "ManageBIM is ready" }).size(22.0).strong().color(NORD_TEXT));
-                                ui.label(RichText::new(format!("Version {VERSION} · {}", self.dir.trim())).size(12.0).color(NORD_MUTED));
+                        title(ui, if self.old.is_some() { "ManageBIM has been upgraded" } else { "ManageBIM is installed" }, &format!("Version {VERSION} in {}", self.dir.trim()));
+                        section(ui, "RESULT");
+                        for l in log.lines().filter(|l| l.contains("[OK]")) {
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new("OK").font(mono(11.0)).color(OK));
+                                let t = l.trim().trim_start_matches("[OK]").trim();
+                                ui.add(egui::Label::new(RichText::new(t).size(12.5).color(TEXT)).truncate()).on_hover_text(t);
                             });
-                        });
+                        }
+                        for w in log.lines().filter(|l| l.contains("WARNING")) {
+                            ui.label(RichText::new(w.trim()).color(WARN).size(12.0));
+                        }
                         ui.add_space(12.0);
-                        card_frame(NORD_GREEN.gamma_multiply(0.35)).show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            for l in log.lines().filter(|l| l.contains("[OK]")) {
-                                ui.label(RichText::new(format!("✔ {}", l.trim().trim_start_matches("[OK]").trim())).size(12.0).color(NORD_GREEN));
-                            }
-                            for w in log.lines().filter(|l| l.contains("WARNING")) {
-                                ui.label(RichText::new(w.trim()).color(NORD_YELLOW).size(11.5));
-                            }
-                        });
-                        ui.add_space(10.0);
-                        card_frame(NORD_LINE).show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.label(RichText::new("Getting started").strong().color(NORD_ACCENT));
-                            ui.label(RichText::new("• Help › Demo - open a sample federated project").size(12.0));
-                            ui.label(RichText::new("• Ctrl+K - search any command or element").size(12.0));
-                            ui.label(RichText::new("• Render › Materials › Auto by IFC type - photoreal materials in one click").size(12.0));
-                        });
+                        section(ui, "FIRST STEPS");
+                        row(ui, "Help › Demo", "Open a sample federated project", 180.0, TEXT, MUTED);
+                        row(ui, "Ctrl+K", "Search any command or element", 180.0, TEXT, MUTED);
+                        row(ui, "Render › Materials", "Auto by IFC type, photoreal materials in one click", 180.0, TEXT, MUTED);
                         drop(j);
-                        ui.add_space(8.0);
+                        ui.add_space(12.0);
                         ui.checkbox(&mut self.launch, RichText::new("Start ManageBIM now").size(13.5));
                     }
                     Some(Err(e)) => {
                         title(ui, "The installation failed", "Nothing was changed in your existing installation.");
-                        card_frame(NORD_RED.gamma_multiply(0.5)).show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
-                                ui.label(RichText::new(e).color(NORD_RED).monospace().size(11.5));
-                            });
+                        section(ui, "ERROR");
+                        egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
+                            ui.label(RichText::new(e).color(BAD).font(mono(11.5)));
                         });
                         ui.add_space(8.0);
-                        ui.label(RichText::new(format!("Details: {}", self.paths.local.join("ManageBIM-setup.log").display())).size(11.5).color(NORD_MUTED));
+                        ui.label(RichText::new(format!("Details: {}", self.paths.local.join("ManageBIM-setup.log").display())).size(12.0).color(MUTED));
                     }
                     None => {}
                 }
@@ -637,26 +733,14 @@ impl eframe::App for Wizard {
                 self.page = Page::Installing;
             }
         }
-        egui::TopBottomPanel::top("title")
-            .show_separator_line(true)
-            .frame(egui::Frame::none().fill(NORD_PANEL).inner_margin(egui::Margin::symmetric(18.0, 7.0)))
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("ManageBIM").strong().size(13.5).color(NORD_TEXT));
-                    ui.label(RichText::new("Setup").size(12.0).color(NORD_MUTED));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(RichText::new(format!("Version {VERSION}")).size(11.0).color(NORD_MUTED));
-                    });
-                });
-            });
         egui::TopBottomPanel::bottom("buttons")
-            .frame(egui::Frame::none().fill(NORD_PANEL).inner_margin(egui::Margin::symmetric(18.0, 12.0)).stroke(egui::Stroke::new(1.0_f32, NORD_LINE)))
+            .frame(egui::Frame::none().fill(PANEL).inner_margin(egui::Margin::symmetric(18.0, 12.0)))
             .show(ctx, |ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
                     match self.page {
                         Page::Welcome => {
-                            if ui.add(primary("Next  ›")).clicked() {
+                            if ui.add(primary("Next")).clicked() {
                                 self.running_programs = running(&["ManageBIM.exe", "Revit.exe", "acad.exe", "Roamer.exe"]);
                                 self.page = Page::Components;
                             }
@@ -671,14 +755,14 @@ impl eframe::App for Wizard {
                             if ui.add_enabled(!blocked, primary(label)).clicked() {
                                 self.page = Page::Installing;
                             }
-                            if ui.add(secondary("‹  Back")).clicked() {
+                            if ui.add(secondary("Back")).clicked() {
                                 self.page = Page::Welcome;
                             }
                             if ui.add(secondary("Cancel")).clicked() {
                                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                             }
                             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                if ui.small_button("⟳ Check again").on_hover_text("Check again which programs are still open").clicked() {
+                                if ui.add(secondary("Check again")).on_hover_text("Check again which programs are still open").clicked() {
                                     self.running_programs = running(&["ManageBIM.exe", "Revit.exe", "acad.exe", "Roamer.exe"]);
                                 }
                             });
@@ -699,8 +783,8 @@ impl eframe::App for Wizard {
                     }
                 });
             });
-        egui::SidePanel::left("steps").exact_width(190.0).resizable(false).frame(egui::Frame::none().fill(NORD_PANEL).inner_margin(egui::Margin::symmetric(18.0, 8.0)).stroke(egui::Stroke::new(1.0_f32, NORD_LINE))).show(ctx, |ui| self.steps(ui));
-        egui::CentralPanel::default().frame(egui::Frame::none().fill(NORD_BG).inner_margin(egui::Margin::symmetric(26.0, 8.0))).show(ctx, |ui| {
+        egui::SidePanel::left("steps").exact_width(196.0).resizable(false).frame(egui::Frame::none().fill(PANEL).inner_margin(egui::Margin::symmetric(12.0, 8.0))).show(ctx, |ui| self.steps(ui));
+        egui::CentralPanel::default().frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::symmetric(24.0, 6.0))).show(ctx, |ui| {
             let c = ui.ctx().clone();
             egui::ScrollArea::vertical().show(ui, |ui| self.page_ui(ui, &c));
         });
@@ -755,13 +839,19 @@ fn main() {
         "ManageBIM Setup",
         options,
         Box::new(|cc| {
+            fonts(&cc.egui_ctx);
             let mut v = egui::Visuals::dark();
-            v.panel_fill = NORD_BG;
-            v.window_fill = NORD_PANEL;
-            v.override_text_color = Some(NORD_TEXT);
-            v.selection.bg_fill = NORD_ACCENT.gamma_multiply(0.5);
-            v.widgets.inactive.weak_bg_fill = Color32::from_rgb(67, 76, 94);
-            v.widgets.hovered.weak_bg_fill = Color32::from_rgb(76, 86, 106);
+            v.panel_fill = BG;
+            v.window_fill = PANEL;
+            v.extreme_bg_color = SHEET;
+            v.override_text_color = Some(TEXT);
+            v.selection.bg_fill = ACCENT.gamma_multiply(0.5);
+            for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+                w.rounding = egui::Rounding::same(2.0);
+            }
+            v.widgets.inactive.weak_bg_fill = Color32::from_rgb(52, 58, 68);
+            v.widgets.inactive.bg_fill = Color32::from_rgb(52, 58, 68);
+            v.widgets.hovered.weak_bg_fill = Color32::from_rgb(66, 73, 86);
             cc.egui_ctx.set_visuals(v);
             Ok(Box::new(wiz))
         }),

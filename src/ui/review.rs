@@ -27,6 +27,7 @@ impl App {
         let mut run: Option<&'static str> = None;
         let mut approve_all = false;
         let mut end = false;
+        let mut minutes = false;
         let levels: Vec<String> = self.scene_grids().levels.iter().map(|(n, _)| n.clone()).collect();
         egui::Window::new(crate::theme::icon_job(P::CHECK_SQUARE, crate::i18n::tr("Assistant review"), 15.0, ctx.style().visuals.strong_text_color()))
             .open(&mut open)
@@ -34,7 +35,7 @@ impl App {
             .resizable(true)
             .collapsible(false)
             .show(ctx, |ui| {
-                ui.label(RichText::new(crate::i18n::tr("Nothing changes until you approve it. The steps come from the rules of the application (below, no AI needed) or from an AI assistant connected through Collaborate › AI connection (its flows: review_level, fix_critical_clashes, model_health_review).")).small().weak());
+                ui.label(RichText::new(crate::i18n::tr("Nothing changes until you approve it. The steps come from the rules of the application (below, no AI needed) or from an AI assistant connected through Collaborate › AI connection (its flows: review_level, fix_critical_clashes, model_health_review, handover_check, meeting_minutes).")).small().weak());
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
                     if ui.button(crate::i18n::tr("Critical clashes")).on_hover_text(crate::i18n::tr("The open critical clashes, the deepest first: mark each one Active with the recommendation of the application")).clicked() {
@@ -48,6 +49,12 @@ impl App {
                             ui.selectable_value(&mut self.review_level, l.clone(), l);
                         }
                     });
+                    if ui.button(crate::i18n::tr("Handover check")).on_hover_text(crate::i18n::tr("Before handing the model over: the open issues, the clashes not resolved or approved, the notes from site not read and the failing checks - each one to confirm")).clicked() {
+                        run = Some("handover");
+                    }
+                    if ui.button(crate::i18n::tr("Meeting minutes…")).on_hover_text(crate::i18n::tr("The minutes of the coordination meeting (Word): the actions by person, the decisions below, what was resolved, the photos from site")).clicked() {
+                        minutes = true;
+                    }
                     if ui.add_enabled(!self.review_level.is_empty(), egui::Button::new(crate::i18n::tr("Review the level"))).on_hover_text(crate::i18n::tr("The critical clashes and the failing checks of the elements on this level")).clicked() {
                         run = Some("level");
                     }
@@ -121,6 +128,9 @@ impl App {
         if let Some(k) = run {
             let level = self.review_level.clone();
             self.review_offline(k, &level);
+        }
+        if minutes {
+            self.request_path(Purpose::ExportMinutes);
         }
         if let Some(i) = show {
             self.review_show(i);

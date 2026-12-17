@@ -36,6 +36,7 @@ mod zones;
 pub use zones::ZONE_PATH;
 mod mcp_tools;
 mod review_actions;
+mod minutes;
 mod workflow_actions;
 mod measure_types;
 mod search_types;
@@ -290,6 +291,7 @@ pub enum Purpose {
     ExportMaterialOne,
     ExportDashboardPdf,
     ExportDashboardDocx,
+    ExportMinutes,
     ImportMaterialX,
     LoadHdri,
     ExportIfcMap,
@@ -517,6 +519,8 @@ pub struct App {
     pub site_notes_done: Vec<String>,
     /// the Site updates window (notes and photos from the web viewer)
     pub site_open: bool,
+    /// the day of the last coordination meeting minutes (YYYY-MM-DD), kept with the project
+    pub last_meeting: String,
     pub shared: crate::shared::SharedState,
     /// new, empty project (New): no start page, with Save available
     pub blank_project: bool,
@@ -1041,6 +1045,7 @@ impl App {
             shared_dir: None,
             site_notes_done: Vec::new(),
             site_open: false,
+            last_meeting: String::new(),
             shared: Default::default(),
             blank_project: false,
             user_grids: Vec::new(),
@@ -1345,8 +1350,17 @@ impl App {
             Ok("grids") => app.show_grids_editor = true,
             Ok("workflow") => app.wf_open = true,
             Ok("site") => app.site_open = true,
+            Ok("review") => app.review_open = true,
+            Ok("dashboard") => app.dash_open = true,
+            Ok("clashmap") => app.show_clash_map = true,
             Ok("models") => app.open_panel(crate::layout::Panel::Project),
-            _ => {}
+            // any panel by its English title, without the icon (Clash Detective, Viewpoints ...)
+            Ok(p) => {
+                if let Some(x) = crate::layout::ALL_PANELS.iter().find(|x| x.title_en().to_lowercase().ends_with(&p.to_lowercase())) {
+                    app.open_panel(*x);
+                }
+            }
+            Err(_) => {}
         }
         app
     }

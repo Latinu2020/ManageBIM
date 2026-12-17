@@ -1204,7 +1204,7 @@ pub fn icon_tint(s: &str, dark: bool) -> Option<Color32> {
     let teal = c(72, 214, 212);
     Some(match s.trim() {
         // files and quick actions
-        "📁" | "📂" | "📄" | "💾" | "⚡" | "✨" => yellow,
+        "📁" | "📂" | "📄" | "📝" | "💾" | "⚡" | "✨" => yellow,
         // import / export, links, navigation and undo / redo
         "📤" | "📥" | "🌐" | "📱" | "🔗" | "☁" | "🗺" | "⬇" | "🔄" | "⟳" | "⟲" | "↶" | "⏩" | "🖱" | "👆" | "✋" | "↕" => blue,
         // delete, stop, warnings
@@ -1368,6 +1368,7 @@ pub fn ph(s: &str) -> &str {
         "🎞" | "🎬" => P::FILM_STRIP,
         "🌐" => P::GLOBE,
         "📱" => P::DEVICE_MOBILE,
+        "📝" => P::NOTE_PENCIL,
         "⧉" => P::COPY,
         "🛤" => P::PATH,
         "⟳" => P::ARROW_CLOCKWISE,

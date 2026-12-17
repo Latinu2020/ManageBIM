@@ -355,6 +355,7 @@ impl App {
                 }
                 Err(e) => self.error(format!("Material table: {e}")),
             },
+            Purpose::ExportMinutes => self.export_minutes(&path),
             Purpose::ExportDashboardPdf | Purpose::ExportDashboardDocx => {
                 // with open clashes: first the image sheets (a few frames), then the file
                 let pdf = matches!(purpose, Purpose::ExportDashboardPdf);
@@ -802,6 +803,7 @@ Purpose::ExportPathTrace => d.set_title("Export path trace").add_filter("PNG ima
                 Purpose::ExportMaterialX => d.set_title("Export MaterialX (OpenPBR Surface)").add_filter("MaterialX", &["mtlx"]).set_file_name("materials.mtlx").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportMaterialOne => d.set_title("Save material as file (MaterialX + textures)").add_filter("MaterialX", &["mtlx"]).set_file_name(format!("{}.mtlx", self.materials.get(self.mats.sel).map(|m| m.name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_")).unwrap_or_else(|| "material".into()))).save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportDashboardPdf => d.set_title("Export dashboard (PDF)").add_filter("PDF", &["pdf"]).set_file_name("dashboard.pdf").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
+                Purpose::ExportMinutes => d.set_title("Meeting minutes (Word)").add_filter("Word document", &["docx"]).set_file_name("meeting-minutes.docx").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportDashboardDocx => d.set_title("Export dashboard (Word)").add_filter("Word document", &["docx"]).set_file_name("dashboard.docx").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ImportMaterialX => d.set_title("Import MaterialX (OpenPBR Surface)").add_filter("MaterialX", &["mtlx", "xml"]).pick_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::LoadHdri => d.set_title("Environment map (.hdr or photo)").add_filter("HDR image", &["hdr"]).add_filter("Photo (equirectangular)", &["png", "jpg", "jpeg"]).pick_file().map(|p| vec![p.to_string_lossy().to_string()]),
@@ -909,6 +911,7 @@ Purpose::ExportPathTrace => d.set_title("Export path trace").add_filter("PNG ima
                 Purpose::ExportMaterialOne => "material.mtlx".into(),
                 Purpose::ExportDashboardPdf => "dashboard.pdf".into(),
                 Purpose::ExportDashboardDocx => "dashboard.docx".into(),
+                Purpose::ExportMinutes => "meeting-minutes.docx".into(),
                 Purpose::ImportMaterialX => "materials.mtlx".into(),
                 Purpose::ExportVpHtml => "viewpoints_report.html".into(),
                 Purpose::ExportVpXlsx => "viewpoints_report.xlsx".into(),

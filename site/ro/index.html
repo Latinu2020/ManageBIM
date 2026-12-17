@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ManageBIM — revizie, coordonare și prezentare BIM federată</title>
+<meta name="description" content="O aplicație BIM nativă și gratuită: deschide împreună IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP și nori de puncte, detectează coliziunile, verifică modelele, produce desene 2D, rapoarte și randări. Windows, Linux, FreeBSD. Licență MIT.">
+<link rel="canonical" href="https://latinu2020.github.io/ManageBIM/ro/">
+<link rel="alternate" hreflang="en" href="https://latinu2020.github.io/ManageBIM/">
+<link rel="alternate" hreflang="ro" href="https://latinu2020.github.io/ManageBIM/ro/">
+<link rel="alternate" hreflang="en" href="https://latinu2020.github.io/ManageBIM/">
+<link rel="alternate" hreflang="ro" href="https://latinu2020.github.io/ManageBIM/ro/">
+<link rel="icon" type="image/png" href="../img/favicon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ManageBIM — revizie, coordonare și prezentare BIM federată">
+<meta property="og:description" content="Toate modelele împreună, coliziunile găsite, desene și prezentări. Gratuit și open source, fără cont.">
+<meta property="og:image" content="https://latinu2020.github.io/ManageBIM/img/og.jpg">
+<meta property="og:url" content="https://latinu2020.github.io/ManageBIM/ro/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#14161f">
+<style>
+:root{
+  --bg:#14161f; --bg2:#1a1d29; --card:#1f2333; --line:#2c3144; --text:#e6e8f0; --muted:#a3a9bd;
+  --accent:#7aa2f7; --accent-ink:#0b1020; --good:#7ee0a0; --radius:14px; --shadow:0 18px 50px rgba(0,0,0,.45);
+}
+@media (prefers-color-scheme: light){
+  :root{ --bg:#f6f7fb; --bg2:#eceff7; --card:#ffffff; --line:#d9deec; --text:#161a2b; --muted:#555d78;
+    --accent:#2354d6; --accent-ink:#ffffff; --good:#17803d; --shadow:0 18px 50px rgba(22,26,43,.14); }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+img{max-width:100%;height:auto;display:block}
+a{color:var(--accent)}
+a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+.skip{position:absolute;left:-999px;top:8px;background:var(--accent);color:var(--accent-ink);padding:8px 14px;border-radius:8px;z-index:20}
+.skip:focus{left:8px}
+
+/* header */
+header.top{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;align-items:center;gap:20px;height:60px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--text);text-decoration:none;font-size:18px}
+.brand img{width:28px;height:28px}
+nav.main{margin-left:auto;display:flex;align-items:center;gap:22px}
+nav.main a{color:var(--muted);text-decoration:none;font-size:15px}
+nav.main a:hover{color:var(--text)}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;border-radius:10px;font-weight:600;text-decoration:none;border:1px solid transparent;font-size:16px}
+.btn.primary{background:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.ghost{border-color:var(--line);color:var(--text);background:transparent}
+.btn.ghost:hover{background:var(--bg2)}
+.btn.small{padding:7px 14px;font-size:14px}
+
+/* hero */
+.hero{padding:72px 0 40px;text-align:center}
+.hero h1{font-size:clamp(34px,5.4vw,60px);line-height:1.08;margin:0 auto 18px;max-width:900px;letter-spacing:-.02em}
+.hero p.lead{max-width:760px;margin:0 auto 28px;color:var(--muted);font-size:clamp(17px,2vw,20px)}
+.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.facts{margin:22px 0 0;color:var(--muted);font-size:14px}
+.facts span+span::before{content:"·";margin:0 10px;color:var(--line)}
+.shot{margin:44px auto 0;border-radius:var(--radius);overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);background:var(--card)}
+.shot img{width:100%}
+
+/* sections */
+section{padding:64px 0}
+section.alt{background:var(--bg2)}
+h2{font-size:clamp(26px,3.4vw,38px);line-height:1.15;margin:0 0 14px;letter-spacing:-.015em}
+.sub{color:var(--muted);max-width:720px;margin:0 0 36px;font-size:18px}
+.center{text-align:center}.center .sub{margin-left:auto;margin-right:auto}
+
+/* strip */
+.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;padding:8px 0 0}
+.strip div{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px}
+.strip b{display:block;font-size:17px;margin-bottom:2px}
+.strip span{color:var(--muted);font-size:14px}
+
+/* feature rows */
+.row{display:grid;grid-template-columns:1fr 1.15fr;gap:48px;align-items:center;padding:36px 0}
+.row.flip{grid-template-columns:1.15fr 1fr}
+.row.flip .text{order:2}
+.row h3{font-size:26px;line-height:1.2;margin:0 0 12px;letter-spacing:-.01em}
+.row p{color:var(--muted);margin:0 0 12px}
+.row ul{margin:0;padding-left:20px;color:var(--muted)}
+.row li{margin:4px 0}
+.frame{border-radius:var(--radius);overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);background:var(--card)}
+.tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:8px}
+
+/* cards */
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
+.card h3{margin:0 0 6px;font-size:18px}
+.card p{margin:0;color:var(--muted);font-size:15px}
+
+/* chips */
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin:0;padding:0;list-style:none}
+.chips li{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:14px}
+.chips li small{color:var(--muted)}
+
+/* add-ins */
+.addins{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.addins .card b{color:var(--good)}
+
+/* download */
+table.dl{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+table.dl th,table.dl td{padding:16px 18px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+table.dl tr:last-child td{border-bottom:0}
+table.dl th{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;background:var(--bg2)}
+table.dl td small{display:block;color:var(--muted)}
+.note{color:var(--muted);font-size:14px;margin-top:16px}
+
+footer{border-top:1px solid var(--line);padding:36px 0 56px;color:var(--muted);font-size:14px}
+footer .links{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:16px}
+footer a{color:var(--muted)}
+footer a:hover{color:var(--text)}
+
+@media (max-width:860px){
+  nav.main a:not(.btn){display:none}
+  .row,.row.flip{grid-template-columns:1fr;gap:22px}
+  .row.flip .text{order:0}
+  .grid,.addins{grid-template-columns:1fr}
+  .strip{grid-template-columns:1fr 1fr}
+  table.dl th:nth-child(3),table.dl td:nth-child(3){display:none}
+  .hero{padding-top:44px}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Sari la conținut</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="../img/icon.png" alt="" width="28" height="28">ManageBIM</a>
+    <nav class="main" aria-label="Meniu">
+      <a href="#features">Funcții</a>
+      <a href="#formats">Formate</a>
+      <a href="#addins">Add-in-uri</a>
+      <a href="../demo.html">Demo</a>
+      <a href="https://github.com/Latinu2020/ManageBIM">GitHub</a>
+      <a href="../" hreflang="en" lang="en">English</a>
+      <a class="btn primary small" href="#download">Descarcă</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div id="top" class="hero">
+  <div class="wrap">
+    <h1>Toate modelele într-un loc. Fiecare coliziune înainte de șantier.</h1>
+    <p class="lead">ManageBIM este o aplicație desktop nativă pentru revizia și coordonarea modelelor federate de clădiri: deschide împreună IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP și nori de puncte, găsește coliziunile, desenează și prezintă — sincronizat cu Revit și Navisworks.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/Latinu2020/ManageBIM/releases/latest">Descarcă ultima versiune</a>
+      <a class="btn ghost" href="../demo.html">Rotește un model în browser</a>
+    </div>
+    <p class="facts"><span>Gratuit și open source (MIT)</span><span>Fără cont, fără abonament</span><span>Windows · Linux · FreeBSD</span></p>
+    <div class="shot"><img src="../img/main-window.webp" width="1656" height="1016" alt="Fereastra principală ManageBIM: două modele IFC federate cu niveluri, arborele de selecție și ViewCube, pe tema întunecată"></div>
+  </div>
+</div>
+
+<section style="padding-top:24px">
+  <div class="wrap">
+    <div class="strip">
+      <div><b>Rapid și ușor</b><span>Rust și OpenGL nativ. Modelele mari se deschid în câteva secunde.</span></div>
+      <div><b>Deschide ce ai</b><span>IFC, RVT, NWD / NWC, DWG, STEP, E57 / LAS și altele.</span></div>
+      <div><b>Fără Navisworks</b><span>NWD și NWC se deschid direct, chiar și un model de 1,3 GB.</span></div>
+      <div><b>Se instalează doar pentru tine</b><span>Fără drepturi de administrator, fără .NET sau Visual C++ de instalat.</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <div class="center">
+      <h2>Revizie, coordonare, desen, prezentare</h2>
+      <p class="sub">Fluxul de lucru din Navisworks, plus desene, standarde deschise și randare, în același program.</p>
+    </div>
+
+    <div class="row">
+      <div class="text">
+        <span class="tag">Revizie</span>
+        <h3>Modele și scanări, una lângă alta</h3>
+        <p>Adună munca tuturor disciplinelor: fișiere IFC, Revit și Navisworks, desene AutoCAD / Plant 3D, STEP, glTF și nori de puncte. Navighezi ca în Navisworks — orbită, mers cu gravitație, viewpoint-uri, trasee.</p>
+        <ul>
+          <li>Arbore de selecție grupat după orice proprietate, Find Items, căutare și seturi inteligente</li>
+          <li>Un model prea mare pentru memorie se deschide simplificat, cu toate numele și proprietățile</li>
+          <li>Verificarea as-built a modelului față de norul de puncte</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="../img/point-cloud.webp" width="1400" height="834" loading="lazy" alt="Nor de puncte lângă model, cu verificarea as-built"></div>
+    </div>
+
+    <div class="row flip">
+      <div class="text">
+        <span class="tag">Coordonare</span>
+        <h3>Detectarea coliziunilor care înțelege proiectul</h3>
+        <p>Teste de intersecție și de distanță, cu severitate, șabloane pe discipline și reguli inteligente: legăturile normale sunt ignorate, disciplina responsabilă e atribuită, coliziunile sunt grupate pe sistem, nivel sau ax.</p>
+        <ul>
+          <li>Clash Map: planul etajului cu fiecare coliziune și o recomandare tehnică</li>
+          <li>Raport Excel cu o imagine pentru fiecare coliziune</li>
+          <li>Issue-uri BCF 2.1 / 3.0 către și din Revit, ACC, Solibri și BIMcollab</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="../img/clash-detective.webp" width="1400" height="859" loading="lazy" alt="Clash Detective cu teste, statusuri și elementele în coliziune cu proprietățile lor"></div>
+    </div>
+
+    <div class="row">
+      <div class="text">
+        <span class="tag">Coordonare</span>
+        <h3>Goluri, înălțime liberă și evacuare</h3>
+        <p>Zone de protecție și goluri automate acolo unde tubulatura, conductele și jgheaburile de cabluri trec prin pereți și plăci — incluse în testele de coliziune și în exportul IFC. Înălțimea liberă și căile de evacuare apar împreună cu coliziunile.</p>
+        <ul>
+          <li>Model Checker cu reguli buildingSMART IDS 1.0 (import și export)</li>
+          <li>Căutare și atribuire de clasificări bSDD</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="../img/coordination-objects.webp" width="1400" height="744" loading="lazy" alt="Obiecte de coordonare: goluri, zone de protecție și volume rezervate"></div>
+    </div>
+
+    <div class="row flip">
+      <div class="text">
+        <span class="tag">Raport</span>
+        <h3>Un dashboard pe care îl citește toată echipa</h3>
+        <p>Sănătatea proiectului, procentul rezolvat, coliziunile critice deschise și lista de priorități. Filtrezi după test, locație, responsabil, model, status sau severitate, dai click pe un indicator pentru detalii și exporți exact acea vedere în PDF sau Word.</p>
+        <ul>
+          <li>Șabloane de raport PDF și Word editabile</li>
+          <li>Compari două revizii după geometrie sau parametru cu parametru</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="../img/dashboard.webp" width="1400" height="859" loading="lazy" alt="Dashboard cu sănătatea proiectului, procentul rezolvat și coliziunile prioritare"></div>
+    </div>
+
+    <div class="row">
+      <div class="text">
+        <span class="tag">Desen</span>
+        <h3>Desene 2D și planșe, direct din model</h3>
+        <p>Alegi o față a cutiei de secțiune și primești o vedere ca în Inventor: conturul secționat, muchiile vizibile și liniile ascunse punctate, cu grosimi tehnice. Planuri complete cu hașuri, etichete, axe și lanțuri de cote.</p>
+        <ul>
+          <li>Planșe PDF de la A3 la A0, la scări standard, cu cartuș editabil</li>
+          <li>DWG / DXF scrise direct în format AutoCAD 2018</li>
+          <li>Multi-view: toate fețele cutiei de secțiune pe o planșă</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="../img/plan-2d-sheet.webp" width="1400" height="998" loading="lazy" alt="Plan 2D pe planșă cu secțiuni hașurate, etichete, axe și lanțuri de cote"></div>
+    </div>
+
+    <div class="row flip">
+      <div class="text">
+        <span class="tag">Prezentare</span>
+        <h3>Randări path-traced cu materiale reale</h3>
+        <p>Path tracing pe GPU cu umbre moi de la soare, lumină de cer și HDRI, lămpi, sticlă și lumină reflectată de mai multe ori, curățată cu Intel Open Image Denoise. 28 de materiale PBR scanate se aplică după tipul IFC.</p>
+        <ul>
+          <li>Imagini, animații MP4 / GIF și videoclipuri 4D cu dată și legendă</li>
+          <li>TimeLiner 4D din CSV, MS Project sau Primavera P6</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="../img/materials-pbr.webp" width="1100" height="670" loading="lazy" alt="Materiale PBR scanate aplicate pe un model"></div>
+    </div>
+
+    <div class="row">
+      <div class="text">
+        <span class="tag">Comparare</span>
+        <h3>Vezi exact ce s-a schimbat</h3>
+        <p>Fiecare suprafață a unei revizii noi e măsurată față de cea anterioară și colorată după abatere — așa că o schimbare nemenționată de nimeni nu rămâne ascunsă.</p>
+      </div>
+      <div class="frame"><img src="../img/compare-heatmap.webp" width="760" height="368" loading="lazy" alt="Compararea reviziilor cu harta abaterilor (animație)"></div>
+    </div>
+
+    <div class="row flip">
+      <div class="text">
+        <span class="tag">Partajare</span>
+        <h3>Un singur fișier pentru oamenii de pe șantier</h3>
+        <p>Exporți modelul ca un singur fișier <code>.html</code> offline, cu arbore, căutare, proprietăți, secțiune și măsurare. Conține issue-urile, viewpoint-urile și coliziunile, merge pe telefon, iar notițele și pozele de pe șantier se întorc singure în ManageBIM printr-un folder comun (<em>Share › Site updates</em>).</p>
+        <ul>
+        <li>O variantă mai ușoară pentru telefon: modelele mari simplificate la 1,5 milioane de triunghiuri</li>
+        <li>Minuta ședinței de coordonare în Word: acțiuni pe persoane, decizii, poze de pe șantier</li>
+        </ul>
+        <p><a class="btn ghost small" href="../demo.html">Deschide modelul demo în browser</a></p>
+      </div>
+      <div class="frame"><img src="../img/web-viewer.webp" width="1400" height="803" loading="lazy" alt="Vizualizatorul web într-un singur fișier"></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap">
+    <div class="center">
+      <h2>Și în plus</h2>
+      <p class="sub">Detalii care contează pe un proiect real.</p>
+    </div>
+    <div class="grid">
+      <div class="card"><h3>Trasee pe scanări</h3><p>Punctele se prind de norul de puncte; lungimi de segmente, direcții și previzualizare în timp real.</p></div>
+      <div class="card"><h3>Undo / Redo</h3><p>Pentru vedere, proprietăți, culori și materiale, și pentru coordonare: statusuri de coliziuni, viewpoint-uri, seturi, niveluri.</p></div>
+      <div class="card"><h3>Paleta de comenzi</h3><p>Apeși Ctrl+K și scrii. Panouri andocabile, aranjamente pe sarcini, cinci teme.</p></div>
+      <div class="card"><h3>Engleză și română</h3><p>Toată interfața în ambele limbi, schimbată fără repornire.</p></div>
+      <div class="card"><h3>Privat din construcție</h3><p>Mod privat fără fișiere recente; un singur cache <code>.bimc</code>, niciun fișier lăsat lângă modelele tale.</p></div>
+      <div class="card"><h3>Accesibil</h3><p>Focus vizibil, animații reduse, densitate compactă sau confortabilă, etichete pentru cititoare de ecran.</p></div>
+    </div>
+    <div class="frame" style="margin-top:36px"><img src="../img/light-theme.webp" width="1400" height="859" loading="lazy" alt="ManageBIM pe tema deschisă"></div>
+  </div>
+</section>
+
+<section id="formats">
+  <div class="wrap">
+    <h2>Standarde deschise, formate deschise</h2>
+    <p class="sub">Fără blocare: ce intră și ce iese e documentat.</p>
+    <ul class="chips">
+      <li>IFC 2x3 / IFC4 <small>intrare · ieșire</small></li>
+      <li>Revit <small>intrare</small></li>
+      <li>Navisworks NWD / NWC <small>intrare</small></li>
+      <li>DWG / DXF <small>intrare · ieșire</small></li>
+      <li>STEP · IGES · BREP <small>intrare</small></li>
+      <li>glTF / GLB <small>intrare · ieșire</small></li>
+      <li>FBX · OBJ · STL · PLY <small>intrare</small></li>
+      <li>CityJSON · 3D Tiles <small>intrare</small></li>
+      <li>USD · 3MF <small>intrare</small></li>
+      <li>E57 · LAS · LAZ · RCS · RCP <small>intrare</small></li>
+      <li>LandXML <small>intrare</small></li>
+      <li>BCF 2.1 / 3.0 <small>intrare · ieșire</small></li>
+      <li>IDS 1.0 <small>intrare · ieșire</small></li>
+      <li>MaterialX / OpenPBR <small>intrare · ieșire</small></li>
+      <li>PDF · Word · Excel · HTML <small>ieșire</small></li>
+      <li>MP4 · GIF · PNG <small>ieșire</small></li>
+    </ul>
+    <p class="note">Fișierele NWF și cele salvate de un Navisworks vechi se deschid printr-un Navisworks instalat. Tabelul complet e în <a href="https://github.com/Latinu2020/ManageBIM#supported-formats">README</a>.</p>
+  </div>
+</section>
+
+<section id="addins" class="alt">
+  <div class="wrap">
+    <h2>Conectat cu Revit, Navisworks și AutoCAD</h2>
+    <p class="sub">Add-in-urile trimit modelele, aduc înapoi issue-urile și sincronizează selecția. Se instalează per utilizator din kitul de instalare, iar fiecare comandă rulează protejat: o eroare neașteptată e notată în jurnal și nu închide niciodată programul gazdă.</p>
+    <div class="addins">
+      <div class="card"><h3>Revit</h3><p><b>2023 – 2026</b><br>Trimite în ManageBIM, issue-uri, obiecte de coordonare, model de referință, Live Link.</p></div>
+      <div class="card"><h3>Navisworks Manage / Simulate</h3><p><b>2022 – 2026</b><br>Trimite modelul sau o selecție, issue-uri, niveluri, traseu, Live Link.</p></div>
+      <div class="card"><h3>AutoCAD / Plant 3D</h3><p><b>2021 și ulterior</b><br>Trimite în ManageBIM cu proprietăți Plant 3D, referințe (xref-uri), niveluri.</p></div>
+    </div>
+    <div class="card" style="margin-top:36px">
+      <span class="tag">Conexiune AI</span>
+      <h3>Lasă un asistent să facă revizia</h3>
+      <p>Un server local Model Context Protocol (Share › AI connection) le permite asistenților precum Claude, VS Code sau modelele Ollama locale să găsească coliziuni, să ruleze verificările și să captureze vederea 3D. E oprit implicit, ascultă doar pe <code>127.0.0.1</code>, cere un token și are un mod doar-citire.</p>
+    </div>
+  </div>
+</section>
+
+<section id="download">
+  <div class="wrap">
+    <h2>Descarcă</h2>
+    <p class="sub">Gratuit. Alegi fișierul pentru sistemul tău din <em>Assets</em>, la ultima versiune.</p>
+    <table class="dl">
+      <thead><tr><th>Platformă</th><th>Fișier</th><th>Ce primești</th></tr></thead>
+      <tbody>
+        <tr><td><b>Windows 10 / 11</b><small>recomandat</small></td><td><code>ManageBIM-Setup-&lt;version&gt;.exe</code></td><td>Kit de instalare cu add-in-urile pentru Revit, Navisworks și AutoCAD / Plant 3D, per utilizator, fără drepturi de administrator.</td></tr>
+        <tr><td><b>Windows portabil</b></td><td><code>…-windows-x64-portable.zip</code></td><td>Doar aplicația: dezarhivezi și rulezi.</td></tr>
+        <tr><td><b>Linux</b> x86-64</td><td><code>…-x86_64.AppImage</code></td><td>Un singur fișier: îl faci executabil și rulezi.</td></tr>
+        <tr><td><b>FreeBSD</b> x86-64</td><td><code>…-freebsd-x86_64.tar.gz</code></td><td>Dezarhivezi și rulezi; are nevoie de <code>mesa-libs</code> și <code>libxkbcommon</code>.</td></tr>
+      </tbody>
+    </table>
+    <p style="margin-top:22px"><a class="btn primary" href="https://github.com/Latinu2020/ManageBIM/releases/latest">Deschide ultima versiune</a></p>
+    <p class="note">Kitul pentru Windows nu e încă semnat digital: dacă apare SmartScreen, alege <em>More info › Run anyway</em>. Nu ai nevoie de Revit, Navisworks sau Plant 3D ca să rulezi ManageBIM; add-in-urile au nevoie doar de programul lor. Primii pași: <em>Help › Demo</em> deschide un proiect exemplu.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="links">
+      <a href="https://github.com/Latinu2020/ManageBIM">GitHub</a>
+      <a href="https://github.com/Latinu2020/ManageBIM/releases">Toate versiunile</a>
+      <a href="https://github.com/Latinu2020/ManageBIM/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/Latinu2020/ManageBIM/blob/main/ROADMAP.md">Roadmap</a>
+      <a href="https://github.com/Latinu2020/ManageBIM/issues">Raportează o problemă</a>
+      <a href="https://github.com/Latinu2020/ManageBIM/blob/main/LICENSE">Licența MIT</a>
+      <a href="https://github.com/Latinu2020/ManageBIM/blob/main/THIRD_PARTY.md">Componente terțe</a>
+    </div>
+    <p>ManageBIM este software liber sub licența MIT. Autodesk, Revit, Navisworks, AutoCAD și Plant 3D sunt mărci înregistrate ale Autodesk, Inc. ManageBIM este un proiect independent, neafiliat și neaprobat de Autodesk. Această pagină nu încarcă scripturi, fonturi sau trackere (demo-ul este vizualizatorul web ManageBIM: un singur fișier, fără trackere).</p>
+  </div>
+</footer>
+</body>
+</html>

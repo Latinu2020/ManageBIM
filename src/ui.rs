@@ -84,7 +84,12 @@ mod ifc_mapping;
 /// A site photo (web viewer notes: a JPEG, base64) at most `max_w` wide and high (a portrait photo from a phone
 /// stays as small as a landscape one); decoded once and kept as a texture.
 /// Hovering shows it larger.
-pub(crate) fn site_photo(ui: &mut egui::Ui, b64: &str, max_w: f32) {
+pub(crate) fn site_photo(ui: &mut egui::Ui, b64: &str, max_w: f32) -> egui::Response {
+    site_photo_in(ui, b64, egui::vec2(max_w, max_w))
+}
+
+/// A site photo fitted in a box (never enlarged), the full size on hover.
+pub(crate) fn site_photo_in(ui: &mut egui::Ui, b64: &str, max: egui::Vec2) -> egui::Response {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     b64.hash(&mut h);
@@ -105,14 +110,12 @@ pub(crate) fn site_photo(ui: &mut egui::Ui, b64: &str, max_w: f32) {
     match tex {
         Some(t) => {
             let size = t.size_vec2();
-            let fit = |w: f32| size * (w / size.max_elem().max(1.0)).min(1.0);
-            ui.add(egui::Image::new((t.id(), fit(max_w))).rounding(4.0)).on_hover_ui(|ui| {
-                ui.add(egui::Image::new((t.id(), fit(720.0))));
-            });
+            let fit = |m: egui::Vec2| size * (m.x / size.x.max(1.0)).min(m.y / size.y.max(1.0)).min(1.0);
+            ui.add(egui::Image::new((t.id(), fit(max))).rounding(4.0)).on_hover_ui(|ui| {
+                ui.add(egui::Image::new((t.id(), fit(egui::vec2(720.0, 720.0)))));
+            })
         }
-        None => {
-            ui.label(crate::theme::icon_job(egui_phosphor::regular::CAMERA, "photo (cannot be read)", 12.5, ui.visuals().weak_text_color()));
-        }
+        None => ui.label(crate::theme::icon_job(egui_phosphor::regular::CAMERA, "photo (cannot be read)", 12.5, ui.visuals().weak_text_color())),
     }
 }
 pub use prop_editor::PropEditor;
@@ -1808,6 +1811,7 @@ impl App {
                 Purpose::ExportMaterialOne => "Save material as file",
                 Purpose::ExportDashboardPdf => "Export dashboard (PDF)",
                 Purpose::ExportDashboardDocx => "Export dashboard (Word)",
+                Purpose::ExportMinutes => "Meeting minutes (Word)",
                 Purpose::ImportMaterialX => "Import MaterialX",
                 Purpose::LoadHdri => "Environment map",
                 Purpose::ExportIfcMap => "Export IFC mapping",
@@ -3195,6 +3199,8 @@ fn commands() -> Vec<Cmd> {
         c!("Workflow", "Analyze", "🕸", "flux noduri workflow grasshopper scripturi", |a| a.wf_open = true),
         c!("Assistant review", "Analyze", "🧭", "review asistent propuneri aprobare", |a| a.review_open = true),
         c!("Import site notes…", "Export", "📥", "note teren web viewer import", |a| a.request_path(Purpose::ImportSiteNotes)),
+        c!("Meeting minutes…", "Share", "📝", "minuta sedinta coordonare actiuni word", |a| a.request_path(Purpose::ExportMinutes)),
+        c!("Handover check", "Analyze", "✅", "predare verificare finala handover", |a| a.review_offline("handover", "")),
         c!("Site updates", "Share", "📥", "santier note poze foto site actualizari", |a| a.site_open = true),
         c!("Model health (Excel)…", "Export", "🩺", "sanatate model raport excel", |a| a.request_path(Purpose::ExportHealthXlsx)),
         c!("Issues to BCF…", "Export", "📤", "bcf issue", |a| a.request_path(Purpose::ExportBcf)),

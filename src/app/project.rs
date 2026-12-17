@@ -845,6 +845,7 @@ impl App {
             show_levels: self.level.show_lines,
             shared_dir: self.shared_dir.clone(),
             site_notes_done: self.site_notes_done.clone(),
+            last_meeting: self.last_meeting.clone(),
             user_grids: self.user_grids.clone(),
             use_user_grids: self.use_user_grids,
             grid_bubble: self.grid_bubble,
@@ -1036,6 +1037,7 @@ impl App {
         self.level.show_lines = pf.show_levels;
         self.shared_dir = pf.shared_dir;
         self.site_notes_done = pf.site_notes_done;
+        self.last_meeting = pf.last_meeting;
         self.user_grids = pf.user_grids;
         self.use_user_grids = pf.use_user_grids;
         self.grid_bubble = pf.grid_bubble;

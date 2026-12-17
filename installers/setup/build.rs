@@ -34,6 +34,10 @@ fn whats_new(log: &str, version: &str, n: usize) -> Vec<String> {
             continue;
         }
         let Some(item) = line.strip_prefix("- ").filter(|_| inside) else { continue };
+        // "**Web viewer**: ..." names only the part of the application: a title that short says nothing by itself
+        if item.strip_prefix("**").and_then(|r| r.split_once("**")).is_some_and(|(b, rest)| rest.starts_with(':') && b.split_whitespace().count() < 3) {
+            continue;
+        }
         let text = match item.strip_prefix("**").and_then(|r| r.split_once("**")) {
             Some((bold, _)) => bold.trim_end_matches([':', ' ']).to_string(),
             None => item.split(". ").next().unwrap_or(item).to_string(),

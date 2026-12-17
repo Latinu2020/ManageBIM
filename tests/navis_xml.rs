@@ -1048,3 +1048,65 @@ fn site_notes_round_trip_from_the_exported_web_viewer() {
     assert!(v.comments.iter().any(|c| c.text == "see the crack" && c.photo == b64), "the issue photo arrives: {:?}", v.comments.iter().map(|c| &c.text).collect::<Vec<_>>());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The minutes of a meeting and the handover check, on the same project: an open issue, an open clash assigned to
+/// MEP, one nobody took, and one resolved.
+#[test]
+fn meeting_minutes_and_handover_check() {
+    let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("MANAGEBIM_NO_OPEN", "1");
+    let mut a = app();
+    a.save_viewpoint();
+    a.viewpoints[0].issue.assigned = "Ana".into();
+    let mut t = ClashTest::new("MEP vs Structure".into());
+    let r = |name: &str, who: &str, status: bimrust::clash::ClashStatus, at: &str| ClashResult {
+        photos: Vec::new(),
+        name: name.into(),
+        a: bimrust::model::ElemId { m: 0, e: 0 },
+        b: bimrust::model::ElemId { m: 1, e: 0 },
+        ga: String::new(),
+        gb: String::new(),
+        point: [0.0; 3],
+        dist: -0.05,
+        status,
+        assigned: who.into(),
+        comment: String::new(),
+        found: String::new(),
+        group: String::new(),
+        approved_by: String::new(),
+        approved_at: String::new(),
+        resolved_by: String::new(),
+        resolved_at: at.into(),
+        b_is_scan: false,
+        view: None,
+        zone: None,
+    };
+    use bimrust::clash::ClashStatus as S;
+    t.results.push(r("Clash 1", "MEP", S::Active, ""));
+    t.results.push(r("Clash 2", "", S::New, ""));
+    t.results.push(r("Clash 3", "MEP", S::Resolved, "2026-12-17 09:00"));
+    a.clash.tests.push(t);
+    let m = a.meeting_minutes();
+    assert_eq!(m.actions.len(), 3, "the issue and the two open clashes: {:?}", m.actions);
+    let people = bimrust::minutes::by_person(&m.actions);
+    assert_eq!(people.iter().map(|(w, l)| (w.as_str(), l.len())).collect::<Vec<_>>(), [("MEP", 1), ("Ana", 1), ("", 1)], "the critical clash first, nobody last");
+    assert_eq!(m.resolved.len(), 1, "the first minutes take everything resolved");
+    let dir = std::env::temp_dir().join(format!("mb_minutes_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("minutes.docx");
+    a.export_minutes(&file.to_string_lossy());
+    assert!(std::fs::read(&file).unwrap().starts_with(b"PK"));
+    if let Ok(out) = std::env::var("MB_MINUTES_OUT") {
+        std::fs::copy(&file, out).unwrap();
+    }
+    assert_eq!(a.last_meeting.len(), 10, "today is remembered as the last meeting");
+    // the next minutes: only what is resolved from today on
+    a.last_meeting = "2026-12-18".into();
+    assert!(a.meeting_minutes().resolved.is_empty());
+    // the handover check: the issue and the clash test are open
+    a.review_offline("handover", "");
+    let titles: Vec<String> = a.review.steps.iter().map(|s| s.title.clone()).collect();
+    assert!(titles.iter().any(|t| t.starts_with("Issue still open")), "{titles:?}");
+    assert!(titles.iter().any(|t| t.contains("2 clashes not resolved or approved")), "{titles:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

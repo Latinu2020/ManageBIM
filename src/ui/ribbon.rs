@@ -1444,6 +1444,10 @@ impl App {
         });
         rgroup(ui, "Viewpoints & Issues", |ui| {
             self.panel_btn(ui, Panel::Viewpoints, "📋", "Issues", "Viewpoints, markups, status, comments");
+            let since = if self.last_meeting.is_empty() { String::new() } else { format!("\nSince the last minutes ({}): what was resolved and decided.", self.last_meeting) };
+            if rbtn(ui, "📝", "Minutes", &format!("Minutes of the coordination meeting (Word): the open issues and clashes by who acts on them, the decisions of the guided review, what was resolved, and the notes and photos from site.{since}"), false, true).clicked() {
+                self.request_path(Purpose::ExportMinutes);
+            }
             let can = !self.viewpoints.is_empty();
             if rbtn(ui, "📄", "HTML", "Report of all viewpoints with snapshots and markups (HTML)", false, can).clicked() {
                 self.request_path(Purpose::ExportVpHtml);

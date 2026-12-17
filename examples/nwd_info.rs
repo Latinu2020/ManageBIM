@@ -69,6 +69,24 @@ fn main() {
             built.tri_total()
         );
         report("after build_model");
+        // where the memory of the finished model is, by part (the vectors' capacity, not counting shared texts)
+        let gb = |b: usize| b as f64 / 1e9;
+        let props: usize = built.elements.iter().map(|e| e.props.capacity() * std::mem::size_of::<bimrust::model::Prop>()).sum();
+        let names: usize = built.elements.iter().map(|e| e.name.capacity() + e.ifc_type.capacity() + e.guid.capacity() + e.storey.capacity()).sum();
+        println!(
+            "[parts] properties {:.2} GB ({} props), element texts {:.2} GB, elements {:.2} GB, positions {:.2} GB, colours {:.2} GB",
+            gb(props),
+            built.elements.iter().map(|e| e.props.len()).sum::<usize>(),
+            gb(names),
+            gb(built.elements.capacity() * std::mem::size_of::<bimrust::model::Element>()),
+            gb(built.pos.capacity() * 12),
+            gb(built.tri_color.capacity() * 4)
+        );
+        let mut built = built;
+        for e in &mut built.elements {
+            e.props = Vec::new();
+        }
+        report("after dropping every property (what keeping them on disk would save)");
         drop(built);
         report("after dropping the model");
         return;

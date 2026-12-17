@@ -371,7 +371,7 @@ get_properties / select_elements -> set_visibility or set_property; capture_view
 Clash tests: list_clash_tests, run_clash_test, get_clash_results, focus_clash + capture_view, update_clash_results, export_clash_bcf. \
 Quality: run_check runs the quick checks and the IDS rules; get_performance reports what the last frame drew; get_log returns recent messages and errors. \
 run_script executes a Rhai script of the app's Script console for bulk work. \
-Guided review (the prompts review_level, fix_critical_clashes, model_health_review): never change the model directly - \
+Guided review (the prompts review_level, fix_critical_clashes, model_health_review, handover_check, meeting_minutes): never change the model directly - \
 propose every change with propose_step and wait with get_step_status until the user approves it in ManageBIM; \
 while a review runs, the tools that change something are refused when called directly. get_model_health gives the health score of every model; \
 create_issue makes an issue (viewpoint) on elements for the person who has to fix them.";

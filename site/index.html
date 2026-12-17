@@ -6,6 +6,10 @@
 <title>ManageBIM — federated BIM review, coordination and presentation</title>
 <meta name="description" content="A free, native BIM application: open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP and point clouds together, run clash detection and model checks, produce 2D drawings, reports and renders. Windows, Linux, FreeBSD. MIT licence.">
 <link rel="canonical" href="https://latinu2020.github.io/ManageBIM/">
+<link rel="alternate" hreflang="en" href="https://latinu2020.github.io/ManageBIM/">
+<link rel="alternate" hreflang="ro" href="https://latinu2020.github.io/ManageBIM/ro/">
+<link rel="alternate" hreflang="en" href="https://latinu2020.github.io/ManageBIM/">
+<link rel="alternate" hreflang="ro" href="https://latinu2020.github.io/ManageBIM/ro/">
 <link rel="icon" type="image/png" href="img/favicon.png">
 <meta property="og:type" content="website">
 <meta property="og:title" content="ManageBIM — federated BIM review, coordination and presentation">
@@ -132,7 +136,9 @@ footer a:hover{color:var(--text)}
       <a href="#features">Features</a>
       <a href="#formats">Formats</a>
       <a href="#addins">Add-ins</a>
+      <a href="demo.html">Live demo</a>
       <a href="https://github.com/Latinu2020/ManageBIM">GitHub</a>
+      <a href="ro/" hreflang="ro" lang="ro">Română</a>
       <a class="btn primary small" href="#download">Download</a>
     </nav>
   </div>
@@ -145,7 +151,7 @@ footer a:hover{color:var(--text)}
     <p class="lead">ManageBIM is a native desktop application for reviewing and coordinating federated building models: open IFC, Revit, Navisworks, AutoCAD / Plant 3D, STEP and point clouds together, find the clashes, draw and present — and stay in sync with Revit and Navisworks.</p>
     <div class="cta">
       <a class="btn primary" href="https://github.com/Latinu2020/ManageBIM/releases/latest">Download the latest release</a>
-      <a class="btn ghost" href="https://github.com/Latinu2020/ManageBIM">View on GitHub</a>
+      <a class="btn ghost" href="demo.html">Turn a model in your browser</a>
     </div>
     <p class="facts"><span>Free and open source (MIT)</span><span>No account, no subscription</span><span>Windows · Linux · FreeBSD</span></p>
     <div class="shot"><img src="img/main-window.webp" width="1656" height="1016" alt="ManageBIM main window: two federated IFC models with levels, the selection tree and the ViewCube on the dark theme"></div>
@@ -195,7 +201,7 @@ footer a:hover{color:var(--text)}
           <li>BCF 2.1 / 3.0 issues to and from Revit, ACC, Solibri and BIMcollab</li>
         </ul>
       </div>
-      <div class="frame"><img src="img/clash-detective.webp" width="1400" height="833" loading="lazy" alt="Clash Detective with tests, statuses and the clashing elements with their properties"></div>
+      <div class="frame"><img src="img/clash-detective.webp" width="1400" height="859" loading="lazy" alt="Clash Detective with tests, statuses and the clashing elements with their properties"></div>
     </div>
 
     <div class="row">
@@ -221,7 +227,7 @@ footer a:hover{color:var(--text)}
           <li>Compare two revisions by geometry or parameter by parameter</li>
         </ul>
       </div>
-      <div class="frame"><img src="img/dashboard.webp" width="1400" height="806" loading="lazy" alt="Dashboard with project health, resolved percentage and priority clashes"></div>
+      <div class="frame"><img src="img/dashboard.webp" width="1400" height="859" loading="lazy" alt="Dashboard with project health, resolved percentage and priority clashes"></div>
     </div>
 
     <div class="row">
@@ -264,7 +270,12 @@ footer a:hover{color:var(--text)}
       <div class="text">
         <span class="tag">Share</span>
         <h3>A single file for the people on site</h3>
-        <p>Export the model as one offline <code>.html</code> file with tree, search, properties, section and measurement. It carries the issues and viewpoints, works on a phone, and the notes written on site come back into ManageBIM.</p>
+        <p>Export the model as one offline <code>.html</code> file with tree, search, properties, section and measurement. It carries the issues, viewpoints and clashes, works on a phone, and the notes and photos written on site come back into ManageBIM by themselves through a shared folder (<em>Share › Site updates</em>).</p>
+        <ul>
+        <li>A lighter version for phones: large models simplified to 1.5 million triangles</li>
+        <li>Coordination meeting minutes in Word: actions by person, decisions, photos from site</li>
+        </ul>
+        <p><a class="btn ghost small" href="demo.html">Open the demo model in your browser</a></p>
       </div>
       <div class="frame"><img src="img/web-viewer.webp" width="1400" height="803" loading="lazy" alt="The single-file web viewer"></div>
     </div>
@@ -279,7 +290,7 @@ footer a:hover{color:var(--text)}
     </div>
     <div class="grid">
       <div class="card"><h3>Walk paths on scans</h3><p>Points snap onto the point cloud; segment lengths, directions and a live preview.</p></div>
-      <div class="card"><h3>Undo / Redo</h3><p>For the view and for model changes: properties, colours and materials.</p></div>
+      <div class="card"><h3>Undo / Redo</h3><p>For the view, the properties, colours and materials, and the coordination work: clash statuses, viewpoints, sets, levels.</p></div>
       <div class="card"><h3>Command palette</h3><p>Press Ctrl+K and type. Dockable panels, task layouts, five themes.</p></div>
       <div class="card"><h3>English and Romanian</h3><p>The whole interface in both languages, switched without restarting.</p></div>
       <div class="card"><h3>Private by design</h3><p>Private mode without recent files; one <code>.bimc</code> cache, no files left next to your models.</p></div>
@@ -362,7 +373,7 @@ footer a:hover{color:var(--text)}
       <a href="https://github.com/Latinu2020/ManageBIM/blob/main/LICENSE">MIT licence</a>
       <a href="https://github.com/Latinu2020/ManageBIM/blob/main/THIRD_PARTY.md">Third-party components</a>
     </div>
-    <p>ManageBIM is free software under the MIT licence. Autodesk, Revit, Navisworks, AutoCAD and Plant 3D are trademarks of Autodesk, Inc. ManageBIM is an independent project and is not affiliated with or endorsed by Autodesk. This page loads no scripts, fonts or trackers.</p>
+    <p>ManageBIM is free software under the MIT licence. Autodesk, Revit, Navisworks, AutoCAD and Plant 3D are trademarks of Autodesk, Inc. ManageBIM is an independent project and is not affiliated with or endorsed by Autodesk. This page loads no scripts, fonts or trackers (the live demo is the ManageBIM web viewer: one file, no trackers).</p>
   </div>
 </footer>
 </body>

@@ -233,52 +233,115 @@ fn field_of(n: &Node) -> Result<Field, String> {
     Ok(Field { name: n.name.clone(), kind, lo, hi })
 }
 
-/// Decodes `count` values from a byte stream (bits in little-endian order), keeping one value out of `stride`
-/// (values 0, stride, 2 * stride ...): a large scan is thinned while it is read, not after.
-fn decode(kind: Kind, bytes: &[u8], count: usize, stride: usize) -> Vec<f64> {
-    let stride = stride.max(1);
-    // `count` (recordCount) comes from the file: a damaged value must not allocate terabytes
-    let count = match kind {
-        Kind::F32 => count.min(bytes.len() / 4),
-        Kind::F64 => count.min(bytes.len() / 8),
-        Kind::Int { bits: 0, .. } => count.min(point_budget()),
-        Kind::Int { bits, .. } => count.min(bytes.len().saturating_mul(8) / bits as usize),
-    };
-    match kind {
-        Kind::F32 => bytes.as_chunks::<4>().0.iter().take(count).step_by(stride).map(|c| f32::from_le_bytes(*c) as f64).collect(),
-        Kind::F64 => bytes.as_chunks::<8>().0.iter().take(count).step_by(stride).map(|c| f64::from_le_bytes(*c)).collect(),
-        Kind::Int { min, bits, scale, offset } => {
-            let conv = |raw: u64| (raw as i128 + min as i128) as f64 * scale + offset;
-            if bits == 0 {
-                return vec![conv(0); count.div_ceil(stride)];
-            }
-            if bits == 8 {
-                return bytes.iter().take(count).step_by(stride).map(|&b| conv(b as u64)).collect();
-            }
-            let mut out = Vec::with_capacity(count.div_ceil(stride));
-            let mask: u128 = if bits >= 64 { u64::MAX as u128 } else { (1u128 << bits) - 1 };
-            let mut acc: u128 = 0;
-            let mut have = 0u32;
-            let mut it = bytes.iter();
-            for k in 0..count {
-                while have < bits {
-                    let Some(&b) = it.next() else { return out };
-                    acc |= (b as u128) << have;
-                    have += 8;
+/// Decodes the values of one field as its bytes arrive (packet after packet), keeping one value out of `stride`
+/// (values 0, stride, 2 * stride ...): a large scan is thinned while it is read, and its raw bytes are never all in
+/// memory at once.
+struct Decoder {
+    kind: Kind,
+    /// values still to read (`recordCount`, from the file)
+    left: usize,
+    stride: usize,
+    /// index of the next value
+    k: usize,
+    /// bits not used yet (integer fields), or the bytes of a float cut by the end of a packet
+    acc: u128,
+    have: u32,
+    part: Vec<u8>,
+    out: Vec<f64>,
+}
+
+impl Decoder {
+    fn new(kind: Kind, count: usize, stride: usize) -> Self {
+        let stride = stride.max(1);
+        // `count` comes from the file: a damaged value must not reserve terabytes
+        let cap = count.div_ceil(stride).min(point_budget() + 1);
+        Decoder { kind, left: count, stride, k: 0, acc: 0, have: 0, part: Vec::new(), out: Vec::with_capacity(cap) }
+    }
+
+    fn feed(&mut self, mut bytes: &[u8]) {
+        match self.kind {
+            Kind::F32 | Kind::F64 => {
+                let w = if matches!(self.kind, Kind::F32) { 4 } else { 8 };
+                if !self.part.is_empty() {
+                    let need = (w - self.part.len()).min(bytes.len());
+                    self.part.extend_from_slice(&bytes[..need]);
+                    bytes = &bytes[need..];
+                    if self.part.len() < w {
+                        return;
+                    }
+                    let v = std::mem::take(&mut self.part);
+                    self.push_float(&v);
                 }
-                if k % stride == 0 {
-                    out.push(conv((acc & mask) as u64));
+                let mut chunks = bytes.chunks_exact(w);
+                for c in &mut chunks {
+                    if self.left == 0 {
+                        return;
+                    }
+                    self.push_float(c);
                 }
-                acc >>= bits;
-                have -= bits;
+                self.part.extend_from_slice(chunks.remainder());
             }
-            out
+            Kind::Int { min, bits, scale, offset } => {
+                if bits == 0 {
+                    return;
+                }
+                let conv = |raw: u64| (raw as i128 + min as i128) as f64 * scale + offset;
+                let mask: u128 = if bits >= 64 { u64::MAX as u128 } else { (1u128 << bits) - 1 };
+                let mut it = bytes.iter();
+                while self.left > 0 {
+                    while self.have < bits {
+                        let Some(&b) = it.next() else { return };
+                        self.acc |= (b as u128) << self.have;
+                        self.have += 8;
+                    }
+                    if self.k.is_multiple_of(self.stride) {
+                        self.out.push(conv((self.acc & mask) as u64));
+                    }
+                    self.acc >>= bits;
+                    self.have -= bits;
+                    self.k += 1;
+                    self.left -= 1;
+                }
+            }
         }
+    }
+
+    fn push_float(&mut self, c: &[u8]) {
+        if self.left == 0 {
+            return;
+        }
+        if self.k.is_multiple_of(self.stride) {
+            self.out.push(match c.len() {
+                4 => f32::from_le_bytes([c[0], c[1], c[2], c[3]]) as f64,
+                _ => f64::from_le_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]),
+            });
+        }
+        self.k += 1;
+        self.left -= 1;
+    }
+
+    fn finish(mut self) -> Vec<f64> {
+        if let Kind::Int { min, bits: 0, scale, offset } = self.kind {
+            // a field with one possible value has no bytes: every value is the minimum
+            let n = self.left.min(point_budget()).div_ceil(self.stride);
+            self.out = vec![min as f64 * scale + offset; n];
+        }
+        self.out
     }
 }
 
-/// Reads a CompressedVector: the byte streams of each field, concatenated over all packets.
-fn read_streams(f: &File, file_offset: u64, nfields: usize) -> Result<Vec<Vec<u8>>, String> {
+/// Decodes `count` values from a whole byte stream (see `Decoder`).
+#[cfg(test)]
+fn decode(kind: Kind, bytes: &[u8], count: usize, stride: usize) -> Vec<f64> {
+    let mut d = Decoder::new(kind, count, stride);
+    d.feed(bytes);
+    d.finish()
+}
+
+/// Reads a CompressedVector packet after packet, handing the bytes of field `k` to `decoders[k]` (None = a field
+/// that is not needed, skipped).
+fn read_streams(f: &File, file_offset: u64, decoders: &mut [Option<Decoder>]) -> Result<(), String> {
+    let nfields = decoders.len();
     let h = f.read(file_offset, 32)?;
     if h[0] != 1 {
         return Err("E57: compressed vector section expected".into());
@@ -286,7 +349,6 @@ fn read_streams(f: &File, file_offset: u64, nfields: usize) -> Result<Vec<Vec<u8
     let section_len = u64le(&h, 8);
     let data_phys = u64le(&h, 16);
     let section_end = f.logical(file_offset) + section_len;
-    let mut streams = vec![Vec::new(); nfields];
     let mut pos = if data_phys == 0 { f.advance(file_offset, 32) } else { data_phys };
     while f.logical(pos) + 4 <= section_end {
         let ph = f.read(pos, 4)?;
@@ -309,10 +371,12 @@ fn read_streams(f: &File, file_offset: u64, nfields: usize) -> Result<Vec<Vec<u8
                 return Err("E57: data packet is truncated".into());
             }
             let mut o = 6 + 2 * n;
-            for (k, s) in streams.iter_mut().enumerate() {
+            for (k, d) in decoders.iter_mut().enumerate() {
                 let len = u16le(&p, 6 + 2 * k) as usize;
                 let part = p.get(o..o + len).ok_or("E57: data packet is truncated")?;
-                s.extend_from_slice(part);
+                if let Some(d) = d {
+                    d.feed(part);
+                }
                 o += len;
             }
         } else if ptype > 2 {
@@ -320,7 +384,7 @@ fn read_streams(f: &File, file_offset: u64, nfields: usize) -> Result<Vec<Vec<u8
         }
         pos = f.advance(pos, plen);
     }
-    Ok(streams)
+    Ok(())
 }
 
 fn pose_of(n: &Node) -> (DQuat, DVec3) {
@@ -406,11 +470,19 @@ fn parse_source(src: Box<dyn Source>, progress: &dyn Fn(f32, &str)) -> Result<(R
         let off = pts.attr_num("fileOffset").unwrap_or(0.0) as u64;
         let proto = pts.kid("prototype").ok_or("E57: scan without a point prototype")?;
         let fields: Vec<Field> = proto.kids.iter().map(field_of).collect::<Result<_, _>>()?;
-        let streams = read_streams(&f, off, fields.len())?;
-        let get = |n: &str| fields.iter().position(|x| x.name == n).map(|i| decode(fields[i].kind, &streams[i], count, stride));
-        let (xs, ys, zs) = match (get("cartesianX"), get("cartesianY"), get("cartesianZ")) {
+        // only the fields used below are decoded; the others (row / column index, time ...) are skipped
+        const USED: [&str; 11] = ["cartesianX", "cartesianY", "cartesianZ", "sphericalRange", "sphericalAzimuth", "sphericalElevation", "cartesianInvalidState", "sphericalInvalidState", "colorRed", "colorGreen", "colorBlue"];
+        let mut decoders: Vec<Option<Decoder>> = fields.iter().map(|x| (USED.contains(&&*x.name) || &*x.name == "intensity").then(|| Decoder::new(x.kind, count, stride))).collect();
+        read_streams(&f, off, &mut decoders)?;
+        let mut values: Vec<Option<Vec<f64>>> = decoders.into_iter().map(|d| d.map(Decoder::finish)).collect();
+        let mut take = |n: &str| fields.iter().position(|x| &*x.name == n).and_then(|i| values[i].take());
+        let (cx, cy, cz) = (take("cartesianX"), take("cartesianY"), take("cartesianZ"));
+        let (sr, sa, se) = (take("sphericalRange"), take("sphericalAzimuth"), take("sphericalElevation"));
+        let invalid = take("cartesianInvalidState").or_else(|| take("sphericalInvalidState"));
+        let (rv, gv, bv, iv) = (take("colorRed"), take("colorGreen"), take("colorBlue"), take("intensity"));
+        let (xs, ys, zs) = match (cx, cy, cz) {
             (Some(x), Some(y), Some(z)) => (x, y, z),
-            _ => match (get("sphericalRange"), get("sphericalAzimuth"), get("sphericalElevation")) {
+            _ => match (sr, sa, se) {
                 (Some(r), Some(a), Some(e)) => {
                     let n = r.len().min(a.len()).min(e.len());
                     let mut x = Vec::with_capacity(n);
@@ -429,17 +501,16 @@ fn parse_source(src: Box<dyn Source>, progress: &dyn Fn(f32, &str)) -> Result<(R
                 }
             },
         };
-        let invalid = get("cartesianInvalidState").or_else(|| get("sphericalInvalidState"));
-        let norm = |field: &str, limits: Option<(f64, f64)>| -> Option<Vec<u8>> {
-            let i = fields.iter().position(|x| x.name == field)?;
-            let v = decode(fields[i].kind, &streams[i], count, stride);
+        let norm = |field: &str, v: Option<Vec<f64>>, limits: Option<(f64, f64)>| -> Option<Vec<u8>> {
+            let v = v?;
+            let i = fields.iter().position(|x| &*x.name == field)?;
             let (lo, hi) = limits.or_else(|| (fields[i].hi > fields[i].lo).then_some((fields[i].lo, fields[i].hi))).unwrap_or((0.0, 255.0));
             Some(v.iter().map(|x| ((x - lo) / (hi - lo) * 255.0).clamp(0.0, 255.0) as u8).collect())
         };
-        let r = norm("colorRed", limit(s, "colorLimits", "colorRedMinimum", "colorRedMaximum"));
-        let g = norm("colorGreen", limit(s, "colorLimits", "colorGreenMinimum", "colorGreenMaximum"));
-        let b = norm("colorBlue", limit(s, "colorLimits", "colorBlueMinimum", "colorBlueMaximum"));
-        let inten = norm("intensity", limit(s, "intensityLimits", "intensityMinimum", "intensityMaximum"));
+        let r = norm("colorRed", rv, limit(s, "colorLimits", "colorRedMinimum", "colorRedMaximum"));
+        let g = norm("colorGreen", gv, limit(s, "colorLimits", "colorGreenMinimum", "colorGreenMaximum"));
+        let b = norm("colorBlue", bv, limit(s, "colorLimits", "colorBlueMinimum", "colorBlueMaximum"));
+        let inten = norm("intensity", iv, limit(s, "intensityLimits", "intensityMinimum", "intensityMaximum"));
         let (rot, tr) = pose_of(s);
         if !base_set {
             cloud.base = tr;
@@ -608,6 +679,16 @@ mod tests {
         assert_eq!(decode(Kind::Int { min: 7, bits: 0, scale: 1.0, offset: 0.0 }, &[], 10, 4), vec![7.0; 3]);
         let s = decode(Kind::Int { min: -5, bits: 4, scale: 0.5, offset: 1.0 }, &[0x21], 2, 1);
         assert_eq!(s, vec![(1.0 - 5.0) * 0.5 + 1.0, (2.0 - 5.0) * 0.5 + 1.0]);
+        // the packets cut the stream anywhere (inside a value too): the same values as the whole stream
+        for cut in [1, 3, 7] {
+            let mut d = Decoder::new(k, vals.len(), 3);
+            bytes.chunks(cut).for_each(|c| d.feed(c));
+            assert_eq!(d.finish(), full.iter().step_by(3).copied().collect::<Vec<_>>(), "integers cut every {cut} bytes");
+            let f64s: Vec<u8> = full.iter().flat_map(|v| v.to_le_bytes()).collect();
+            let mut d = Decoder::new(Kind::F64, full.len(), 2);
+            f64s.chunks(cut).for_each(|c| d.feed(c));
+            assert_eq!(d.finish(), full.iter().step_by(2).copied().collect::<Vec<_>>(), "doubles cut every {cut} bytes");
+        }
     }
 
     #[test]

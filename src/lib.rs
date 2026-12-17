@@ -49,6 +49,7 @@ pub mod smart_sets;
 pub mod mcp;
 pub mod pdf;
 pub mod markup;
+pub mod minutes;
 pub mod gltf_export;
 pub mod gltf_load;
 pub mod gltf_meta;

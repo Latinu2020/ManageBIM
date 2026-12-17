@@ -228,6 +228,18 @@ pub const FLOWS: &[Flow] = &[
         description: "Read the model health score, find what costs the most points, and propose fixes or issues for the authors - each one for approval.",
         args: &[("model", "A model name (empty = all models)", false)],
     },
+    Flow {
+        name: "handover_check",
+        title: "Handover check",
+        description: "Before the model is handed over: what is still open (issues, clashes, failing checks, notes from site) - each one confirmed as an exception or fixed.",
+        args: &[],
+    },
+    Flow {
+        name: "meeting_minutes",
+        title: "Coordination meeting minutes",
+        description: "Prepare the coordination meeting: the open issues and clashes by who acts on them, what changed since the last meeting, and propose who takes what is not assigned.",
+        args: &[],
+    },
 ];
 
 const RULES: &str = "Rules of a guided review in ManageBIM:\n\
@@ -258,6 +270,8 @@ pub fn prompt_text(name: &str, args: &Value) -> Result<String, String> {
             let which = if model.is_empty() { "every model".to_string() } else { format!("the model \"{model}\"") };
             format!("Read the model health of {which} in ManageBIM (get_model_health). Take the checks that cost the most points, look at their failing elements (run_check, get_properties) and propose the fix as a step: set_property when the value is certain, otherwise create_issue for the author with the elements.")
         }
+        "handover_check" => "Check whether the models open in ManageBIM can be handed over. List what is still open: issues not Closed (the viewpoints), clashes not Resolved or Approved (get_clash_results), failing model health checks (get_model_health). For each one propose a step: create_issue for the author when it must be fixed, update_clash_results with status approved and a comment when it is an accepted exception. End with a clear verdict: ready, or what blocks the handover.".to_string(),
+        "meeting_minutes" => "Prepare the coordination meeting in ManageBIM. Read the open issues (the viewpoints) and the open clashes (get_clash_results), grouped by who acts on them. For every open clash or issue without anyone assigned, propose a step that assigns it (update_clash_results with assigned and a comment, citing the discipline of the elements). Then write the agenda: per person, what they have to do, the most severe first. The minutes themselves are written by Share › Minutes.".to_string(),
         _ => return Err(format!("unknown review flow: {name}")),
     };
     Ok(format!("{task}\n\n{RULES}"))

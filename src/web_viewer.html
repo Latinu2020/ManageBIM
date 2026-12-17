@@ -344,8 +344,11 @@ function initIssues(){
   loadNotes();
   $("tabs").hidden=false;$("bIss").style.display="";
   $("bDl").hidden=false;$("bDl").onclick=downloadNotes;
-  // on a phone the share menu (OneDrive, Drive, e-mail); on a PC it only opens the Windows share panel, the file is downloaded
-  if(canSend()&&matchMedia("(pointer:coarse)").matches){$("bSend").hidden=false;$("bSend").onclick=sendNotes;}
+  // on a phone the share menu (OneDrive, Drive, e-mail); on a PC (Chrome / Edge) the file is saved straight into the shared
+  // folder of the project - chosen once, the browser remembers it; a browser without that (Firefox) saves it in Downloads,
+  // where ManageBIM › Site updates finds it too
+  if(!phone()||canSend()){$("bSend").hidden=false;$("bSend").onclick=sendNotes;
+    if(!phone())$("bSend").title=window.showSaveFilePicker?"Save the notes and photos straight into the shared folder of the project (choose it the first time, the browser remembers it) - ManageBIM picks them up by itself":"Save the notes and photos (in Downloads: ManageBIM › Share › Site updates › Import new)";}
   countNotes();
   $("tIssues").hidden=!V.length;$("tClash").hidden=!C.length;
   $("tModel").onclick=()=>tab("tModel");$("tIssues").onclick=()=>tab("tIssues");$("tClash").onclick=()=>tab("tClash");
@@ -496,7 +499,16 @@ function renderClashes(){
 // the buttons under a list: send (the phone's share menu: OneDrive, Google Drive, e-mail...) and download
 function canSend(){try{return !!(navigator.canShare&&navigator.canShare({files:[new File(["{}"],"t.json",{type:"application/json"})]}));}catch(e){return false;}}
 function notesActs(){return `<div class="foot">The notes and photos stay in this browser until you send or download them (the buttons at the top). In ManageBIM: Share › Site updates.</div>`;}
-async function sendNotes(){const f=notesFile();try{await navigator.share({files:[f],title:f.name});}catch(e){if(e&&e.name!=="AbortError")downloadNotes();}}
+function phone(){return matchMedia("(pointer:coarse)").matches;}
+async function sendNotes(){const f=notesFile();
+  try{
+    if(!phone()&&window.showSaveFilePicker){
+      const h=await showSaveFilePicker({id:"managebim-shared",suggestedName:f.name,types:[{description:"ManageBIM site notes",accept:{"application/json":[".json"]}}]});
+      const w=await h.createWritable();await w.write(f);await w.close();
+    }else if(phone())await navigator.share({files:[f],title:f.name});
+    else downloadNotes();
+    const b=$("bSend"),t=b.textContent;b.textContent=!phone()&&!window.showSaveFilePicker?"✓ In Downloads":"✓ Sent";setTimeout(()=>b.textContent=t,2500);
+  }catch(e){if(e&&e.name!=="AbortError")downloadNotes();}}
 function downloadNotes(){const f=notesFile(),a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();}
 function notesFile(){
   let who=localStorage.getItem("managebim-author")||"";
@@ -508,8 +520,9 @@ function notesFile(){
   for(const c of (meta.clashes||[])){const n=notes[clKey(c)];if(!n)continue;const cl={test:c.test,result:c.name};
     for(const x of (n.list||[]))out.push({clash:cl,text:x.text,photo:x.photo||"",date:x.date,author:x.author||who,status:""});
     if(n.dirty&&n.status&&n.status!==c.status)out.push({clash:cl,text:"",date:(n.date||"").slice(0,16).replace("T"," "),author:who,status:n.status});}
-  // one name per person and minute: several people can drop their notes in the same folder
-  const stamp=new Date().toISOString().slice(0,16).replace(/[-:]/g,"").replace("T","-"),tag=(who||"site").replace(/[^\w-]+/g,"_").slice(0,30);
+  // one name per person and second: several people can drop their notes in the same folder, and a second send is a
+  // new file (ManageBIM applies each file name once)
+  const stamp=new Date().toISOString().slice(0,19).replace(/[-:]/g,"").replace("T","-"),tag=(who||"site").replace(/[^\w-]+/g,"_").slice(0,30);
   return new File([JSON.stringify({managebim_notes:1,project:meta.title,exported:new Date().toISOString(),author:who,notes:out},null,1)],`site-notes-${tag}-${stamp}.json`,{type:"application/json"});
 }
 cv.style.background="linear-gradient(#0c0d10,#22252c)";
