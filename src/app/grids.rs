@@ -108,6 +108,47 @@ impl App {
         self.scene_grids_models().grids.iter().map(|(n, a, b)| UserGrid { name: n.clone(), a: [a.x as f64 + o.x, a.y as f64 + o.y], b: [b.x as f64 + o.x, b.y as f64 + o.y] }).collect()
     }
 
+    /// The axes in plan, as drawn on a grid drawing: north up, a bubble with the tag at both ends, the models' outline.
+    pub(crate) fn grids_plan(&self, ui: &mut eframe::egui::Ui) {
+        use eframe::egui;
+        let size = ui.available_size().max(egui::vec2(260.0, 280.0));
+        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        let p = ui.painter_at(rect);
+        p.rect_filled(rect, 4.0, ui.visuals().extreme_bg_color);
+        let grids = self.grids_world();
+        let o = self.origin_f64();
+        let bb = self.scene_aabb();
+        let model = bb.is_valid().then(|| (glam::DVec2::new(bb.min.x as f64 + o.x, bb.min.y as f64 + o.y), glam::DVec2::new(bb.max.x as f64 + o.x, bb.max.y as f64 + o.y)));
+        let mut points: Vec<glam::DVec2> = grids.iter().flat_map(|g| [glam::DVec2::from(g.a), glam::DVec2::from(g.b)]).collect();
+        points.extend(model.iter().flat_map(|m| [m.0, m.1]));
+        let Some(first) = points.first().copied() else {
+            p.text(rect.center(), egui::Align2::CENTER_CENTER, "No grids yet.", egui::FontId::proportional(13.0), ui.visuals().weak_text_color());
+            return;
+        };
+        let (lo, hi) = points.iter().fold((first, first), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
+        let span = (hi - lo).max(glam::DVec2::splat(1.0));
+        let room = rect.shrink(34.0);
+        let k = (room.width() as f64 / span.x).min(room.height() as f64 / span.y);
+        let mid = (lo + hi) / 2.0;
+        let at = |v: glam::DVec2| room.center() + egui::vec2(((v.x - mid.x) * k) as f32, (-(v.y - mid.y) * k) as f32);
+        if let Some((a, b)) = model {
+            p.rect_filled(egui::Rect::from_two_pos(at(a), at(b)), 2.0, ui.visuals().faint_bg_color);
+        }
+        let line = egui::Stroke::new(1.2_f32, egui::Color32::from_rgb(70, 140, 230));
+        if grids.is_empty() {
+            p.text(rect.center(), egui::Align2::CENTER_CENTER, "No grids yet.", egui::FontId::proportional(13.0), ui.visuals().weak_text_color());
+        }
+        for g in &grids {
+            let (a, b) = (at(glam::DVec2::from(g.a)), at(glam::DVec2::from(g.b)));
+            p.extend(egui::Shape::dashed_line(&[a, b], line, 12.0, 4.0));
+            let d = (b - a).normalized();
+            for c in [a - d * 11.0, b + d * 11.0] {
+                p.circle(c, 11.0, ui.visuals().extreme_bg_color, line);
+                p.text(c, egui::Align2::CENTER_CENTER, &g.name, egui::FontId::proportional(11.0), ui.visuals().text_color());
+            }
+        }
+    }
+
     /// The cut plane for the DWG / PDF export when the direction is not "Current".
     /// LOCAL coordinates, as in the camera and the viewport (without origin).
     /// The nearest grid line / level for the cut plane.

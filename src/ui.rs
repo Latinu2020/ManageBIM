@@ -1973,7 +1973,69 @@ impl App {
         if self.show_grids_editor {
             let mut open = true;
             let mut export = false;
-            egui::Window::new("# Grids").open(&mut open).collapsible(false).default_width(470.0).show(ctx, |ui| {
+            egui::Window::new("# Grids").open(&mut open).collapsible(false).default_size([1040.0, 560.0]).min_width(760.0).show(ctx, |ui| {
+                // the tools first: the list below is read after they have changed it
+                ui.horizontal_wrapped(|ui| {
+                        if ui.button("➕ Add axis").clicked() {
+                            let n = self.user_grids.len();
+                            let last = self.user_grids.last().cloned();
+                            let g = match last {
+                                Some(l) => {
+                                    // parallel to the last one, 6 m away
+                                    let d = glam::DVec2::from(l.b) - glam::DVec2::from(l.a);
+                                    let nrm = glam::DVec2::new(-d.y, d.x).normalize_or_zero() * 6.0;
+                                    crate::app::UserGrid { name: crate::app::grid_label(&l.name, 1), a: (glam::DVec2::from(l.a) + nrm).into(), b: (glam::DVec2::from(l.b) + nrm).into() }
+                                }
+                                None => {
+                                    let o = self.origin_f64();
+                                    crate::app::UserGrid { name: format!("{}", n + 1), a: [o.x, o.y - 10.0], b: [o.x, o.y + 10.0] }
+                                }
+                            };
+                            self.user_grids.push(g);
+                            self.use_user_grids = true;
+                        }
+                        if ui.button("⤓ Edit the model's grids").on_hover_text("Start from the grids found in the loaded models (then change or delete them)").clicked() {
+                            let saved = self.use_user_grids;
+                            self.use_user_grids = false;
+                            let g = self.grids_world();
+                            self.use_user_grids = saved;
+                            if !g.is_empty() {
+                                self.user_grids = g;
+                                self.use_user_grids = true;
+                            }
+                        }
+                        if ui.button("🗑 Remove all grids").on_hover_text("Hides every grid in the view (the model itself is not changed)").clicked() {
+                            self.user_grids.clear();
+                            self.use_user_grids = true;
+                        }
+                    if ui.button("📤 Export DXF / DWG…").on_hover_text("Lines on layer GRID, bubbles and tags on GRID_TAGS, real coordinates in metres").clicked() {
+                        export = true;
+                    }
+                    });
+                    // import from DWG / DXF (the architect's / structural engineer's grid plan)
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button("📥 Import from DWG / DXF…").on_hover_text("Grid lines from the drawing (layer GRID / AXE / AX…) with the tags from their bubbles; units from the drawing").clicked() {
+                            self.request_path(Purpose::ImportGridsCad);
+                        }
+                        if let Some((path, layers, cur)) = self.grid_import.clone() {
+                            ui.label(RichText::new("Layer").weak());
+                            let mut pick: Option<String> = None;
+                            egui::ComboBox::from_id_salt("grid_layer").width(150.0).selected_text(if cur.is_empty() { "choose…".to_string() } else { cur.clone() }).show_ui(ui, |ui| {
+                                for (l, n) in layers.iter().take(200) {
+                                    if ui.selectable_label(*l == cur, format!("{l}  ({n} lines)")).clicked() {
+                                        pick = Some(l.clone());
+                                    }
+                                }
+                            });
+                            if let Some(l) = pick {
+                                self.import_grids_cad(&path, Some(&l));
+                            }
+                        }
+                    });
+                ui.separator();
+                let avail = ui.available_size();
+                ui.horizontal_top(|ui| {
+                ui.allocate_ui_with_layout(egui::vec2(480.0, avail.y.max(300.0)), egui::Layout::top_down(egui::Align::Min), |ui| {
                 ui.checkbox(&mut self.use_user_grids, "Use my grids (instead of the grids in the models)").on_hover_text("An empty list means no grids: Remove all grids hides them without changing the models");
                 if !self.use_user_grids {
                     ui.label(RichText::new("The grids come from the models - use Edit the model's grids below to change or delete them.").small().weak());
@@ -2045,7 +2107,7 @@ impl App {
                 // list
                 egui::CollapsingHeader::new(RichText::new(format!("My axes ({})", self.user_grids.len())).strong()).default_open(true).show(ui, |ui| {
                     let mut del = None;
-                    egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                    egui::ScrollArea::vertical().max_height((ui.available_height() - 110.0).max(140.0)).show(ui, |ui| {
                         egui::Grid::new("ug").num_columns(6).striped(true).spacing([6.0, 3.0]).show(ui, |ui| {
                             for h in ["Tag", "X1", "Y1", "X2", "Y2", ""] {
                                 ui.label(RichText::new(h).small().strong());
@@ -2068,60 +2130,6 @@ impl App {
                     if let Some(i) = del {
                         self.user_grids.remove(i);
                     }
-                    ui.horizontal_wrapped(|ui| {
-                        if ui.button("➕ Add axis").clicked() {
-                            let n = self.user_grids.len();
-                            let last = self.user_grids.last().cloned();
-                            let g = match last {
-                                Some(l) => {
-                                    // parallel to the last one, 6 m away
-                                    let d = glam::DVec2::from(l.b) - glam::DVec2::from(l.a);
-                                    let nrm = glam::DVec2::new(-d.y, d.x).normalize_or_zero() * 6.0;
-                                    crate::app::UserGrid { name: crate::app::grid_label(&l.name, 1), a: (glam::DVec2::from(l.a) + nrm).into(), b: (glam::DVec2::from(l.b) + nrm).into() }
-                                }
-                                None => {
-                                    let o = self.origin_f64();
-                                    crate::app::UserGrid { name: format!("{}", n + 1), a: [o.x, o.y - 10.0], b: [o.x, o.y + 10.0] }
-                                }
-                            };
-                            self.user_grids.push(g);
-                            self.use_user_grids = true;
-                        }
-                        if ui.button("⤓ Edit the model's grids").on_hover_text("Start from the grids found in the loaded models (then change or delete them)").clicked() {
-                            let saved = self.use_user_grids;
-                            self.use_user_grids = false;
-                            let g = self.grids_world();
-                            self.use_user_grids = saved;
-                            if !g.is_empty() {
-                                self.user_grids = g;
-                                self.use_user_grids = true;
-                            }
-                        }
-                        if ui.button("🗑 Remove all grids").on_hover_text("Hides every grid in the view (the model itself is not changed)").clicked() {
-                            self.user_grids.clear();
-                            self.use_user_grids = true;
-                        }
-                    });
-                    // import from DWG / DXF (the architect's / structural engineer's grid plan)
-                    ui.horizontal_wrapped(|ui| {
-                        if ui.button("📥 Import from DWG / DXF…").on_hover_text("Grid lines from the drawing (layer GRID / AXE / AX…) with the tags from their bubbles; units from the drawing").clicked() {
-                            self.request_path(Purpose::ImportGridsCad);
-                        }
-                        if let Some((path, layers, cur)) = self.grid_import.clone() {
-                            ui.label(RichText::new("Layer").weak());
-                            let mut pick: Option<String> = None;
-                            egui::ComboBox::from_id_salt("grid_layer").width(150.0).selected_text(if cur.is_empty() { "choose…".to_string() } else { cur.clone() }).show_ui(ui, |ui| {
-                                for (l, n) in layers.iter().take(200) {
-                                    if ui.selectable_label(*l == cur, format!("{l}  ({n} lines)")).clicked() {
-                                        pick = Some(l.clone());
-                                    }
-                                }
-                            });
-                            if let Some(l) = pick {
-                                self.import_grids_cad(&path, Some(&l));
-                            }
-                        }
-                    });
                 });
                 ui.separator();
                 ui.horizontal(|ui| {
@@ -2132,11 +2140,10 @@ impl App {
                     ui.label("Extend lines");
                     ui.add(egui::Slider::new(&mut self.grid_ext, 0.0..=50.0).suffix(" m").fixed_decimals(1)).on_hover_text("Draw the axes longer than they are, so they stay visible from far away");
                 });
-                ui.horizontal(|ui| {
-                    if ui.button("📤 Export DXF / DWG…").on_hover_text("Lines on layer GRID, bubbles and tags on GRID_TAGS, real coordinates in metres").clicked() {
-                        export = true;
-                    }
                     ui.label(RichText::new("Saved with the project (.bimr).").weak().small());
+                });
+                ui.separator();
+                ui.allocate_ui_with_layout(egui::vec2(ui.available_width().max(260.0), avail.y.max(300.0)), egui::Layout::top_down(egui::Align::Min), |ui| self.grids_plan(ui));
                 });
             });
             self.show_grids_editor = open;

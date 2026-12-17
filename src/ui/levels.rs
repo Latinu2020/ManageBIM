@@ -129,6 +129,31 @@ fn fmt_elev(v: f64) -> String {
     }
 }
 
+/// Screen heights for labels wanted at `natural` (lowest first, so descending y): each at least `gap` above the one
+/// before, so they never overlap or change order. `None` when there is no room left under `top`.
+fn spread(natural: &[f32], gap: f32, top: f32, bottom: f32) -> Vec<Option<f32>> {
+    let mut next = bottom;
+    natural
+        .iter()
+        .map(|&y| {
+            let y = y.min(next);
+            (y >= top).then(|| {
+                next = y - gap;
+                y
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod spread_tests {
+    #[test]
+    fn close_labels_are_pushed_apart_in_order() {
+        assert_eq!(super::spread(&[900.0, 300.0, 299.0, 100.0], 20.0, 0.0, 500.0), vec![Some(500.0), Some(300.0), Some(280.0), Some(100.0)]);
+        assert_eq!(super::spread(&[30.0, 29.0, 28.0], 20.0, 0.0, 500.0), vec![Some(30.0), Some(10.0), None]);
+    }
+}
+
 impl App {
     /// The Level & Storey Manager window (replaces the old level editor).
     pub(super) fn levels_manager(&mut self, ctx: &egui::Context) {
@@ -140,7 +165,7 @@ impl App {
         egui::Window::new("Level & Storey Manager")
             .open(&mut open)
             .collapsible(false)
-            .default_size([980.0, 560.0])
+            .default_size([1100.0, 600.0])
             .min_width(640.0)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -162,7 +187,7 @@ impl App {
                 });
                 ui.separator();
                 let avail = ui.available_size();
-                let left_w = (avail.x * 0.48).clamp(380.0, 520.0);
+                let left_w = (avail.x * 0.52).clamp(500.0, 560.0);
                 ui.horizontal_top(|ui| {
                     ui.allocate_ui_with_layout(egui::vec2(left_w, avail.y.max(120.0)), egui::Layout::top_down(egui::Align::Min), |ui| self.levels_schedule(ui, oz));
                     ui.separator();
@@ -192,6 +217,37 @@ impl App {
 
     /// The level schedule, top to bottom (as in Revit): name, elevation, storey height, real Z, actions.
     fn levels_schedule(&mut self, ui: &mut egui::Ui, oz: f64) {
+        // the tools first: the list below is read after they have changed it
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("➕ Add level").on_hover_text("On top of the highest level").clicked() {
+                let top = self.level.user.iter().map(|l| l.elev).fold(f64::NEG_INFINITY, f64::max);
+                let elev = if top.is_finite() { top + 3.0 } else { 0.0 };
+                let n = self.level.user.len();
+                self.level.user.push(crate::app::UserLevel { name: if n == 0 { "Ground Floor".into() } else { format!("Level {n}") }, elev });
+                self.level.custom = true;
+            }
+            if ui.button("⤓ Edit the model's levels").on_hover_text("Start from the levels found in the loaded models (then rename, move or delete them)").clicked() {
+                self.level_adopt_models(oz);
+            }
+            if ui.button("🗑 Remove all levels").on_hover_text("Hides every level in the view (the model itself is not changed)").clicked() {
+                self.level.user.clear();
+                self.level.custom = true;
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            let id = ui.make_persistent_id("add_storeys");
+            let (mut n, mut h): (usize, f64) = ui.data_mut(|d| d.get_temp(id)).unwrap_or((3, 3.0));
+            ui.label("Add");
+            ui.add(egui::DragValue::new(&mut n).range(1..=200));
+            ui.label("storeys of");
+            ui.add(egui::DragValue::new(&mut h).speed(0.05).range(0.1..=100.0).fixed_decimals(2).suffix(" m"));
+            if ui.button("➕").on_hover_text("Above the highest level (from ±0.00 when there are none)").clicked() {
+                crate::app::add_storeys(&mut self.level.user, n, h);
+                self.level.custom = true;
+            }
+            ui.data_mut(|d| d.insert_temp(id, (n, h)));
+        });
+        ui.separator();
         let custom = self.level.custom;
         // the levels shown: mine (editable) or the models' (read-only), elevations from ±0.00
         let rows: Vec<(String, f64)> = if custom {
@@ -210,7 +266,7 @@ impl App {
             DelModel(usize),
         }
         let mut op = None;
-        egui::ScrollArea::vertical().max_height((ui.available_height() - 70.0).max(120.0)).auto_shrink([false, true]).show(ui, |ui| {
+        egui::ScrollArea::vertical().max_height((ui.available_height() - 28.0).max(120.0)).auto_shrink([false, true]).show(ui, |ui| {
             if !custom && !rows.is_empty() {
                 ui.label(RichText::new("These levels come from the models - change or delete them with Edit / ✖ on a row, or start from a copy with ⤓ Edit the model's levels.").small().weak());
                 ui.add_space(2.0);
@@ -225,7 +281,7 @@ impl App {
                     let zero = rows[i].1.abs() < 0.0005;
                     if custom {
                         let l = &mut self.level.user[i];
-                        ui.add(egui::TextEdit::singleline(&mut l.name).desired_width(140.0));
+                        ui.add_sized([170.0, 18.0], egui::TextEdit::singleline(&mut l.name));
                         let r = ui.add(egui::DragValue::new(&mut l.elev).speed(0.01).fixed_decimals(3).suffix(" m"));
                         if r.drag_stopped() || r.lost_focus() {
                             op = Some(Op::Sort);
@@ -306,38 +362,6 @@ impl App {
             }
             None => {}
         }
-        ui.add_space(4.0);
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("➕ Add level").on_hover_text("On top of the highest level").clicked() {
-                let top = self.level.user.iter().map(|l| l.elev).fold(f64::NEG_INFINITY, f64::max);
-                let elev = if top.is_finite() { top + 3.0 } else { 0.0 };
-                let n = self.level.user.len();
-                self.level.user.push(crate::app::UserLevel { name: if n == 0 { "Ground Floor".into() } else { format!("Level {n}") }, elev });
-                self.level.custom = true;
-            }
-            if ui.button("⤓ Edit the model's levels").on_hover_text("Start from the levels found in the loaded models (then rename, move or delete them)").clicked() {
-                self.level_adopt_models(oz);
-            }
-        });
-        ui.horizontal_wrapped(|ui| {
-            let id = ui.make_persistent_id("add_storeys");
-            let (mut n, mut h): (usize, f64) = ui.data_mut(|d| d.get_temp(id)).unwrap_or((3, 3.0));
-            ui.label("Add");
-            ui.add(egui::DragValue::new(&mut n).range(1..=200));
-            ui.label("storeys of");
-            ui.add(egui::DragValue::new(&mut h).speed(0.05).range(0.1..=100.0).fixed_decimals(2).suffix(" m"));
-            if ui.button("➕").on_hover_text("Above the highest level (from ±0.00 when there are none)").clicked() {
-                crate::app::add_storeys(&mut self.level.user, n, h);
-                self.level.custom = true;
-            }
-            ui.data_mut(|d| d.insert_temp(id, (n, h)));
-        });
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("🗑 Remove all levels").on_hover_text("Hides every level in the view (the model itself is not changed)").clicked() {
-                self.level.user.clear();
-                self.level.custom = true;
-            }
-        });
         ui.collapsing("What do the levels change?", |ui| {
             ui.label(
                 RichText::new(
@@ -397,7 +421,7 @@ impl App {
         }
         let pad = ((zhi - zlo) * 0.08).max(0.5);
         let (zlo, zhi) = (zlo - pad, zhi + pad);
-        let (ml, mr) = (70.0, 150.0); // left: storey heights; right: labels
+        let (ml, mr) = (70.0, 190.0); // left: storey heights; right: labels
         let plot = egui::Rect::from_min_max(egui::pos2(rect.min.x + ml, rect.min.y + 8.0), egui::pos2(rect.max.x - mr, rect.max.y - 8.0));
         let span_u = img.as_ref().map(|(_, r)| (r[1] - r[0]) as f64).unwrap_or(1.0).max(1e-3);
 
@@ -441,7 +465,7 @@ impl App {
         let y0 = to_y(self.level.zero);
         let red = Color32::from_rgb(220, 70, 60);
         p.line_segment([egui::pos2(rect.min.x + 4.0, y0), egui::pos2(rect.max.x - 4.0, y0)], egui::Stroke::new(2.0_f32, red));
-        p.text(egui::pos2(rect.min.x + 6.0, y0 - 2.0), egui::Align2::LEFT_BOTTOM, format!("±0.00 = Z {:.3}", self.level.zero), font.clone(), red);
+        p.text(rect.left_bottom() + egui::vec2(6.0, -4.0), egui::Align2::LEFT_BOTTOM, format!("±0.00 = Z {:.3}", self.level.zero), font.clone(), red);
         // the levels: dashed line, label with name and elevation, storey height between two levels
         let blue = Color32::from_rgb(70, 140, 230);
         let mut sorted: Vec<&(String, f64)> = levels.iter().collect();
@@ -452,16 +476,20 @@ impl App {
         let mut dragging: Option<String> = ui.data(|d| d.get_temp(drag_id));
         let near = |h: f32| sorted.iter().map(|(n, e)| (n.clone(), (to_y(e + self.level.zero) - h).abs())).filter(|x| x.1 < 6.0).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0);
         let hot_name = dragging.clone().or_else(|| hover_y.and_then(near));
+        let natural: Vec<f32> = sorted.iter().map(|(_, e)| to_y(e + self.level.zero)).collect();
+        let at = spread(&natural, 17.0, f32::MIN, f32::MAX);
         for (k, (name, e)) in sorted.iter().enumerate() {
-            let y = to_y(e + self.level.zero);
+            let y = natural[k];
             let hot = hot_name.as_deref() == Some(name.as_str());
             let st = egui::Stroke::new(if hot { 2.2_f32 } else { 1.2 }, blue);
             p.extend(egui::Shape::dashed_line(&[egui::pos2(rect.min.x + ml - 10.0, y), egui::pos2(plot.max.x + 10.0, y)], st, 8.0, 4.0));
             // elevation symbol (triangle) and label
             let tx = plot.max.x + 14.0;
             p.add(egui::Shape::convex_polygon(vec![egui::pos2(tx, y), egui::pos2(tx - 6.0, y - 8.0), egui::pos2(tx + 6.0, y - 8.0)], blue, egui::Stroke::NONE));
-            p.text(egui::pos2(tx + 10.0, y - 1.0), egui::Align2::LEFT_BOTTOM, name, font.clone(), text);
-            p.text(egui::pos2(tx + 10.0, y + 1.0), egui::Align2::LEFT_TOP, format!("{} m", fmt_elev(*e)), font.clone(), weak);
+            let ly = at[k].unwrap_or(y);
+            p.line_segment([egui::pos2(tx + 6.0, y - 4.0), egui::pos2(tx + 16.0, ly)], egui::Stroke::new(1.0_f32, weak));
+            let shown = p.text(egui::pos2(tx + 19.0, ly), egui::Align2::LEFT_CENTER, name, font.clone(), text);
+            p.text(egui::pos2(shown.max.x + 8.0, ly), egui::Align2::LEFT_CENTER, fmt_elev(*e), font.clone(), weak);
             if let Some((_, below)) = k.checked_sub(1).map(|j| sorted[j]) {
                 let yb = to_y(below + self.level.zero);
                 let x = rect.min.x + 30.0;

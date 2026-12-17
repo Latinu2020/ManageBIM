@@ -5,6 +5,8 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
+- **Grids and Levels windows redone**: the tools in one bar at the top, level names shown whole, the labels of close levels in the elevation no longer on top of each other, and a plan preview of the axes with their bubbles.
+
 ## 0.33.2 - 2026-12-17
 
 - **Coordination meeting minutes** (*Share › Minutes*, also in the Assistant review window): a Word file with where the project stands, the actions by person (open issues and clashes, the most severe first, "not assigned yet" last), what was resolved and decided since the last minutes, the notes and photos from site, and room for who was present and the next meeting. The date is kept with the project, so the next minutes show only what is new.
