@@ -515,6 +515,8 @@ pub struct App {
     pub shared_dir: Option<String>,
     /// the notes files of the web viewer already applied from the shared folder (by file name: each is applied once)
     pub site_notes_done: Vec<String>,
+    /// the Site updates window (notes and photos from the web viewer)
+    pub site_open: bool,
     pub shared: crate::shared::SharedState,
     /// new, empty project (New): no start page, with Save available
     pub blank_project: bool,
@@ -1038,6 +1040,7 @@ impl App {
             autosave: Autosave::default(),
             shared_dir: None,
             site_notes_done: Vec::new(),
+            site_open: false,
             shared: Default::default(),
             blank_project: false,
             user_grids: Vec::new(),
@@ -1341,6 +1344,7 @@ impl App {
             Ok("levels") => app.level.show_editor = true,
             Ok("grids") => app.show_grids_editor = true,
             Ok("workflow") => app.wf_open = true,
+            Ok("site") => app.site_open = true,
             Ok("models") => app.open_panel(crate::layout::Panel::Project),
             _ => {}
         }

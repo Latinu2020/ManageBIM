@@ -506,7 +506,6 @@ impl App {
 
     pub(super) fn ribbon_review(&mut self, ui: &mut egui::Ui) {
         self.ribbon_redline(ui);
-        self.ribbon_issues(ui);
         rgroup(ui, "Measure", |ui| {
             for (k, ic, n) in [(MeasureKind::PointToPoint, "📏", "Point-Point"), (MeasureKind::Polyline, "〰", "Polyline"), (MeasureKind::Angle, "∠", "Angle"), (MeasureKind::Area, "⬛", "Area")] {
                 let on = self.tool == Tool::Measure(k);
@@ -789,9 +788,6 @@ impl App {
             }
             self.panel_btn(ui, Panel::Check, "✔", "Checker", "Model Checker: check properties and data against rules or a buildingSMART IDS file - results to Excel / BCF");
             self.panel_btn(ui, Panel::TimeLiner, "📅", "TimeLiner", "4D schedule and simulation");
-            if rbtn(ui, "📥", "Site updates", &self.site_updates_tip(), false, true).clicked() {
-                self.site_updates();
-            }
         });
         rgroup(ui, "Project status", |ui| {
             let has_models = self.loaded_models().next().is_some();
@@ -938,6 +934,8 @@ impl App {
                 self.request_path(Purpose::ExportWeb);
             }
         });
+        // the way back from site: the shared folder and what arrived from the web viewer
+        self.ribbon_issues(ui);
         rgroup(ui, "Reference", |ui| {
             if rbtn(ui, "🔗", "Revit / CAD", &format!("Reference of {what} for Revit and AutoCAD / Plant 3D (MBREFERENCE). Revit can also link the IFC export from the BIM tab."), false, has).clicked() {
                 self.request_path(Purpose::ExportReference);
@@ -1417,11 +1415,7 @@ impl App {
     }
 
     fn site_updates_tip(&self) -> String {
-        let how = match &self.shared_dir {
-            Some(d) => format!("Reads the shared folder now ({d}) - it is also read by itself every few seconds."),
-            None => "No shared folder yet: choose the notes file received from site (site-notes-....json).\nWith Review › Share… the notes sent from the phone arrive by themselves.".to_string(),
-        };
-        format!("The notes, statuses and photos written on site in the web viewer, onto the issues and clashes.\n{how}")
+        "The notes, statuses and photos written on site in the web viewer: where they come from (the shared folder, the notes files in Downloads) and the clashes and issues they reached, with their photos.".to_string()
     }
 
     pub(super) fn ribbon_issues(&mut self, ui: &mut egui::Ui) {
@@ -1434,8 +1428,11 @@ impl App {
             if rbtn(ui, "🌐", if on { "Shared" } else { "Share…" }, &tip, on, true).clicked() {
                 self.request_path(Purpose::SharedFolder);
             }
-            if rbtn(ui, "📥", "Site updates", &self.site_updates_tip(), false, true).clicked() {
-                self.site_updates();
+            if rbtn(ui, "📥", "Site updates", &self.site_updates_tip(), self.site_open, true).clicked() {
+                self.site_open = !self.site_open;
+                if self.site_open && self.shared_dir.is_some() {
+                    self.shared_sync(true);
+                }
             }
             if rbtn(ui, "⟳", "Sync", "Sync now with the shared folder (also automatic every few seconds)", false, on).clicked() {
                 self.shared_sync(true);

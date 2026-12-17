@@ -170,6 +170,7 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("Set Home", "Setează Acasă"),
     ("Sets", "Seturi"),
     ("Shared Issues", "Probleme partajate"),
+    ("Site updates", "Actualizări de pe șantier"),
     ("Show Mat.", "Arată mat."),
     ("Standard Views", "Vederi standard"),
     ("Start", "Start"),

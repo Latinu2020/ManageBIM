@@ -3,13 +3,23 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## 0.33.1 - 2026-12-17
+
+Site updates in one window, and the shared folder always in sight:
+
+- **Site updates window** (*Share › Site updates*): where the notes come from - the shared folder of the project (*Sync now*, *Change…*) and the notes files in Downloads (*Import*, or *imported* once read) - and, on the tabs *Browser / Clashes / Issues*, every clash and issue that has something from site: its photo large (◀ ▶ when there are more), its status, *Go to* in the 3D view, and its notes.
+- **The shared folder shows in the status bar**: *● Shared: <folder>*, green when it can be read, amber when it cannot or when the project is not saved yet (the folder is kept with the project, so an unsaved one is forgotten when ManageBIM closes). A click opens Site updates.
+- **Shared Issues moved to the Share tab** (Share…, Site updates, Sync, Stop Sharing); the second *Site updates* button in *Coordination* and the group in *Review* are gone.
+- **Web viewer**: *⬇ Download notes (n)* sits at the top, after *Measure*, with how many notes are waiting; on a phone *📤 Send notes* is next to it. The buttons at the bottom of the lists are gone.
+- A notes file imported by hand is marked as read, so the shared folder does not apply it a second time.
+
 ## 0.33.0 - 2026-12-16
 
 Site photos, notes without passing files by hand, a lighter web viewer for phones and Undo for the coordination work:
 
 - **Photos on site notes**: in the web viewer each issue and clash has a 📷 *Photo* button (the phone camera or a picture). The photo is made smaller (1280 px) and goes with the note; ManageBIM shows it under the issue comment and on the clash (hover 📷 for the full view).
 - **Notes without passing a file by hand**: *📤 Send notes* opens the phone's share menu (OneDrive, Google Drive, e-mail...). A notes file that lands in the project's shared folder is applied by itself, once - a status changed afterwards in ManageBIM is not put back by the same file. *Download notes* and *Import site notes* still work.
-- **Site updates button** (*Coordination* and *Review*): brings the notes, statuses and photos from site onto the issues and clashes - reads the shared folder at once, or asks for the notes file when there is none. The photos of a clash show as thumbnails under the clash list (and in the Clash Map), hover one to see it large; a camera mark next to the clash name tells which clashes have photos.
+- **Site updates button** (then in *Coordination* and *Review*): brings the notes, statuses and photos from site onto the issues and clashes - reads the shared folder at once, or asks for the notes file when there is none. The photos of a clash show as thumbnails under the clash list (and in the Clash Map), hover one to see it large; a camera mark next to the clash name tells which clashes have photos.
 - **Web viewer**: going back from the *Clashes* tab to the model (or *Show all*) ends the clash view - the last clash no longer stays lit, see-through and marked.
 - **Web viewer for phones**: *Share › 📱 For phones* saves the same viewer with a large model simplified to at most 1.5 M triangles (the same shapes, less detail), so a phone turns it smoothly; on touch screens the viewer also draws at a lower resolution.
 - **Undo covers the coordination work**: Ctrl+Z / Ctrl+Y now also bring back clash statuses and a deleted clash test, viewpoints (a deleted one with its issue and comments), selection and search sets, measures, grids, levels and moved models or elements - before, only the view, the properties, the colours and the materials were undone.

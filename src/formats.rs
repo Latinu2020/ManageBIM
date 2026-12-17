@@ -1321,6 +1321,10 @@ pub fn native_dialogs() -> bool {
 
 /// Opens a file / folder with the default program (Explorer, xdg-open).
 pub fn open_with_system(path: &std::path::Path) {
+    // tests export files without opening a browser or a viewer for each one
+    if std::env::var_os("MANAGEBIM_NO_OPEN").is_some() {
+        return;
+    }
     #[cfg(windows)]
     {
         let _ = std::process::Command::new("explorer").arg(path).spawn();

@@ -251,6 +251,14 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ## What's new
 
+**0.33.1** (December 2026)
+
+| Area | Changes |
+|---|---|
+| **Site updates** | One window with the clashes and issues from site, their photos and notes; *Share › Site updates* |
+| **Shared folder** | Shown in the status bar - green when connected |
+| **Web viewer** | *Download notes* / *Send notes* at the top of the page |
+
 **0.33.0** (December 2026)
 
 | Area | Changes |

@@ -40,6 +40,7 @@ mod smart_sets;
 mod dashboard;
 mod report_template_ui;
 mod health;
+mod site_updates;
 mod review;
 mod workflow;
 pub(crate) use health::health_color;
@@ -1673,6 +1674,24 @@ impl App {
                     if ui.add(egui::Button::new(RichText::new("OSNAP").small().strong().color(os_col)).frame(false)).on_hover_text(if self.osnap_on { "Object snap ON - click or F3 to turn off" } else { "Object snap OFF - click or F3 to turn on" }).clicked() {
                         self.osnap_on = !self.osnap_on;
                     }
+                    // the shared folder of the project: always in sight, so it is clear whether site notes can arrive
+                    if let Some(dir) = self.shared_dir.clone() {
+                        let bad = self.shared.status.starts_with("Folder not reachable");
+                        let unsaved = self.project_path.is_none();
+                        let col = if bad || unsaved { crate::theme::status_warn() } else { crate::theme::status_ok() };
+                        let name = std::path::Path::new(&dir).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| dir.clone());
+                        let label = if status_compact { "●".to_string() } else { format!("● Shared: {name}") };
+                        let tip = if bad {
+                            format!("{}\nCheck that the folder (or its OneDrive / network drive) is available.", self.shared.status)
+                        } else if unsaved {
+                            format!("Shared folder: {dir}\nThe project is not saved: save it (Ctrl+S) to keep this folder.")
+                        } else {
+                            format!("Shared folder: {dir}\n{}\nClick: Site updates", self.shared.status)
+                        };
+                        if ui.add(egui::Button::new(RichText::new(label).small().color(col)).frame(false)).on_hover_text(tip).clicked() {
+                            self.site_open = true;
+                        }
+                    }
                 });
                 // the bar does not fit (narrow screen / enlarged interface): tabs keep only icons; they come back when there is room
                 let right_start = rr.response.rect.left();
@@ -1708,6 +1727,7 @@ impl App {
         self.dashboard_window(ctx);
         self.report_template_window(ctx);
         self.health_window(ctx);
+        self.site_window(ctx);
         self.review_window(ctx);
         self.workflow_window(ctx);
         self.command_palette(ctx);
@@ -3175,6 +3195,7 @@ fn commands() -> Vec<Cmd> {
         c!("Workflow", "Analyze", "🕸", "flux noduri workflow grasshopper scripturi", |a| a.wf_open = true),
         c!("Assistant review", "Analyze", "🧭", "review asistent propuneri aprobare", |a| a.review_open = true),
         c!("Import site notes…", "Export", "📥", "note teren web viewer import", |a| a.request_path(Purpose::ImportSiteNotes)),
+        c!("Site updates", "Share", "📥", "santier note poze foto site actualizari", |a| a.site_open = true),
         c!("Model health (Excel)…", "Export", "🩺", "sanatate model raport excel", |a| a.request_path(Purpose::ExportHealthXlsx)),
         c!("Issues to BCF…", "Export", "📤", "bcf issue", |a| a.request_path(Purpose::ExportBcf)),
         c!("Import BCF…", "Export", "📥", "bcf import", |a| a.request_path(Purpose::ImportBcf)),

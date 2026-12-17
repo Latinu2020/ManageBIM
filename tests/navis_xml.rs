@@ -984,3 +984,67 @@ fn site_notes_in_the_shared_folder_are_applied_once() {
     assert!(pf.contains("site-notes-Ion-20261216-0900.json"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The whole round trip as on site: the web viewer exported by ManageBIM, a note with a photo written in it on a
+/// clash and on an issue (the notes file exactly as the page writes it), then the file imported back.
+#[test]
+fn site_notes_round_trip_from_the_exported_web_viewer() {
+    let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("MANAGEBIM_NO_OPEN", "1");
+    let dir = std::env::temp_dir().join(format!("mb_site_rt_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut a = app();
+    a.save_viewpoint();
+    let mut t = ClashTest::new("MEP vs Structure".into());
+    t.results.push(ClashResult {
+        photos: Vec::new(),
+        name: "Clash 1".into(),
+        a: bimrust::model::ElemId { m: 0, e: 0 },
+        b: bimrust::model::ElemId { m: 1, e: 0 },
+        ga: String::new(),
+        gb: String::new(),
+        point: [0.0; 3],
+        dist: -0.05,
+        status: bimrust::clash::ClashStatus::New,
+        assigned: String::new(),
+        comment: String::new(),
+        found: String::new(),
+        group: String::new(),
+        approved_by: String::new(),
+        approved_at: String::new(),
+        resolved_by: String::new(),
+        resolved_at: String::new(),
+        b_is_scan: false,
+        view: None,
+        zone: None,
+    });
+    a.clash.tests.push(t);
+    let html = dir.join("model.html");
+    a.export_web(&html.to_string_lossy());
+    let (_, _, meta) = bimrust::web::read_back(&std::fs::read_to_string(&html).unwrap()).unwrap();
+    let c = &meta["clashes"][0];
+    let guid = meta["views"][0]["guid"].as_str().unwrap().to_string();
+    assert!(!guid.is_empty(), "the issue travels with its guid");
+    // a photo as the canvas of the page makes it
+    let rgb: Vec<u8> = (0..64 * 48).flat_map(|k: usize| [(k % 256) as u8, 90, 160]).collect();
+    let mut jpg = Vec::new();
+    jpeg_encoder::Encoder::new(&mut jpg, 70).encode(&rgb, 64, 48, jpeg_encoder::ColorType::Rgb).unwrap();
+    use base64::Engine;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&jpg);
+    let photo = format!("data:image/jpeg;base64,{b64}");
+    let notes = serde_json::json!({"managebim_notes":1,"project":meta["title"],"exported":"2026-12-17T08:00:00Z","author":"Ion","notes":[
+        {"clash":{"test":c["test"],"result":c["name"]},"text":"pipe moved 10 cm","photo":photo,"date":"2026-12-17 08:00","author":"Ion","status":""},
+        {"clash":{"test":c["test"],"result":c["name"]},"text":"","date":"2026-12-17 08:01","author":"Ion","status":"Resolved"},
+        {"guid":guid,"text":"see the crack","photo":photo,"date":"2026-12-17 08:02","author":"Ion","status":""}]});
+    let file = dir.join("site-notes-Ion-20261217-0800.json");
+    std::fs::write(&file, serde_json::to_string_pretty(&notes).unwrap()).unwrap();
+    a.handle_path(Purpose::ImportSiteNotes, file.to_string_lossy().to_string());
+    let r = &a.clash.tests.iter().find(|t| &*t.name == "MEP vs Structure").unwrap().results[0];
+    assert_eq!(r.photos, vec![b64.clone()], "the clash photo arrives");
+    assert!(r.comment.contains("pipe moved 10 cm"));
+    assert_eq!(r.status, bimrust::clash::ClashStatus::Resolved);
+    let v = &a.viewpoints[0];
+    assert!(v.comments.iter().any(|c| c.text == "see the crack" && c.photo == b64), "the issue photo arrives: {:?}", v.comments.iter().map(|c| &c.text).collect::<Vec<_>>());
+    let _ = std::fs::remove_dir_all(&dir);
+}

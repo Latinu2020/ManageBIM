@@ -59,7 +59,8 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 .note img{display:block;max-width:100%;max-height:220px;border-radius:6px;margin-top:4px}
 .iss .acts label{flex:1;text-align:center;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:var(--r);padding:5px 11px;cursor:pointer}
 #bIss{display:none}
-@media (max-width:820px){header{overflow-x:auto;white-space:nowrap}header button{flex:none}#bIss{display:inline-block;order:-1}header .brand{display:none}body.showIss #tree{display:block!important;position:fixed;inset:44px 0 0 0;z-index:5;border-right:0}}
+header .grow{flex:1}
+@media (max-width:820px){header{overflow-x:auto;white-space:nowrap}header button{flex:none}#bIss{display:inline-block;order:-1}#bSend,#bDl{order:-1}header .grow{display:none}header .brand{display:none}body.showIss #tree{display:block!important;position:fixed;inset:44px 0 0 0;z-index:5;border-right:0}}
 @media (max-width:820px){#app{grid-template-columns:1fr;grid-template-rows:44px 1fr 40%}#tree{display:none}#props{grid-column:1;border-left:0;border-top:1px solid var(--line)}header h1{max-width:40vw}}
 </style>
 </head>
@@ -76,6 +77,9 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
   <input id="cutZ" type="range" min="0" max="1000" value="1000" title="Section height" style="width:120px;display:none">
   <button id="bIss" title="Issues and viewpoints">Issues</button>
   <button id="bMeasure" title="Measure the distance between two points on the model (M)">Measure</button>
+  <span class="grow"></span>
+  <button id="bSend" title="Send the notes and photos (OneDrive, Google Drive, e-mail...) - into the shared folder of the project, ManageBIM picks them up by itself" hidden>📤 Send notes</button>
+  <button id="bDl" title="Save the notes and photos as a file (site-notes-....json) - ManageBIM › Share › Site updates imports it" hidden>⬇ Download notes <span id="nNotes" class="weak"></span></button>
 </header>
 <aside class="side" id="tree"><div id="tabs" hidden><button id="tModel" class="on">Model</button><button id="tIssues">Issues <span id="nIss"></span></button><button id="tClash">Clashes <span id="nCl"></span></button></div><div id="pModel"><input type="search" id="q" placeholder="🔍 Search name, type, GUID"><div id="list"></div></div><div id="pIss" hidden></div><div id="pClash" hidden></div></aside>
 <main id="view"><canvas id="c"></canvas><canvas id="ov" style="position:absolute;inset:0;pointer-events:none"></canvas><div id="load">Loading model…</div><div id="status"></div></main>
@@ -310,7 +314,9 @@ function drawOverlay(){
 // ---------- issues and viewpoints (from ManageBIM) with field notes, kept in this browser
 let notes={},issSel=-1,issFilter="";
 function loadNotes(){try{notes=JSON.parse(localStorage.getItem("managebim-notes:"+meta.title+"|"+meta.date)||"{}");}catch(e){notes={};}}
-function saveNotes(){try{localStorage.setItem("managebim-notes:"+meta.title+"|"+meta.date,JSON.stringify(notes));return true;}catch(e){return false;}}
+function saveNotes(){countNotes();try{localStorage.setItem("managebim-notes:"+meta.title+"|"+meta.date,JSON.stringify(notes));return true;}catch(e){return false;}}
+// how many notes are kept in this browser (shown on the Download button)
+function countNotes(){let n=0;for(const k in notes){const x=notes[k];n+=(x.list||[]).length+(x.dirty?1:0);}const s=$("nNotes");if(s)s.textContent=n?"("+n+")":"";}
 // a note on an issue or a clash (key), with an optional photo; false when the browser storage is full
 function addNote(key,text,photo){const n=notes[key]||(notes[key]={list:[]});n.list=n.list||[];
   n.list.push({text,photo:photo||"",date:new Date().toISOString().slice(0,16).replace("T"," "),author:localStorage.getItem("managebim-author")||""});
@@ -337,6 +343,10 @@ function initIssues(){
   const V=meta.views||[],C=meta.clashes||[];if(!V.length&&!C.length)return;
   loadNotes();
   $("tabs").hidden=false;$("bIss").style.display="";
+  $("bDl").hidden=false;$("bDl").onclick=downloadNotes;
+  // on a phone the share menu (OneDrive, Drive, e-mail); on a PC it only opens the Windows share panel, the file is downloaded
+  if(canSend()&&matchMedia("(pointer:coarse)").matches){$("bSend").hidden=false;$("bSend").onclick=sendNotes;}
+  countNotes();
   $("tIssues").hidden=!V.length;$("tClash").hidden=!C.length;
   $("tModel").onclick=()=>tab("tModel");$("tIssues").onclick=()=>tab("tIssues");$("tClash").onclick=()=>tab("tClash");
   $("bIss").onclick=()=>{document.body.classList.toggle("showIss");tab(V.length?"tIssues":"tClash");};
@@ -380,7 +390,7 @@ function renderIssues(){
     }
     h+=`</div>`;
   });
-  h+=notesActs("bDl","bSend");
+  h+=notesActs();
   box.innerHTML=h;
   $("fSt").onchange=e=>{issFilter=e.target.value;renderIssues();};
   box.querySelectorAll(".iss").forEach(el=>el.addEventListener("click",ev=>{if(ev.target.closest("select,textarea,button"))return;const i=+el.dataset.i;if(i!==issSel)goView(i);}));
@@ -388,7 +398,7 @@ function renderIssues(){
   box.querySelectorAll("button[data-add]").forEach(b=>b.onclick=()=>{const i=+b.dataset.add,v=meta.views[i];const t=box.querySelector(`textarea[data-tx="${i}"]`).value.trim();if(!t)return;
     if(addNote(v.guid,t))renderIssues();});
   wirePhotos(box,"data-ph",i=>meta.views[i].guid,"data-tx",renderIssues);
-  wireNotesActs("bDl","bSend");
+
 }
 
 // ---------- the markups of a viewpoint (viewport units: (pixel - centre) / height), like in ManageBIM
@@ -472,7 +482,7 @@ function renderClashes(){
   });
   if(total>shown)h+=`<div class="foot">Showing ${shown} of ${total} - use the filters to narrow the list.</div>`;
   if(!total)h+=`<div class="foot">No clashes with this filter.</div>`;
-  h+=notesActs("bDl2","bSend2");
+  h+=notesActs();
   box.innerHTML=h;
   $("fCl").onchange=e=>{clFilter=e.target.value;renderClashes();};
   if($("fClT"))$("fClT").onchange=e=>{clTest=e.target.value;renderClashes();};
@@ -481,12 +491,11 @@ function renderClashes(){
   box.querySelectorAll("button[data-cadd]").forEach(b=>b.onclick=()=>{const i=+b.dataset.cadd,c=meta.clashes[i];const t=box.querySelector(`textarea[data-ctx="${i}"]`).value.trim();if(!t)return;
     if(addNote(clKey(c),t))renderClashes();});
   wirePhotos(box,"data-cph",i=>clKey(meta.clashes[i]),"data-ctx",renderClashes);
-  wireNotesActs("bDl2","bSend2");
+
 }
 // the buttons under a list: send (the phone's share menu: OneDrive, Google Drive, e-mail...) and download
 function canSend(){try{return !!(navigator.canShare&&navigator.canShare({files:[new File(["{}"],"t.json",{type:"application/json"})]}));}catch(e){return false;}}
-function notesActs(dl,send){return `<div class="acts">${canSend()?`<button id="${send}">📤 Send notes</button>`:""}<button id="${dl}">⬇ Download notes</button></div><div class="foot">The notes and photos stay in this browser until you send them. Send them to the shared folder of the project (OneDrive, Google Drive, a network folder): ManageBIM picks them up by itself. Or download the file and import it (Export › Import site notes…).</div>`;}
-function wireNotesActs(dl,send){$(dl).onclick=downloadNotes;if($(send))$(send).onclick=sendNotes;}
+function notesActs(){return `<div class="foot">The notes and photos stay in this browser until you send or download them (the buttons at the top). In ManageBIM: Share › Site updates.</div>`;}
 async function sendNotes(){const f=notesFile();try{await navigator.share({files:[f],title:f.name});}catch(e){if(e&&e.name!=="AbortError")downloadNotes();}}
 function downloadNotes(){const f=notesFile(),a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();}
 function notesFile(){
