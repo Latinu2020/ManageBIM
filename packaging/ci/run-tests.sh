@@ -1,7 +1,8 @@
 #!/bin/sh
 # Testele in CI (Linux / FreeBSD): la esec, erorile de compilare si testele cazute apar ca adnotari
 # GitHub (vizibile in pagina run-ului si prin API fara autentificare), nu doar in jurnalul complet.
-cargo test --release --no-fail-fast > test.log 2>&1
+# without --release: the test profile has no LTO, linking every test binary with it took most of the job
+cargo test --no-fail-fast > test.log 2>&1
 code=$?
 tail -n 300 test.log
 if [ "$code" -ne 0 ]; then
