@@ -78,6 +78,7 @@ header .grow{flex:1}
   <button id="bIss" title="Issues and viewpoints">Issues</button>
   <button id="bMeasure" title="Measure the distance between two points on the model (M)">Measure</button>
   <span class="grow"></span>
+  <button id="bDir" title="Choose the shared folder of the project once: every note is then saved into it by itself, and ManageBIM picks it up" hidden>📁 Auto-save to folder</button>
   <button id="bSend" title="Send the notes and photos (OneDrive, Google Drive, e-mail...) - into the shared folder of the project, ManageBIM picks them up by itself" hidden>📤 Send notes</button>
   <button id="bDl" title="Save the notes and photos as a file (site-notes-....json) - ManageBIM › Share › Site updates imports it" hidden>⬇ Download notes <span id="nNotes" class="weak"></span></button>
 </header>
@@ -314,7 +315,23 @@ function drawOverlay(){
 // ---------- issues and viewpoints (from ManageBIM) with field notes, kept in this browser
 let notes={},issSel=-1,issFilter="";
 function loadNotes(){try{notes=JSON.parse(localStorage.getItem("managebim-notes:"+meta.title+"|"+meta.date)||"{}");}catch(e){notes={};}}
-function saveNotes(){countNotes();try{localStorage.setItem("managebim-notes:"+meta.title+"|"+meta.date,JSON.stringify(notes));return true;}catch(e){return false;}}
+function saveNotes(){countNotes();try{localStorage.setItem("managebim-notes:"+meta.title+"|"+meta.date,JSON.stringify(notes));autoSave();return true;}catch(e){return false;}}
+// auto-save (Chrome / Edge on a PC): the folder chosen once is kept in IndexedDB, every change is written into it
+let dir=null,saving=Promise.resolve();
+const RW={mode:"readwrite"};
+function kept(mode,fn){return new Promise((ok,no)=>{const o=indexedDB.open("managebim",1);o.onupgradeneeded=()=>o.result.createObjectStore("h");o.onerror=()=>no(o.error);
+  o.onsuccess=()=>{const r=fn(o.result.transaction("h",mode).objectStore("h"));r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);};});}
+function showDir(ok){$("bDir").textContent=!dir?"📁 Auto-save to folder":ok?`📁 Saving to ${dir.name}`:`📁 Allow saving to ${dir.name}`;}
+// one write at a time, so a note is never written twice
+function autoSave(){if(dir)saving=saving.then(writeToDir).catch(e=>{console.error(e);showDir(false);});return saving;}
+async function writeToDir(){let p=await dir.queryPermission(RW);if(p!=="granted")p=await dir.requestPermission(RW).catch(()=>p);
+  if(p==="granted"){const f=notesFile();if(f.count){const w=await(await dir.getFileHandle(f.file.name,{create:true})).createWritable();await w.write(f.file);await w.close();f.done();}}
+  showDir(p==="granted");}
+async function initDir(){if(!window.showDirectoryPicker||phone())return;$("bDir").hidden=false;
+  $("bDir").onclick=async()=>{try{if(dir&&await dir.queryPermission(RW)!=="granted")return void autoSave();
+      dir=await showDirectoryPicker({id:"managebim-shared",mode:"readwrite"});await kept("readwrite",s=>s.put(dir,meta.title)).catch(()=>{});autoSave();
+    }catch(e){if(e.name!=="AbortError")alert("Cannot use this folder: "+e.message);}};
+  dir=await kept("readonly",s=>s.get(meta.title)).catch(()=>null)||null;if(dir)showDir(await dir.queryPermission(RW)==="granted");}
 // how many notes are not sent yet (shown on the Download button)
 function countNotes(){let n=0;for(const k in notes){const x=notes[k];n+=(x.list||[]).filter(c=>!c.sent).length+(x.dirty?1:0);}const s=$("nNotes");if(s)s.textContent=n?"("+n+")":"";}
 // a note on an issue or a clash (key), with an optional photo; false when the browser storage is full
@@ -341,12 +358,12 @@ function curStatus(v){return stOf(notes[v.guid],v.status);}
 // the notes written here: edit / delete on the open item; a sent one that the page already shows is not repeated
 let editNote="";
 function notesHtml(key,i,open,inPage){return ((notes[key]||{}).list||[]).map((c,j)=>{if(c.sent&&inPage(c))return "";const at=`data-k="${i}" data-j="${j}"`;
-  if(editNote===key+"|"+j)return `<div class="note"><textarea ${at} data-et rows="2">${esc(c.text)}</textarea>${photoOf(c)}<div class="acts"><button ${at} data-es>Save</button><button ${at} data-ec>Cancel</button></div></div>`;
-  return `<div class="note" style="border-color:var(--accent)${c.sent?";opacity:.65":""}"><span class="weak">${esc(c.author||"site")} ${esc(c.date)}${c.sent?" · ✓ sent":""}</span><br>${esc(c.text)}${photoOf(c)}${open?`<div class="acts">${c.sent?"":`<button ${at} data-ee>Edit</button>`}<button ${at} data-ex>Delete</button></div>`:""}</div>`;}).join("");}
+  if(editNote===key+"|"+j)return `<div class="note"><textarea ${at} data-et rows="2">${esc(c.text)}</textarea>${photoOf(c)}${c.sent?`<span class="weak">The first version stays in ManageBIM.</span>`:""}<div class="acts"><button ${at} data-es>Save</button><button ${at} data-ec>Cancel</button></div></div>`;
+  return `<div class="note" style="border-color:var(--accent)${c.sent?";opacity:.65":""}"><span class="weak">${esc(c.author||"site")} ${esc(c.date)}${c.sent?" · ✓ sent":" · <b>not sent yet</b>"}</span><br>${esc(c.text)}${photoOf(c)}${open?`<div class="acts"><button ${at} data-ee>Edit</button><button ${at} data-ex>Delete</button></div>`:""}</div>`;}).join("");}
 function wireNotes(box,keyOf,render){const on=(sel,fn)=>box.querySelectorAll(`button[${sel}]`).forEach(b=>b.onclick=()=>{const key=keyOf(+b.dataset.k),j=+b.dataset.j,list=notes[key].list;fn(key,j,list,list[j]);render();});
   on("data-ee",(key,j)=>{editNote=key+"|"+j;});
   on("data-ec",()=>{editNote="";});
-  on("data-es",(key,j,list,c)=>{const t=box.querySelector(`textarea[data-et]`).value.trim();if(!t&&!c.photo)return;c.text=t;editNote="";saveNotes();});
+  on("data-es",(key,j,list,c)=>{const t=box.querySelector(`textarea[data-et]`).value.trim();if(!t&&!c.photo)return;if(t!==c.text){c.text=t;c.sent=false;}editNote="";saveNotes();});
   on("data-ex",(key,j,list,c)=>{if(!confirm(c.sent?"Delete this note from this page? It was already sent, so it stays in ManageBIM.":"Delete this note?"))return;list.splice(j,1);editNote="";saveNotes();});}
 function camKey(){return [cam.t[0],cam.t[1],cam.t[2],cam.d,cam.yaw,cam.pitch,cam.fov].map(x=>x.toFixed(5)).join(",");}
 let redView=null,clSel=-1,clFilter="open",clTest="";
@@ -354,7 +371,7 @@ function tab(name){if(name!=="tClash")leaveClash();for(const [b,pn] of [["tModel
   if(name==="tIssues")renderIssues();if(name==="tClash")renderClashes();}
 function initIssues(){
   const V=meta.views||[],C=meta.clashes||[];if(!V.length&&!C.length)return;
-  loadNotes();
+  loadNotes();initDir();
   $("tabs").hidden=false;$("bIss").style.display="";
   $("bDl").hidden=false;$("bDl").onclick=downloadNotes;
   // on a phone the share menu (OneDrive, Drive, e-mail); on a PC (Chrome / Edge) the file is saved straight into the shared
@@ -511,7 +528,7 @@ function renderClashes(){
 }
 // the buttons under a list: send (the phone's share menu: OneDrive, Google Drive, e-mail...) and download
 function canSend(){try{return !!(navigator.canShare&&navigator.canShare({files:[new File(["{}"],"t.json",{type:"application/json"})]}));}catch(e){return false;}}
-function notesActs(){return `<div class="foot">New notes and photos stay in this browser until you send or download them (the buttons at the top); sent ones are marked ✓ and are not sent twice. Open an item to edit or delete your notes. In ManageBIM: Share › Site updates.</div>`;}
+function notesActs(){return `<div class="foot">Choose the shared folder once (Auto-save, at the top) and every note is saved into it; without it, notes stay in this browser until you send or download them. Sent ones are marked ✓ and are not sent twice. Open an item to edit or delete your notes. In ManageBIM: Share › Site updates.</div>`;}
 function phone(){return matchMedia("(pointer:coarse)").matches;}
 // only what was not sent yet; marked as sent once the file is out (a cancelled share marks nothing)
 function toSend(){let f=notesFile();if(!f.count){const all=notesFile(true);if(!all.count){alert("No notes to send yet.");return null;}
@@ -541,7 +558,7 @@ function notesFile(all){
     if(n.dirty&&n.status&&n.status!==c.status)states.push([n,n.status]),out.push({clash:cl,text:"",date:(n.date||"").slice(0,16).replace("T"," "),author:who,status:n.status});}
   // one name per person and second: several people can drop their notes in the same folder, and a second send is a
   // new file (ManageBIM applies each file name once)
-  const stamp=new Date().toISOString().slice(0,19).replace(/[-:]/g,"").replace("T","-"),tag=(who||"site").replace(/[^\w-]+/g,"_").slice(0,30);
+  const stamp=new Date().toISOString().slice(0,23).replace(/[-:.]/g,"").replace("T","-"),tag=(who||"site").replace(/[^\w-]+/g,"_").slice(0,30);
   const file=new File([JSON.stringify({managebim_notes:1,project:meta.title,exported:new Date().toISOString(),author:who,notes:out},null,1)],`site-notes-${tag}-${stamp}.json`,{type:"application/json"});
   const done=()=>{for(const c of sent){c.sent=true;c.author=c.author||who;}for(const [n,st] of states)if(n.status===st)n.dirty=false;
     saveNotes();if(!$("pIss").hidden)renderIssues();if(!$("pClash").hidden)renderClashes();};
