@@ -130,6 +130,17 @@ The 0.31.0 local build was verified with `make-setup.ps1 -RequireComplete`: all 
 
 Features that need a service to run (cloud accounts, subscriptions) and anything that would send model data away from the computer without an explicit action.
 
+## Next after 0.33.2 (chosen 2026-12-18)
+
+Maintenance:
+- [ ] **Automated tests for the web viewer** - in CI: open the exported page in a headless browser, add a note, save it. A duplicate name once stopped the whole page from loading and the Rust tests did not see it.
+- [ ] **A stabilization period** - one or two weeks on a real project, fixes only.
+- [ ] **Split the large files** (`app.rs`, `ui.rs`) - step by step, one window at a time when it is worked on anyway.
+
+Functionality:
+- [ ] **Notes kept in step with ManageBIM** - an id on every note, so that editing or deleting a note already sent changes it in ManageBIM too (today the first version stays).
+- [ ] **Very large models** - keep the properties on disk and load them on demand (see *Very large models* above; measure again first); a large change, so in a version of its own.
+
 ## Last: the egui upgrade, in 0.35.0
 
 Only after the features are final and everything works. ManageBIM and the installer are on egui / eframe 0.29.1; the newest is 0.38 (December 2026). Target: **egui 0.35**, as a stable version **0.35.0**.
