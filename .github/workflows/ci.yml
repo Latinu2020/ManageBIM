@@ -151,6 +151,8 @@ jobs:
       - name: Clippy and rustfmt (no new warnings, new files formatted)
         shell: bash
         run: bash packaging/ci/quality.sh "${{ github.event.pull_request.base.sha || github.event.before }}"
+      - name: Web viewer in a headless browser
+        run: python packaging/ci/web_viewer_test.py
       - name: Whole-tree format report (informational)
         shell: bash
         # written to a file first: piping into head broke the pipe and ended the step with exit 101

@@ -133,7 +133,7 @@ Features that need a service to run (cloud accounts, subscriptions) and anything
 ## Next after 0.33.2 (chosen 2026-12-18)
 
 Maintenance:
-- [ ] **Automated tests for the web viewer** - in CI: open the exported page in a headless browser, add a note, save it. A duplicate name once stopped the whole page from loading and the Rust tests did not see it.
+- [x] **Automated tests for the web viewer** - done 2026-12-18: `packaging/ci/web_viewer_test.py` opens the exported page in a headless browser, adds a note and saves it (the `quality` job).
 - [ ] **A stabilization period** - one or two weeks on a real project, fixes only.
 - [ ] **Split the large files** (`app.rs`, `ui.rs`) - step by step, one window at a time when it is worked on anyway.
 
