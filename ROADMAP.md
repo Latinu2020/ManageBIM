@@ -105,16 +105,6 @@ Also planned, smaller:
 - **Ribbon** - clean text-only tabs with aligned, professional look (small unaligned icons removed). **Done in 0.31.0.**
 - **Single-file cache** - the reader stamp and the drawing lines/texts are stored in an `MBXT` trailer inside the `.bimc` itself, so opening a file leaves **one** cache file instead of three (no more `.bimc.meta` / `.bimc.lines` sidecars). Old sidecars are still read and `remove_cache` still cleans them. **Done in 0.31.0.**
 
-## After 0.31.0: pipes from a point cloud (separate program)
-
-An idea to try out, kept apart from ManageBIM (it continues `las2mesh`). For pipes the useful result is not a 2D outline but the **3D centre lines with their diameter**, for Plant 3D, which makes the plans, sections and isometrics from its own model.
-
-- [ ] **1. Try what AutoCAD / Plant 3D already does** on 5-10 pipes of a real scan: `POINTCLOUDATTACH`, `PCEXTRACTCENTERLINE`, then *Line to Pipe* (commands to be checked in the installed version). If it is good enough, stop here.
-- [ ] **2. Trial on the same scan, without an interface:** from a picked point, follow the pipe through its elbows and find its diameter. Compared with the pipes of step 1; go on only if it is better or faster.
-- [ ] **3. The program:** open a cloud, click a pipe, the nearest DN is proposed and the user confirms it (a cloud measures the insulation, not the pipe); a DWG with the 3D centre lines, one layer per DN. Valves and flanges stay in Plant 3D.
-
-Later, in the same program: the 2D outline (PDF / DWG) of buildings and terrain, with corrections by mouse.
-
 ## 0.31 - Design & polish (in progress)
 - **Visual depth pass** - **Done in 0.31.0-rc1**. Soft shadows under the ribbon and the group cards (egui `Frame::shadow`), a subtle vertical gradient on the ribbon, a hover shadow on ribbon buttons, and coloured rounded badges behind every icon (Phosphor glyph on top, uniform for all commands) for a professional, app-like look. Every ribbon icon now has a category colour (a test fails if a new command is added without one); the glyph stays white on the dark themes and keeps its colour on the light one. Ribbon labels are anchored to a fixed bottom band so 1-line and 2-line labels share a baseline, two-line labels never touch the icon badge, and the active button no longer draws a line across its label (both covered by tests). The interface zoom slider was replaced by `− 100% +` steppers (in the ribbon's *View* tab and in Settings) so changing the scale no longer makes the UI jitter. Layout unchanged: the ribbon stays horizontal, windows/status stay panels. Verified by window screenshots. The 3D-view radial background was deliberately left out (touchier: rendering / ray trace).
 - **Editable report templates** - **Done in 0.31.0-rc2**. Dashboard › *Template*: the sections of the PDF / Word report and their order (drag and drop or ▲ ▼), title, subtitle, company header, *prepared by*, footer, accent colour and a logo on every page; several templates saved in the user settings; *Preview PDF*. Next step, not started: a free page layout (place blocks anywhere on the page) and per-section options (e.g. how many priority clashes).

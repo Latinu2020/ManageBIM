@@ -82,6 +82,20 @@ fn main() {
             gb(built.pos.capacity() * 12),
             gb(built.tri_color.capacity() * 4)
         );
+        // how often the values repeat: allocations now against distinct texts
+        let mut ptrs = std::collections::HashSet::new();
+        let mut texts = std::collections::HashSet::new();
+        let (mut shared_bytes, mut unique_bytes) = (0usize, 0usize);
+        for p in built.elements.iter().flat_map(|e| e.props.iter()) {
+            if ptrs.insert(p.value.as_ptr()) {
+                shared_bytes += p.value.len();
+            }
+            if texts.insert(p.value.as_ref()) {
+                unique_bytes += p.value.len();
+            }
+        }
+        println!("[values] {} allocations ({:.2} GB of text), {} distinct ({:.2} GB)", ptrs.len(), gb(shared_bytes), texts.len(), gb(unique_bytes));
+        drop((ptrs, texts));
         let mut built = built;
         for e in &mut built.elements {
             e.props = Vec::new();
@@ -89,6 +103,15 @@ fn main() {
         report("after dropping every property (what keeping them on disk would save)");
         drop(built);
         report("after dropping the model");
+        #[cfg(windows)]
+        {
+            extern "system" {
+                fn GetProcessHeap() -> isize;
+                fn HeapCompact(h: isize, f: u32) -> usize;
+            }
+            unsafe { HeapCompact(GetProcessHeap(), 0) };
+            report("after HeapCompact");
+        }
         return;
     }
     for e in m.elements.iter().step_by((m.elements.len() / 4).max(1)) {

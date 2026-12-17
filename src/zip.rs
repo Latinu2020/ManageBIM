@@ -71,7 +71,7 @@ fn u64_at(b: &[u8], o: usize) -> Option<usize> {
 /// The entries of a ZIP archive (only what we need: stored + deflate, no encryption).
 pub struct Archive<S: Source = Vec<u8>> {
     src: S,
-    entries: HashMap<String, (u16, u64, usize)>, // name -> (method, data offset, compressed size)
+    entries: HashMap<String, (u16, u64, usize, usize)>, // name -> (method, data offset, compressed size, size)
 }
 
 const BAD: &str = "Not a valid ZIP archive.";
@@ -135,6 +135,7 @@ impl<S: Source> Archive<S> {
                 let method = u16_at(&dir, p + 10).ok_or_else(bad)? as u16;
                 let mut csize = u32_at(&dir, p + 20).ok_or_else(bad)?;
                 let usize32 = u32_at(&dir, p + 24).ok_or_else(bad)?;
+                let mut full = usize32;
                 let (nl, el, cl) = (
                     u16_at(&dir, p + 28).ok_or_else(bad)?,
                     u16_at(&dir, p + 30).ok_or_else(bad)?,
@@ -155,6 +156,7 @@ impl<S: Source> Archive<S> {
                         if id == 1 {
                             let mut q = x + 4;
                             if usize32 == 0xFFFF_FFFF {
+                                full = u64_at(&dir, q).ok_or_else(bad)?;
                                 q += 8;
                             }
                             if csize == 0xFFFF_FFFF {
@@ -177,7 +179,7 @@ impl<S: Source> Archive<S> {
                         u16_at(&h, 26).ok_or_else(bad)?,
                         u16_at(&h, 28).ok_or_else(bad)?,
                     );
-                    entries.insert(name, (method, (local + 30 + lnl + lel) as u64, csize));
+                    entries.insert(name, (method, (local + 30 + lnl + lel) as u64, csize, full));
                 }
                 p += 46 + nl + el + cl;
             }
@@ -189,12 +191,18 @@ impl<S: Source> Archive<S> {
         self.entries.keys()
     }
 
+    /// The unpacked size the archive declares for an entry (without unpacking it).
+    pub fn size(&self, name: &str) -> Option<usize> {
+        self.entries.get(name).map(|e| e.3)
+    }
+
     pub fn read(&self, name: &str) -> Option<Vec<u8>> {
-        let &(method, off, size) = self.entries.get(name)?;
+        let &(method, off, size, full) = self.entries.get(name)?;
         let raw = self.src.bytes(off, size)?;
         match method {
             0 => Some(raw.into_owned()),
-            8 => miniz_oxide::inflate::decompress_to_vec(&raw).ok(),
+            // never more than the declared size: an archive sent by someone else cannot unpack into all the memory
+            8 => miniz_oxide::inflate::decompress_to_vec_with_limit(&raw, full).ok(),
             _ => None,
         }
     }
@@ -382,6 +390,19 @@ mod tests {
         let mut w = Writer::new(Full);
         w.add("a", b"hello");
         assert_eq!(w.finish_into().err().unwrap().to_string(), "disk full");
+    }
+
+    #[test]
+    fn an_entry_larger_than_it_declares_is_refused() {
+        let mut bytes = sample();
+        let name = "models/\u{103}.bimc".as_bytes();
+        // the declared size (offset 24 of the central record) of the 5000-byte entry, set to 100
+        let at = bytes.windows(4).rposition(|w| w == [0x50, 0x4b, 0x01, 0x02]).filter(|&p| bytes[p + 46..].starts_with(name)).unwrap();
+        bytes[at + 24..at + 28].copy_from_slice(&100u32.to_le_bytes());
+        let a = Archive::parse(bytes).unwrap();
+        assert_eq!(a.size("models/\u{103}.bimc"), Some(100));
+        assert!(a.read("models/\u{103}.bimc").is_none());
+        assert_eq!(a.read("project.bimr").unwrap(), b"{}");
     }
 
     #[test]

@@ -327,7 +327,8 @@ function shrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(f
   im.onload=()=>{const k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
     c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL("image/jpeg",0.7));};
   im.onerror=()=>{URL.revokeObjectURL(u);no("not a picture");};im.src=u;});}
-function photoOf(c){return c.photo&&String(c.photo).startsWith("data:image/jpeg;base64,")?`<img src="${c.photo}" alt="photo">`:"";}
+// only a real base64 JPEG: a quote in a notes file sent by someone else must not end the attribute
+function photoOf(c){return c.photo&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(String(c.photo))?`<img src="${c.photo}" alt="photo">`:"";}
 function photoBtn(attr){return `<label>📷 Photo<input type="file" accept="image/*" capture="environment" ${attr} hidden></label>`;}
 // the photo buttons of a list: the text typed so far goes with the photo
 function wirePhotos(box,attr,keyOf,txAttr,render){box.querySelectorAll(`input[${attr}]`).forEach(inp=>inp.onchange=async()=>{const f=inp.files&&inp.files[0];if(!f)return;

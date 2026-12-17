@@ -1553,18 +1553,6 @@ impl App {
             let eye = self.cam.eye();
             let gz = g.levels.iter().rev().find(|l| l.1 <= eye.z).or(g.levels.first()).map(|l| l.1).unwrap_or(if bb.is_valid() { bb.min.z } else { 0.0 });
             let gcol = Color32::from_rgba_unmultiplied(120, 175, 255, 170);
-            let seg = |a: Vec3, b: Vec3, col: Color32, w: f32| {
-                // small pieces: the parts behind the camera disappear without breaking the line
-                let n = 24;
-                let mut prev: Option<Pos2> = None;
-                for k in 0..=n {
-                    let p = to_screen(&vp, rect, a.lerp(b, k as f32 / n as f32));
-                    if let (Some(s), Some(q)) = (prev, p) {
-                        painter.line_segment([s, q], Stroke::new(w, col));
-                    }
-                    prev = p;
-                }
-            };
             // grids as on the drawing sheet: dash-dot line (axis), white bubble with outline and label, placed BEYOND the line end;
             // the bubbles have a fixed size on screen (visible from afar too), the lines can be extended (Edit Grids › Extend lines)
             let br = self.grid_bubble.clamp(6.0, 30.0);
@@ -1577,22 +1565,10 @@ impl App {
                 // the polyline on screen (in pieces, so it stays correct when part of it is behind the camera)
                 let n = 32;
                 let pts: Vec<Option<Pos2>> = (0..=n).map(|k| to_screen(&vp, rect, a.lerp(b, k as f32 / n as f32))).collect();
-                let mut run: Vec<Pos2> = Vec::new();
-                let flush = |run: &mut Vec<Pos2>| {
-                    if run.len() >= 2 {
-                        // dash-dot: long dash, gap, dot, gap
-                        let st = Stroke::new(1.4_f32, gcol);
-                        painter.extend(egui::Shape::dashed_line(run, st, 16.0, 4.0));
-                    }
-                    run.clear();
-                };
-                for p in &pts {
-                    match p {
-                        Some(s) => run.push(*s),
-                        None => flush(&mut run),
-                    }
+                for run in screen_runs(&pts, rect.expand(20.0)) {
+                    // dash-dot: long dash, gap, dot, gap
+                    painter.extend(egui::Shape::dashed_line(&run, Stroke::new(1.4_f32, gcol), 16.0, 4.0));
                 }
-                flush(&mut run);
                 // the bubbles: in the extension of the line, tangent at the end
                 let ends = [(pts.first().copied().flatten(), pts.get(1).copied().flatten()), (pts.last().copied().flatten(), pts.get(n - 1).copied().flatten())];
                 for (end, inner) in ends {
@@ -1612,38 +1588,54 @@ impl App {
                 painter.text(rect.center_top() + EV::new(0.0, 14.0), Align2::CENTER_TOP, if self.grid_pick == 1 { "Grid: click the origin (snaps to corners) · Esc to cancel" } else { "Grid: click a point along the first axis direction · Esc to keep the angle" }, FontId::proportional(14.0), pal.overlay_text);
             }
             if self.level.show_lines && bb.is_valid() && g.levels.len() < 60 {
-                let lcol = Color32::from_rgba_unmultiplied(235, 200, 120, 60);
                 let oz = self.origin_f64().z;
-                // 0.28: the labels do not go under the bottom navigation bar and do not overlap each other
-                let floor_y = if self.settings.nav_bar { rect.bottom() - 74.0 } else { rect.bottom() - 10.0 };
-                let mut placed: Vec<f32> = Vec::new();
-                let mut labels: Vec<(Pos2, String)> = Vec::new();
-                for (name, z) in &g.levels {
-                    let c = |x: f32, y: f32| Vec3::new(x, y, *z);
-                    let (x0, y0, x1, y1) = (bb.min.x, bb.min.y, bb.max.x, bb.max.y);
-                    for (p, q) in [(c(x0, y0), c(x1, y0)), (c(x1, y0), c(x1, y1)), (c(x1, y1), c(x0, y1)), (c(x0, y1), c(x0, y0))] {
-                        seg(p, q, lcol, 1.0);
+                // the planes reach a little past the model, as a level line does on a drawing
+                let m = 0.04 * (bb.max.x - bb.min.x).max(bb.max.y - bb.min.y);
+                let (x0, y0, x1, y1) = (bb.min.x - m, bb.min.y - m, bb.max.x + m, bb.max.y + m);
+                // the labels do not go under the bottom navigation bar and do not overlap each other
+                let floor_y = if self.settings.nav_bar { rect.bottom() - 74.0 } else { rect.bottom() - 20.0 };
+                let mut labels: Vec<(Pos2, String, f64, bool)> = Vec::new();
+                // the sectioned level stands out; without a section, the storey the camera is in (none from above)
+                let current = match self.sec.level.filter(|_| self.section.enabled) {
+                    Some(li) => Some(li),
+                    None if eye.z <= bb.max.z => g.levels.iter().rposition(|l| l.1 <= eye.z),
+                    None => None,
+                };
+                for (li, (name, z)) in g.levels.iter().enumerate() {
+                    let active = current == Some(li);
+                    let col = Color32::from_rgba_unmultiplied(235, 196, 110, if active { 200 } else { 80 });
+                    let c = [Vec3::new(x0, y0, *z), Vec3::new(x1, y0, *z), Vec3::new(x1, y1, *z), Vec3::new(x0, y1, *z)];
+                    let corners: Vec<Pos2> = c.iter().filter_map(|p| to_screen(&vp, rect, *p)).collect();
+                    if active && corners.len() == 4 {
+                        painter.add(egui::Shape::convex_polygon(corners.clone(), Color32::from_rgba_unmultiplied(235, 196, 110, 14), Stroke::NONE));
                     }
-                    if let Some(s) = to_screen(&vp, rect, c(x0, y0)) {
-                        if rect.contains(s) {
-                            let el = *z as f64 + oz - if self.level.custom { self.level.zero } else { 0.0 };
-                            labels.push((s, format!("{name}  {el:+.2}")));
+                    for k in 0..4 {
+                        // in pieces: the parts behind the camera disappear without breaking the edge
+                        let (a, b) = (c[k], c[(k + 1) % 4]);
+                        let pts: Vec<Option<Pos2>> = (0..=24).map(|n| to_screen(&vp, rect, a.lerp(b, n as f32 / 24.0))).collect();
+                        for run in screen_runs(&pts, rect.expand(20.0)) {
+                            painter.extend(egui::Shape::dashed_line(&run, Stroke::new(if active { 1.4_f32 } else { 1.0 }, col), 14.0, 4.0));
                         }
                     }
+                    // the label hangs on the corner that is leftmost on screen, so it stays beside the model
+                    if let Some(s) = corners.iter().copied().filter(|s| rect.contains(*s)).min_by(|a, b| a.x.total_cmp(&b.x)) {
+                        let el = *z as f64 + oz - if self.level.custom { self.level.zero } else { 0.0 };
+                        labels.push((s, name.clone(), el, active));
+                    }
                 }
-                // bottom to top: each label sits at its level; one that would overlap another is no longer
-                // shown (the level line remains) - before, they stacked in a column far from the level (~20 levels)
+                // bottom to top: each label sits at its level; one that would overlap another is not shown
                 labels.sort_by(|a, b| b.0.y.total_cmp(&a.0.y));
+                let k = crate::theme::annotation_font_size(1.0);
+                let mut placed: Vec<f32> = Vec::new();
                 let mut skipped = 0;
-                for (s, text) in labels {
-                    // up to two rows higher (the label stays near its level); otherwise it is hidden
+                for (s, name, el, active) in labels {
                     let y0 = s.y.min(floor_y);
-                    let Some(y) = [y0, y0 - 24.0, y0 - 48.0].into_iter().find(|y| !placed.iter().any(|p| (p - y).abs() < 22.0) && *y >= rect.top() + 12.0) else {
+                    let Some(y) = [y0, y0 - 34.0 * k, y0 - 68.0 * k].into_iter().find(|y| !placed.iter().any(|p| (p - y).abs() < 32.0 * k) && *y >= rect.top() + 18.0 * k) else {
                         skipped += 1;
                         continue;
                     };
                     placed.push(y);
-                    label_bg(painter, Pos2::new(s.x, y), &text, Color32::from_rgb(235, 200, 120));
+                    level_head(painter, rect, s, y, &name, el, active);
                 }
                 if skipped > 0 {
                     let tip = format!("{skipped} level label(s) hidden to avoid overlap - zoom in, or see View › Levels");
@@ -2069,6 +2061,69 @@ fn ring_point(lp: Vec3, plane: usize, r: f32, t: f32) -> Vec3 {
     }
 }
 
+/// A level mark as on a drawing: a leader from the plane, the quartered datum circle, the name over the elevation.
+fn level_head(painter: &egui::Painter, rect: Rect, at: Pos2, y: f32, name: &str, elevation: f64, active: bool) {
+    let amber = Color32::from_rgb(235, 196, 110);
+    // the annotation size chosen in the settings
+    let k = crate::theme::annotation_font_size(1.0);
+    let title = painter.layout_no_wrap(name.to_string(), FontId::proportional(12.5 * k), Color32::from_rgb(242, 244, 248));
+    let value = painter.layout_no_wrap(format!("{elevation:+.3} m"), FontId::monospace(11.0 * k), if active { amber } else { Color32::from_rgb(178, 184, 196) });
+    let w = title.size().x.max(value.size().x);
+    // left of the corner; kept inside the view when the model reaches its edge
+    let cx = (at.x - 22.0 * k).max(rect.left() + w + 28.0 * k);
+    let c = Pos2::new(cx, y);
+    let stroke = Stroke::new(if active { 1.4_f32 } else { 1.0 }, if active { amber } else { amber.gamma_multiply(0.6) });
+    painter.line_segment([at, Pos2::new(cx + 7.0 * k, y)], stroke);
+    painter.circle_filled(at, 2.0, stroke.color);
+    let back = Rect::from_min_max(Pos2::new(cx - 14.0 * k - w - 8.0, y - 16.0 * k), Pos2::new(cx - 10.0 * k, y + 16.0 * k));
+    painter.rect_filled(back, 3.0, Color32::from_rgba_unmultiplied(22, 25, 32, if active { 235 } else { 200 }));
+    painter.galley(Pos2::new(back.right() - 6.0 - title.size().x, y - title.size().y - 0.5), title, Color32::WHITE);
+    painter.galley(Pos2::new(back.right() - 6.0 - value.size().x, y + 1.5), value, amber);
+    painter.line_segment([Pos2::new(back.left() + 4.0, y), Pos2::new(cx - 7.0 * k, y)], stroke);
+    // the datum: a circle with two opposite quarters filled
+    painter.circle(c, 7.0 * k, Color32::from_rgb(22, 25, 32), stroke);
+    for (sx, sy) in [(-1.0_f32, -1.0_f32), (1.0, 1.0)] {
+        let mut q = vec![c];
+        q.extend((0..=6).map(|n| {
+            let a = n as f32 / 6.0 * std::f32::consts::FRAC_PI_2;
+            c + EV::new(sx * a.cos() * 7.0 * k, sy * a.sin() * 7.0 * k)
+        }));
+        painter.add(egui::Shape::convex_polygon(q, stroke.color, Stroke::NONE));
+    }
+}
+
+/// The visible pieces of a projected polyline, cut at `clip`: a point right next to the camera lands millions of
+/// pixels away, and a dashed line that long is tens of thousands of dashes. `None` (behind the camera) breaks it.
+fn screen_runs(pts: &[Option<Pos2>], clip: Rect) -> Vec<Vec<Pos2>> {
+    let mut runs: Vec<Vec<Pos2>> = Vec::new();
+    for w in pts.windows(2) {
+        let (Some(a), Some(b)) = (w[0], w[1]) else { continue };
+        // Liang-Barsky: the part t0..t1 of the segment that is inside the rectangle
+        let d = b - a;
+        let (mut t0, mut t1) = (0.0_f32, 1.0_f32);
+        let inside = [(-d.x, a.x - clip.left()), (d.x, clip.right() - a.x), (-d.y, a.y - clip.top()), (d.y, clip.bottom() - a.y)].into_iter().all(|(p, q)| {
+            if p == 0.0 {
+                return q >= 0.0;
+            }
+            if p < 0.0 {
+                t0 = t0.max(q / p);
+            } else {
+                t1 = t1.min(q / p);
+            }
+            t0 <= t1
+        });
+        if !inside {
+            continue;
+        }
+        let (from, to) = (a + d * t0, a + d * t1);
+        match runs.last_mut() {
+            Some(r) if r.last().is_some_and(|l| l.distance(from) < 0.5) => r.push(to),
+            _ => runs.push(vec![from, to]),
+        }
+    }
+    runs
+}
+
 /// 0b.7: what the texts of drawings cost per frame in the 3D view. Run:
 /// `cargo test --release --lib drawing_text_bench -- --ignored --nocapture`
 #[cfg(test)]
@@ -2107,5 +2162,22 @@ mod drawing_text_bench {
                 println!("{n} texts, {label}: {:.2} ms per frame (median), {shapes} shapes", times[times.len() / 2]);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod screen_runs_tests {
+    use super::*;
+
+    #[test]
+    fn a_far_point_is_cut_at_the_view_and_a_hidden_one_breaks_the_line() {
+        let clip = Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(100.0, 100.0));
+        let p = |x, y| Some(Pos2::new(x, y));
+        let runs = screen_runs(&[p(10.0, 50.0), p(1e7, 50.0)], clip);
+        // the cut is computed, so it lands on the edge only to within rounding
+        assert!(runs.len() == 1 && runs[0][0] == Pos2::new(10.0, 50.0) && runs[0][1].distance(Pos2::new(100.0, 50.0)) < 0.01, "{runs:?}");
+        assert_eq!(screen_runs(&[p(10.0, 10.0), p(20.0, 10.0), p(30.0, 10.0)], clip)[0].len(), 3);
+        assert_eq!(screen_runs(&[p(10.0, 10.0), p(20.0, 10.0), None, p(40.0, 10.0), p(50.0, 10.0)], clip).len(), 2);
+        assert!(screen_runs(&[p(200.0, 10.0), p(300.0, 90.0)], clip).is_empty());
     }
 }
