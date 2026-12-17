@@ -1603,18 +1603,15 @@ impl App {
                 };
                 for (li, (name, z)) in g.levels.iter().enumerate() {
                     let active = current == Some(li);
-                    let col = Color32::from_rgba_unmultiplied(235, 196, 110, if active { 200 } else { 80 });
+                    let col = Color32::from_rgba_unmultiplied(235, 196, 110, 110);
                     let c = [Vec3::new(x0, y0, *z), Vec3::new(x1, y0, *z), Vec3::new(x1, y1, *z), Vec3::new(x0, y1, *z)];
                     let corners: Vec<Pos2> = c.iter().filter_map(|p| to_screen(&vp, rect, *p)).collect();
-                    if active && corners.len() == 4 {
-                        painter.add(egui::Shape::convex_polygon(corners.clone(), Color32::from_rgba_unmultiplied(235, 196, 110, 14), Stroke::NONE));
-                    }
-                    for k in 0..4 {
+                    for k in 0..if active { 4 } else { 0 } {
                         // in pieces: the parts behind the camera disappear without breaking the edge
                         let (a, b) = (c[k], c[(k + 1) % 4]);
                         let pts: Vec<Option<Pos2>> = (0..=24).map(|n| to_screen(&vp, rect, a.lerp(b, n as f32 / 24.0))).collect();
                         for run in screen_runs(&pts, rect.expand(20.0)) {
-                            painter.extend(egui::Shape::dashed_line(&run, Stroke::new(if active { 1.4_f32 } else { 1.0 }, col), 14.0, 4.0));
+                            painter.extend(egui::Shape::dashed_line(&run, Stroke::new(1.0_f32, col), 14.0, 5.0));
                         }
                     }
                     // the label hangs on the corner that is leftmost on screen, so it stays beside the model
@@ -1623,23 +1620,16 @@ impl App {
                         labels.push((s, name.clone(), el, active));
                     }
                 }
-                // bottom to top: each label sits at its level; one that would overlap another is not shown
-                labels.sort_by(|a, b| b.0.y.total_cmp(&a.0.y));
+                // the current level first, then bottom to top; one that would cover another is left out (the tree has them all)
+                labels.sort_by(|a, b| b.3.cmp(&a.3).then(b.0.y.total_cmp(&a.0.y)));
                 let k = crate::theme::annotation_font_size(1.0);
                 let mut placed: Vec<f32> = Vec::new();
-                let mut skipped = 0;
                 for (s, name, el, active) in labels {
-                    let y0 = s.y.min(floor_y);
-                    let Some(y) = [y0, y0 - 34.0 * k, y0 - 68.0 * k].into_iter().find(|y| !placed.iter().any(|p| (p - y).abs() < 32.0 * k) && *y >= rect.top() + 18.0 * k) else {
-                        skipped += 1;
+                    if s.y > floor_y || placed.iter().any(|y| (y - s.y).abs() < 15.0 * k) {
                         continue;
-                    };
-                    placed.push(y);
-                    level_head(painter, rect, s, y, &name, el, active);
-                }
-                if skipped > 0 {
-                    let tip = format!("{skipped} level label(s) hidden to avoid overlap - zoom in, or see View › Levels");
-                    painter.text(rect.left_bottom() + EV::new(10.0, -10.0 - if self.settings.nav_bar { 64.0 } else { 0.0 }), Align2::LEFT_BOTTOM, tip, FontId::proportional(11.0), Color32::from_rgba_unmultiplied(235, 200, 120, 170));
+                    }
+                    placed.push(s.y);
+                    level_head(painter, rect, s, &name, el, active);
                 }
             }
         }
@@ -2061,35 +2051,21 @@ fn ring_point(lp: Vec3, plane: usize, r: f32, t: f32) -> Vec3 {
     }
 }
 
-/// A level mark as on a drawing: a leader from the plane, the quartered datum circle, the name over the elevation.
-fn level_head(painter: &egui::Painter, rect: Rect, at: Pos2, y: f32, name: &str, elevation: f64, active: bool) {
-    let amber = Color32::from_rgb(235, 196, 110);
-    // the annotation size chosen in the settings
+/// A small level mark beside the model: name and elevation, a short line and a datum dot.
+fn level_head(painter: &egui::Painter, rect: Rect, at: Pos2, name: &str, elevation: f64, active: bool) {
     let k = crate::theme::annotation_font_size(1.0);
-    let title = painter.layout_no_wrap(name.to_string(), FontId::proportional(12.5 * k), Color32::from_rgb(242, 244, 248));
-    let value = painter.layout_no_wrap(format!("{elevation:+.3} m"), FontId::monospace(11.0 * k), if active { amber } else { Color32::from_rgb(178, 184, 196) });
-    let w = title.size().x.max(value.size().x);
+    let col = if active { Color32::from_rgb(235, 196, 110) } else { Color32::from_rgba_unmultiplied(226, 230, 238, 190) };
+    let text = format!("{name}  {elevation:+.2}");
+    let font = FontId::proportional(11.0 * k);
+    let size = painter.layout_no_wrap(text.clone(), font.clone(), col).size();
     // left of the corner; kept inside the view when the model reaches its edge
-    let cx = (at.x - 22.0 * k).max(rect.left() + w + 28.0 * k);
-    let c = Pos2::new(cx, y);
-    let stroke = Stroke::new(if active { 1.4_f32 } else { 1.0 }, if active { amber } else { amber.gamma_multiply(0.6) });
-    painter.line_segment([at, Pos2::new(cx + 7.0 * k, y)], stroke);
-    painter.circle_filled(at, 2.0, stroke.color);
-    let back = Rect::from_min_max(Pos2::new(cx - 14.0 * k - w - 8.0, y - 16.0 * k), Pos2::new(cx - 10.0 * k, y + 16.0 * k));
-    painter.rect_filled(back, 3.0, Color32::from_rgba_unmultiplied(22, 25, 32, if active { 235 } else { 200 }));
-    painter.galley(Pos2::new(back.right() - 6.0 - title.size().x, y - title.size().y - 0.5), title, Color32::WHITE);
-    painter.galley(Pos2::new(back.right() - 6.0 - value.size().x, y + 1.5), value, amber);
-    painter.line_segment([Pos2::new(back.left() + 4.0, y), Pos2::new(cx - 7.0 * k, y)], stroke);
-    // the datum: a circle with two opposite quarters filled
-    painter.circle(c, 7.0 * k, Color32::from_rgb(22, 25, 32), stroke);
-    for (sx, sy) in [(-1.0_f32, -1.0_f32), (1.0, 1.0)] {
-        let mut q = vec![c];
-        q.extend((0..=6).map(|n| {
-            let a = n as f32 / 6.0 * std::f32::consts::FRAC_PI_2;
-            c + EV::new(sx * a.cos() * 7.0 * k, sy * a.sin() * 7.0 * k)
-        }));
-        painter.add(egui::Shape::convex_polygon(q, stroke.color, Stroke::NONE));
-    }
+    let right = (at.x - 16.0 * k).max(rect.left() + size.x + 8.0);
+    let pos = Pos2::new(right - size.x, at.y - size.y / 2.0);
+    // a one pixel shadow instead of a box: readable on light and dark, without covering the model
+    painter.text(pos + EV::new(1.0, 1.0), Align2::LEFT_TOP, &text, font.clone(), Color32::from_black_alpha(170));
+    painter.text(pos, Align2::LEFT_TOP, &text, font, col);
+    painter.line_segment([Pos2::new(right + 4.0, at.y), at], Stroke::new(1.0_f32, col.gamma_multiply(0.6)));
+    painter.circle(Pos2::new(right + 4.0, at.y), 2.5 * k, col, Stroke::NONE);
 }
 
 /// The visible pieces of a projected polyline, cut at `clip`: a point right next to the camera lands millions of

@@ -315,8 +315,8 @@ function drawOverlay(){
 let notes={},issSel=-1,issFilter="";
 function loadNotes(){try{notes=JSON.parse(localStorage.getItem("managebim-notes:"+meta.title+"|"+meta.date)||"{}");}catch(e){notes={};}}
 function saveNotes(){countNotes();try{localStorage.setItem("managebim-notes:"+meta.title+"|"+meta.date,JSON.stringify(notes));return true;}catch(e){return false;}}
-// how many notes are kept in this browser (shown on the Download button)
-function countNotes(){let n=0;for(const k in notes){const x=notes[k];n+=(x.list||[]).length+(x.dirty?1:0);}const s=$("nNotes");if(s)s.textContent=n?"("+n+")":"";}
+// how many notes are not sent yet (shown on the Download button)
+function countNotes(){let n=0;for(const k in notes){const x=notes[k];n+=(x.list||[]).filter(c=>!c.sent).length+(x.dirty?1:0);}const s=$("nNotes");if(s)s.textContent=n?"("+n+")":"";}
 // a note on an issue or a clash (key), with an optional photo; false when the browser storage is full
 function addNote(key,text,photo){const n=notes[key]||(notes[key]={list:[]});n.list=n.list||[];
   n.list.push({text,photo:photo||"",date:new Date().toISOString().slice(0,16).replace("T"," "),author:localStorage.getItem("managebim-author")||""});
@@ -335,7 +335,19 @@ function wirePhotos(box,attr,keyOf,txAttr,render){box.querySelectorAll(`input[${
   const i=inp.getAttribute(attr),t=(box.querySelector(`textarea[${txAttr}="${i}"]`)||{}).value||"";
   try{if(addNote(keyOf(+i),t.trim(),await shrink(f)))render();}catch(e){alert("Cannot read the photo: "+e);}});}
 function stKey(s){return String(s||"Open").replace(/\s+/g,"");}
-function curStatus(v){const n=notes[v.guid];return (n&&n.status)||v.status;}
+// a status set here holds until it is sent, or until the page is exported again with another one
+function stOf(n,page){return n&&n.status&&(n.dirty||n.base===page)?n.status:page;}
+function curStatus(v){return stOf(notes[v.guid],v.status);}
+// the notes written here: edit / delete on the open item; a sent one that the page already shows is not repeated
+let editNote="";
+function notesHtml(key,i,open,inPage){return ((notes[key]||{}).list||[]).map((c,j)=>{if(c.sent&&inPage(c))return "";const at=`data-k="${i}" data-j="${j}"`;
+  if(editNote===key+"|"+j)return `<div class="note"><textarea ${at} data-et rows="2">${esc(c.text)}</textarea>${photoOf(c)}<div class="acts"><button ${at} data-es>Save</button><button ${at} data-ec>Cancel</button></div></div>`;
+  return `<div class="note" style="border-color:var(--accent)${c.sent?";opacity:.65":""}"><span class="weak">${esc(c.author||"site")} ${esc(c.date)}${c.sent?" · ✓ sent":""}</span><br>${esc(c.text)}${photoOf(c)}${open?`<div class="acts">${c.sent?"":`<button ${at} data-ee>Edit</button>`}<button ${at} data-ex>Delete</button></div>`:""}</div>`;}).join("");}
+function wireNotes(box,keyOf,render){const on=(sel,fn)=>box.querySelectorAll(`button[${sel}]`).forEach(b=>b.onclick=()=>{const key=keyOf(+b.dataset.k),j=+b.dataset.j,list=notes[key].list;fn(key,j,list,list[j]);render();});
+  on("data-ee",(key,j)=>{editNote=key+"|"+j;});
+  on("data-ec",()=>{editNote="";});
+  on("data-es",(key,j,list,c)=>{const t=box.querySelector(`textarea[data-et]`).value.trim();if(!t&&!c.photo)return;c.text=t;editNote="";saveNotes();});
+  on("data-ex",(key,j,list,c)=>{if(!confirm(c.sent?"Delete this note from this page? It was already sent, so it stays in ManageBIM.":"Delete this note?"))return;list.splice(j,1);editNote="";saveNotes();});}
 function camKey(){return [cam.t[0],cam.t[1],cam.t[2],cam.d,cam.yaw,cam.pitch,cam.fov].map(x=>x.toFixed(5)).join(",");}
 let redView=null,clSel=-1,clFilter="open",clTest="";
 function tab(name){if(name!=="tClash")leaveClash();for(const [b,pn] of [["tModel","pModel"],["tIssues","pIss"],["tClash","pClash"]]){const on=b===name;$(pn).hidden=!on;$(b).classList.toggle("on",on);}
@@ -384,11 +396,10 @@ function renderIssues(){
   let h=`<select id="fSt" style="width:100%;margin-bottom:8px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:6px"><option value="">All statuses</option>${st.map(x=>`<option${issFilter===x?" selected":""}>${x}</option>`).join("")}</select>`;
   V.forEach((v,i)=>{
     const cs=curStatus(v);if(issFilter&&cs!==issFilter)return;
-    const n=notes[v.guid]||{list:[]};
     h+=`<div class="iss${i===issSel?" on":""}" data-i="${i}"><div><span class="chip st-${stKey(cs)}">${esc(cs)}</span><span class="pri-${esc(v.priority)}">${esc(v.priority)}</span>${v.assigned?` · ${esc(v.assigned)}`:""}</div><div class="t">${esc(v.name)}</div>`;
     if(v.comment)h+=`<div class="cm">${esc(v.comment)}</div>`;
     for(const c of v.comments)h+=`<div class="note"><span class="weak">${esc(c[0])} ${esc(c[1])}</span><br>${esc(c[2])}</div>`;
-    for(const c of (n.list||[]))h+=`<div class="note" style="border-color:var(--accent)"><span class="weak">${esc(c.author||"site")} ${esc(c.date)}</span><br>${esc(c.text)}${photoOf(c)}</div>`;
+    h+=notesHtml(v.guid,i,i===issSel,x=>!!x.text&&v.comments.some(c=>c[0]===x.author&&c[2].trim()===x.text.trim()));
     if(i===issSel){
       h+=`<select data-st="${i}">${st.map(x=>`<option${x===cs?" selected":""}>${x}</option>`).join("")}</select><textarea data-tx="${i}" rows="2" placeholder="Note from the site…"></textarea><div class="acts"><button data-add="${i}">Add note</button>${photoBtn(`data-ph="${i}"`)}</div>`;
     }
@@ -398,9 +409,10 @@ function renderIssues(){
   box.innerHTML=h;
   $("fSt").onchange=e=>{issFilter=e.target.value;renderIssues();};
   box.querySelectorAll(".iss").forEach(el=>el.addEventListener("click",ev=>{if(ev.target.closest("select,textarea,button"))return;const i=+el.dataset.i;if(i!==issSel)goView(i);}));
-  box.querySelectorAll("select[data-st]").forEach(el=>el.onchange=()=>{const v=meta.views[+el.dataset.st];const n=notes[v.guid]||(notes[v.guid]={list:[]});n.status=el.value;n.date=new Date().toISOString();n.dirty=true;saveNotes();renderIssues();});
+  box.querySelectorAll("select[data-st]").forEach(el=>el.onchange=()=>{const v=meta.views[+el.dataset.st];const n=notes[v.guid]||(notes[v.guid]={list:[]});n.status=el.value;n.base=v.status;n.date=new Date().toISOString();n.dirty=el.value!==v.status;saveNotes();renderIssues();});
   box.querySelectorAll("button[data-add]").forEach(b=>b.onclick=()=>{const i=+b.dataset.add,v=meta.views[i];const t=box.querySelector(`textarea[data-tx="${i}"]`).value.trim();if(!t)return;
     if(addNote(v.guid,t))renderIssues();});
+  wireNotes(box,i=>meta.views[i].guid,renderIssues);
   wirePhotos(box,"data-ph",i=>meta.views[i].guid,"data-tx",renderIssues);
 
 }
@@ -441,7 +453,7 @@ function drawMarks(g,c){
 // ---------- the clashes (from the Clash Detective): list, filters, go to, field notes
 const CL_ST=["New","Active","Reviewed","Approved","Resolved"];
 function clKey(c){return "clash:"+c.test+"#"+c.name;}
-function clStatus(c){const n=notes[clKey(c)];return (n&&n.status)||c.status;}
+function clStatus(c){return stOf(notes[clKey(c)],c.status);}
 let zHid=[];
 // back to the plain model: the clash view (see-through, the two items lit, the other zones hidden, the red mark) ends
 function leaveClash(){if(clSel<0&&!zHid.length)return;clSel=-1;
@@ -476,11 +488,10 @@ function renderClashes(){
     if(clFilter==="open"?!["New","Active","Reviewed"].includes(cs):(clFilter&&cs!==clFilter))return;
     if(clTest&&c.test!==clTest)return;
     total++;if(shown>=300&&i!==clSel)return;shown++;
-    const n=notes[clKey(c)]||{list:[]};
     const d=c.depth>0?`${c.depth} mm`:`${-c.depth} mm gap`;
     h+=`<div class="iss${i===clSel?" on":""}" data-c="${i}"><div><span class="chip cs-${esc(cs)}">${esc(cs)}</span><span class="pri-${c.severity==="Critical"?"Critical":c.severity==="Major"?"High":""}">${esc(c.severity)}</span> · ${esc(d)}</div><div class="t">${esc(c.name)} <span class="weak">${esc(c.test)}</span></div><div class="cm">${esc(c.an)}  ↔  ${esc(c.bn)}${c.assigned?"\n→ "+esc(c.assigned):""}</div>`;
     if(c.comment)h+=`<div class="note">${esc(c.comment)}</div>`;
-    for(const x of (n.list||[]))h+=`<div class="note" style="border-color:var(--accent)"><span class="weak">${esc(x.author||"site")} ${esc(x.date)}</span><br>${esc(x.text)}${photoOf(x)}</div>`;
+    h+=notesHtml(clKey(c),i,i===clSel,x=>!!x.text&&String(c.comment||"").includes(`${x.author} ${x.date}: ${x.text.trim()}`));
     if(i===clSel)h+=`<select data-cst="${i}">${CL_ST.map(x=>`<option${x===cs?" selected":""}>${x}</option>`).join("")}</select><textarea data-ctx="${i}" rows="2" placeholder="Note from the site…"></textarea><div class="acts"><button data-cadd="${i}">Add note</button>${photoBtn(`data-cph="${i}"`)}</div>`;
     h+=`</div>`;
   });
@@ -491,40 +502,50 @@ function renderClashes(){
   $("fCl").onchange=e=>{clFilter=e.target.value;renderClashes();};
   if($("fClT"))$("fClT").onchange=e=>{clTest=e.target.value;renderClashes();};
   box.querySelectorAll(".iss").forEach(el=>el.addEventListener("click",ev=>{if(ev.target.closest("select,textarea,button"))return;const i=+el.dataset.c;if(i!==clSel)goClash(i);}));
-  box.querySelectorAll("select[data-cst]").forEach(el=>el.onchange=()=>{const c=meta.clashes[+el.dataset.cst];const n=notes[clKey(c)]||(notes[clKey(c)]={list:[]});n.status=el.value;n.date=new Date().toISOString();n.dirty=true;saveNotes();renderClashes();});
+  box.querySelectorAll("select[data-cst]").forEach(el=>el.onchange=()=>{const c=meta.clashes[+el.dataset.cst];const n=notes[clKey(c)]||(notes[clKey(c)]={list:[]});n.status=el.value;n.base=c.status;n.date=new Date().toISOString();n.dirty=el.value!==c.status;saveNotes();renderClashes();});
   box.querySelectorAll("button[data-cadd]").forEach(b=>b.onclick=()=>{const i=+b.dataset.cadd,c=meta.clashes[i];const t=box.querySelector(`textarea[data-ctx="${i}"]`).value.trim();if(!t)return;
     if(addNote(clKey(c),t))renderClashes();});
+  wireNotes(box,i=>clKey(meta.clashes[i]),renderClashes);
   wirePhotos(box,"data-cph",i=>clKey(meta.clashes[i]),"data-ctx",renderClashes);
 
 }
 // the buttons under a list: send (the phone's share menu: OneDrive, Google Drive, e-mail...) and download
 function canSend(){try{return !!(navigator.canShare&&navigator.canShare({files:[new File(["{}"],"t.json",{type:"application/json"})]}));}catch(e){return false;}}
-function notesActs(){return `<div class="foot">The notes and photos stay in this browser until you send or download them (the buttons at the top). In ManageBIM: Share › Site updates.</div>`;}
+function notesActs(){return `<div class="foot">New notes and photos stay in this browser until you send or download them (the buttons at the top); sent ones are marked ✓ and are not sent twice. Open an item to edit or delete your notes. In ManageBIM: Share › Site updates.</div>`;}
 function phone(){return matchMedia("(pointer:coarse)").matches;}
-async function sendNotes(){const f=notesFile();
+// only what was not sent yet; marked as sent once the file is out (a cancelled share marks nothing)
+function toSend(){let f=notesFile();if(!f.count){const all=notesFile(true);if(!all.count){alert("No notes to send yet.");return null;}
+    if(!confirm("Everything was already sent. Send all the notes again?"))return null;f=all;}return f;}
+async function sendNotes(){const f=toSend();if(!f)return;
   try{
     if(!phone()&&window.showSaveFilePicker){
-      const h=await showSaveFilePicker({id:"managebim-shared",suggestedName:f.name,types:[{description:"ManageBIM site notes",accept:{"application/json":[".json"]}}]});
-      const w=await h.createWritable();await w.write(f);await w.close();
-    }else if(phone())await navigator.share({files:[f],title:f.name});
-    else downloadNotes();
+      const h=await showSaveFilePicker({id:"managebim-shared",suggestedName:f.file.name,types:[{description:"ManageBIM site notes",accept:{"application/json":[".json"]}}]});
+      const w=await h.createWritable();await w.write(f.file);await w.close();
+    }else if(phone())await navigator.share({files:[f.file],title:f.file.name});
+    else saveAs(f.file);
+    f.done();
     const b=$("bSend"),t=b.textContent;b.textContent=!phone()&&!window.showSaveFilePicker?"✓ In Downloads":"✓ Sent";setTimeout(()=>b.textContent=t,2500);
-  }catch(e){if(e&&e.name!=="AbortError")downloadNotes();}}
-function downloadNotes(){const f=notesFile(),a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();}
-function notesFile(){
+  }catch(e){if(e&&e.name!=="AbortError"){saveAs(f.file);f.done();}}}
+function saveAs(f){const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();}
+function downloadNotes(){const f=toSend();if(f){saveAs(f.file);f.done();}}
+function notesFile(all){
   let who=localStorage.getItem("managebim-author")||"";
   if(!who){who=prompt("Your name (for the notes):","")||"";try{localStorage.setItem("managebim-author",who);}catch(e){}}
-  const out=[];
+  const out=[],sent=[],states=[];
+  const todo=n=>(n.list||[]).filter(c=>all||!c.sent).map(c=>(sent.push(c),c));
   for(const v of meta.views){const n=notes[v.guid];if(!n)continue;
-    for(const c of (n.list||[]))out.push({guid:v.guid,text:c.text,photo:c.photo||"",date:c.date,author:c.author||who,status:""});
-    if(n.dirty&&n.status&&n.status!==v.status)out.push({guid:v.guid,text:"",date:(n.date||"").slice(0,16).replace("T"," "),author:who,status:n.status});}
+    for(const c of todo(n))out.push({guid:v.guid,text:c.text,photo:c.photo||"",date:c.date,author:c.author||who,status:""});
+    if(n.dirty&&n.status&&n.status!==v.status)states.push([n,n.status]),out.push({guid:v.guid,text:"",date:(n.date||"").slice(0,16).replace("T"," "),author:who,status:n.status});}
   for(const c of (meta.clashes||[])){const n=notes[clKey(c)];if(!n)continue;const cl={test:c.test,result:c.name};
-    for(const x of (n.list||[]))out.push({clash:cl,text:x.text,photo:x.photo||"",date:x.date,author:x.author||who,status:""});
-    if(n.dirty&&n.status&&n.status!==c.status)out.push({clash:cl,text:"",date:(n.date||"").slice(0,16).replace("T"," "),author:who,status:n.status});}
+    for(const x of todo(n))out.push({clash:cl,text:x.text,photo:x.photo||"",date:x.date,author:x.author||who,status:""});
+    if(n.dirty&&n.status&&n.status!==c.status)states.push([n,n.status]),out.push({clash:cl,text:"",date:(n.date||"").slice(0,16).replace("T"," "),author:who,status:n.status});}
   // one name per person and second: several people can drop their notes in the same folder, and a second send is a
   // new file (ManageBIM applies each file name once)
   const stamp=new Date().toISOString().slice(0,19).replace(/[-:]/g,"").replace("T","-"),tag=(who||"site").replace(/[^\w-]+/g,"_").slice(0,30);
-  return new File([JSON.stringify({managebim_notes:1,project:meta.title,exported:new Date().toISOString(),author:who,notes:out},null,1)],`site-notes-${tag}-${stamp}.json`,{type:"application/json"});
+  const file=new File([JSON.stringify({managebim_notes:1,project:meta.title,exported:new Date().toISOString(),author:who,notes:out},null,1)],`site-notes-${tag}-${stamp}.json`,{type:"application/json"});
+  const done=()=>{for(const c of sent){c.sent=true;c.author=c.author||who;}for(const [n,st] of states)if(n.status===st)n.dirty=false;
+    saveNotes();if(!$("pIss").hidden)renderIssues();if(!$("pClash").hidden)renderClashes();};
+  return {file,count:out.length,done};
 }
 cv.style.background="linear-gradient(#0c0d10,#22252c)";
 load().catch(e=>{$("load").textContent="Cannot open the model: "+e;console.error(e);});
