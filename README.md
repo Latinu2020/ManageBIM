@@ -251,6 +251,16 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ## What's new
 
+**0.33.2** (December 2026)
+
+| Area | Changes |
+|---|---|
+| **Coordination** | Meeting minutes as a Word file and a handover check |
+| **Site** | *Send notes* on a PC too; a redone *Site updates* window |
+| **3D view** | Level marks as on a drawing |
+| **Point clouds** | E57 scans open with much less memory |
+| **Installer** | A new look; your files in the chosen folder are kept |
+
 **0.33.1** (December 2026)
 
 | Area | Changes |

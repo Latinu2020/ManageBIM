@@ -26,7 +26,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 # stamped by tools\make-setup.ps1 from Cargo.toml (the wizard and Settings > Apps show it)
-$version = '0.33.1'
+$version = '0.33.2'
 
 # --- locatii (redirectionate in modul test)
 if ($TestRoot) {
@@ -110,7 +110,8 @@ function Get-PreviousLocation {
     if ($v) { $v } else { '' }
 }
 # a folder holding a ManageBIM installation (only such a folder is ever emptied, never one with other files)
-function Test-ManageBIMDir($d) { $d -and (Test-Path (Join-Path $d 'ManageBIM.exe')) }
+# (ManageBIM.exe alone is not enough: the portable version unzipped on the Desktop must not empty the Desktop)
+function Test-ManageBIMDir($d) { $d -and (Test-Path (Join-Path $d 'ManageBIM.exe')) -and (Test-Path (Join-Path $d 'uninstall.ps1')) }
 function Test-EmptyOrMissing($d) { -not (Test-Path $d) -or -not (Get-ChildItem $d -Force -ErrorAction SilentlyContinue | Select-Object -First 1) }
 function Test-SamePath($a, $b) { $a -and $b -and ([IO.Path]::GetFullPath($a).TrimEnd('\') -eq [IO.Path]::GetFullPath($b).TrimEnd('\')) }
 

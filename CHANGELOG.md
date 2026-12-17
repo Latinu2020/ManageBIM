@@ -5,6 +5,8 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
+## 0.33.2 - 2026-12-17
+
 - **Coordination meeting minutes** (*Share › Minutes*, also in the Assistant review window): a Word file with where the project stands, the actions by person (open issues and clashes, the most severe first, "not assigned yet" last), what was resolved and decided since the last minutes, the notes and photos from site, and room for who was present and the next meeting. The date is kept with the project, so the next minutes show only what is new.
 - **Handover check** (Assistant review): the issues still open, the clash tests with clashes not resolved or approved, the notes from site not read yet and the failing model checks - each one to confirm or to fix; "Ready for handover" when nothing is open. The AI assistant has the same two flows (`meeting_minutes`, `handover_check`).
 - **E57 scans use much less memory while they open**: the points are decoded packet by packet instead of keeping the whole scan in memory first - a 62 million point scan peaks at 1.76 GB instead of 3.16 GB, with exactly the same points.
@@ -12,6 +14,9 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 - A second send in the same minute is no longer lost: the notes file has the second in its name (ManageBIM applies every file name once).
 - **The Site updates window, redone**: the shared folder with a status dot (connected / not saved with the project / not set), the notes files in Downloads with *Import new*, All / Clashes / Issues with counts and a search, and for the chosen item its status, the photo large with thumbnails, the notes as cards with who and when, and *Show in 3D*. Translated into Romanian.
 - **A new installer look**, like a technical drawing: an isometric structure with services and a clash on the welcome page, capabilities and results as ruled tables, a title block with version and platform, the add-ins with the versions found, the space needed, and the Windows fonts for drawings (Bahnschrift, Consolas). The installation itself is unchanged.
+- **Level marks in 3D as on a drawing**: dash-dot planes reaching a little past the model, a datum head with the name and the elevation beside the model (it follows the annotation size), the sectioned storey standing out; a level or grid line next to the camera no longer costs thousands of dashes.
+- **The installer keeps your files**: a folder that only holds a `ManageBIM.exe` (the portable version unzipped on the Desktop, say) is no longer emptied; ManageBIM is installed in a `ManageBIM` subfolder there.
+- **Safer with files from others**: an archive (.ifczip, .bimd, BCF, 3MF, .xlsx) unpacks to no more than the size it declares, and the web viewer shows only a real photo from the notes.
 - The README screenshots and the online page show the current interface; the page has a live demo model (turn it in the browser) and a Romanian version.
 
 ## 0.33.1 - 2026-12-17
