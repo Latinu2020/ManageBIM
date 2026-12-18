@@ -251,6 +251,13 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ## What's new
 
+**0.33.3** (December 2026)
+
+| Area | Changes |
+|---|---|
+| **Windows** | *Grids* and *Levels* redone: tools in one bar, a plan preview of the axes, labels that do not overlap |
+| **Quality** | The web viewer is tested in a headless browser on every push |
+
 **0.33.2** (December 2026)
 
 | Area | Changes |

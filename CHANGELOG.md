@@ -5,7 +5,10 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
+## 0.33.3 - 2026-12-18
+
 - **Grids and Levels windows redone**: the tools in one bar at the top, level names shown whole, the labels of close levels in the elevation no longer on top of each other, and a plan preview of the axes with their bubbles.
+- The web viewer is tested in a headless browser on every push (open the page, add a note, save it once).
 
 ## 0.33.2 - 2026-12-17
 
