@@ -141,6 +141,17 @@ Functionality:
 - [x] **Notes kept in step with ManageBIM** - done 2026-12-21: an id on every note; editing a note already sent changes it in ManageBIM, deleting it marks it "[deleted on site]".
 - [ ] **Very large models** - keep the properties on disk and load them on demand (see *Very large models* above; measure again first); a large change, so in a version of its own.
 
+## After 0.35.0-rc1 (chosen 2026-12-21)
+
+Features to improve: **Clash matrix**, **IFC mapping**, **bSDD**, and a **polish pass** over the interface. For stability, in this order:
+
+- **Visual regression test of the interface**: start the application (`MANAGEBIM_SCREENSHOT`), take screenshots of the main windows and compare them with reference images; the egui upgrade showed that menus and icons break only visibly.
+- **Very large models**: measure first (open time, memory, FPS) on 2-3 real models, then optimise only what is slow.
+- **IDS (buildingSMART) and BCF 3.0**: check what is complete, close the gaps.
+- **Crash report without sending**: on an error the application saves a diagnostic file in its own folder; the user sends it if they want.
+- **Demo project and a 10-minute guide**: an example model with issues, clashes and notes, and a "first project" page.
+- **Add-in compatibility table** for the new versions of Revit, AutoCAD and Navisworks (README).
+
 ## Last: the egui upgrade, in 0.35.0
 
 **Status: done in 0.35.0-rc1** (egui / eframe 0.38.1, glow kept, installer included). The stable 0.35.0 comes after the rc1 has been checked by hand; the points below are the plan that was followed.
