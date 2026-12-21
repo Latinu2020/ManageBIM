@@ -412,7 +412,7 @@ impl App {
             let extra = if what.len() > 3 { format!(" and {} more", what.len() - 3) } else { String::new() };
             let text = format!("Resolved automatically: in the new version of {} {}{extra}.", new.name, what.iter().take(3).cloned().collect::<Vec<_>>().join("; "));
             v.issue.status = "Resolved".into();
-            v.comments.push(crate::markup::VpComment { photo: String::new(), author: "ManageBIM".into(), date: now.clone(), text });
+            v.comments.push(crate::markup::VpComment { id: String::new(), photo: String::new(), author: "ManageBIM".into(), date: now.clone(), text });
             closed += 1;
         }
         if closed > 0 {

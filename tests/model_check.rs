@@ -207,7 +207,7 @@ fn web_viewer_carries_the_issues_and_reads_the_site_notes_back() {
     assert_eq!(ups[1].status, "Resolved");
     assert!(bimrust::web::parse_notes("{\"something\": 1}").is_none());
     let cn = bimrust::web::parse_clash_notes(r#"{"managebim_notes":1,"author":"Ion","notes":[{"clash":{"test":"S vs A","result":"Clash 3"},"text":"seen","date":"d","author":"","status":"Active"},{"guid":"g-1","text":"x"}]}"#);
-    assert_eq!(cn, vec![bimrust::web::ClashNote { photo: String::new(), test: "S vs A".into(), result: "Clash 3".into(), status: "Active".into(), author: "Ion".into(), date: "d".into(), text: "seen".into() }]);
+    assert_eq!(cn, vec![bimrust::web::ClashNote { photo: String::new(), id: String::new(), deleted: false, test: "S vs A".into(), result: "Clash 3".into(), status: "Active".into(), author: "Ion".into(), date: "d".into(), text: "seen".into() }]);
     assert!(bimrust::web::parse_notes("not json").is_none());
 }
 
@@ -376,7 +376,7 @@ fn pdf_sheets_are_written() {
         name: "Clash C-4 / Level 2 (duct vs beam)".into(),
         description: "The supply duct crosses the beam at grid C-4. Lower the duct by 150 mm or reroute it.".into(),
         issue: Issue { guid: "g".into(), status: "Open".into(), priority: "High".into(), assigned: "MEP team".into(), author: "reviewer".into(), created: "2026-11-20T10:00:00Z".into() },
-        comments: vec![VpComment { photo: String::new(), author: "reviewer".into(), date: "2026-11-20".into(), text: "Checked on site (paranteze) and ș diacritics.".into() }],
+        comments: vec![VpComment { id: String::new(), photo: String::new(), author: "reviewer".into(), date: "2026-11-20".into(), text: "Checked on site (paranteze) and ș diacritics.".into() }],
         redlines: 0,
         eye: [0.0; 3],
         dir: [1.0, 0.0, 0.0],
@@ -570,7 +570,7 @@ fn export_demo_sheet() {
         name: "Level 2 - duct crossing beam at C-4".into(),
         description: "The supply duct DN400 crosses the concrete beam at grid C-4 / Level 2. Lower the duct by 150 mm or reroute it through the corridor. Structure to confirm whether a sleeve is possible.".into(),
         issue: Issue { guid: "g".into(), status: "Open".into(), priority: "High".into(), assigned: "MEP team".into(), author: "BIM coordinator".into(), created: "2026-11-20T10:00:00Z".into() },
-        comments: vec![VpComment { photo: String::new(), author: "Structure".into(), date: "2026-11-20".into(), text: "No sleeve possible in this beam - please reroute.".into() }],
+        comments: vec![VpComment { id: String::new(), photo: String::new(), author: "Structure".into(), date: "2026-11-20".into(), text: "No sleeve possible in this beam - please reroute.".into() }],
         redlines: 0,
         eye: [0.0; 3],
         dir: [1.0, 0.0, 0.0],

@@ -138,12 +138,27 @@ impl App {
             if v.issue.status != st {
                 v.issue.status = st.to_string();
                 changed = true;
-                v.comments.push(crate::markup::VpComment { photo: String::new(), author: u.author.clone(), date: u.date.clone(), text: format!("Status set to {st} in {}.", if u.source.is_empty() { "the add-in" } else { &u.source }) });
+                v.comments.push(crate::markup::VpComment { id: String::new(), photo: String::new(), author: u.author.clone(), date: u.date.clone(), text: format!("Status set to {st} in {}.", if u.source.is_empty() { "the add-in" } else { &u.source }) });
             }
         }
         let t = u.text.trim();
+        // a note of the web viewer that is already here (by its id) is edited or marked deleted, never added twice
+        if let Some(c) = (!u.id.is_empty()).then(|| v.comments.iter_mut().find(|c| c.id == u.id)).flatten() {
+            if u.deleted && !c.text.starts_with(NOTE_DELETED) {
+                c.text = format!("{NOTE_DELETED}{}", c.text);
+                return true;
+            }
+            if !u.deleted && !t.is_empty() && c.text != t && !c.text.starts_with(NOTE_DELETED) {
+                c.text = t.to_string();
+                return true;
+            }
+            return changed;
+        }
+        if u.deleted {
+            return changed; // deleted on the page before it ever arrived
+        }
         if (!t.is_empty() || !u.photo.is_empty()) && !v.comments.iter().any(|c| c.text.trim() == t && c.author == u.author && c.photo == u.photo) {
-            v.comments.push(crate::markup::VpComment { author: u.author.clone(), date: u.date.clone(), text: t.to_string(), photo: u.photo.clone() });
+            v.comments.push(crate::markup::VpComment { id: u.id.clone(), author: u.author.clone(), date: u.date.clone(), text: t.to_string(), photo: u.photo.clone() });
             changed = true;
         }
         changed
@@ -166,8 +181,31 @@ impl App {
             changed = true;
         }
         let t = c.text.trim();
+        // a note of the web viewer already written here (by its id): its line is changed in place
+        if let Some(i) = (!c.id.is_empty()).then(|| r.note_ids.iter().position(|(id, _)| *id == c.id)).flatten() {
+            let old = r.note_ids[i].1.clone();
+            let line = if c.deleted {
+                format!("{} {}: {NOTE_DELETED}{}", c.author, c.date, old.splitn(2, ": ").nth(1).unwrap_or(""))
+            } else if t.is_empty() || old.contains(NOTE_DELETED) {
+                return changed;
+            } else {
+                format!("{} {}: {t}", c.author, c.date)
+            };
+            if line != old && r.comment.contains(&old) {
+                r.comment = r.comment.replacen(&old, &line, 1);
+                r.note_ids[i].1 = line;
+                return true;
+            }
+            return changed;
+        }
+        if c.deleted {
+            return changed;
+        }
         if !t.is_empty() {
             let line = format!("{} {}: {t}", c.author, c.date);
+            if !c.id.is_empty() && !r.note_ids.iter().any(|(id, _)| *id == c.id) {
+                r.note_ids.push((c.id.clone(), line.clone()));
+            }
             if !r.comment.contains(&line) {
                 if !r.comment.is_empty() {
                     r.comment.push('\n');
@@ -221,6 +259,9 @@ impl App {
     }
 }
 
+/// What a note deleted in the web viewer shows in front of its text in ManageBIM (the note itself stays).
+pub const NOTE_DELETED: &str = "[deleted on site] ";
+
 /// An update of an issue sent back by an add-in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct IssueUpdate {
@@ -232,6 +273,9 @@ pub struct IssueUpdate {
     pub text: String,
     /// a photo from the site: JPEG, base64 (empty = none)
     pub photo: String,
+    /// the id of a web viewer note ("" = none) and whether the note was deleted there
+    pub id: String,
+    pub deleted: bool,
 }
 
 /// The lines `UPD <tab> guid <tab> status <tab> author <tab> date <tab> source <tab> text` of an update file.
@@ -255,7 +299,7 @@ pub fn parse_issue_updates(text: &str) -> Vec<IssueUpdate> {
         .filter(|l| l.starts_with("UPD\t"))
         .filter_map(|l| {
             let t: Vec<&str> = l.split('\t').collect();
-            (t.len() >= 3 && !t[1].trim().is_empty()).then(|| IssueUpdate { photo: String::new(),
+            (t.len() >= 3 && !t[1].trim().is_empty()).then(|| IssueUpdate { photo: String::new(), id: String::new(), deleted: false,
                 guid: t[1].trim().to_string(),
                 status: t[2].trim().to_string(),
                 author: t.get(3).map(|s| un(s)).unwrap_or_default(),

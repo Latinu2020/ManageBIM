@@ -6,6 +6,9 @@ pub struct ClashResult {
     /// photos from the site (web viewer notes): JPEG, base64, without the `data:` prefix
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub photos: Vec<String>,
+    /// web viewer notes written into `comment`: (note id, the line), so an edit or a delete there changes that line
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub note_ids: Vec<(String, String)>,
     pub name: String,
     pub a: ElemId,
     pub b: ElemId,

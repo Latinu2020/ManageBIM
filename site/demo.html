@@ -335,8 +335,9 @@ async function initDir(){if(!window.showDirectoryPicker||phone())return;$("bDir"
 // how many notes are not sent yet (shown on the Download button)
 function countNotes(){let n=0;for(const k in notes){const x=notes[k];n+=(x.list||[]).filter(c=>!c.sent).length+(x.dirty?1:0);}const s=$("nNotes");if(s)s.textContent=n?"("+n+")":"";}
 // a note on an issue or a clash (key), with an optional photo; false when the browser storage is full
+function noteId(){return window.crypto&&crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);}
 function addNote(key,text,photo){const n=notes[key]||(notes[key]={list:[]});n.list=n.list||[];
-  n.list.push({text,photo:photo||"",date:new Date().toISOString().slice(0,16).replace("T"," "),author:localStorage.getItem("managebim-author")||""});
+  n.list.push({id:noteId(),text,photo:photo||"",date:new Date().toISOString().slice(0,16).replace("T"," "),author:localStorage.getItem("managebim-author")||""});
   if(saveNotes())return true;n.list.pop();saveNotes();
   alert("The storage of this browser is full (photos take room). Send or download the notes first.");return false;}
 // a photo from the camera, made smaller (1280 px, JPEG): it has to fit in the browser and in the notes file
@@ -357,14 +358,14 @@ function stOf(n,page){return n&&n.status&&(n.dirty||n.base===page)?n.status:page
 function curStatus(v){return stOf(notes[v.guid],v.status);}
 // the notes written here: edit / delete on the open item; a sent one that the page already shows is not repeated
 let editNote="";
-function notesHtml(key,i,open,inPage){return ((notes[key]||{}).list||[]).map((c,j)=>{if(c.sent&&inPage(c))return "";const at=`data-k="${i}" data-j="${j}"`;
-  if(editNote===key+"|"+j)return `<div class="note"><textarea ${at} data-et rows="2">${esc(c.text)}</textarea>${photoOf(c)}${c.sent?`<span class="weak">The first version stays in ManageBIM.</span>`:""}<div class="acts"><button ${at} data-es>Save</button><button ${at} data-ec>Cancel</button></div></div>`;
+function notesHtml(key,i,open,inPage){return ((notes[key]||{}).list||[]).map((c,j)=>{if(c.deleted||c.sent&&inPage(c))return "";const at=`data-k="${i}" data-j="${j}"`;
+  if(editNote===key+"|"+j)return `<div class="note"><textarea ${at} data-et rows="2">${esc(c.text)}</textarea>${photoOf(c)}${c.sent?`<span class="weak">The new text replaces the first one in ManageBIM when you send it.</span>`:""}<div class="acts"><button ${at} data-es>Save</button><button ${at} data-ec>Cancel</button></div></div>`;
   return `<div class="note" style="border-color:var(--accent)${c.sent?";opacity:.65":""}"><span class="weak">${esc(c.author||"site")} ${esc(c.date)}${c.sent?" · ✓ sent":" · <b>not sent yet</b>"}</span><br>${esc(c.text)}${photoOf(c)}${open?`<div class="acts"><button ${at} data-ee>Edit</button><button ${at} data-ex>Delete</button></div>`:""}</div>`;}).join("");}
 function wireNotes(box,keyOf,render){const on=(sel,fn)=>box.querySelectorAll(`button[${sel}]`).forEach(b=>b.onclick=()=>{const key=keyOf(+b.dataset.k),j=+b.dataset.j,list=notes[key].list;fn(key,j,list,list[j]);render();});
   on("data-ee",(key,j)=>{editNote=key+"|"+j;});
   on("data-ec",()=>{editNote="";});
   on("data-es",(key,j,list,c)=>{const t=box.querySelector(`textarea[data-et]`).value.trim();if(!t&&!c.photo)return;if(t!==c.text){c.text=t;c.sent=false;}editNote="";saveNotes();});
-  on("data-ex",(key,j,list,c)=>{if(!confirm(c.sent?"Delete this note from this page? It was already sent, so it stays in ManageBIM.":"Delete this note?"))return;list.splice(j,1);editNote="";saveNotes();});}
+  on("data-ex",(key,j,list,c)=>{if(!confirm(c.sent?"Delete this note? It was already sent: ManageBIM marks it as deleted when you send again.":"Delete this note?"))return;if(c.sent&&c.id){c.deleted=true;c.sent=false;}else list.splice(j,1);editNote="";saveNotes();});}
 function camKey(){return [cam.t[0],cam.t[1],cam.t[2],cam.d,cam.yaw,cam.pitch,cam.fov].map(x=>x.toFixed(5)).join(",");}
 let redView=null,clSel=-1,clFilter="open",clTest="";
 function tab(name){if(name!=="tClash")leaveClash();for(const [b,pn] of [["tModel","pModel"],["tIssues","pIss"],["tClash","pClash"]]){const on=b===name;$(pn).hidden=!on;$(b).classList.toggle("on",on);}
@@ -549,12 +550,12 @@ function notesFile(all){
   let who=localStorage.getItem("managebim-author")||"";
   if(!who){who=prompt("Your name (for the notes):","")||"";try{localStorage.setItem("managebim-author",who);}catch(e){}}
   const out=[],sent=[],states=[];
-  const todo=n=>(n.list||[]).filter(c=>all||!c.sent).map(c=>(sent.push(c),c));
+  const todo=n=>(n.list||[]).filter(c=>all||!c.sent).map(c=>(c.id=c.id||noteId(),sent.push(c),c));
   for(const v of meta.views){const n=notes[v.guid];if(!n)continue;
-    for(const c of todo(n))out.push({guid:v.guid,text:c.text,photo:c.photo||"",date:c.date,author:c.author||who,status:""});
+    for(const c of todo(n))out.push({guid:v.guid,id:c.id,deleted:!!c.deleted,text:c.text,photo:c.photo||"",date:c.date,author:c.author||who,status:""});
     if(n.dirty&&n.status&&n.status!==v.status)states.push([n,n.status]),out.push({guid:v.guid,text:"",date:(n.date||"").slice(0,16).replace("T"," "),author:who,status:n.status});}
   for(const c of (meta.clashes||[])){const n=notes[clKey(c)];if(!n)continue;const cl={test:c.test,result:c.name};
-    for(const x of todo(n))out.push({clash:cl,text:x.text,photo:x.photo||"",date:x.date,author:x.author||who,status:""});
+    for(const x of todo(n))out.push({clash:cl,id:x.id,deleted:!!x.deleted,text:x.text,photo:x.photo||"",date:x.date,author:x.author||who,status:""});
     if(n.dirty&&n.status&&n.status!==c.status)states.push([n,n.status]),out.push({clash:cl,text:"",date:(n.date||"").slice(0,16).replace("T"," "),author:who,status:n.status});}
   // one name per person and second: several people can drop their notes in the same folder, and a second send is a
   // new file (ManageBIM applies each file name once)

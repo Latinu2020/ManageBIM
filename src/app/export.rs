@@ -425,7 +425,7 @@ impl App {
                     }
                     issue.created = date.clone();
                 }
-                comments.push(crate::markup::VpComment { photo: String::new(), author: user.clone(), date: date.clone(), text: body.clone() });
+                comments.push(crate::markup::VpComment { id: String::new(), photo: String::new(), author: user.clone(), date: date.clone(), text: body.clone() });
             }
             if let Some(first) = comments.first() {
                 if comments.len() == 1 {

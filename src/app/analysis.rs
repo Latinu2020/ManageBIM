@@ -392,7 +392,7 @@ impl App {
             }
             let c = (e.aabb.min + e.aabb.max) * 0.5;
             let n = self.clash.tests[idx].results.len() + 1;
-            self.clash.tests[idx].results.push(ClashResult { photos: Vec::new(),
+            self.clash.tests[idx].results.push(ClashResult { photos: Vec::new(), note_ids: Vec::new(),
                 name: format!("Scan {n}"),
                 a: r.id,
                 b: r.id,

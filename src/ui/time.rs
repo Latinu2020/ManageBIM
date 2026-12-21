@@ -391,7 +391,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                     let r = ui.add(egui::TextEdit::singleline(&mut txt).hint_text("add a comment…").desired_width(320.0));
                     let send = ui.button("Add").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)));
                     if send && !txt.trim().is_empty() {
-                        v.comments.push(crate::markup::VpComment { photo: String::new(), author: who.clone(), date: crate::markup::now_iso(), text: txt.trim().to_string() });
+                        v.comments.push(crate::markup::VpComment { id: String::new(), photo: String::new(), author: who.clone(), date: crate::markup::now_iso(), text: txt.trim().to_string() });
                         txt.clear();
                     }
                 });

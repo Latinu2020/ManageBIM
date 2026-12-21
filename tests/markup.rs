@@ -7,7 +7,7 @@ fn item(i: usize) -> ReportItem {
         name: format!("Clash at grid B-{i} <pipe & beam>"),
         description: "Duct crosses the beam\nmove 200 mm up".into(),
         issue: Issue::default(),
-        comments: vec![VpComment { photo: String::new(), author: "reviewer".into(), date: now_iso(), text: "Checked on site".into() }],
+        comments: vec![VpComment { id: String::new(), photo: String::new(), author: "reviewer".into(), date: now_iso(), text: "Checked on site".into() }],
         redlines: 3,
         eye: [100.5, 200.25, 12.0],
         dir: [0.0, 1.0, 0.0],

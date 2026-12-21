@@ -216,6 +216,9 @@ pub struct ClashNote {
     pub text: String,
     /// a photo: JPEG, base64 (empty = none)
     pub photo: String,
+    /// the id of the note in the web viewer ("" = a file from an older viewer) and whether it was deleted there
+    pub id: String,
+    pub deleted: bool,
 }
 
 /// The photo of a note: the JPEG of a `data:image/jpeg;base64,` address, checked (anything else is dropped).
@@ -243,7 +246,7 @@ pub fn parse_clash_notes(text: &str) -> Vec<ClashNote> {
             a.iter()
                 .filter_map(|n| {
                     let c = n.get("clash")?;
-                    Some(ClashNote { test: s(c, "test"), result: s(c, "result"), status: s(n, "status"), author: if s(n, "author").is_empty() { who.clone() } else { s(n, "author") }, date: s(n, "date"), text: s(n, "text"), photo: note_photo(n) })
+                    Some(ClashNote { test: s(c, "test"), result: s(c, "result"), status: s(n, "status"), author: if s(n, "author").is_empty() { who.clone() } else { s(n, "author") }, date: s(n, "date"), text: s(n, "text"), photo: note_photo(n), id: s(n, "id"), deleted: n.get("deleted").and_then(|d| d.as_bool()) == Some(true) })
                 })
                 .filter(|c| !c.test.is_empty() && !c.result.is_empty())
                 .collect()
@@ -273,6 +276,8 @@ pub fn parse_notes(text: &str) -> Option<Vec<crate::app::IssueUpdate>> {
                 source: "the web viewer".into(),
                 text: s(n, "text"),
                 photo: note_photo(n),
+                id: s(n, "id"),
+                deleted: n.get("deleted").and_then(|d| d.as_bool()) == Some(true),
             })
             .collect(),
     )

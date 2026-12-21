@@ -201,7 +201,7 @@ fn updates_from_the_add_ins_set_the_status_and_add_the_comment_once() {
     assert_eq!(ups.iter().filter(|u| app.apply_issue_update(u)).count(), 0);
     assert_eq!(app.viewpoints[0].comments.len(), n);
     // a status that is not ours is ignored, the comment still arrives
-    let u = bimrust::app::IssueUpdate { photo: String::new(),
+    let u = bimrust::app::IssueUpdate { photo: String::new(), id: String::new(), deleted: false,
         guid,
         status: "whatever".into(),
         author: "Ion".into(),
@@ -218,7 +218,7 @@ fn site_notes_from_the_web_viewer_reach_the_clashes() {
     let (v1, _) = versions();
     let mut app = app_with_issues(&v1);
     let mut t = ClashTest::new("S vs A".into());
-    t.results.push(ClashResult { photos: Vec::new(),
+    t.results.push(ClashResult { photos: Vec::new(), note_ids: Vec::new(),
         name: "Clash 3".into(),
         a: ElemId { m: 0, e: 0 },
         b: ElemId { m: 0, e: 1 },
@@ -269,4 +269,39 @@ fn site_notes_from_the_web_viewer_reach_the_clashes() {
     let (dw, dh, rgba) = bimrust::materials::decode_bytes(&px).expect("the photo decodes for the panel");
     assert_eq!((dw, dh, rgba.len()), (48, 32, 48 * 32 * 4));
     assert!(!notes.iter().any(|n| app.apply_clash_note(n)), "the same photo is not added twice");
+}
+
+#[test]
+fn a_note_edited_or_deleted_in_the_web_viewer_changes_the_same_comment() {
+    let (v1, _) = versions();
+    let mut app = app_with_issues(&v1);
+    let guid = app.viewpoints[0].issue.guid.clone();
+    let send = |app: &mut bimrust::app::App, id: &str, text: &str, deleted: bool| {
+        let f = format!(r#"{{"managebim_notes":1,"author":"Ion","notes":[{{"guid":"{guid}","id":"{id}","deleted":{deleted},"text":"{text}","date":"2026-12-02 10:00"}}]}}"#);
+        bimrust::web::parse_notes(&f).unwrap().iter().filter(|u| app.apply_issue_update(u)).count()
+    };
+    let n = app.viewpoints[0].comments.len();
+    assert_eq!(send(&mut app, "n1", "first", false), 1);
+    assert_eq!(send(&mut app, "n1", "first", false), 0, "the same note twice changes nothing");
+    assert_eq!(send(&mut app, "n1", "second", false), 1, "an edit changes the comment, it adds none");
+    assert_eq!(app.viewpoints[0].comments.len(), n + 1);
+    assert_eq!(app.viewpoints[0].comments[n].text, "second");
+    assert_eq!(send(&mut app, "n1", "", true), 1);
+    assert_eq!(app.viewpoints[0].comments[n].text, "[deleted on site] second");
+    assert_eq!(send(&mut app, "n1", "third", false), 0, "a deleted note is not brought back");
+    assert_eq!(send(&mut app, "never-arrived", "x", true), 0, "deleted before it was ever sent");
+
+    // the same for a clash: the line of the note is changed in place
+    let mut t = ClashTest::new("S vs A".into());
+    t.results.push(ClashResult { photos: Vec::new(), note_ids: Vec::new(), name: "Clash 3".into(), a: ElemId { m: 0, e: 0 }, b: ElemId { m: 0, e: 1 }, ga: String::new(), gb: String::new(), point: [0.0; 3], dist: -0.1, status: ClashStatus::New, assigned: String::new(), comment: "Old".into(), found: String::new(), group: String::new(), approved_by: String::new(), approved_at: String::new(), resolved_by: String::new(), resolved_at: String::new(), b_is_scan: false, view: None, zone: None });
+    app.clash.tests.push(t);
+    let clash = |app: &mut bimrust::app::App, text: &str, deleted: bool| {
+        let f = format!(r#"{{"managebim_notes":1,"author":"Ion","notes":[{{"clash":{{"test":"S vs A","result":"Clash 3"}},"id":"c1","deleted":{deleted},"text":"{text}","date":"2026-12-02 10:00"}}]}}"#);
+        bimrust::web::parse_clash_notes(&f).iter().filter(|c| app.apply_clash_note(c)).count()
+    };
+    assert_eq!(clash(&mut app, "seen", false), 1);
+    assert_eq!(clash(&mut app, "seen again", false), 1);
+    assert_eq!(app.clash.tests.iter().find(|t| &*t.name == "S vs A").unwrap().results[0].comment, "Old\nIon 2026-12-02 10:00: seen again");
+    assert_eq!(clash(&mut app, "", true), 1);
+    assert_eq!(app.clash.tests.iter().find(|t| &*t.name == "S vs A").unwrap().results[0].comment, "Old\nIon 2026-12-02 10:00: [deleted on site] seen again");
 }

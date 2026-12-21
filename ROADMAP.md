@@ -138,7 +138,7 @@ Maintenance:
 - [ ] **Split the large files** (`app.rs`, `ui.rs`) - step by step, one window at a time when it is worked on anyway.
 
 Functionality:
-- [ ] **Notes kept in step with ManageBIM** - an id on every note, so that editing or deleting a note already sent changes it in ManageBIM too (today the first version stays).
+- [x] **Notes kept in step with ManageBIM** - done 2026-12-21: an id on every note; editing a note already sent changes it in ManageBIM, deleting it marks it "[deleted on site]".
 - [ ] **Very large models** - keep the properties on disk and load them on demand (see *Very large models* above; measure again first); a large change, so in a version of its own.
 
 ## Last: the egui upgrade, in 0.35.0
