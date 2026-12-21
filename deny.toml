@@ -26,6 +26,8 @@ allow = [
     # LicenseRef-UFL-1.0: fontul Ubuntu inclus de epaint_default_fonts
     # ("(MIT OR Apache-2.0) AND OFL-1.1 AND LicenseRef-UFL-1.0"), via eframe default_fonts.
     "LicenseRef-UFL-1.0",
+    # Ubuntu-font-1.0: the same font, named with the SPDX id since epaint_default_fonts 0.38.
+    "Ubuntu-font-1.0",
 ]
 
 # Open CASCADE e LGPL-2.1, dar e legat DINAMIC si nu e o dependinta cargo.
