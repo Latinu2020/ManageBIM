@@ -44,7 +44,20 @@ fn main() {
     );
     println!("triangle budget {:?}", bud);
     let t = std::time::Instant::now();
-    let m = bimrust::nwd::load(&p, bud, &|_, _| {}).unwrap_or_else(|e| panic!("{e}"));
+    // the time of every stage of the read (a stage changes when the text of the progress, without its numbers, changes)
+    let last = std::cell::RefCell::new((String::new(), std::time::Instant::now()));
+    let stage = |_: f32, s: &str| {
+        let stem: String = s.chars().take_while(|c| !c.is_ascii_digit()).collect();
+        let mut l = last.borrow_mut();
+        if l.0 != stem {
+            if !l.0.is_empty() {
+                println!("[stage] {:<34} {:6.1} s", l.0.trim(), l.1.elapsed().as_secs_f32());
+            }
+            *l = (stem, std::time::Instant::now());
+        }
+    };
+    let m = bimrust::nwd::load(&p, bud, &stage).unwrap_or_else(|e| panic!("{e}"));
+    println!("[stage] {:<34} {:6.1} s", last.borrow().0.trim(), last.borrow().1.elapsed().as_secs_f32());
     report("after the read");
     let (mut lo, mut hi) = (glam::DVec3::MAX, glam::DVec3::MIN);
     for v in m.elements.iter().flat_map(|e| e.tris.iter().flatten()) {

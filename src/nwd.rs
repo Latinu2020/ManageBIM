@@ -2054,57 +2054,83 @@ pub fn load(
         None => None,
     };
 
-    // pass 2: the elements, a batch at a time (so that the progress moves)
+    // pass 2: the elements, all in one parallel pass (a pass in batches made every core wait for the heaviest element of
+    // each batch: 67 % of the cores were busy). The progress and the Cancel are handled here, while a thread of its own
+    // does the work; a Cancel (the progress callback panics) stops the work at the next element.
     let bad = std::sync::atomic::AtomicUsize::new(0);
     let why = std::sync::Mutex::new(String::new());
-    let mut elements: Vec<RawElement> = Vec::new();
-    let batch = (items.len() / 200).max(2000);
-    for (b, part) in items.chunks(batch).enumerate() {
-        progress(
-            0.25 + 0.7 * (b * batch) as f32 / items.len() as f32,
-            &format!("Reading {} of {} elements", b * batch, items.len()),
-        );
-        let mut out: Vec<RawElement> = part
-            .par_iter()
-            .enumerate()
-            .with_min_len(8)
-            .map_init(Scratch::default, |s, (k, it)| {
-                let mut e = describe(&t, it, &paths, &guids);
-                for f in &frags.list[it.frags.start as usize..it.frags.end as usize] {
-                    if let Err(x) = geo.mesh(f.rec as usize, s) {
-                        if bad.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0 {
-                            *why.lock().unwrap_or_else(|e| e.into_inner()) = x;
-                        }
-                        continue;
+    let done = std::sync::atomic::AtomicUsize::new(0);
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let relaxed = std::sync::atomic::Ordering::Relaxed;
+    let (made, cancelled) = std::thread::scope(|sc| {
+        let worker = sc.spawn(|| {
+            items
+                .par_iter()
+                .enumerate()
+                .map_init(Scratch::default, |s, (k, it)| {
+                    if stop.load(relaxed) {
+                        return None;
                     }
-                    let pl = &frags.places[f.place as usize];
-                    let m = glam::DMat3::from_cols_array(&pl.m.map(|v| v as f64));
-                    let o = DVec3::from(pl.t);
-                    let at = |k: u32| {
-                        let p = (m * glam::Vec3::from(s.verts[k as usize]).as_dvec3() + o) * unit;
-                        turn.map_or(p, |w| w * p)
-                    };
-                    let mirror = m.determinant() < 0.0;
-                    e.tris.extend(s.tris.iter().map(|t| {
-                        if mirror {
-                            [at(t[1]), at(t[0]), at(t[2])]
-                        } else {
-                            [at(t[0]), at(t[1]), at(t[2])]
+                    let mut e = describe(&t, it, &paths, &guids);
+                    for f in &frags.list[it.frags.start as usize..it.frags.end as usize] {
+                        if let Err(x) = geo.mesh(f.rec as usize, s) {
+                            if bad.fetch_add(1, relaxed) == 0 {
+                                *why.lock().unwrap_or_else(|e| e.into_inner()) = x;
+                            }
+                            continue;
                         }
-                    }));
-                    e.colors.resize(e.tris.len(), frags.looks[f.look as usize]);
+                        let pl = &frags.places[f.place as usize];
+                        let m = glam::DMat3::from_cols_array(&pl.m.map(|v| v as f64));
+                        let o = DVec3::from(pl.t);
+                        let at = |k: u32| {
+                            let p = (m * glam::Vec3::from(s.verts[k as usize]).as_dvec3() + o) * unit;
+                            turn.map_or(p, |w| w * p)
+                        };
+                        let mirror = m.determinant() < 0.0;
+                        e.tris.extend(s.tris.iter().map(|t| {
+                            if mirror {
+                                [at(t[1]), at(t[0]), at(t[2])]
+                            } else {
+                                [at(t[0]), at(t[1]), at(t[2])]
+                            }
+                        }));
+                        e.colors.resize(e.tris.len(), frags.looks[f.look as usize]);
+                    }
+                    if let Some(c) = &caps {
+                        crate::bimc::simplify_element(&mut e, c[k]);
+                    }
+                    e.tris.shrink_to_fit();
+                    e.colors.shrink_to_fit();
+                    done.fetch_add(1, relaxed);
+                    Some(e)
+                })
+                .collect::<Option<Vec<RawElement>>>()
+        });
+        let mut cancelled = None;
+        while !worker.is_finished() {
+            if cancelled.is_none() {
+                let n = done.load(relaxed);
+                let shown = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    progress(0.25 + 0.7 * n as f32 / items.len() as f32, &format!("Reading {} of {} elements", n, items.len()))
+                }));
+                if let Err(payload) = shown {
+                    stop.store(true, relaxed);
+                    cancelled = Some(payload);
                 }
-                if let Some(c) = &caps {
-                    crate::bimc::simplify_element(&mut e, c[b * batch + k]);
-                }
-                e.tris.shrink_to_fit();
-                e.colors.shrink_to_fit();
-                e
-            })
-            .collect();
-        out.retain(|e| !e.tris.is_empty());
-        elements.append(&mut out);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        (worker.join(), cancelled)
+    });
+    if let Some(payload) = cancelled {
+        std::panic::resume_unwind(payload);
     }
+    let mut elements: Vec<RawElement> = match made {
+        Ok(Some(v)) => v,
+        Ok(None) => return Err("the read was stopped".into()),
+        Err(payload) => std::panic::resume_unwind(payload),
+    };
+    elements.retain(|e| !e.tris.is_empty());
     let bad = bad.into_inner();
     let why = why.into_inner().unwrap_or_default();
     // a few records of a kind not met before are only reported; many mean that the layout is not understood
