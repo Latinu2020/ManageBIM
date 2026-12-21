@@ -251,6 +251,13 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ## What's new
 
+**0.35.0-rc2** (December 2026, release candidate)
+
+| Area | Changes |
+|---|---|
+| **Very large models** | A simplified model is cached too: BCP-FM (34 million triangles) opens in about 25 s instead of 163 s; the NWD read is a third faster; the 3D view of it runs at about 15 ms a frame |
+| **Interface** | The ribbon cards all end on the same line and the docked panels sit flush under the ribbon; the Settings window opens on the start page |
+
 **0.35.0-rc1** (December 2026, release candidate)
 
 | Area | Changes |

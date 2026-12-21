@@ -573,7 +573,7 @@ impl eframe::App for App {
         let mut strips: [Option<Rect>; 3] = [None; 3];
         if !self.settings.layout.hide_all {
             let ah = self.settings.layout.autohide;
-            let pf = egui::Frame::side_top_panel(&ctx.global_style()).inner_margin(egui::Margin::symmetric(6, 4)).corner_radius(crate::theme::RADIUS_MD).stroke(egui::Stroke::new(1.0_f32, theme::border()));
+            let pf = egui::Frame::side_top_panel(&ctx.global_style()).inner_margin(egui::Margin::symmetric(6, 4)).corner_radius(0.0).stroke(egui::Stroke::new(1.0_f32, theme::border())); // square corners: flush with the ribbon and the status bar (round ones showed the black window behind)
             if !self.settings.layout.in_area(Dock::Bottom).is_empty() {
                 if ah[2] {
                     strips[2] = Some(egui::Panel::bottom("bottom_strip").exact_size(26.0).resizable(false).show(ui, |ui| self.dock_strip(ui, Dock::Bottom)).response.rect);

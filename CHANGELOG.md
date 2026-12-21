@@ -5,6 +5,17 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
+## 0.35.0-rc2 - 2026-12-21
+
+Second release candidate: very large models open and run much faster, and the ribbon and the panels line up.
+
+- **A very large model opens from its cache**: a model cut down to the triangle budget (BCP-FM, 728 601 elements, 34 million triangles) was never written as a `.bimc`, so every open read the whole source again (about 163 s). It is written now (179 MB) and opens in about 25 s. The cache keeps its "Simplified" line; a computer with less memory than the one that wrote it reads the source again and replaces the cache.
+- **The NWD read is faster**: one parallel pass over the elements instead of batches in which every core waited for the heaviest element: the read of BCP-FM 142 -> 98 s, the whole load 151 -> 107 s, the same model. Cancel still stops it in under 2 seconds.
+- **A smooth 3D view on a very large model**: the frame of BCP-FM from 39 ms to 15 ms (the Selection Tree no longer copies 728 thousand ids every frame, the draw lists are built on all cores).
+- **The ribbon lines up**: all the group cards are as tall as the tallest one and end on the same line (the bottom of some was cut off), and the docked panels (Selection Tree, Properties) sit flush under the ribbon and above the status bar, with square corners and no black corners or a black strip at the window edge.
+- **The Settings window opens on the start page** (the Settings button and *Open Settings* of the welcome dialog did nothing there).
+- A visual test of the interface (nine screens compared with reference pictures) joins the tests.
+
 ## 0.35.0-rc1 - 2026-12-21
 
 Release candidate: the interface library moved from egui 0.29 to 0.38.1 (the 3D drawing and the add-ins are untouched). Please look at menus, dialogs and panels and report what looks different.

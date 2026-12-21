@@ -52,6 +52,12 @@ const SCREENS: &[Screen] = &[
         Some(false),
     ),
     ("review", &[("MANAGEBIM_TEST_OPEN", "review")], Some(false)),
+    // a model open: the docked panels, the ribbon and the 3D view side by side (MB_UI_MODEL = a file of tests/fixtures)
+    (
+        "model",
+        &[("MB_UI_MODEL", "demo_arhitectura.ifc")],
+        Some(false),
+    ),
 ];
 
 fn reference_dir() -> PathBuf {
@@ -93,7 +99,21 @@ fn take(name: &str, env: &[(&str, &str)], settings: Option<bool>) -> Option<Path
         .env("MANAGEBIM_SCREENSHOT", &png)
         .env("MANAGEBIM_SCREENSHOT_SECS", "3");
     for (k, v) in env {
-        cmd.env(k, v);
+        if *k == "MB_UI_MODEL" {
+            // a copy in the temporary folder: no cache is written next to the fixture
+            let copy = dir.join(v);
+            std::fs::copy(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("tests")
+                    .join("fixtures")
+                    .join(v),
+                &copy,
+            )
+            .ok()?;
+            cmd.arg(copy);
+        } else {
+            cmd.env(k, v);
+        }
     }
     let mut app = cmd.spawn().ok()?;
     let start = std::time::Instant::now();

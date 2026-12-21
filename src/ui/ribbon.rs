@@ -21,7 +21,7 @@ impl App {
         self.app_bar(ctx, ui);
         egui::Panel::top("ribbon").show_separator_line(false).frame(egui::Frame::new().fill(fill)
             .shadow(egui::Shadow { offset: [0, 4], blur: 12, spread: 0, color: Color32::from_black_alpha(80) })
-            .inner_margin(egui::Margin { left: 8, right: 8, top: 5, bottom: 5 })).show(ui, |ui| {
+            .inner_margin(egui::Margin { left: 8, right: 8, top: 5, bottom: 1 })).show(ui, |ui| {
             // vertical gradient on the ribbon surface: paint-only, no layout or input change.
             // egui has no gradient fill, so a 4-vertex mesh is drawn over the panel background.
             {
@@ -138,7 +138,7 @@ impl App {
                 }
             }
             let forced_compact = auto_compact.is_some() && mode != RibbonMode::Compact;
-            let out = egui::ScrollArea::horizontal().id_salt("ribbon_scroll").max_height(h).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
+            let out = egui::ScrollArea::horizontal().id_salt("ribbon_scroll").max_height(h + 30.0) /* the cards are taller than `h`: a tighter limit cut their bottom */.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.set_height(h);
                     ui.set_max_height(h);
@@ -1765,11 +1765,22 @@ pub(super) fn rgroup(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui:
     let title = crate::i18n::tr(title);
     let compact = crate::theme::RIBBON_COMPACT.load(std::sync::atomic::Ordering::Relaxed);
     let fill = card_fill(ui.visuals());
-    let avail_h = ui.available_height();
-    egui::Frame::new().fill(fill).corner_radius(crate::theme::RADIUS_LG).stroke(egui::Stroke::new(1.0_f32, crate::theme::border()))
+    // every card is as tall as the tallest one (its natural height, measured in the previous pass), so all the cards
+    // end on the same line and the ribbon has no strip under the short ones: (pass, tallest so far, tallest last pass)
+    let hid = egui::Id::unique("ribbon_card_h");
+    let pass = ui.ctx().cumulative_pass_nr();
+    let (p, mut cur, mut prev, mut avail_h): (u64, f32, f32, f32) = ui.data(|d| d.get_temp(hid)).unwrap_or((pass, 0.0, 0.0, 0.0));
+    if p != pass || avail_h == 0.0 {
+        prev = cur;
+        cur = 0.0;
+        // the room of the first card: the later ones would read a height their predecessors already grew
+        avail_h = ui.available_height();
+    }
+    let mut natural = 0.0;
+    let card = egui::Frame::new().fill(fill).corner_radius(crate::theme::RADIUS_LG).stroke(egui::Stroke::new(1.0_f32, crate::theme::border()))
         .inner_margin(egui::Margin { left: if compact { 4 } else { 7 }, right: if compact { 4 } else { 7 }, top: 4, bottom: 3 }).show(ui, |ui| {
-        ui.set_min_height(avail_h - 5.0);
-        ui.vertical(|ui| {
+        ui.set_min_height(prev);
+        let v = ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let r = ui
                 .horizontal(|ui| {
@@ -1785,25 +1796,21 @@ pub(super) fn rgroup(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui:
                 })
                 .response;
             if !compact {
-                // Group title in a FIXED band under the button row: every group's title
-                // starts at the same y, so all cards end on the same baseline. Paint it
-                // directly (no Ui allocation) to avoid egui's per-widget spacing shifting it.
-                let w = r.rect.width();
-                let band = egui::Rect::from_min_size(
-                    egui::pos2(r.rect.min.x, r.rect.max.y + 2.0),
-                    egui::vec2(w, 13.0),
-                );
-                ui.painter().text(
-                    band.center(),
-                    egui::Align2::CENTER_CENTER,
-                    title,
-                    egui::FontId::proportional(10.5),
-                    ui.visuals().weak_text_color(),
-                );
-                ui.allocate_space(egui::vec2(w, 13.0));
+                // room for the title band; the title itself is painted at the bottom of the card, below
+                ui.allocate_space(egui::vec2(r.rect.width(), 15.0));
             }
         });
+        natural = v.response.rect.height();
     });
+    cur = cur.max(natural);
+    if (cur - prev).abs() > 0.5 && p == pass {
+        ui.ctx().request_repaint();
+    }
+    ui.data_mut(|d| d.insert_temp(hid, (pass, cur, prev, avail_h)));
+    if !compact {
+        let r = card.response.rect;
+        ui.painter().text(egui::pos2(r.center().x, r.max.y - 3.0 - 1.0 - 6.5), egui::Align2::CENTER_CENTER, title, egui::FontId::proportional(10.5), ui.visuals().weak_text_color());
+    }
 }
 
 #[cfg(test)]
