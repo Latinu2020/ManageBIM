@@ -547,6 +547,7 @@ impl eframe::App for App {
             egui::CentralPanel::default_margins().frame(egui::Frame::new()).show(ui, |ui| self.viewport(ui, true));
             self.tools_window(ctx);
             self.windows(ctx);
+            self.settings_window(ctx); // the Settings button and "Open Settings" of the welcome dialog work here too
             self.exit_dialog(ctx);
             self.toasts_ui(ctx);
             if !self.toasts.is_empty() {

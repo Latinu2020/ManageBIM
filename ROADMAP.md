@@ -145,7 +145,7 @@ Functionality:
 
 Features to improve: **Clash matrix**, **IFC mapping**, **bSDD**, and a **polish pass** over the interface. For stability, in this order:
 
-- **Visual regression test of the interface**: start the application (`MANAGEBIM_SCREENSHOT`), take screenshots of the main windows and compare them with reference images; the egui upgrade showed that menus and icons break only visibly.
+- [x] **Visual regression test of the interface** - done 2026-12-21: `tests/ui_visual.rs` starts the application (`MANAGEBIM_SCREENSHOT`) on 8 screens (welcome, start, Settings in English and Romanian, the Coordination tab, Dashboard, Clash Map, Assistant review) and compares each with `tests/ui_reference/*.png` (a pixel counts when a channel differs by more than 24; it fails above 0.5 % of the pixels; the differences go to `target/ui-visual/`). Run on demand: `cargo test --test ui_visual -- --ignored --nocapture`; `MB_UI_UPDATE=1` writes the references (they belong to one machine: fonts, display scale). It found that the Settings window was not drawn on the start page (fixed in `ui.rs`). Left: screens with a model open (the docked panels, the 3D view).
 - **Very large models**: measure first (open time, memory, FPS) on 2-3 real models, then optimise only what is slow.
 - **IDS (buildingSMART) and BCF 3.0**: check what is complete, close the gaps.
 - **Crash report without sending**: on an error the application saves a diagnostic file in its own folder; the user sends it if they want.
