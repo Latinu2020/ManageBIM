@@ -185,7 +185,7 @@ impl App {
         if let Some(i) = (!c.id.is_empty()).then(|| r.note_ids.iter().position(|(id, _)| *id == c.id)).flatten() {
             let old = r.note_ids[i].1.clone();
             let line = if c.deleted {
-                format!("{} {}: {NOTE_DELETED}{}", c.author, c.date, old.splitn(2, ": ").nth(1).unwrap_or(""))
+                format!("{} {}: {NOTE_DELETED}{}", c.author, c.date, old.split_once(": ").map_or("", |x| x.1))
             } else if t.is_empty() || old.contains(NOTE_DELETED) {
                 return changed;
             } else {
