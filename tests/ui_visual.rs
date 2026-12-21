@@ -18,23 +18,52 @@ const CHANNEL_TOLERANCE: i32 = 24;
 const MAX_DIFF_SHARE: f64 = 0.005;
 
 /// (name, environment of the screen, settings: None = a fresh profile, Some(romanian) = first run done)
-const SCREENS: &[(&str, &[(&str, &str)], Option<bool>)] = &[
+type Screen = (
+    &'static str,
+    &'static [(&'static str, &'static str)],
+    Option<bool>,
+);
+const SCREENS: &[Screen] = &[
     ("welcome", &[], None),
     ("start", &[], Some(false)),
-    ("settings", &[("MANAGEBIM_TEST_OPEN_SETTINGS", "1")], Some(false)),
-    ("settings-ro", &[("MANAGEBIM_TEST_OPEN_SETTINGS", "1")], Some(true)),
-    ("ribbon-coordination", &[("MANAGEBIM_TEST_TAB", "7")], Some(false)),
-    ("dashboard", &[("MANAGEBIM_TEST_OPEN", "dashboard")], Some(false)),
-    ("clash-map", &[("MANAGEBIM_TEST_OPEN", "clashmap")], Some(false)),
+    (
+        "settings",
+        &[("MANAGEBIM_TEST_OPEN_SETTINGS", "1")],
+        Some(false),
+    ),
+    (
+        "settings-ro",
+        &[("MANAGEBIM_TEST_OPEN_SETTINGS", "1")],
+        Some(true),
+    ),
+    (
+        "ribbon-coordination",
+        &[("MANAGEBIM_TEST_TAB", "7")],
+        Some(false),
+    ),
+    (
+        "dashboard",
+        &[("MANAGEBIM_TEST_OPEN", "dashboard")],
+        Some(false),
+    ),
+    (
+        "clash-map",
+        &[("MANAGEBIM_TEST_OPEN", "clashmap")],
+        Some(false),
+    ),
     ("review", &[("MANAGEBIM_TEST_OPEN", "review")], Some(false)),
 ];
 
 fn reference_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("ui_reference")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("ui_reference")
 }
 
 fn out_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join("ui-visual")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("target")
+        .join("ui-visual")
 }
 
 /// Starts the application for one screen and returns the PNG it saved (None: no window / no picture).
@@ -45,11 +74,17 @@ fn take(name: &str, env: &[(&str, &str)], settings: Option<bool>) -> Option<Path
     std::fs::create_dir_all(dir.join("local")).ok()?;
     if let Some(romanian) = settings {
         // the whole settings (a partial file is rejected and the defaults, with the welcome dialog, are used)
-        let mut st = bimrust::theme::Settings::default();
-        st.first_run = false;
-        st.romanian = romanian;
+        let st = bimrust::theme::Settings {
+            first_run: false,
+            romanian,
+            ..Default::default()
+        };
         std::fs::create_dir_all(dir.join("ManageBIM")).ok()?;
-        std::fs::write(dir.join("ManageBIM").join("settings.json"), serde_json::to_string(&st).ok()?).ok()?;
+        std::fs::write(
+            dir.join("ManageBIM").join("settings.json"),
+            serde_json::to_string(&st).ok()?,
+        )
+        .ok()?;
     }
     let png = dir.join("shot.png");
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_ManageBIM"));
@@ -74,7 +109,9 @@ fn take(name: &str, env: &[(&str, &str)], settings: Option<bool>) -> Option<Path
 
 /// (width, height, RGBA bytes) of a PNG written by the screenshot hook.
 fn read_png(p: &Path) -> (u32, u32, Vec<u8>) {
-    let mut r = png::Decoder::new(std::fs::File::open(p).expect("open png")).read_info().expect("png header");
+    let mut r = png::Decoder::new(std::fs::File::open(p).expect("open png"))
+        .read_info()
+        .expect("png header");
     let mut buf = vec![0; r.output_buffer_size()];
     let info = r.next_frame(&mut buf).expect("png data");
     buf.truncate(info.buffer_size());
@@ -82,17 +119,24 @@ fn read_png(p: &Path) -> (u32, u32, Vec<u8>) {
 }
 
 fn write_png(p: &Path, w: u32, h: u32, rgba: &[u8]) {
-    let mut enc = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(p).expect("create png")), w, h);
+    let mut enc = png::Encoder::new(
+        std::io::BufWriter::new(std::fs::File::create(p).expect("create png")),
+        w,
+        h,
+    );
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
-    enc.write_header().expect("png header").write_image_data(rgba).expect("png data");
+    enc.write_header()
+        .expect("png header")
+        .write_image_data(rgba)
+        .expect("png data");
 }
 
 /// Share of the pixels that differ and the picture of them (red on a dimmed copy of the new picture).
 fn compare(a: &[u8], b: &[u8]) -> (f64, Vec<u8>) {
     let mut diff = Vec::with_capacity(b.len());
     let mut bad = 0usize;
-    for (pa, pb) in a.chunks_exact(4).zip(b.chunks_exact(4)) {
+    for (pa, pb) in a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0) {
         let off = (0..3).any(|i| (pa[i] as i32 - pb[i] as i32).abs() > CHANNEL_TOLERANCE);
         if off {
             bad += 1;
@@ -135,8 +179,15 @@ fn ui_screens_match_the_references() {
         if share > MAX_DIFF_SHARE {
             write_png(&out.join(format!("{name}.actual.png")), w, h, &new);
             write_png(&out.join(format!("{name}.diff.png")), w, h, &diff);
-            failures.push(format!("{name}: {:.2} % differ (see target/ui-visual/{name}.diff.png)", share * 100.0));
+            failures.push(format!(
+                "{name}: {:.2} % differ (see target/ui-visual/{name}.diff.png)",
+                share * 100.0
+            ));
         }
     }
-    assert!(failures.is_empty(), "the interface changed:\n{}", failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "the interface changed:\n{}",
+        failures.join("\n")
+    );
 }
