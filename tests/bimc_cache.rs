@@ -54,6 +54,40 @@ fn stamp(cache: &str, reader: u32) {
     std::fs::write(meta, b).unwrap();
 }
 
+fn info(v: &str) -> Vec<(String, String)> {
+    vec![("Simplified".to_string(), v.to_string())]
+}
+
+#[test]
+fn a_simplified_cache_is_used_only_when_it_fits_the_budget() {
+    // a whole model always fits
+    assert!(bimc::cache_fits(&[], 1_000));
+    assert_eq!(bimc::simplified_kept(&[]), None);
+    // what the model kept is read from the "Simplified" line
+    assert_eq!(bimc::simplified_kept(&info("660000000 -> 34314164 triangles")), Some(34_314_164));
+    // it fits when it kept no more than the budget, with a quarter to spare
+    assert!(bimc::cache_fits(&info("660000000 -> 34314164 triangles"), 34_500_000));
+    assert!(bimc::cache_fits(&info("660000000 -> 34314164 triangles"), 28_000_000));
+    // a computer with much less memory reads the source again
+    assert!(!bimc::cache_fits(&info("660000000 -> 34314164 triangles"), 20_000_000));
+    // a "Simplified" line that cannot be read is not trusted
+    assert!(!bimc::cache_fits(&info("a lot"), 60_000_000));
+}
+
+#[test]
+fn a_simplified_model_keeps_its_line_through_the_cache() {
+    let d = dir("simplified");
+    let src = format!("{d}\\big.nwd");
+    std::fs::write(&src, b"x").unwrap();
+    let cp = bimc::cache_path(&src);
+    let mut m = model();
+    m.info = info("100 -> 12 triangles");
+    bimc::write(&m, &cp).unwrap();
+    assert!(bimc::cache_status(&src).fresh);
+    let back = bimc::read(&cp).unwrap();
+    assert_eq!(bimc::simplified_kept(&back.info), Some(12));
+}
+
 #[test]
 fn cache_written_next_to_its_source_is_fresh() {
     let d = dir("fresh");

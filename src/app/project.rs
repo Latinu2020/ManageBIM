@@ -131,6 +131,8 @@ impl App {
             let is_ifc = !lower.ends_with(".bimc") && !is_e57;
             let mut note = None;
             let mut from_cache = false;
+            // a simplified cache that holds more than this computer can: the source is read again and the cache replaced
+            let mut cache_too_big = false;
             let mut loaded = None;
             let mut cloud_raw: Option<crate::e57::RawCloud> = None;
             // like Navisworks NWC: reuse a cache next to the source when it is fresh (same reader, same source size
@@ -139,6 +141,10 @@ impl App {
                 if let Some(c) = crate::bimc::fresh_cache(&p2) {
                     prog(0.1, "Reading cache (.bimc)");
                     match crate::bimc::read(&c) {
+                        Ok(raw) if !crate::bimc::cache_fits(&raw.info, crate::bimc::triangle_budget()) => {
+                            cache_too_big = true;
+                            note = Some(format!("Cache ignored (it was simplified for a computer with more memory: {} triangles), reading the source", crate::bimc::simplified_kept(&raw.info).unwrap_or(0)));
+                        }
                         Ok(mut raw) => {
                             if is_drawing {
                                 raw.lines = crate::bimc::read_lines(&c);
@@ -167,9 +173,9 @@ impl App {
                 .unwrap_or_else(|e| Err(format!("Internal error while reading the file: {}", panic_text(&e))))
             });
             let res = loaded.map(|raw| {
-                // a model simplified to fit in memory is never written back as the cache (that would replace the full one)
-                let simplified = raw.info.iter().any(|(k, _)| k == "Simplified");
-                if auto_cache && is_ifc && !from_cache && !simplified && !crate::bimc::cache_status(&p2).fresh {
+                // a simplified model is written as the cache too (a very large model then opens in seconds); it never
+                // replaces a fresh cache, except a simplified one that this computer cannot hold (`cache_too_big`)
+                if auto_cache && is_ifc && !from_cache && (cache_too_big || !crate::bimc::cache_status(&p2).fresh) {
                     prog(0.95, "Writing cache (.bimc)");
                     let cp = crate::bimc::cache_path(&p2);
                     let written = crate::bimc::write_stamped(&raw, &cp, src_stamp);

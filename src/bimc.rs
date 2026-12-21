@@ -669,6 +669,23 @@ fn plan_cap(chunks: &[Chunk], budget: usize) -> Result<Option<CapPlan>, String> 
     Ok(Some((parts.iter().map(|p| caps.by_ref().take(p.len()).collect()).collect(), total)))
 }
 
+/// The triangles a simplified model kept: its "Simplified" line reads "<total> -> <kept> triangles". None when the
+/// model is whole (or the line cannot be read).
+pub fn simplified_kept(info: &[(String, String)]) -> Option<u64> {
+    let v = &info.iter().find(|(k, _)| k == "Simplified")?.1;
+    v.split("->").nth(1)?.trim().trim_end_matches("triangles").trim().parse().ok()
+}
+
+/// A cache of a simplified model (a very large one, cut down to the triangle budget of the computer that read it) is
+/// opened only when what it kept fits the budget of this computer, with a quarter to spare so that the free memory
+/// changing a little between two openings does not send every open back to the source. A whole model always fits.
+pub fn cache_fits(info: &[(String, String)], budget: usize) -> bool {
+    if !info.iter().any(|(k, _)| k == "Simplified") {
+        return true;
+    }
+    simplified_kept(info).is_some_and(|kept| kept <= budget as u64 + budget as u64 / 4)
+}
+
 pub fn simplified_warning(total: u64, kept: u64) -> String {
     format!(
         "Large model simplified to fit in memory: {total} triangles in the file, {kept} loaded (less detail, the same shapes). \
