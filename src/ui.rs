@@ -594,10 +594,9 @@ impl eframe::App for App {
                 }
             }
         }
-        let full_rect: Rect;
-        if self.split_view {
+        let full_rect: Rect = if self.split_view {
             // Split-view: two halves in the same window, with a draggable separator.
-            full_rect = egui::CentralPanel::default_margins().frame(egui::Frame::new()).show(ui, |ui| {
+            egui::CentralPanel::default_margins().frame(egui::Frame::new()).show(ui, |ui| {
                 let rect = ui.available_rect_before_wrap();
                 let half = rect.width() * self.split_ratio.clamp(0.05, 0.95);
                 let left = Rect::from_min_max(rect.min, egui::pos2(rect.min.x + half, rect.max.y));
@@ -630,10 +629,10 @@ impl eframe::App for App {
                 ui.painter().text(right.center_top() + egui::vec2(0.0, 12.0), Align2::CENTER_TOP, "B", FontId::proportional(11.0), accent());
             })
             .response
-            .rect;
+            .rect
         } else {
-            full_rect = egui::CentralPanel::default_margins().frame(egui::Frame::new()).show(ui, |ui| self.viewport(ui, true)).response.rect;
-        }
+            egui::CentralPanel::default_margins().frame(egui::Frame::new()).show(ui, |ui| self.viewport(ui, true)).response.rect
+        };
         // The navigation bar is a global Area: we draw it ONCE, centered on the whole
         // model area, and make it operate on the active half (A or B) in split-view.
         if self.settings.nav_bar && self.loaded_models().next().is_some() && self.render_job.is_none() {
