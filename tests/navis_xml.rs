@@ -998,7 +998,7 @@ fn site_notes_round_trip_from_the_exported_web_viewer() {
     a.save_viewpoint();
     let mut t = ClashTest::new("MEP vs Structure".into());
     t.results.push(ClashResult {
-        photos: Vec::new(), note_ids: Vec::new(),
+        photos: Vec::new(), note_ids: Vec::new(), note_photos: Vec::new(),
         name: "Clash 1".into(),
         a: bimrust::model::ElemId { m: 0, e: 0 },
         b: bimrust::model::ElemId { m: 1, e: 0 },
@@ -1060,7 +1060,7 @@ fn meeting_minutes_and_handover_check() {
     a.viewpoints[0].issue.assigned = "Ana".into();
     let mut t = ClashTest::new("MEP vs Structure".into());
     let r = |name: &str, who: &str, status: bimrust::clash::ClashStatus, at: &str| ClashResult {
-        photos: Vec::new(), note_ids: Vec::new(),
+        photos: Vec::new(), note_ids: Vec::new(), note_photos: Vec::new(),
         name: name.into(),
         a: bimrust::model::ElemId { m: 0, e: 0 },
         b: bimrust::model::ElemId { m: 1, e: 0 },

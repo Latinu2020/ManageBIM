@@ -30,7 +30,7 @@ try{const wait=ms=>new Promise(r=>setTimeout(r,ms));
   const q=s=>document.querySelector("#pIss "+s);
   document.getElementById("tIssues").click();q(".iss .t").click();await wait(300);
   q("textarea[data-tx]").value="from the test";q("button[data-add]").click();
-  if(!q(".iss").innerText.includes("not sent yet"))throw "a new note is not marked as unsent";
+  if(!q(".iss").innerText.includes("Not sent yet"))throw "a new note is not marked as unsent";
   const files=[];
   dir={name:"t",queryPermission:async()=>"granted",getFileHandle:async()=>({createWritable:async()=>({write:async f=>files.push(await f.text()),close:async()=>{}})})};
   await autoSave();

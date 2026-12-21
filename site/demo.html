@@ -55,7 +55,11 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 .iss .cm{color:var(--weak);font-size:12px;margin-top:4px;white-space:pre-wrap}
 .iss textarea,.iss select{width:100%;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:6px 8px;font:inherit;margin-top:6px}
 .iss .acts{display:flex;gap:6px;margin-top:6px}.iss .acts button{flex:1}
-.note{border-left:3px solid var(--cyan);padding-left:8px;margin-top:6px;font-size:12px}
+.ic{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px;margin-right:6px}
+#bSend{background:var(--accent);border-color:var(--accent);color:#fff}#bSend:hover{background:#2f6fe0;border-color:#2f6fe0}
+.note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:7px 9px;margin-top:6px;font-size:12px}
+.note.sent{border-left-color:var(--line)}.note .nm{display:flex;justify-content:space-between;gap:8px;color:var(--weak);font-size:11px;margin-bottom:3px}
+.note .ns{white-space:nowrap}.note .ns.pend{color:#fbbf24}.note .ns.done{color:#4ade80}
 .note img{display:block;max-width:100%;max-height:220px;border-radius:6px;margin-top:4px}
 .iss .acts label{flex:1;text-align:center;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:var(--r);padding:5px 11px;cursor:pointer}
 #bIss{display:none}
@@ -68,7 +72,7 @@ header .grow{flex:1}
 <div id="app">
 <header>
   <span class="brand">◆</span><h1 id="ttl">Block_A_project</h1>
-  <button id="bFit" title="Zoom to the whole model (F)">⛶ Fit</button>
+  <button id="bFit" title="Zoom to the whole model (F)"><i class="ic" data-ic="fit"></i>Fit</button>
   <button id="bHide" title="Hide the selected item (H)" disabled>Hide</button>
   <button id="bIso" title="Show only the selected item (I)" disabled>Isolate</button>
   <button id="bAll" title="Show everything (A)">Show all</button>
@@ -78,9 +82,9 @@ header .grow{flex:1}
   <button id="bIss" title="Issues and viewpoints">Issues</button>
   <button id="bMeasure" title="Measure the distance between two points on the model (M)">Measure</button>
   <span class="grow"></span>
-  <button id="bDir" title="Choose the shared folder of the project once: every note is then saved into it by itself, and ManageBIM picks it up" hidden>📁 Auto-save to folder</button>
-  <button id="bSend" title="Send the notes and photos (OneDrive, Google Drive, e-mail...) - into the shared folder of the project, ManageBIM picks them up by itself" hidden>📤 Send notes</button>
-  <button id="bDl" title="Save the notes and photos as a file (site-notes-....json) - ManageBIM › Share › Site updates imports it" hidden>⬇ Download notes <span id="nNotes" class="weak"></span></button>
+  <button id="bDir" title="Choose the shared folder of the project once: every note is then saved into it by itself, and ManageBIM picks it up" hidden><i class="ic" data-ic="folder"></i>Auto-save to folder</button>
+  <button id="bSend" title="Send the notes and photos (OneDrive, Google Drive, e-mail...) - into the shared folder of the project, ManageBIM picks them up by itself" hidden><i class="ic" data-ic="send"></i>Send notes</button>
+  <button id="bDl" title="Save the notes and photos as a file (site-notes-....json) - ManageBIM › Share › Site updates imports it" hidden><i class="ic" data-ic="down"></i>Download notes <span id="nNotes" class="weak"></span></button>
 </header>
 <aside class="side" id="tree"><div id="tabs" hidden><button id="tModel" class="on">Model</button><button id="tIssues">Issues <span id="nIss"></span></button><button id="tClash">Clashes <span id="nCl"></span></button></div><div id="pModel"><input type="search" id="q" placeholder="🔍 Search name, type, GUID"><div id="list"></div></div><div id="pIss" hidden></div><div id="pClash" hidden></div></aside>
 <main id="view"><canvas id="c"></canvas><canvas id="ov" style="position:absolute;inset:0;pointer-events:none"></canvas><div id="load">Loading model…</div><div id="status"></div></main>
@@ -93,6 +97,8 @@ const $=id=>document.getElementById(id);
 const PAL=["#3478ff","#e8a33d","#46be6e","#d65db1","#30b5c7","#e05a4f","#9d7bff","#b8c34a"];
 let gl,prog,pickProg,vao,pickFbo,pickTex,pickDepth,flagsTex,flags,vc=0,meta,ids,pos,ebox,sel=-1,xray=false;
 const cam={t:[0,0,0],d:10,yaw:0.8,pitch:0.5,fov:0.8},home={};
+const ICO=n=>`<svg class="ic" viewBox="0 0 16 16"><path d="${{folder:"M2 4.5A1.5 1.5 0 0 1 3.5 3h3L8 4.5h4.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z",send:"M14 2 7 9m7-7-4.5 12L7 9 2 6.5z",down:"M8 2v8m0 0L5 7m3 3 3-3M3 13h10",cam:"M2 5.5A1.5 1.5 0 0 1 3.5 4H5l1-1.5h4L11 4h1.5A1.5 1.5 0 0 1 14 5.5v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5zM8 10.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",fit:"M2 6V3h3m6 0h3v3m0 4v3h-3M5 13H2v-3",check:"M3 8.5 6.5 12 13 4.5"}[n]}"/></svg>`;
+document.querySelectorAll("i[data-ic]").forEach(e=>e.outerHTML=ICO(e.dataset.ic));
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 async function bytes(){
@@ -321,7 +327,7 @@ let dir=null,saving=Promise.resolve();
 const RW={mode:"readwrite"};
 function kept(mode,fn){return new Promise((ok,no)=>{const o=indexedDB.open("managebim",1);o.onupgradeneeded=()=>o.result.createObjectStore("h");o.onerror=()=>no(o.error);
   o.onsuccess=()=>{const r=fn(o.result.transaction("h",mode).objectStore("h"));r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);};});}
-function showDir(ok){$("bDir").textContent=!dir?"📁 Auto-save to folder":ok?`📁 Saving to ${dir.name}`:`📁 Allow saving to ${dir.name}`;}
+function showDir(ok){$("bDir").innerHTML=ICO("folder")+(!dir?"Auto-save to folder":ok?`Saving to ${esc(dir.name)}`:`Allow saving to ${esc(dir.name)}`);}
 // one write at a time, so a note is never written twice
 function autoSave(){if(dir)saving=saving.then(writeToDir).catch(e=>{console.error(e);showDir(false);});return saving;}
 async function writeToDir(){let p=await dir.queryPermission(RW);if(p!=="granted")p=await dir.requestPermission(RW).catch(()=>p);
@@ -347,7 +353,7 @@ function shrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(f
   im.onerror=()=>{URL.revokeObjectURL(u);no("not a picture");};im.src=u;});}
 // only a real base64 JPEG: a quote in a notes file sent by someone else must not end the attribute
 function photoOf(c){return c.photo&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(String(c.photo))?`<img src="${c.photo}" alt="photo">`:"";}
-function photoBtn(attr){return `<label>📷 Photo<input type="file" accept="image/*" capture="environment" ${attr} hidden></label>`;}
+function photoBtn(attr){return `<label>${ICO("cam")}Photo<input type="file" accept="image/*" capture="environment" ${attr} hidden></label>`;}
 // the photo buttons of a list: the text typed so far goes with the photo
 function wirePhotos(box,attr,keyOf,txAttr,render){box.querySelectorAll(`input[${attr}]`).forEach(inp=>inp.onchange=async()=>{const f=inp.files&&inp.files[0];if(!f)return;
   const i=inp.getAttribute(attr),t=(box.querySelector(`textarea[${txAttr}="${i}"]`)||{}).value||"";
@@ -359,11 +365,12 @@ function curStatus(v){return stOf(notes[v.guid],v.status);}
 // the notes written here: edit / delete on the open item; a sent one that the page already shows is not repeated
 let editNote="";
 function notesHtml(key,i,open,inPage){return ((notes[key]||{}).list||[]).map((c,j)=>{if(c.deleted||c.sent&&inPage(c))return "";const at=`data-k="${i}" data-j="${j}"`;
-  if(editNote===key+"|"+j)return `<div class="note"><textarea ${at} data-et rows="2">${esc(c.text)}</textarea>${photoOf(c)}${c.sent?`<span class="weak">The new text replaces the first one in ManageBIM when you send it.</span>`:""}<div class="acts"><button ${at} data-es>Save</button><button ${at} data-ec>Cancel</button></div></div>`;
-  return `<div class="note" style="border-color:var(--accent)${c.sent?";opacity:.65":""}"><span class="weak">${esc(c.author||"site")} ${esc(c.date)}${c.sent?" · ✓ sent":" · <b>not sent yet</b>"}</span><br>${esc(c.text)}${photoOf(c)}${open?`<div class="acts"><button ${at} data-ee>Edit</button><button ${at} data-ex>Delete</button></div>`:""}</div>`;}).join("");}
+  if(editNote===key+"|"+j)return `<div class="note"><textarea ${at} data-et rows="2">${esc(c.text)}</textarea>${photoOf(c)}${c.sent?`<span class="weak">The new text replaces the first one in ManageBIM when you send it.</span>`:""}<div class="acts"><button ${at} data-es>Save</button>${c.photo?`<button ${at} data-ep>Remove photo</button>`:""}<button ${at} data-ec>Cancel</button></div></div>`;
+  return `<div class="note${c.sent?" sent":""}"><div class="nm"><span>${esc(c.author||"site")} · ${esc(c.date)}</span><span class="ns ${c.sent?"done":"pend"}">${c.sent?ICO("check")+"Sent":"Not sent yet"}</span></div>${esc(c.text)}${photoOf(c)}${open?`<div class="acts"><button ${at} data-ee>Edit</button><button ${at} data-ex>Delete</button></div>`:""}</div>`;}).join("");}
 function wireNotes(box,keyOf,render){const on=(sel,fn)=>box.querySelectorAll(`button[${sel}]`).forEach(b=>b.onclick=()=>{const key=keyOf(+b.dataset.k),j=+b.dataset.j,list=notes[key].list;fn(key,j,list,list[j]);render();});
   on("data-ee",(key,j)=>{editNote=key+"|"+j;});
   on("data-ec",()=>{editNote="";});
+  on("data-ep",(key,j,list,c)=>{if(!confirm("Remove the photo of this note? ManageBIM drops it from its history when you send again."))return;c.photo="";c.sent=false;saveNotes();});
   on("data-es",(key,j,list,c)=>{const t=box.querySelector(`textarea[data-et]`).value.trim();if(!t&&!c.photo)return;if(t!==c.text){c.text=t;c.sent=false;}editNote="";saveNotes();});
   on("data-ex",(key,j,list,c)=>{if(!confirm(c.sent?"Delete this note? It was already sent: ManageBIM marks it as deleted when you send again.":"Delete this note?"))return;if(c.sent&&c.id){c.deleted=true;c.sent=false;}else list.splice(j,1);editNote="";saveNotes();});}
 function camKey(){return [cam.t[0],cam.t[1],cam.t[2],cam.d,cam.yaw,cam.pitch,cam.fov].map(x=>x.toFixed(5)).join(",");}
@@ -529,7 +536,7 @@ function renderClashes(){
 }
 // the buttons under a list: send (the phone's share menu: OneDrive, Google Drive, e-mail...) and download
 function canSend(){try{return !!(navigator.canShare&&navigator.canShare({files:[new File(["{}"],"t.json",{type:"application/json"})]}));}catch(e){return false;}}
-function notesActs(){return `<div class="foot">Choose the shared folder once (Auto-save, at the top) and every note is saved into it; without it, notes stay in this browser until you send or download them. Sent ones are marked ✓ and are not sent twice. Open an item to edit or delete your notes. In ManageBIM: Share › Site updates.</div>`;}
+function notesActs(){return `<div class="foot">Choose the shared folder once (Auto-save, at the top) and every note is saved into it; without it, notes stay in this browser until you send or download them. Sent ones are marked and are not sent twice. Open an item to edit or delete your notes. In ManageBIM: Share › Site updates.</div>`;}
 function phone(){return matchMedia("(pointer:coarse)").matches;}
 // only what was not sent yet; marked as sent once the file is out (a cancelled share marks nothing)
 function toSend(){let f=notesFile();if(!f.count){const all=notesFile(true);if(!all.count){alert("No notes to send yet.");return null;}
@@ -542,7 +549,7 @@ async function sendNotes(){const f=toSend();if(!f)return;
     }else if(phone())await navigator.share({files:[f.file],title:f.file.name});
     else saveAs(f.file);
     f.done();
-    const b=$("bSend"),t=b.textContent;b.textContent=!phone()&&!window.showSaveFilePicker?"✓ In Downloads":"✓ Sent";setTimeout(()=>b.textContent=t,2500);
+    const b=$("bSend"),t=b.innerHTML;b.innerHTML=ICO("check")+(!phone()&&!window.showSaveFilePicker?"In Downloads":"Sent");setTimeout(()=>b.innerHTML=t,2500);
   }catch(e){if(e&&e.name!=="AbortError"){saveAs(f.file);f.done();}}}
 function saveAs(f){const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();}
 function downloadNotes(){const f=toSend();if(f){saveAs(f.file);f.done();}}

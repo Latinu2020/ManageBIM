@@ -218,7 +218,7 @@ fn site_notes_from_the_web_viewer_reach_the_clashes() {
     let (v1, _) = versions();
     let mut app = app_with_issues(&v1);
     let mut t = ClashTest::new("S vs A".into());
-    t.results.push(ClashResult { photos: Vec::new(), note_ids: Vec::new(),
+    t.results.push(ClashResult { photos: Vec::new(), note_ids: Vec::new(), note_photos: Vec::new(),
         name: "Clash 3".into(),
         a: ElemId { m: 0, e: 0 },
         b: ElemId { m: 0, e: 1 },
@@ -293,7 +293,7 @@ fn a_note_edited_or_deleted_in_the_web_viewer_changes_the_same_comment() {
 
     // the same for a clash: the line of the note is changed in place
     let mut t = ClashTest::new("S vs A".into());
-    t.results.push(ClashResult { photos: Vec::new(), note_ids: Vec::new(), name: "Clash 3".into(), a: ElemId { m: 0, e: 0 }, b: ElemId { m: 0, e: 1 }, ga: String::new(), gb: String::new(), point: [0.0; 3], dist: -0.1, status: ClashStatus::New, assigned: String::new(), comment: "Old".into(), found: String::new(), group: String::new(), approved_by: String::new(), approved_at: String::new(), resolved_by: String::new(), resolved_at: String::new(), b_is_scan: false, view: None, zone: None });
+    t.results.push(ClashResult { photos: Vec::new(), note_ids: Vec::new(), note_photos: Vec::new(), name: "Clash 3".into(), a: ElemId { m: 0, e: 0 }, b: ElemId { m: 0, e: 1 }, ga: String::new(), gb: String::new(), point: [0.0; 3], dist: -0.1, status: ClashStatus::New, assigned: String::new(), comment: "Old".into(), found: String::new(), group: String::new(), approved_by: String::new(), approved_at: String::new(), resolved_by: String::new(), resolved_at: String::new(), b_is_scan: false, view: None, zone: None });
     app.clash.tests.push(t);
     let clash = |app: &mut bimrust::app::App, text: &str, deleted: bool| {
         let f = format!(r#"{{"managebim_notes":1,"author":"Ion","notes":[{{"clash":{{"test":"S vs A","result":"Clash 3"}},"id":"c1","deleted":{deleted},"text":"{text}","date":"2026-12-02 10:00"}}]}}"#);
@@ -304,4 +304,39 @@ fn a_note_edited_or_deleted_in_the_web_viewer_changes_the_same_comment() {
     assert_eq!(app.clash.tests.iter().find(|t| &*t.name == "S vs A").unwrap().results[0].comment, "Old\nIon 2026-12-02 10:00: seen again");
     assert_eq!(clash(&mut app, "", true), 1);
     assert_eq!(app.clash.tests.iter().find(|t| &*t.name == "S vs A").unwrap().results[0].comment, "Old\nIon 2026-12-02 10:00: [deleted on site] seen again");
+}
+
+#[test]
+fn a_photo_removed_or_replaced_on_site_leaves_no_history_in_managebim() {
+    let (v1, _) = versions();
+    let mut app = app_with_issues(&v1);
+    let guid = app.viewpoints[0].issue.guid.clone();
+    let issue = |app: &mut bimrust::app::App, photo: &str, deleted: bool| {
+        let f = format!(r#"{{"managebim_notes":1,"author":"Ion","notes":[{{"guid":"{guid}","id":"n1","deleted":{deleted},"text":"wall","photo":"{}","date":"2026-12-02 10:00"}}]}}"#, if photo.is_empty() { String::new() } else { format!("data:image/jpeg;base64,{photo}") });
+        bimrust::web::parse_notes(&f).unwrap().iter().filter(|u| app.apply_issue_update(u)).count()
+    };
+    let n = app.viewpoints[0].comments.len();
+    assert_eq!(issue(&mut app, "/9j/AAAA", false), 1);
+    assert_eq!(issue(&mut app, "/9j/BBBB", false), 1, "a new photo replaces the old one");
+    assert_eq!(app.viewpoints[0].comments[n].photo, "/9j/BBBB");
+    assert_eq!(issue(&mut app, "", false), 1, "a removed photo is removed here too");
+    assert_eq!(app.viewpoints[0].comments[n].photo, "");
+    assert_eq!(app.viewpoints[0].comments.len(), n + 1);
+
+    let mut t = ClashTest::new("S vs A".into());
+    t.results.push(ClashResult { photos: Vec::new(), note_ids: Vec::new(), note_photos: Vec::new(), name: "Clash 3".into(), a: ElemId { m: 0, e: 0 }, b: ElemId { m: 0, e: 1 }, ga: String::new(), gb: String::new(), point: [0.0; 3], dist: -0.1, status: ClashStatus::New, assigned: String::new(), comment: String::new(), found: String::new(), group: String::new(), approved_by: String::new(), approved_at: String::new(), resolved_by: String::new(), resolved_at: String::new(), b_is_scan: false, view: None, zone: None });
+    app.clash.tests.push(t);
+    let clash = |app: &mut bimrust::app::App, photo: &str, deleted: bool| {
+        let f = format!(r#"{{"managebim_notes":1,"author":"Ion","notes":[{{"clash":{{"test":"S vs A","result":"Clash 3"}},"id":"c1","deleted":{deleted},"text":"x","photo":"{}","date":"2026-12-02 10:00"}}]}}"#, if photo.is_empty() { String::new() } else { format!("data:image/jpeg;base64,{photo}") });
+        bimrust::web::parse_clash_notes(&f).iter().filter(|c| app.apply_clash_note(c)).count()
+    };
+    let photos = |app: &bimrust::app::App| app.clash.tests.iter().find(|t| &*t.name == "S vs A").unwrap().results[0].photos.clone();
+    clash(&mut app, "/9j/AAAA", false);
+    clash(&mut app, "/9j/BBBB", false);
+    assert_eq!(photos(&app), vec!["/9j/BBBB".to_string()], "the replaced photo is gone from the gallery");
+    clash(&mut app, "", false);
+    assert!(photos(&app).is_empty(), "a removed photo is gone from the gallery");
+    clash(&mut app, "/9j/CCCC", false);
+    clash(&mut app, "/9j/CCCC", true);
+    assert!(photos(&app).is_empty(), "a deleted note takes its photo with it");
 }

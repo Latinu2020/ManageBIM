@@ -9,6 +9,9 @@ pub struct ClashResult {
     /// web viewer notes written into `comment`: (note id, the line), so an edit or a delete there changes that line
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub note_ids: Vec<(String, String)>,
+    /// the photo of each web viewer note (note id, photo): removing or replacing it on the page removes it from `photos`
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub note_photos: Vec<(String, String)>,
     pub name: String,
     pub a: ElemId,
     pub b: ElemId,

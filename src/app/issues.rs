@@ -146,6 +146,15 @@ impl App {
         if let Some(c) = (!u.id.is_empty()).then(|| v.comments.iter_mut().find(|c| c.id == u.id)).flatten() {
             if u.deleted && !c.text.starts_with(NOTE_DELETED) {
                 c.text = format!("{NOTE_DELETED}{}", c.text);
+                c.photo.clear();
+                return true;
+            }
+            // the photo was removed or replaced on the page: the old one goes, not kept as history
+            if !u.deleted && !c.text.starts_with(NOTE_DELETED) && c.photo != u.photo {
+                c.photo = u.photo.clone();
+                if !t.is_empty() && c.text != t {
+                    c.text = t.to_string();
+                }
                 return true;
             }
             if !u.deleted && !t.is_empty() && c.text != t && !c.text.starts_with(NOTE_DELETED) {
@@ -176,8 +185,26 @@ impl App {
                 changed = true;
             }
         }
-        if !c.photo.is_empty() && !r.photos.contains(&c.photo) {
-            r.photos.push(c.photo.clone());
+        // the photo follows its note: a removed, replaced or deleted note takes its old photo out of the gallery
+        let keep = if c.deleted { "" } else { c.photo.as_str() };
+        if !c.id.is_empty() {
+            if let Some(i) = r.note_photos.iter().position(|(id, _)| *id == c.id) {
+                if r.note_photos[i].1 != keep {
+                    let old = r.note_photos[i].1.clone();
+                    r.photos.retain(|p| *p != old);
+                    if keep.is_empty() {
+                        r.note_photos.remove(i);
+                    } else {
+                        r.note_photos[i].1 = keep.to_string();
+                    }
+                    changed = true;
+                }
+            } else if !keep.is_empty() {
+                r.note_photos.push((c.id.clone(), keep.to_string()));
+            }
+        }
+        if !keep.is_empty() && !r.photos.contains(&keep.to_string()) {
+            r.photos.push(keep.to_string());
             changed = true;
         }
         let t = c.text.trim();
