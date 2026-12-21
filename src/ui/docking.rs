@@ -266,7 +266,7 @@ impl App {
                 });
             });
             if d == Dock::Right {
-                ui.menu_button("＋ Add tab", |ui| {
+                ui.menu_button("+ Add tab", |ui| {
                     ui.label(RichText::new("Bring a panel into the Properties bar as a tab").small().weak());
                     ui.separator();
                     for p in crate::layout::ALL_PANELS {
