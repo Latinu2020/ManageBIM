@@ -3,7 +3,10 @@
 use super::*;
 
 fn red_pt(rect: Rect, p: [f32; 2]) -> Pos2 {
-    Pos2::new(rect.center().x + p[0] * rect.height(), rect.center().y + p[1] * rect.height())
+    Pos2::new(
+        rect.center().x + p[0] * rect.height(),
+        rect.center().y + p[1] * rect.height(),
+    )
 }
 
 /// draws markups (viewport units -> pixels)
@@ -31,7 +34,11 @@ pub fn draw_redlines(painter: &egui::Painter, rect: Rect, reds: &[crate::markup:
                 let d = (b - a).normalized();
                 let n = EV::new(-d.y, d.x);
                 let l = 10.0 + r.width * 3.0;
-                painter.add(egui::Shape::convex_polygon(vec![b, b - d * l + n * l * 0.45, b - d * l - n * l * 0.45], col, Stroke::NONE));
+                painter.add(egui::Shape::convex_polygon(
+                    vec![b, b - d * l + n * l * 0.45, b - d * l - n * l * 0.45],
+                    col,
+                    Stroke::NONE,
+                ));
             }
             RedKind::Rect => {
                 painter.rect_stroke(bx, 0.0, st);
@@ -39,15 +46,22 @@ pub fn draw_redlines(painter: &egui::Painter, rect: Rect, reds: &[crate::markup:
             RedKind::Ellipse => {
                 let c = bx.center();
                 let (rx, ry) = (bx.width() * 0.5, bx.height() * 0.5);
-                let e: Vec<Pos2> = (0..64).map(|i| {
-                    let t = i as f32 / 64.0 * std::f32::consts::TAU;
-                    Pos2::new(c.x + rx * t.cos(), c.y + ry * t.sin())
-                }).collect();
+                let e: Vec<Pos2> = (0..64)
+                    .map(|i| {
+                        let t = i as f32 / 64.0 * std::f32::consts::TAU;
+                        Pos2::new(c.x + rx * t.cos(), c.y + ry * t.sin())
+                    })
+                    .collect();
                 painter.add(egui::Shape::closed_line(e, st));
             }
             RedKind::Cloud => {
                 // revision cloud: arcs along the rectangle
-                let corners = [bx.left_top(), bx.right_top(), bx.right_bottom(), bx.left_bottom()];
+                let corners = [
+                    bx.left_top(),
+                    bx.right_top(),
+                    bx.right_bottom(),
+                    bx.left_bottom(),
+                ];
                 let bump = (12.0 + r.width * 2.0).max(8.0);
                 let mut path = Vec::new();
                 for k in 0..4 {
@@ -87,11 +101,19 @@ pub(super) fn red_hit(r: &crate::markup::Redline, p: [f32; 2], tol: f32) -> bool
     let d = |a: [f32; 2], b: [f32; 2]| -> f32 {
         let (vx, vy) = (b[0] - a[0], b[1] - a[1]);
         let l2 = vx * vx + vy * vy;
-        let t = if l2 > 0.0 { (((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+        let t = if l2 > 0.0 {
+            (((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / l2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         ((a[0] + vx * t - p[0]).powi(2) + (a[1] + vy * t - p[1]).powi(2)).sqrt()
     };
     match r.kind {
-        RedKind::Text => (p[0] - r.pts[0][0]).abs() < tol * 8.0 && (p[1] - r.pts[0][1]).abs() < tol * 2.5 && p[0] >= r.pts[0][0] - tol,
+        RedKind::Text => {
+            (p[0] - r.pts[0][0]).abs() < tol * 8.0
+                && (p[1] - r.pts[0][1]).abs() < tol * 2.5
+                && p[0] >= r.pts[0][0] - tol
+        }
         RedKind::Rect | RedKind::Cloud | RedKind::Ellipse => {
             let a = r.pts[0];
             let b = *r.pts.last().unwrap();
