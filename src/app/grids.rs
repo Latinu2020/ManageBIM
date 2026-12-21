@@ -1845,3 +1845,236 @@ mod grid_label_tests {
         assert!(!overlap(&boxes(&t, "GRID_TEXT", u)), "grid bubbles staggered");
     }
 }
+
+// ---- grid data and the generators of axes, levels and DXF
+
+/// A grid created in ManageBIM: the label and the ends in real coordinates (meters, XY).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UserGrid {
+    pub name: String,
+    pub a: [f64; 2],
+    pub b: [f64; 2],
+}
+
+pub fn grid_bubble_default() -> f32 {
+    11.0
+}
+
+pub fn grid_ext_default() -> f32 {
+    2.0
+}
+
+/// Labels number `i` (0..) in the style A, B, … Z, AA, AB … or 1, 2, 3 …
+pub fn grid_label(first: &str, i: usize) -> String {
+    let f = first.trim();
+    if let Ok(n) = f.parse::<i64>() {
+        return (n + i as i64).to_string();
+    }
+    let start = f.chars().next().filter(|c| c.is_ascii_alphabetic()).map(|c| c.to_ascii_uppercase() as usize - 'A' as usize).unwrap_or(0);
+    let mut k = start + i;
+    let mut s = String::new();
+    loop {
+        s.insert(0, (b'A' + (k % 26) as u8) as char);
+        if k < 26 {
+            break;
+        }
+        k = k / 26 - 1;
+    }
+    s
+}
+
+/// Grid system: `nx` vertical grids (along Y) at spacing `dx`, labels from `fx`; `ny` horizontal grids
+/// (along X) at `dy`, labels from `fy`. Origin = intersection of the first grids; `ext` = how far the lines extend.
+#[allow(clippy::too_many_arguments)]
+pub fn generate_grid(origin: [f64; 2], nx: usize, dx: f64, fx: &str, ny: usize, dy: f64, fy: &str, ext: f64) -> Vec<UserGrid> {
+    let xs: Vec<f64> = (0..nx).map(|i| dx * i as f64).collect();
+    let ys: Vec<f64> = (0..ny).map(|j| dy * j as f64).collect();
+    generate_grid_axes(origin, &xs, fx, &ys, fy, ext)
+}
+
+/// Like `generate_grid`, with the offset of each axis from the origin (from `parse_axes`).
+pub fn generate_grid_axes(origin: [f64; 2], xs: &[f64], fx: &str, ys: &[f64], fy: &str, ext: f64) -> Vec<UserGrid> {
+    let (lx, ly) = (xs.last().copied().unwrap_or(0.0), ys.last().copied().unwrap_or(0.0));
+    let mut out = Vec::new();
+    for (i, &x) in xs.iter().enumerate() {
+        let x = origin[0] + x;
+        out.push(UserGrid { name: grid_label(fx, i), a: [x, origin[1] - ext], b: [x, origin[1] + ly + ext] });
+    }
+    for (j, &y) in ys.iter().enumerate() {
+        let y = origin[1] + y;
+        out.push(UserGrid { name: grid_label(fy, j), a: [origin[0] - ext, y], b: [origin[0] + lx + ext, y] });
+    }
+    out
+}
+
+/// The bays written short - `3x6, 7.5` = three of 6 m then one of 7.5 m - as the offsets of the axes from the
+/// first one: [0, 6, 12, 18, 25.5]. `x`, `*`, `×` repeat; `,` `;` or spaces separate. Empty = no axes.
+pub fn parse_axes(s: &str) -> Result<Vec<f64>, String> {
+    // "3 x 6" -> "3x6" before splitting at the spaces
+    let mut s = s.replace(['X', '*', '×'], "x");
+    while s.contains(" x") || s.contains("x ") {
+        s = s.replace(" x", "x").replace("x ", "x");
+    }
+    let mut out = Vec::new();
+    for part in s.split([',', ';', ' ']).filter(|p| !p.trim().is_empty()) {
+        let part = part.trim();
+        let (n, d) = match part.split_once('x') {
+            Some((n, d)) => (n.trim().parse::<usize>().map_err(|_| format!("\"{part}\": the count before x must be a whole number"))?, d),
+            None => (1, part),
+        };
+        let d: f64 = d.trim().parse().map_err(|_| format!("\"{part}\" is not a distance in m (use . for decimals)"))?;
+        if d.is_nan() || d <= 0.0 || n == 0 {
+            return Err(format!("\"{part}\": the bays must be more than 0"));
+        }
+        for _ in 0..n {
+            out.push(d);
+        }
+    }
+    if out.is_empty() {
+        return Ok(out);
+    }
+    let mut acc = 0.0;
+    let mut axes = vec![0.0];
+    for d in out {
+        acc += d;
+        axes.push((acc * 1e6_f64).round() / 1e6);
+    }
+    Ok(axes)
+}
+
+/// Adds `n` levels of `h` m above the highest one (from ±0.00 when there are none), named like the ➕ button.
+pub fn add_storeys(levels: &mut Vec<UserLevel>, n: usize, h: f64) {
+    let top = levels.iter().map(|l| l.elev).fold(f64::NEG_INFINITY, f64::max);
+    for k in 0..n {
+        let i = levels.len();
+        let elev = if top.is_finite() { top + h * (k + 1) as f64 } else { h * k as f64 };
+        let name = if i == 0 { "Ground Floor".to_string() } else { format!("Level {i}") };
+        levels.push(UserLevel { name, elev: (elev * 1000.0).round() / 1000.0 });
+    }
+}
+
+/// For labels at the positions `pos` along a line, each `gap` wide: the row of each one (0 = at the line, 1 = one
+/// further out, …) so that no two in the same row are closer than `gap`.
+pub fn stagger(pos: &[f64], gap: f64) -> Vec<u32> {
+    let mut order: Vec<usize> = (0..pos.len()).collect();
+    order.sort_by(|&a, &b| pos[a].total_cmp(&pos[b]));
+    let mut last: Vec<f64> = Vec::new();
+    let mut rows = vec![0u32; pos.len()];
+    for i in order {
+        let r = last.iter().position(|&l| pos[i] - l >= gap - 1e-9).unwrap_or(last.len());
+        if r == last.len() {
+            last.push(pos[i]);
+        } else {
+            last[r] = pos[i];
+        }
+        rows[i] = r as u32;
+    }
+    rows
+}
+
+/// Labels `h` high at the heights `ys`: each one moved up only as much as needed so none overlap (order kept,
+/// the lowest never moves). Same order as `ys`.
+pub fn slide_apart(ys: &[f64], h: f64) -> Vec<f64> {
+    let mut order: Vec<usize> = (0..ys.len()).collect();
+    order.sort_by(|&a, &b| ys[a].total_cmp(&ys[b]));
+    let mut out = ys.to_vec();
+    let mut prev = f64::NEG_INFINITY;
+    for i in order {
+        out[i] = ys[i].max(prev + h);
+        prev = out[i];
+    }
+    out
+}
+
+/// The grids as DXF (R12, meters): lines on the GRID layer, the bubbles (circle + text) on the GRID_TAGS layer.
+pub fn grid_dxf(grids: &[UserGrid], bubble_r: f64) -> String {
+    let mut s = String::from("0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$INSUNITS\n70\n6\n0\nENDSEC\n0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n2\n");
+    for (name, col) in [("GRID", 1), ("GRID_TAGS", 7)] {
+        s.push_str(&format!("0\nLAYER\n2\n{name}\n70\n0\n62\n{col}\n6\nCONTINUOUS\n"));
+    }
+    s.push_str("0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n");
+    for g in grids {
+        let (a, b) = (glam::DVec2::from(g.a), glam::DVec2::from(g.b));
+        let d = (b - a).normalize_or_zero();
+        // as on the drawing: the line between the ends, the bubbles in extension (tangent at the ends)
+        s.push_str(&format!("0\nLINE\n8\nGRID\n10\n{}\n20\n{}\n30\n0.0\n11\n{}\n21\n{}\n31\n0.0\n", a.x, a.y, b.x, b.y));
+        for c in [a - d * bubble_r, b + d * bubble_r] {
+            s.push_str(&format!("0\nCIRCLE\n8\nGRID_TAGS\n10\n{}\n20\n{}\n30\n0.0\n40\n{}\n", c.x, c.y, bubble_r));
+            // text centered in the bubble (72=1 center, 73=2 middle)
+            s.push_str(&format!("0\nTEXT\n8\nGRID_TAGS\n10\n{x}\n20\n{y}\n30\n0.0\n40\n{h}\n1\n{t}\n72\n1\n73\n2\n11\n{x}\n21\n{y}\n31\n0.0\n", x = c.x, y = c.y, h = bubble_r * 0.9, t = g.name));
+        }
+    }
+    s.push_str("0\nENDSEC\n0\nEOF\n");
+    s
+}
+
+/// The grid generator parameters: origin (real, m), rotation, bays written short (`parse_axes`) / first label in
+/// each direction.
+#[derive(Clone, Debug)]
+pub struct GridGen {
+    pub origin: [f64; 2],
+    pub angle_deg: f64,
+    pub sx: String,
+    pub fx: String,
+    pub sy: String,
+    pub fy: String,
+}
+
+impl Default for GridGen {
+    fn default() -> Self {
+        GridGen { origin: [0.0, 0.0], angle_deg: 0.0, sx: "4x6".into(), fx: "1".into(), sy: "3x6".into(), fy: "A".into() }
+    }
+}
+
+/// Rotates the grids by `deg` around point `c` and moves them by `d` (real, m).
+pub fn transform_grids(grids: &mut [UserGrid], c: [f64; 2], deg: f64, d: [f64; 2]) {
+    let (s, co) = deg.to_radians().sin_cos();
+    let rot = |p: [f64; 2]| {
+        let (x, y) = (p[0] - c[0], p[1] - c[1]);
+        [c[0] + x * co - y * s + d[0], c[1] + x * s + y * co + d[1]]
+    };
+    for g in grids {
+        g.a = rot(g.a);
+        g.b = rot(g.b);
+    }
+}
+
+/// The grids and levels of a model, in local (scene) coordinates.
+#[derive(Default, Clone)]
+pub struct GridData {
+    /// (label, end 1, end 2)
+    pub grids: Vec<(String, Vec3, Vec3)>,
+    /// (name, local Z elevation), sorted by elevation
+    pub levels: Vec<(String, f32)>,
+}
+
+/// The grid location (the two closest non-parallel grids in plan) + the level below the point.
+pub fn grid_location_in(g: &GridData, p: Vec3) -> String {
+    let dist = |a: Vec3, b: Vec3| {
+        let (a2, b2, p2) = (a.truncate(), b.truncate(), p.truncate());
+        let d = b2 - a2;
+        let l = d.length().max(1e-6);
+        ((p2 - a2).perp_dot(d) / l).abs()
+    };
+    let mut lines: Vec<(f32, &String, glam::Vec2)> = g.grids.iter().map(|(t, a, b)| (dist(*a, *b), t, (*b - *a).truncate().normalize_or_zero())).collect();
+    lines.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut grid = String::new();
+    if let Some(first) = lines.first() {
+        // the second grid: the closest one that is not (nearly) parallel to the first
+        match lines.iter().skip(1).find(|l| l.2.dot(first.2).abs() < 0.87) {
+            Some(second) => {
+                // letter before the digit, as on the drawings (C-4, not 4-C)
+                let (x, y) = if first.1.chars().next().is_some_and(|c| c.is_ascii_digit()) && !second.1.chars().next().is_some_and(|c| c.is_ascii_digit()) { (second.1, first.1) } else { (first.1, second.1) };
+                grid = format!("{x}-{y}");
+            }
+            None => grid = first.1.clone(),
+        }
+    }
+    let level = g.levels.iter().rev().find(|l| l.1 <= p.z + 0.05).or(g.levels.first()).map(|l| l.0.clone()).unwrap_or_default();
+    match (grid.is_empty(), level.is_empty()) {
+        (false, false) => format!("{grid} / {level}"),
+        (false, true) => grid,
+        (true, false) => level,
+        (true, true) => "-".into(),
+    }
+}

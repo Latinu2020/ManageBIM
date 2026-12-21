@@ -130,3 +130,93 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 }
+
+// ------------------------------------------------------------------ autosave
+/// %LOCALAPPDATA%\ManageBIM\Autosave
+pub fn autosave_dir() -> Option<std::path::PathBuf> {
+    crate::formats::data_root().map(|d| d.join("ManageBIM").join("Autosave"))
+}
+
+/// The autosave state: the session lock (kept open while the application runs) and what can be recovered.
+#[derive(Default)]
+pub struct Autosave {
+    pub lock: Option<std::fs::File>,
+    pub last: Option<Instant>,
+    pub sig: u64,
+    /// (the autosaved file, the original project if any, the date)
+    pub recover: Option<(String, Option<String>, String)>,
+    /// the lock of the session that `recover` belongs to: held, so that another window does not offer the same copy
+    pub recover_lock: Option<std::fs::File>,
+    /// the copy being recovered: deleted only after this session has made its own
+    pub recovered: Option<String>,
+}
+
+impl Autosave {
+    /// At startup: a lock left by a session that did not close normally = that session stopped abruptly.
+    /// A running session holds an exclusive lock on its file (an open file alone can be deleted, even on Windows).
+    pub fn start() -> Autosave {
+        autosave_dir().map(|d| Self::start_in(&d)).unwrap_or_default()
+    }
+
+    pub fn start_in(dir: &std::path::Path) -> Autosave {
+        let mut a = Autosave::default();
+        let _ = std::fs::create_dir_all(dir);
+        if let Ok(rd) = std::fs::read_dir(dir) {
+            for e in rd.flatten() {
+                let n = e.file_name().to_string_lossy().to_string();
+                let Some(pid) = n.strip_prefix("session-").and_then(|s| s.strip_suffix(".lock")) else { continue };
+                let Ok(lock) = std::fs::File::options().write(true).open(e.path()) else { continue };
+                if lock.try_lock().is_err() {
+                    continue; // still running
+                }
+                let save = dir.join(format!("autosave-{pid}.bimr"));
+                if !save.is_file() {
+                    drop(lock);
+                    let _ = std::fs::remove_file(e.path());
+                } else if a.recover.is_none() {
+                    // one copy at a time: the lock file stays until the copy is recovered or discarded, so this one
+                    // and the others are offered again at the next start
+                    let orig = std::fs::read_to_string(dir.join(format!("autosave-{pid}.txt"))).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+                    let when = std::fs::metadata(&save).and_then(|m| m.modified()).map(crate::app::fmt_time).unwrap_or_default();
+                    a.recover = Some((save.to_string_lossy().to_string(), orig, when));
+                    a.recover_lock = Some(lock);
+                }
+            }
+        }
+        a.lock = std::fs::File::create(dir.join(format!("session-{}.lock", std::process::id()))).ok().filter(|f| f.try_lock().is_ok());
+        a
+    }
+
+    /// Deletes an autosaved copy and the files of its session.
+    pub fn forget(&mut self, file: &str) {
+        self.recover_lock = None;
+        let p = std::path::Path::new(file);
+        let _ = std::fs::remove_file(p);
+        let _ = std::fs::remove_file(p.with_extension("txt"));
+        if let Some(pid) = p.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("autosave-")) {
+            let _ = std::fs::remove_file(p.with_file_name(format!("session-{pid}.lock")));
+        }
+    }
+
+    /// On a normal exit: the session lock and autosave are deleted.
+    pub fn finish(&mut self) {
+        self.lock = None;
+        if let Some(dir) = autosave_dir() {
+            let pid = std::process::id();
+            for f in [format!("session-{pid}.lock"), format!("autosave-{pid}.bimr"), format!("autosave-{pid}.txt")] {
+                let _ = std::fs::remove_file(dir.join(f));
+            }
+        }
+    }
+}
+
+/// Short local date (for messages).
+pub fn fmt_time(t: std::time::SystemTime) -> String {
+    let secs = t.elapsed().map(|d| d.as_secs()).unwrap_or(0);
+    match secs {
+        0..=89 => "just now".into(),
+        90..=5399 => format!("{} minutes ago", (secs + 30) / 60),
+        5400..=172_799 => format!("{} hours ago", (secs + 1800) / 3600),
+        _ => format!("{} days ago", secs / 86_400),
+    }
+}

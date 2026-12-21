@@ -1017,3 +1017,106 @@ Purpose::ExportPathTrace => "pathtrace.png".into(),
         })
     }
 }
+
+// ---- the move / rotate modes, picks and the reference file for Revit
+
+/// Action started from the start page when a project is already open (after the "save?" question).
+#[derive(Clone, Debug, PartialEq)]
+pub enum StartAction {
+    New,
+    Open(String),
+    OpenModelDialog,
+    OpenProjectDialog,
+    /// only closes the project (the start page stays)
+    Close,
+}
+
+/// What gets moved: the model of the picked point or the selected elements.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum XformMode {
+    /// point -> point (translation)
+    Move,
+    /// pivot, start direction, target direction (rotation around the vertical)
+    Rotate,
+    /// face of the element to move -> target face (in-plane rotation + snapping onto the face)
+    Align,
+}
+
+impl XformMode {
+    pub fn needed(self) -> usize {
+        match self {
+            XformMode::Move | XformMode::Align => 2,
+            XformMode::Rotate => 3,
+        }
+    }
+    pub fn hint(self, k: usize) -> &'static str {
+        match (self, k) {
+            (XformMode::Move, 0) => "Move: click the point to move FROM (snaps to corners)",
+            (XformMode::Move, _) => "Move: click the point to move TO",
+            (XformMode::Rotate, 0) => "Rotate: click the pivot point",
+            (XformMode::Rotate, 1) => "Rotate: click a point giving the current direction",
+            (XformMode::Rotate, _) => "Rotate: click a point giving the new direction",
+            (XformMode::Align, 0) => "Align: click a face of the item to move",
+            (XformMode::Align, _) => "Align: click the target face (the first face is placed against it)",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct XformPick {
+    pub mode: XformMode,
+    /// true = the selected elements (translation only), false = the model of the first point
+    pub selection: bool,
+    /// (point, face normal, the element hit)
+    pub pts: Vec<(Vec3, Vec3, ElemId)>,
+}
+
+/// The rotation around the vertical that brings horizontal direction `a` onto `b` (degrees).
+pub fn z_angle(a: Vec3, b: Vec3) -> Option<f32> {
+    let (a2, b2) = (a.truncate(), b.truncate());
+    if a2.length() < 1e-4 || b2.length() < 1e-4 {
+        return None;
+    }
+    Some(a2.angle_to(b2).to_degrees())
+}
+
+fn pivot_rotate(p: Vec3, pivot: Vec3, rot: &Mat4) -> Vec3 {
+    pivot + rot.transform_vector3(p - pivot)
+}
+
+fn fmt_vec_len(d: Vec3) -> String {
+    format!("{} (ΔX {} ΔY {} ΔZ {})", fmt_len(d.length() as f64), fmt_num(d.x as f64), fmt_num(d.y as f64), fmt_num(d.z as f64))
+}
+
+/// Simple format, read by the add-ins: "MBREF1", the origin (f64 x3, real meters), the element count, then per element:
+/// name, GUID, type, level (u16 length + UTF-8), RGBA color, triangle count, the triangles (f32 x9, meters from the origin).
+pub fn write_mbref(items: &[(&Model, &crate::model::Element)], origin: DVec3) -> Vec<u8> {
+    let mut b = Vec::new();
+    b.extend_from_slice(b"MBREF1");
+    for v in origin.to_array() {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    b.extend_from_slice(&(items.len() as u32).to_le_bytes());
+    let s = |b: &mut Vec<u8>, t: &str| {
+        let t: String = t.chars().take(2000).collect();
+        b.extend_from_slice(&(t.len() as u16).to_le_bytes());
+        b.extend_from_slice(t.as_bytes());
+    };
+    for (m, e) in items {
+        s(&mut b, &e.name);
+        s(&mut b, &e.guid);
+        s(&mut b, &e.ifc_type);
+        s(&mut b, &e.storey);
+        let cols = &m.tri_color[e.tri_start as usize..(e.tri_start + e.tri_count) as usize];
+        let col = cols.first().copied().unwrap_or([200, 200, 200, 255]);
+        b.extend_from_slice(&col);
+        let tris = m.tris(e);
+        b.extend_from_slice(&((tris.len() / 3) as u32).to_le_bytes());
+        for v in tris {
+            for c in [v.x, v.y, v.z] {
+                b.extend_from_slice(&c.to_le_bytes());
+            }
+        }
+    }
+    b
+}

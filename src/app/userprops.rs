@@ -320,3 +320,132 @@ impl App {
         }
     }
 }
+
+// ---- user parameters: the types and how they are applied to a model
+
+/// A parameter added in ManageBIM to an element (e.g. elements without data from DWG / OBJ / STEP),
+/// saved in the project and applied on every load: model (the file name) + GUID (or #index).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UserParam {
+    pub model: String,
+    pub key: String,
+    pub name: String,
+    pub value: String,
+    /// the user data tab (Navisworks: User Data Tab); old projects: "User"
+    #[serde(default = "user_group_default")]
+    pub group: String,
+}
+
+fn user_group_default() -> String {
+    USER_GROUP.to_string()
+}
+
+/// the default group of the properties added by the user (old projects)
+pub const USER_GROUP: &str = "User";
+
+/// Property import from Excel / CSV: the file read and the choices in the import window.
+#[derive(Clone, Debug, Default)]
+pub struct PropImport {
+    pub path: String,
+    pub rows: Vec<Vec<String>>,
+    /// the header row
+    pub header: usize,
+    /// the column with the element key
+    pub key_col: usize,
+    /// how the key is matched: "GlobalId", "Name" or the name of a property
+    pub match_by: String,
+    /// the tab the properties are written to
+    pub tab: String,
+    /// only the selected elements
+    pub only_selected: bool,
+}
+
+/// the key of an element: the GUID or "#index" when it has no GUID
+pub fn user_key(e: &Element, idx: usize) -> String {
+    if e.guid.trim().is_empty() { format!("#{idx}") } else { e.guid.clone() }
+}
+
+/// What the user wrote over the model: (model, element key, tab, lowercase property).
+pub type UserPropKey = (String, String, String, String);
+
+/// The state of the user properties: which values are theirs on each element and the
+/// ORIGINAL values they replaced (so they come back if the override is deleted - nothing is lost).
+#[derive(Default)]
+pub struct UserShadow {
+    pub applied: HashSet<UserPropKey>,
+    /// the original value (exact name + value) before the first override
+    pub orig: HashMap<UserPropKey, (String, String)>,
+}
+
+/// Writes the user parameters into the model properties (the user tabs are rebuilt from scratch).
+pub fn apply_user_params(m: &mut Model, params: &[UserParam]) {
+    let mut sh = UserShadow::default();
+    let prev = HashSet::new();
+    apply_user_params_shadow(m, params, &prev, &mut sh);
+}
+
+/// Applies the user parameters to a model, element by element:
+/// 1. removes the values previously set by the user (`prev` = (key, tab, property) of the model) and
+///    the "User" tab, putting back the original values they had replaced;
+/// 2. writes the current parameters; if the element already had the property (from IFC / Revit), the original value
+///    is kept in `sh.orig` and comes back when the override is deleted.
+///
+/// Only the elements with parameters are touched - the properties of the others stay unchanged.
+pub fn apply_user_params_shadow(m: &mut Model, params: &[UserParam], prev: &HashSet<(String, String, String)>, sh: &mut UserShadow) {
+    let model = m.name.clone();
+    let mine: Vec<&UserParam> = params.iter().filter(|p| p.model == model).collect();
+    let had_user_tab = m.elements.iter().any(|e| e.props.iter().any(|p| &*p.group == USER_GROUP));
+    if mine.is_empty() && prev.is_empty() && !had_user_tab {
+        return;
+    }
+    let mut by_key: HashMap<&str, Vec<&UserParam>> = HashMap::new();
+    for p in &mine {
+        by_key.entry(p.key.as_str()).or_default().push(p);
+    }
+    let prev_keys: HashSet<&str> = prev.iter().map(|k| k.0.as_str()).collect();
+    for (i, e) in m.elements.iter_mut().enumerate() {
+        let k = user_key(e, i);
+        let here = by_key.get(k.as_str());
+        if here.is_none() && !prev_keys.contains(k.as_str()) && !e.props.iter().any(|p| &*p.group == USER_GROUP) {
+            continue;
+        }
+        // 1. the old user values out, the originals back
+        let mut restored: Vec<crate::model::Prop> = Vec::new();
+        e.props.retain(|p| {
+            let nl = p.name.to_lowercase();
+            let mine_before = prev.contains(&(k.clone(), p.group.to_string(), nl.clone()));
+            if &*p.group == USER_GROUP || mine_before {
+                if mine_before {
+                    if let Some((n, v)) = sh.orig.get(&(model.clone(), k.clone(), p.group.to_string(), nl)) {
+                        if !restored.iter().any(|r| r.group == p.group && r.name.eq_ignore_ascii_case(n)) {
+                            restored.push(crate::model::Prop { group: p.group.clone(), name: n.clone().into(), value: v.clone().into() });
+                        }
+                    }
+                }
+                false
+            } else {
+                true
+            }
+        });
+        e.props.extend(restored);
+        // 2. the current values
+        if let Some(v) = here {
+            for p in v {
+                let nl = p.name.to_lowercase();
+                let key = (model.clone(), k.clone(), p.group.clone(), nl.clone());
+                if let Some(pos) = e.props.iter().position(|q| *q.group == *p.group && q.name.to_lowercase() == nl) {
+                    let q = e.props.remove(pos);
+                    sh.orig.entry(key.clone()).or_insert((q.name.to_string(), q.value.to_string()));
+                    e.props.retain(|q| !(*q.group == *p.group && q.name.to_lowercase() == nl));
+                }
+                e.props.push(crate::model::Prop { group: p.group.clone().into(), name: p.name.clone().into(), value: p.value.clone().into() });
+                sh.applied.insert(key);
+            }
+        }
+    }
+}
+
+/// the displayed name of a property
+pub fn prop_display_name(n: &str) -> &str {
+    n
+}
