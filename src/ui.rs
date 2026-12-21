@@ -198,6 +198,7 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let t_top = Instant::now();
         let ctx = ui.ctx().clone();
         let ctx = &ctx;
         self.self_screenshot(ctx);
@@ -536,12 +537,20 @@ impl eframe::App for App {
             self.show_welcome_dialog(ctx);
         }
 
+        self.prof[6] = t_top.elapsed().as_secs_f32() * 1000.0;
+        let mut tp = Instant::now();
+        let lap = |t: &mut Instant| {
+            let d = t.elapsed().as_secs_f32() * 1000.0;
+            *t = Instant::now();
+            d
+        };
         self.settings.layout.fixup();
         if self.immersive_mode {
             self.immersive_overlay(ctx);
         } else {
             self.ribbon(ctx, ui);
         }
+        self.prof[0] = lap(&mut tp);
         // start page: only the ribbon (inactive) and the start screen over the whole window
         if self.start_screen() {
             egui::CentralPanel::default_margins().frame(egui::Frame::new()).show(ui, |ui| self.viewport(ui, true));
@@ -556,6 +565,7 @@ impl eframe::App for App {
             return;
         }
         self.status_bar(ctx, ui);
+        self.prof[1] = lap(&mut tp);
         // bottom panel: at most half the screen (65% only when maximized), the 3D view stays visible
         let maxh = (ctx.content_rect().height() * if self.settings.layout.bottom_tall { 0.65 } else { 0.5 }).max(200.0);
         let side_max = (ctx.content_rect().width() * 0.38).max(260.0);
@@ -595,6 +605,7 @@ impl eframe::App for App {
                 }
             }
         }
+        self.prof[2] = lap(&mut tp);
         let full_rect: Rect = if self.split_view {
             // Split-view: two halves in the same window, with a draggable separator.
             egui::CentralPanel::default_margins().frame(egui::Frame::new()).show(ui, |ui| {
@@ -634,6 +645,7 @@ impl eframe::App for App {
         } else {
             egui::CentralPanel::default_margins().frame(egui::Frame::new()).show(ui, |ui| self.viewport(ui, true)).response.rect
         };
+        self.prof[3] = lap(&mut tp);
         // The navigation bar is a global Area: we draw it ONCE, centered on the whole
         // model area, and make it operate on the active half (A or B) in split-view.
         if self.settings.nav_bar && self.loaded_models().next().is_some() && self.render_job.is_none() {
@@ -669,6 +681,7 @@ impl eframe::App for App {
         // view history (Undo / Redo)
         let pointer_down = ctx.input(|i| i.pointer.any_down());
         self.history_tick(pointer_down);
+        self.prof[4] = lap(&mut tp);
         self.float_windows(ctx);
         self.windows(ctx);
         self.exit_dialog(ctx);
@@ -680,6 +693,7 @@ impl eframe::App for App {
         self.drawing_layer_dialog(ctx);
         self.clash_focus_window(ctx);
         self.tools_window(ctx);
+        self.prof[5] = lap(&mut tp);
         self.sync_ui_prefs();
         if self.settings.layout != self.layout_saved {
             self.layout_saved = self.settings.layout.clone();

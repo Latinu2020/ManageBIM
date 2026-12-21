@@ -135,7 +135,9 @@ impl App {
                 callback: Arc::new(eframe::egui_glow::CallbackFn::new(move |_info, p| {
                     let mut r = r.lock().unwrap_or_else(|e| e.into_inner());
                     r.pt_live = pt.clone();
+                    let t = Instant::now();
                     unsafe { r.paint(p.gl(), &params, Some(&lists)) };
+                    crate::render::PAINT_US.store((t.elapsed().as_secs_f32() * 1e6) as u32, std::sync::atomic::Ordering::Relaxed);
                 })),
             });
         }

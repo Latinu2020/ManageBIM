@@ -72,6 +72,10 @@ impl App {
             ready: Option<Instant>,
             last: Instant,
             times: Vec<f32>,
+            /// the processor time of `draw_lists` in the same frames
+            draw: Vec<f32>,
+            /// the parts of `ui()` (see `App::prof`) and, last, the processor time of the renderer
+            parts: Vec<[f32; 8]>,
             done: bool,
         }
         static B: std::sync::Mutex<Option<Bench>> = std::sync::Mutex::new(None);
@@ -82,6 +86,8 @@ impl App {
             ready: None,
             last: now,
             times: Vec::new(),
+            draw: Vec::new(),
+            parts: Vec::new(),
             done: false,
         });
         if b.done {
@@ -103,6 +109,11 @@ impl App {
             return;
         }
         b.times.push((now - b.last).as_secs_f32() * 1000.0);
+        b.draw.push(self.draw_ms);
+        let mut part = [0.0f32; 8];
+        part[..7].copy_from_slice(&self.prof);
+        part[7] = crate::render::PAINT_US.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1000.0;
+        b.parts.push(part);
         b.last = now;
         let n = b.times.len();
         if n > WARM + STILL && n <= WARM + STILL + ORBIT {
@@ -129,6 +140,15 @@ impl App {
                 "orbit_ms": median(orbit),
                 "orbit_p95_ms": sorted[sorted.len() * 95 / 100],
                 "lod_px": self.lod_px,
+                "draw_lists_still_ms": median(&b.draw[WARM..WARM + STILL]),
+                "draw_lists_orbit_ms": median(&b.draw[WARM + STILL + 1..]),
+                "elements": self.perf.elements,
+                "elements_drawn": self.perf.elements_drawn,
+                "triangles_drawn": self.perf.triangles_drawn,
+                "ranges": self.perf.ranges,
+                // ms per part of the frame, median: [ribbon, status bar, panels, viewport, navigation + ticks, windows, start, renderer]
+                "parts_still": (0..8).map(|i| median(&b.parts[WARM..WARM + STILL].iter().map(|p| p[i]).collect::<Vec<_>>())).collect::<Vec<_>>(),
+                "parts_orbit": (0..8).map(|i| median(&b.parts[WARM + STILL + 1..].iter().map(|p| p[i]).collect::<Vec<_>>())).collect::<Vec<_>>(),
             })
         };
         let _ = std::fs::write(&path, json.to_string());

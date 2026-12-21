@@ -507,6 +507,10 @@ pub struct App {
     pub fps: f32,
     /// what the last frame drew after culling (Performance panel / MCP `get_performance`)
     pub perf: crate::render::DrawStats,
+    /// milliseconds the last `draw_lists` took on the processor (the benchmark reports it)
+    pub draw_ms: f32,
+    /// milliseconds per part of `ui()` in the last frame: ribbon, status bar, panels, viewport, navigation + ticks, windows, the start (benchmark)
+    pub prof: [f32; 7],
     pub show_help: bool,
     pub show_about: bool,
     /// the close confirmation (window X / Alt+F4 / File › Exit) and the "already confirmed" flag
@@ -1042,6 +1046,8 @@ impl App {
             last_frame: Instant::now(),
             fps: 0.0,
             perf: Default::default(),
+            draw_ms: 0.0,
+            prof: [0.0; 7],
             show_help: false,
             show_about: false,
             exit_ask: false,

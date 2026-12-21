@@ -1,6 +1,7 @@
 //! Section of `impl App` (see the parent file for the rest).
 use super::*;
 use crate::compare::heat_color as heat;
+use rayon::prelude::*;
 
 impl App {
     // ------------------------------------------------------------------ colours
@@ -656,6 +657,7 @@ impl App {
     /// The transparent pass gets only the elements with something transparent. Nearby ranges are merged
     /// (the extra vertices are cut / hidden by the shader anyway), so the visual result does not change.
     pub fn draw_lists(&mut self, p: &FrameParams, vp_h: f32) -> HashMap<u32, crate::render::DrawList> {
+        let t0 = Instant::now();
         // camera movement (for the temporary simplification)
         let c = self.cam;
         let moved = c.eye != self.lod_cam.eye || c.yaw != self.lod_cam.yaw || c.pitch != self.lod_cam.pitch || c.focus != self.lod_cam.focus || c.fov_deg != self.lod_cam.fov_deg;
@@ -703,53 +705,92 @@ impl App {
             }
             let base_alpha = &self.alpha_cache[&slot].1;
             let looks = self.looks.get(&slot);
+            // nearby ranges are merged on the way (see above)
+            fn push(v: &mut Vec<(i32, i32)>, first: i32, count: i32) {
+                match v.last_mut() {
+                    Some(l) if first - (l.0 + l.1) <= 600 => l.1 = first + count - l.0,
+                    _ => v.push((first, count)),
+                }
+            }
+            // the elements are sorted out in parallel, in blocks; the blocks are joined in order with the same merge rule,
+            // so the result is the one of a single pass (728 000 elements: 13 ms -> a few ms)
+            const BLOCK: usize = 8192;
+            struct Part {
+                all: Vec<(i32, i32)>,
+                transp: Vec<(i32, i32)>,
+                st: crate::render::DrawStats,
+            }
+            let parts: Vec<Part> = model
+                .elements
+                .par_chunks(BLOCK)
+                .enumerate()
+                .map(|(ci, chunk)| {
+                    let mut part = Part { all: Vec::new(), transp: Vec::new(), st: Default::default() };
+                    let st = &mut part.st;
+                    for (k, e) in chunk.iter().enumerate() {
+                        let ei = ci * BLOCK + k;
+                        st.elements += 1;
+                        st.triangles += e.tri_count as u64;
+                        if e.tri_count == 0 {
+                            continue;
+                        }
+                        let look = looks.and_then(|l| l.get(ei));
+                        if look.map(|l| l.hidden).unwrap_or(false) {
+                            st.hidden += 1;
+                            continue;
+                        }
+                        let bb = &e.aabb;
+                        if !bb.is_valid() || !inside(bb) {
+                            st.culled_frustum += 1;
+                            continue;
+                        }
+                        if let Some(sb) = &section_box {
+                            if !bb.overlaps(sb, 0.0) {
+                                st.culled_section += 1;
+                                continue;
+                            }
+                        }
+                        if min_px > 0.0 {
+                            let r = bb.size().length() * 0.5;
+                            let px = if c.ortho { r / c.ortho_half().max(1e-3) * vp_h * 0.5 } else { r / ((bb.center() - eye).length().max(1e-3) * tanh) * vp_h * 0.5 };
+                            if px < min_px {
+                                st.culled_lod += 1;
+                                continue;
+                            }
+                        }
+                        st.elements_drawn += 1;
+                        st.triangles_drawn += e.tri_count as u64;
+                        let (first, count) = (e.tri_start as i32 * 3, e.tri_count as i32 * 3);
+                        push(&mut part.all, first, count);
+                        let t = match look.and_then(|l| l.col) {
+                            Some(col) => col[3] < 255,
+                            None => base_alpha.get(ei).copied().unwrap_or(false),
+                        };
+                        if t {
+                            push(&mut part.transp, first, count);
+                        }
+                    }
+                    part
+                })
+                .collect();
             let mut all: Vec<(i32, i32)> = Vec::new();
             let mut transp: Vec<(i32, i32)> = Vec::new();
-            let push = |v: &mut Vec<(i32, i32)>, first: i32, count: i32| match v.last_mut() {
-                Some(l) if first - (l.0 + l.1) <= 600 => l.1 = first + count - l.0,
-                _ => v.push((first, count)),
-            };
-            for (ei, e) in model.elements.iter().enumerate() {
-                st.elements += 1;
-                st.triangles += e.tri_count as u64;
-                if e.tri_count == 0 {
-                    continue;
+            for part in parts {
+                for (f, n) in part.all {
+                    push(&mut all, f, n);
                 }
-                let look = looks.and_then(|l| l.get(ei));
-                if look.map(|l| l.hidden).unwrap_or(false) {
-                    st.hidden += 1;
-                    continue;
+                for (f, n) in part.transp {
+                    push(&mut transp, f, n);
                 }
-                let bb = &e.aabb;
-                if !bb.is_valid() || !inside(bb) {
-                    st.culled_frustum += 1;
-                    continue;
-                }
-                if let Some(sb) = &section_box {
-                    if !bb.overlaps(sb, 0.0) {
-                        st.culled_section += 1;
-                        continue;
-                    }
-                }
-                if min_px > 0.0 {
-                    let r = bb.size().length() * 0.5;
-                    let px = if c.ortho { r / c.ortho_half().max(1e-3) * vp_h * 0.5 } else { r / ((bb.center() - eye).length().max(1e-3) * tanh) * vp_h * 0.5 };
-                    if px < min_px {
-                        st.culled_lod += 1;
-                        continue;
-                    }
-                }
-                st.elements_drawn += 1;
-                st.triangles_drawn += e.tri_count as u64;
-                let (first, count) = (e.tri_start as i32 * 3, e.tri_count as i32 * 3);
-                push(&mut all, first, count);
-                let t = match look.and_then(|l| l.col) {
-                    Some(col) => col[3] < 255,
-                    None => base_alpha.get(ei).copied().unwrap_or(false),
-                };
-                if t {
-                    push(&mut transp, first, count);
-                }
+                let q = part.st;
+                st.elements += q.elements;
+                st.triangles += q.triangles;
+                st.hidden += q.hidden;
+                st.culled_frustum += q.culled_frustum;
+                st.culled_section += q.culled_section;
+                st.culled_lod += q.culled_lod;
+                st.elements_drawn += q.elements_drawn;
+                st.triangles_drawn += q.triangles_drawn;
             }
             // too many ranges -> we merge them more loosely (draw calls cost more than the extra vertices)
             for v in [&mut all, &mut transp] {
@@ -818,6 +859,7 @@ impl App {
             out.insert(slot as u32, crate::render::DrawList { all, transp, points, lines });
         }
         self.perf = st;
+        self.draw_ms = t0.elapsed().as_secs_f32() * 1000.0;
         out
     }
 

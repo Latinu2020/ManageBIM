@@ -1,10 +1,38 @@
 //! Section of `impl App` (see the parent file for the rest).
 use super::*;
 
+/// The elements of one tree group, not copied: a slice of element numbers of the model, or every element of it
+/// (`es` None). Copying them into a `Vec<ElemId>` for every node on every frame cost 17 ms on a 728 000 element model.
+#[derive(Clone, Copy)]
+pub(super) struct Group<'a> {
+    mi: u32,
+    n: u32,
+    es: Option<&'a [u32]>,
+}
+
+impl<'a> Group<'a> {
+    fn len(&self) -> usize {
+        self.es.map_or(self.n as usize, |e| e.len())
+    }
+
+    fn iter(&self) -> Box<dyn Iterator<Item = ElemId> + 'a> {
+        let mi = self.mi;
+        match self.es {
+            Some(e) => Box::new(e.iter().map(move |&e| ElemId { m: mi, e })),
+            None => Box::new((0..self.n).map(move |e| ElemId { m: mi, e })),
+        }
+    }
+
+    /// The copy, only when something is clicked or a menu is opened.
+    fn to_vec(self) -> Vec<ElemId> {
+        self.iter().collect()
+    }
+}
+
 /// Draws the show / hide eye of a tree row for the given elements.
-type EyeButton<'a> = dyn Fn(&mut egui::Ui, &[ElemId], &mut Vec<Action>) + 'a;
+type EyeButton<'a> = dyn Fn(&mut egui::Ui, Group<'_>, &mut Vec<Action>) + 'a;
 /// The right-click menu of a tree group.
-type GroupMenu<'a> = dyn Fn(&egui::Response, &Vec<ElemId>, &mut Vec<Action>) + 'a;
+type GroupMenu<'a> = dyn Fn(&egui::Response, Group<'_>, &mut Vec<Action>) + 'a;
 
 impl App {
     pub(super) fn tree_ui(&self, ui: &mut egui::Ui) -> Vec<Action> {
@@ -13,48 +41,48 @@ impl App {
         if self.loaded_models().next().is_none() {
             ui.label(RichText::new("No model loaded.").weak());
         }
-        let eye_btn = |ui: &mut egui::Ui, ids: &[ElemId], acts: &mut Vec<Action>| {
-            let all_hidden = !ids.is_empty() && ids.iter().all(|i| self.hidden.contains(i));
+        let eye_btn = |ui: &mut egui::Ui, g: Group<'_>, acts: &mut Vec<Action>| {
+            let all_hidden = g.len() > 0 && g.iter().all(|i| self.hidden.contains(&i));
             let t = if all_hidden { RichText::new(egui_phosphor::regular::EYE_SLASH).font(crate::theme::icon_font(13.0)).weak() } else { RichText::new(egui_phosphor::regular::EYE).font(crate::theme::icon_font(13.0)).color(ui.visuals().weak_text_color()) };
             if ui.add(egui::Button::new(t).small().frame(false)).on_hover_text(if all_hidden { "Unhide" } else { "Hide" }).clicked() {
                 if all_hidden {
-                    acts.push(Action::Show(ids.to_vec()));
+                    acts.push(Action::Show(g.to_vec()));
                 } else {
-                    acts.push(Action::Hide(ids.to_vec()));
+                    acts.push(Action::Hide(g.to_vec()));
                 }
             }
         };
-        let group_menu = |r: &egui::Response, ids: &Vec<ElemId>, acts: &mut Vec<Action>| {
+        let group_menu = |r: &egui::Response, g: Group<'_>, acts: &mut Vec<Action>| {
             r.context_menu(|ui| {
                 if ui.button("Select").clicked() {
-                    acts.push(Action::Select(ids.clone(), false));
+                    acts.push(Action::Select(g.to_vec(), false));
                     ui.close();
                 }
                 if ui.button("Hide").clicked() {
-                    acts.push(Action::Hide(ids.clone()));
+                    acts.push(Action::Hide(g.to_vec()));
                     ui.close();
                 }
                 if ui.button("Hide Unselected").clicked() {
-                    acts.push(Action::Isolate(ids.clone()));
+                    acts.push(Action::Isolate(g.to_vec()));
                     ui.close();
                 }
                 if ui.button("Unhide").clicked() {
-                    acts.push(Action::Show(ids.clone()));
+                    acts.push(Action::Show(g.to_vec()));
                     ui.close();
                 }
                 if ui.button("Focus").clicked() {
-                    acts.push(Action::Focus(ids.clone()));
+                    acts.push(Action::Focus(g.to_vec()));
                     ui.close();
                 }
             });
         };
         for (mi, m) in self.loaded_models() {
             let Some(tree) = self.trees.get(mi).and_then(|t| t.as_ref()) else { continue };
-            let mids: Vec<ElemId> = (0..m.elements.len() as u32).map(|e| ElemId { m: mi as u32, e }).collect();
+            let all = Group { mi: mi as u32, n: m.elements.len() as u32, es: None };
             let id = ui.make_persistent_id(("model", mi));
             egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true)
                 .show_header(ui, |ui| {
-                    eye_btn(ui, &mids, &mut acts);
+                    eye_btn(ui, all, &mut acts);
                     // colored dot per model (like the disciplines: architecture, structure, MEP...)
                     let mc = crate::profiler::palette(mi);
                     let (dr, _) = ui.allocate_exact_size(EV::splat(10.0), Sense::hover());
@@ -65,23 +93,23 @@ impl App {
                     }
                     r.context_menu(|ui| {
                         if ui.button("Select").clicked() {
-                            acts.push(Action::Select(mids.clone(), false));
+                            acts.push(Action::Select(all.to_vec(), false));
                             ui.close();
                         }
                         if ui.button("Hide").clicked() {
-                            acts.push(Action::Hide(mids.clone()));
+                            acts.push(Action::Hide(all.to_vec()));
                             ui.close();
                         }
                         if ui.button("Hide Unselected").clicked() {
-                            acts.push(Action::Isolate(mids.clone()));
+                            acts.push(Action::Isolate(all.to_vec()));
                             ui.close();
                         }
                         if ui.button("Unhide").clicked() {
-                            acts.push(Action::Show(mids.clone()));
+                            acts.push(Action::Show(all.to_vec()));
                             ui.close();
                         }
                         if ui.button("Focus").clicked() {
-                            acts.push(Action::Focus(mids.clone()));
+                            acts.push(Action::Focus(all.to_vec()));
                             ui.close();
                         }
                         ui.separator();
@@ -97,7 +125,7 @@ impl App {
                     let single = tree.roots.len() == 1;
                     if tree.roots.is_empty() {
                         // no grouping levels: the elements directly under the model
-                        Self::tree_elems(self, ui, mi, m, &mids, ctrl, &eye_btn, &group_menu, &mut acts);
+                        Self::tree_elems(self, ui, mi, m, all, ctrl, &eye_btn, &group_menu, &mut acts);
                     }
                     for (k, node) in tree.roots.iter().enumerate() {
                         let key = ui.make_persistent_id(("tree", mi, k, &node.label));
@@ -123,22 +151,22 @@ impl App {
         group_menu: &GroupMenu<'_>,
         acts: &mut Vec<Action>,
     ) {
-        let ids: Vec<ElemId> = node.ids.iter().map(|e| ElemId { m: mi as u32, e: *e }).collect();
+        let g = Group { mi: mi as u32, n: node.ids.len() as u32, es: Some(&node.ids) };
         egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), key, open)
             .show_header(ui, |ui| {
-                eye_btn(ui, &ids, acts);
-                let all_sel = ids.iter().all(|i| self.selected.contains(i));
+                eye_btn(ui, g, acts);
+                let all_sel = g.iter().all(|i| self.selected.contains(&i));
                 // last-level groups (categories / types) have a colored dot; those with subgroups (levels) are bold
                 let leaf = node.children.is_empty();
-                let r = tree_row(ui, &node.label, Some(ids.len()), if leaf { Some(cat_color(&node.label)) } else { None }, all_sel, !leaf, false);
+                let r = tree_row(ui, &node.label, Some(g.len()), if leaf { Some(cat_color(&node.label)) } else { None }, all_sel, !leaf, false);
                 if r.clicked() {
-                    acts.push(Action::Select(ids.clone(), ctrl));
+                    acts.push(Action::Select(g.to_vec(), ctrl));
                 }
-                group_menu(&r, &ids, acts);
+                group_menu(&r, g, acts);
             })
             .body(|ui| {
                 if node.children.is_empty() {
-                    Self::tree_elems(self, ui, mi, m, &ids, ctrl, eye_btn, group_menu, acts);
+                    Self::tree_elems(self, ui, mi, m, g, ctrl, eye_btn, group_menu, acts);
                 } else {
                     let single = node.children.len() == 1;
                     for (k, ch) in node.children.iter().enumerate() {
@@ -155,30 +183,31 @@ impl App {
         ui: &mut egui::Ui,
         _mi: usize,
         m: &crate::model::Model,
-        ids: &[ElemId],
+        g: Group<'_>,
         ctrl: bool,
         eye_btn: &EyeButton<'_>,
         group_menu: &GroupMenu<'_>,
         acts: &mut Vec<Action>,
     ) {
-        for (k, id) in ids.iter().enumerate() {
+        for (k, id) in g.iter().enumerate() {
             if k >= 1500 {
-                ui.label(RichText::new(format!("… {} more elements (use Find)", ids.len() - k)).weak());
+                ui.label(RichText::new(format!("… {} more elements (use Find)", g.len() - k)).weak());
                 break;
             }
             let e = &m.elements[id.e as usize];
             ui.horizontal(|ui| {
-                eye_btn(ui, &[*id], acts);
+                let one = Group { mi: id.m, n: 1, es: Some(std::slice::from_ref(&id.e)) };
+                eye_btn(ui, one, acts);
                 // the dot has the element's color from the model
                 let c = m.tri_color.get(e.tri_start as usize).copied().unwrap_or([160, 160, 160, 255]);
-                let r = tree_row(ui, &e.name, None, Some(Color32::from_rgb(c[0], c[1], c[2])), self.selected.contains(id), false, self.hidden.contains(id));
+                let r = tree_row(ui, &e.name, None, Some(Color32::from_rgb(c[0], c[1], c[2])), self.selected.contains(&id), false, self.hidden.contains(&id));
                 if r.clicked() {
-                    acts.push(Action::Select(vec![*id], ctrl));
+                    acts.push(Action::Select(vec![id], ctrl));
                 }
                 if r.double_clicked() {
-                    acts.push(Action::Focus(vec![*id]));
+                    acts.push(Action::Focus(vec![id]));
                 }
-                group_menu(&r, &vec![*id], acts);
+                group_menu(&r, one, acts);
             });
         }
     }

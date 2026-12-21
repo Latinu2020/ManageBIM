@@ -39,6 +39,9 @@ pub struct DrawList {
     pub lines: Vec<(i32, i32)>,
 }
 
+/// Microseconds the last `Renderer::paint` took on the processor (the benchmark reports it).
+pub static PAINT_US: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 /// What the last frame actually drew, after the frustum / section / LOD culling. Exposed through
 /// MCP `get_performance`, so the effect of a change can be measured instead of guessed.
 #[derive(Clone, Copy, Debug, Default, serde::Serialize)]
