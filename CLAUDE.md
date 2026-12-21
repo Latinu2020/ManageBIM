@@ -20,5 +20,12 @@ Rust / egui BIM viewer, with C# add-ins for Revit, AutoCAD and Navisworks. Build
 - Every text in the interface needs a Romanian translation (a test checks it).
 - Do not break what works in the 3D extraction and the add-ins; test a change before saying it is done. No multi-view window.
 
+## Agents (use by complexity, spend little)
+- Small and clear change, a question, a read: do it directly, no agent.
+- Review of a diff before a commit: `code-reviewer` (haiku, read-only).
+- Small mechanical code task: `rust-helper` (sonnet).
+- Hard code (a bug that is not found after a look, algorithms, concurrency, a big refactor, 3D geometry): `rust-expert` (opus 5.5, effort high); `max` effort only when high did not solve it and the owner agreed.
+- Agents never commit, push or tag. Their report is not proof: check the diff and run the affected test before saying it is done.
+
 ## Roadmap
 `ROADMAP.md` lists what is done and what is next; update it when a point is done.
