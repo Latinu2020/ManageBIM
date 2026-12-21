@@ -583,7 +583,7 @@ impl App {
                         c.name.push_str(" (copy)");
                         c.source.clear();
                         // added after the loop
-                        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("check_dup"), serde_json::to_string(&c).unwrap_or_default()));
+                        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("check_dup"), serde_json::to_string(&c).unwrap_or_default()));
                     }
                 });
                 if !r.description.is_empty() {
@@ -678,7 +678,7 @@ impl App {
         if new_sel.is_some() {
             self.check_sel = new_sel;
         }
-        if let Some(s) = ui.ctx().data_mut(|d| d.remove_temp::<String>(egui::Id::new("check_dup"))) {
+        if let Some(s) = ui.ctx().data_mut(|d| d.remove_temp::<String>(egui::Id::unique("check_dup"))) {
             if let Ok(r) = serde_json::from_str::<Rule>(&s) {
                 self.check_rules.push(r);
                 self.check_sel = Some(self.check_rules.len() - 1);
@@ -979,7 +979,7 @@ impl App {
                     }
                     if let Some(pv) = idx.prop(&r.group, &r.field) {
                         ui.menu_button("⏷", |ui| {
-                            let fid = egui::Id::new((salt, "vf", i));
+                            let fid = egui::Id::unique((salt, "vf", i));
                             let mut f: String = ui.data_mut(|d| d.get_temp(fid)).unwrap_or_default();
                             ui.set_min_width(280.0);
                             if pv.values.is_empty() {

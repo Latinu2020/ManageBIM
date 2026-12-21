@@ -15,7 +15,7 @@ pub(super) fn zone_colors_ui(ui: &mut egui::Ui, p: &mut crate::theme::ClashUiPre
 }
 
 fn clash_find_id() -> egui::Id {
-    egui::Id::new("clash_find")
+    egui::Id::unique("clash_find")
 }
 
 impl App {
@@ -46,7 +46,7 @@ impl App {
         let mut pick: Option<usize> = None;
         let mut ctx_action: Option<(usize, u8)> = None;
         // rename with right click > Rename: the row being renamed, kept between frames
-        let rename_key = egui::Id::new("mb_clash_rename");
+        let rename_key = egui::Id::unique("mb_clash_rename");
         let mut renaming: Option<usize> = ui.data(|d| d.get_temp(rename_key));
         let mut rename_to: Option<(usize, String)> = None;
         egui::Frame::group(ui.style()).inner_margin(2.0).show(ui, |ui| {
@@ -90,7 +90,7 @@ impl App {
                         let running = self.clash.job.as_ref().is_some_and(|j| j.test == i);
                         row.set_selected(i == ti);
                         row.col(|ui| {
-                            if let Some(new) = super::table::name_cell(ui, egui::Id::new("mb_clash_tests"), i, &mut renaming, &t.name) {
+                            if let Some(new) = super::table::name_cell(ui, egui::Id::unique("mb_clash_tests"), i, &mut renaming, &t.name) {
                                 rename_to = Some((i, new));
                             }
                         });
@@ -253,7 +253,7 @@ impl App {
             if del.clicked() {
                 egui::Popup::toggle_id(ui.ctx(), pid);
             }
-            egui::Popup::from_response(&del).id(pid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(del.rect.width()).show(|ui| {
+            egui::Popup::from_response(&del).open_memory(None).id(pid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(del.rect.width()).show(|ui| {
                 ui.set_min_width(200.0);
                 ui.label(format!("Delete all {} clash tests?", self.clash.tests.len()));
                 ui.horizontal(|ui| {
@@ -336,7 +336,7 @@ impl App {
         use crate::clash_io::{status_counts, test_matrix};
         let mut open = true;
         let m = test_matrix(&self.clash.tests);
-        let vid = egui::Id::new("cm_view");
+        let vid = egui::Id::unique("cm_view");
         let mut view: usize = ctx.data(|d| d.get_temp(vid)).unwrap_or(0);
         let mut goto: Option<usize> = None;
         let mut export = false;
@@ -450,9 +450,9 @@ impl App {
                 for (_, md) in self.loaded_models() {
                     cands.push(Selector { kind: SelKind::Model, value: md.name.clone() });
                 }
-                let pid = egui::Id::new("cm_pick");
+                let pid = egui::Id::unique("cm_pick");
                 let mut picked: HashSet<(String, String)> = ui.data(|d| d.get_temp(pid)).unwrap_or_default();
-                let tyid = egui::Id::new("cm_ty");
+                let tyid = egui::Id::unique("cm_ty");
                 let (mut ty, mut tol): (ClashType, f32) = ui.data(|d| d.get_temp(tyid)).unwrap_or((ClashType::Hard, 10.0));
                 ui.label(RichText::new("Tick the pairs that must be tested (row = Selection A, column = Selection B). Pairs that already have a test are marked ✔.").weak().small());
                 egui::ScrollArea::both().id_salt("cm_sets").max_height(240.0).show(ui, |ui| {
@@ -651,7 +651,7 @@ impl App {
                         // for „Current selection" we include the selection size and a fingerprint
                         // of the IDs, so the displayed count updates when you select something else.
                         let sel_sig: Vec<ElemId> = self.selected.iter().copied().take(8).collect();
-                        let key = egui::Id::new(("sel_count", sel.label(), self.loaded_models().map(|(_, m)| m.elements.len()).sum::<usize>(), self.sets.len(), self.selected.len(), sel_sig));
+                        let key = egui::Id::unique(("sel_count", sel.label(), self.loaded_models().map(|(_, m)| m.elements.len()).sum::<usize>(), self.sets.len(), self.selected.len(), sel_sig));
                         let n = match ui.data(|d| d.get_temp::<usize>(key)) {
                             Some(n) => n,
                             None => {
@@ -740,7 +740,7 @@ impl App {
         // the export dialog is opened after the window closes (like the 2D Drawing Preview)
         let mut export: Option<Purpose> = None;
         egui::Window::new(crate::theme::icon_job(egui_phosphor::regular::MAP_TRIFOLD, "Clash Map — top view", 13.0, ctx.global_style().visuals.text_color()))
-            .id(egui::Id::new("clash_map_window"))
+            .id(egui::Id::unique("clash_map_window"))
             .open(&mut open)
             .default_size(size)
             .min_width(420.0)
@@ -1998,7 +1998,7 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                                     toggle = Some(name.clone());
                                 }
                                 ui.label("📁");
-                                let id = egui::Id::new(("gname", ti, name.clone()));
+                                let id = egui::Id::unique(("gname", ti, name.clone()));
                                 let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| name.clone());
                                 let resp = ui.add(egui::TextEdit::singleline(&mut buf).desired_width(f32::INFINITY).font(egui::TextStyle::Body));
                                 if resp.has_focus() {

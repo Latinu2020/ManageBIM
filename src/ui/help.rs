@@ -33,7 +33,7 @@ impl App {
         hits.truncate(12.max(recent_n));
         // elements in the model with the searched name (selection + zoom)
         // the element search is done only once per text (not on every frame): the result is kept in memory
-        let cache_id = egui::Id::new("palette_elems");
+        let cache_id = egui::Id::unique("palette_elems");
         type HelpCache = (String, Vec<(ElemId, String, String)>);
         let cached: Option<HelpCache> = ctx.data(|d| d.get_temp(cache_id));
         let mut elems: Vec<(ElemId, String, String)> = Vec::new();
@@ -68,13 +68,13 @@ impl App {
         let screen = ctx.content_rect();
         let w = 560.0_f32.min(screen.width() - 40.0);
         // dimmed background; a click outside closes it
-        let bg = egui::Area::new(egui::Id::new("palette_bg")).order(egui::Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
+        let bg = egui::Area::new(egui::Id::unique("palette_bg")).order(egui::Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
             let (r, resp) = ui.allocate_exact_size(screen.size(), Sense::click());
             ui.painter().rect_filled(r, 0.0, Color32::from_black_alpha(90));
             resp.clicked()
         });
         let mut close = esc || bg.inner;
-        egui::Area::new(egui::Id::new("palette")).order(egui::Order::Tooltip).fixed_pos(Pos2::new(screen.center().x - w / 2.0, screen.top() + 90.0)).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("palette")).order(egui::Order::Tooltip).fixed_pos(Pos2::new(screen.center().x - w / 2.0, screen.top() + 90.0)).show(ctx, |ui| {
             egui::Frame::popup(ui.style()).corner_radius(12.0).inner_margin(10.0).show(ui, |ui| {
                 ui.set_width(w);
                 let te = ui.add(egui::TextEdit::singleline(&mut self.palette_q).hint_text("Type a command or an element name…  (↑ ↓ Enter, Esc)").desired_width(f32::INFINITY).font(egui::FontId::proportional(16.0)).margin(egui::vec2(8.0, 6.0)));
@@ -164,7 +164,7 @@ impl App {
         let mut open = true;
         let mut demo = false;
         egui::Window::new(crate::theme::icon_job("❓", "ManageBIM manual", 14.0, ctx.global_style().visuals.text_color()))
-            .id(egui::Id::new("manual_win"))
+            .id(egui::Id::unique("manual_win"))
             .open(&mut open)
             .default_size([760.0, 520.0])
             .resizable(true)

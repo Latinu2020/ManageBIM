@@ -75,7 +75,7 @@ fn bar_list(ui: &mut egui::Ui, list: &[(String, usize)], n: usize, active: &str,
             ui.label(RichText::new(k.to_string()).strong());
         });
         if can {
-            let resp = ui.interact(row.response.rect, ui.id().with(("dash_bar", name.as_str())), egui::Sense::click());
+            let resp = ui.interact(row.response.rect, ui.scope_id().with(("dash_bar", name.as_str())), egui::Sense::click());
             if resp.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                 ui.painter().rect_stroke(row.response.rect.expand(1.0), 4.0, Stroke::new(1.0_f32, accent().gamma_multiply(0.6)), egui::StrokeKind::Middle);
@@ -394,7 +394,7 @@ impl App {
                                 _ => None,
                             };
                             if let Some((st, sv)) = kpi_filter {
-                                let resp = ui.interact(card_resp.response.rect, ui.id().with(("dash_kpi_click", i)), egui::Sense::click());
+                                let resp = ui.interact(card_resp.response.rect, ui.scope_id().with(("dash_kpi_click", i)), egui::Sense::click());
                                 if resp.hovered() {
                                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                                     ui.painter().rect_stroke(card_resp.response.rect, 8.0, Stroke::new(1.5_f32, accent()), egui::StrokeKind::Middle);
@@ -807,7 +807,7 @@ impl App {
         let Some(j) = self.dash_job.as_mut() else { return };
         ctx.request_repaint();
         let n = j.queue.len() + j.views.len();
-        egui::Area::new(egui::Id::new("capture_progress")).order(egui::Order::Foreground).anchor(egui::Align2::CENTER_BOTTOM, [0.0, -40.0]).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("capture_progress")).order(egui::Order::Foreground).anchor(egui::Align2::CENTER_BOTTOM, [0.0, -40.0]).show(ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.add(egui::ProgressBar::new(j.idx as f32 / n.max(1) as f32).desired_width(200.0));

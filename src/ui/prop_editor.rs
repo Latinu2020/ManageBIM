@@ -112,7 +112,7 @@ impl App {
         let mut apply_std = false;
         let mut remove: Option<(String, String)> = None;
         egui::Window::new(crate::theme::icon_job("🏷", "Property editor", 14.0, ctx.global_style().visuals.text_color()))
-            .id(egui::Id::new("prop_editor_win"))
+            .id(egui::Id::unique("prop_editor_win"))
             .open(&mut open)
             .default_size([520.0, 520.0])
             .min_width(440.0)

@@ -17,7 +17,7 @@ impl App {
         }
         let mut open = true;
         egui::Window::new(crate::theme::icon_job("🏷", "Classification · bSDD", 14.0, ctx.global_style().visuals.text_color()))
-            .id(egui::Id::new("class_win"))
+            .id(egui::Id::unique("class_win"))
             .open(&mut open)
             .default_size([760.0, 560.0])
             .max_width(1100.0)

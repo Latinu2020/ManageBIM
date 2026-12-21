@@ -15,7 +15,7 @@ impl App {
         let mut open = true;
         let mut pick = false;
         let mut bring = false;
-        egui::Window::new("📐 Draft preview (DWG / DXF)").id(egui::Id::new("cad2d_win")).open(&mut open).default_size([900.0, 600.0]).min_width(320.0).min_height(240.0).resizable(true).collapsible(false).show(ctx, |ui| {
+        egui::Window::new("📐 Draft preview (DWG / DXF)").id(egui::Id::unique("cad2d_win")).open(&mut open).default_size([900.0, 600.0]).min_width(320.0).min_height(240.0).resizable(true).collapsible(false).show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 if ui.button("📂 Open DWG / DXF…").on_hover_text("Look at a drawing before bringing it in").clicked() {
                     pick = true;
@@ -102,7 +102,7 @@ impl App {
                 egui::pos2(ui.cursor().min.x + layers_w + gap, top),
                 egui::vec2(draw_w, row_h),
             );
-            let resp = ui.interact(draw_rect, ui.id().with("cad2d_canvas"), Sense::click_and_drag());
+            let resp = ui.interact(draw_rect, ui.scope_id().with("cad2d_canvas"), Sense::click_and_drag());
             self.cad2d_draw(ui, &d, draw_rect, &resp);
             let st = &self.cad2d;
             // status painted directly (no widget -> does not grow the window content rect)

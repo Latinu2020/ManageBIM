@@ -8,7 +8,7 @@ impl App {
     pub(super) fn nav_bar(&mut self, ctx: &egui::Context, rect: Rect) {
         let pal = self.pal();
         let pos = rect.center_bottom() - EV::new(0.0, 14.0);
-        egui::Area::new(egui::Id::new("nav_bar")).fixed_pos(pos).pivot(Align2::CENTER_BOTTOM).order(egui::Order::Middle).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("nav_bar")).fixed_pos(pos).pivot(Align2::CENTER_BOTTOM).order(egui::Order::Middle).show(ctx, |ui| {
             egui::Frame::new()
                 .fill(pal.overlay_btn)
                 .stroke(Stroke::new(1.0_f32, Color32::from_white_alpha(18)))
@@ -133,7 +133,7 @@ impl App {
                             self.cam.ortho = !self.cam.ortho;
                         }
                         // light and ray trace, one click away
-                        let lid = egui::Id::new("nav_light_open");
+                        let lid = egui::Id::unique("nav_light_open");
                         let light_open: bool = ui.data(|d| d.get_temp(lid)).unwrap_or(false);
                         if big(ui, "💡", "Light", "Brightness, ambient light, sun and shadows", light_open, true) {
                             ui.data_mut(|d| d.insert_temp(lid, !light_open));
@@ -170,9 +170,9 @@ impl App {
                 });
         });
         // the light popup, just above the navigation bar
-        let lid = egui::Id::new("nav_light_open");
+        let lid = egui::Id::unique("nav_light_open");
         if ctx.data(|d| d.get_temp::<bool>(lid)).unwrap_or(false) {
-            let area = egui::Area::new(egui::Id::new("nav_light_popup")).fixed_pos(pos - EV::new(0.0, 46.0)).pivot(Align2::CENTER_BOTTOM).order(egui::Order::Foreground).show(ctx, |ui| {
+            let area = egui::Area::new(egui::Id::unique("nav_light_popup")).fixed_pos(pos - EV::new(0.0, 46.0)).pivot(Align2::CENTER_BOTTOM).order(egui::Order::Foreground).show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| self.quick_light_ui(ui)).inner
             });
             // closes with "More lighting…", Esc, or a click outside it (not on the bar button itself)

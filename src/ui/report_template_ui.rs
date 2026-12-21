@@ -6,18 +6,18 @@ use egui_phosphor::regular as P;
 
 /// egui memory key of the "editor open" flag (no App field needed)
 fn open_id() -> egui::Id {
-    egui::Id::new("report_template_editor_open")
+    egui::Id::unique("report_template_editor_open")
 }
 
 /// the editor window id (to bring it in front of the Dashboard when it opens)
 fn window_id() -> egui::Id {
-    egui::Id::new("report_template_editor")
+    egui::Id::unique("report_template_editor")
 }
 
 /// frames left during which the editor is raised: it is opened by a click on the Dashboard, and egui
 /// raises the Dashboard for that same click (the order of the two raises in one frame is not fixed)
 fn raise_id() -> egui::Id {
-    egui::Id::new("report_template_editor_raise")
+    egui::Id::unique("report_template_editor_raise")
 }
 const RAISE_FRAMES: u8 = 3;
 

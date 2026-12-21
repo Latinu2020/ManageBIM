@@ -110,7 +110,7 @@ impl App {
             return;
         }
         let mut open = true;
-        let id = egui::Id::new("site_updates");
+        let id = egui::Id::unique("site_updates");
         // the Downloads folder is read when the window opens and on Refresh, not on every frame
         let files: Vec<(String, String)> =
             match ctx.data(|d| d.get_temp::<Vec<(String, String)>>(id.with("files"))) {

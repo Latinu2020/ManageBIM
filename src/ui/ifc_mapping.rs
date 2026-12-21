@@ -56,7 +56,7 @@ impl App {
                         ui.add(egui::TextEdit::multiline(&mut self.set_ifc[i].props).hint_text("Pset_DoorCommon.FireRating = EI60").desired_rows(2).desired_width(380.0));
                         ui.end_row();
                     });
-                    let key = egui::Id::new(("sifc_preview", i));
+                    let key = egui::Id::unique(("sifc_preview", i));
                     if let Some(t) = ui.data(|d| d.get_temp::<String>(key)) {
                         ui.label(RichText::new(t).small().weak());
                     }
@@ -85,7 +85,7 @@ impl App {
                         text.push_str(&format!("\n  {} → {}{}", e.name, name, if props.is_empty() { String::new() } else { format!("   [{}]", props.join("; ")) }));
                     }
                 }
-                ui.data_mut(|d| d.insert_temp(egui::Id::new(("sifc_preview", i)), text));
+                ui.data_mut(|d| d.insert_temp(egui::Id::unique(("sifc_preview", i)), text));
             }
         });
     }
@@ -115,13 +115,13 @@ impl App {
                         }
                     });
                     ui.separator();
-                    let fid = egui::Id::new("ifc_map_filter");
+                    let fid = egui::Id::unique("ifc_map_filter");
                     let mut filter: String = ui.data(|d| d.get_temp(fid)).unwrap_or_default();
                     ui.add(egui::TextEdit::singleline(&mut filter).hint_text("Filter rules…").desired_width(160.0));
                     ui.data_mut(|d| d.insert_temp(fid, filter));
                 });
                 ui.separator();
-                let filter = ui.data(|d| d.get_temp::<String>(egui::Id::new("ifc_map_filter"))).unwrap_or_default().to_lowercase();
+                let filter = ui.data(|d| d.get_temp::<String>(egui::Id::unique("ifc_map_filter"))).unwrap_or_default().to_lowercase();
                 // separator + button row below the table (with spacing); too little here makes the window creep taller
                 let bottom = 56.0;
                 let mut changed = false;

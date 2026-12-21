@@ -46,7 +46,7 @@ impl App {
                 if tr.clicked() {
                     egui::Popup::toggle_id(ui.ctx(), tid);
                 }
-                egui::Popup::from_response(&tr).id(tid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(tr.rect.width()).show(|ui| {
+                egui::Popup::from_response(&tr).open_memory(None).id(tid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(tr.rect.width()).show(|ui| {
                     ui.set_min_width(320.0);
                     for (name, desc, sc) in Scenario::templates() {
                         if ui.button(RichText::new(name).strong()).on_hover_text(desc).clicked() {
@@ -82,7 +82,7 @@ impl App {
             if add_r.clicked() {
                 egui::Popup::toggle_id(ui.ctx(), add_id);
             }
-            egui::Popup::from_response(&add_r).id(add_id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(add_r.rect.width()).show(|ui| {
+            egui::Popup::from_response(&add_r).open_memory(None).id(add_id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(add_r.rect.width()).show(|ui| {
                 ui.set_min_width(300.0);
                 for k in StepKind::ALL {
                     if ui.button(RichText::new(format!("{}  — {}", k.label(), k.ro()))).on_hover_text(k.explain()).clicked() {
@@ -131,7 +131,7 @@ impl App {
                                                 if b.clicked() {
                                                     egui::Popup::toggle_id(ui.ctx(), pid);
                                                 }
-                                                egui::Popup::from_response(&b).id(pid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(b.rect.width()).show(|ui| {
+                                                egui::Popup::from_response(&b).open_memory(None).id(pid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(b.rect.width()).show(|ui| {
                                                     ui.set_min_width(260.0);
                                                     let filter = val.trim().to_lowercase();
                                                     let items: Vec<(String, String)> = if fl.kind == FieldKind::Prop {

@@ -199,7 +199,7 @@ impl App {
                 let (area, _) = ui.allocate_exact_size(size, Sense::hover());
                 ui.painter().rect_filled(area, crate::theme::RADIUS_MD, Color32::from_rgb(18, 20, 26));
                 if let Some(tex) = &self.pt.tex {
-                    let ts = tex.size_vec2();
+                    let ts = tex.resolution_vec2();
                     let inner = area.shrink(8.0);
                     let k = (inner.width() / ts.x.max(1.0)).min(inner.height() / ts.y.max(1.0)).max(0.05);
                     let r = Rect::from_center_size(inner.center(), ts * k);

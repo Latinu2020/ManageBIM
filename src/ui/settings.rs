@@ -36,7 +36,7 @@ impl App {
                     ui.add(egui::TextEdit::singleline(&mut self.settings_palette_query)
                         .hint_text(crate::i18n::tr("Search settings…"))
                         .desired_width(280.0)
-                        .id(egui::Id::new("settings_search")));
+                        .id(egui::Id::unique("settings_search")));
                     ui.label(RichText::new(crate::i18n::tr("Type to filter sections and options")).weak().small());
                 });
                 ui.add_space(8.0);
@@ -257,7 +257,7 @@ impl App {
                             if btn.clicked() {
                                 egui::Popup::toggle_id(ui.ctx(), id);
                             }
-                            egui::Popup::from_response(&btn).id(id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(btn.rect.width()).show(|ui| {
+                            egui::Popup::from_response(&btn).open_memory(None).id(id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(btn.rect.width()).show(|ui| {
                                 ui.set_min_width(230.0);
                                 egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
                                     for name in ["Inter", "Lato", "Default"] {
@@ -478,7 +478,7 @@ impl App {
                             for (cmd, _default) in crate::keybind::COMMANDS {
                                 ui.label(cmd.replace('_', " "));
                                 let cur = crate::keybind::binding(&self.settings.keybinds, cmd);
-                                let id = egui::Id::new(("kb_edit", cmd));
+                                let id = egui::Id::unique(("kb_edit", cmd));
                                 let editing: Option<String> = ui.data(|d| d.get_temp(id));
                                 let mut buf = editing.clone().unwrap_or_else(|| cur.clone());
                                 let te = ui.add(egui::TextEdit::singleline(&mut buf).desired_width(120.0));

@@ -9,7 +9,7 @@ impl App {
         let size = 24.0f32;
         let c = Pos2::new(rect.right() - 68.0, rect.top() + 66.0);
         let area = Rect::from_center_size(c, EV::splat(size * 3.4));
-        let resp = ui.interact(area, ui.id().with("viewcube"), Sense::click());
+        let resp = ui.interact(area, ui.scope_id().with("viewcube"), Sense::click());
         let (r, u, f) = (self.cam.right(), self.cam.up(), self.cam.fwd());
         let proj = |p: Vec3| c + EV::new(p.dot(r), -p.dot(u)) * size;
         // faces: normal, U / V axes, label
@@ -129,14 +129,14 @@ impl App {
         }
         // Home button and menu
         let hr = Rect::from_center_size(c + EV::new(-size * 1.7, -size * 1.6), EV::splat(20.0));
-        let hres = ui.interact(hr, ui.id().with("vc_home"), Sense::click()).on_hover_text("Home (right-click the cube for more)");
+        let hres = ui.interact(hr, ui.scope_id().with("vc_home"), Sense::click()).on_hover_text("Home (right-click the cube for more)");
         p.rect_filled(hr, 10.0, pal.overlay_btn);
         p.text(hr.center(), Align2::CENTER_CENTER, egui_phosphor::regular::HOUSE, crate::theme::icon_font(14.0), if hres.hovered() { accent() } else { pal.overlay_text });
         if hres.clicked() {
             self.go_home();
         }
         let pr = Rect::from_center_size(c + EV::new(size * 1.75, -size * 1.6), EV::new(38.0, 16.0));
-        let pres = ui.interact(pr, ui.id().with("vc_proj"), Sense::click()).on_hover_text("Switch perspective / orthographic");
+        let pres = ui.interact(pr, ui.scope_id().with("vc_proj"), Sense::click()).on_hover_text("Switch perspective / orthographic");
         p.rect_filled(pr, 8.0, pal.overlay_btn);
         p.text(pr.center(), Align2::CENTER_CENTER, if self.cam.ortho { "ORTHO" } else { "PERSP" }, FontId::proportional(8.0), if pres.hovered() { accent() } else { pal.overlay_text });
         if pres.clicked() {
@@ -169,9 +169,9 @@ impl App {
         let left = Rect::from_min_size(pill.min, EV::new(aw, ph));
         let right = Rect::from_min_size(Pos2::new(pill.max.x - aw, pill.min.y), EV::new(aw, ph));
         let mid = Rect::from_min_max(Pos2::new(left.max.x, pill.min.y), Pos2::new(right.min.x, pill.max.y));
-        let lres = ui.interact(left, ui.id().with("vc_vt_prev"), Sense::click()).on_hover_text("Previous view template");
-        let rres = ui.interact(right, ui.id().with("vc_vt_next"), Sense::click()).on_hover_text("Next view template");
-        let mres = ui.interact(mid, ui.id().with("vc_vt_open"), Sense::click()).on_hover_text("View Templates: save, apply, update, choose what each applies");
+        let lres = ui.interact(left, ui.scope_id().with("vc_vt_prev"), Sense::click()).on_hover_text("Previous view template");
+        let rres = ui.interact(right, ui.scope_id().with("vc_vt_next"), Sense::click()).on_hover_text("Next view template");
+        let mres = ui.interact(mid, ui.scope_id().with("vc_vt_open"), Sense::click()).on_hover_text("View Templates: save, apply, update, choose what each applies");
         let on = n > 0;
         let arrow_col = |r: &egui::Response| if !on { pal.overlay_weak } else if r.hovered() { accent() } else { pal.overlay_text };
         p.text(left.center(), Align2::CENTER_CENTER, egui_phosphor::regular::CARET_LEFT, crate::theme::icon_font(12.0), arrow_col(&lres));

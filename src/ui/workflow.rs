@@ -56,7 +56,7 @@ fn kind_icon(k: Kind) -> &'static str {
 /// The list of nodes to add: a box to search, then the nodes by category. Returns the one chosen.
 fn add_menu(ui: &mut egui::Ui) -> Option<Kind> {
     ui.set_min_width(230.0);
-    let id = egui::Id::new("wf_add_find");
+    let id = egui::Id::unique("wf_add_find");
     let mut text: String = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     ui.add(egui::TextEdit::singleline(&mut text).hint_text(crate::i18n::tr("🔍 Search a node")).desired_width(f32::INFINITY)).request_focus();
     let t = text.trim().to_lowercase();
@@ -289,7 +289,7 @@ impl App {
         // the transform, directly above the Workflow window: their widgets scale with it and take the clicks.
         let ctx = ui.ctx().clone();
         let parent = ui.layer_id();
-        let area_id = ui.id().with("wf_area");
+        let area_id = ui.scope_id().with("wf_area");
         let inner = egui::Area::new(area_id).order(egui::Order::Middle).fixed_pos(local.min).constrain(false).movable(false).show(&ctx, |aui| {
             aui.set_clip_rect(local);
             // the background: drag it to move the canvas, the wheel scrolls, Ctrl + wheel zooms
@@ -306,7 +306,7 @@ impl App {
         ctx.set_sublayer(parent, inner.response.layer_id);
         let bg = inner.inner;
         self.wf_undo.hover = ctx.pointer_hover_pos().is_some_and(|p| rect.contains(p));
-        let spot = egui::Id::new("wf_add_at");
+        let spot = egui::Id::unique("wf_add_at");
         if bg.secondary_clicked() {
             if let Some(p) = ctx.pointer_interact_pos() {
                 let p = inv * p;
@@ -356,7 +356,7 @@ impl App {
             return;
         }
         let size = egui::vec2(170.0, 100.0);
-        egui::Area::new(egui::Id::new("wf_overview")).order(egui::Order::Foreground).fixed_pos(canvas.max - size - egui::vec2(12.0, 12.0)).show(ui.ctx(), |ui| {
+        egui::Area::new(egui::Id::unique("wf_overview")).order(egui::Order::Foreground).fixed_pos(canvas.max - size - egui::vec2(12.0, 12.0)).show(ui.ctx(), |ui| {
             let (r, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
             let p = ui.painter_at(r);
             p.rect_filled(r, 6.0, ui.visuals().extreme_bg_color.gamma_multiply(0.92));
@@ -454,7 +454,7 @@ impl App {
                 painter.text(head.right_center() + egui::vec2(-48.0, -1.0), Align2::RIGHT_CENTER, crate::i18n::tr("not connected"), FontId::proportional(10.5), Color32::from_rgb(230, 150, 40));
             }
             // move: the title (the drag is in screen points: divided by the zoom it is canvas units)
-            let drag = ui.interact(Rect::from_min_max(head.min + egui::vec2(10.0, 0.0), head.max - egui::vec2(46.0, 0.0)), ui.id().with(("wf_head", g.id)), Sense::click_and_drag());
+            let drag = ui.interact(Rect::from_min_max(head.min + egui::vec2(10.0, 0.0), head.max - egui::vec2(46.0, 0.0)), ui.scope_id().with(("wf_head", g.id)), Sense::click_and_drag());
             if drag.dragged() {
                 moves.push((g.id, drag.drag_delta() / zoom));
             }
@@ -544,7 +544,7 @@ impl App {
             // the ports
             if g.kind.has_input() {
                 let r = Rect::from_center_size(g.input, egui::vec2(18.0, 18.0));
-                let resp = ui.interact(r, ui.id().with(("wf_in", g.id)), Sense::click());
+                let resp = ui.interact(r, ui.scope_id().with(("wf_in", g.id)), Sense::click());
                 let linked = self.workflow.input_of(g.id).is_some();
                 painter.circle_filled(g.input, 6.5, if linked { col } else { fill });
                 painter.circle_stroke(g.input, 6.5, Stroke::new(2.0_f32, col));
@@ -554,7 +554,7 @@ impl App {
                 resp.on_hover_text(crate::i18n::tr("The elements come in here - click to remove the wire"));
             }
             let r = Rect::from_center_size(g.output, egui::vec2(18.0, 18.0));
-            let resp = ui.interact(r, ui.id().with(("wf_out", g.id)), Sense::drag());
+            let resp = ui.interact(r, ui.scope_id().with(("wf_out", g.id)), Sense::drag());
             painter.circle_filled(g.output, 6.5, col);
             painter.circle_stroke(g.output, 6.5, Stroke::new(2.0_f32, fill));
             if resp.drag_started() {
@@ -634,7 +634,7 @@ impl App {
             _ => crate::i18n::tr("Property rule"),
         };
         // in front of the canvas of nodes (a layer of the Workflow window)
-        egui::Window::new(title).id(egui::Id::new("wf_picker")).order(egui::Order::Foreground).open(&mut open).default_size([360.0, 460.0]).resizable(true).collapsible(false).show(ctx, |ui| {
+        egui::Window::new(title).id(egui::Id::unique("wf_picker")).order(egui::Order::Foreground).open(&mut open).default_size([360.0, 460.0]).resizable(true).collapsible(false).show(ctx, |ui| {
             ui.add(egui::TextEdit::singleline(&mut filter).hint_text(crate::i18n::tr("🔍 Filter the list")).desired_width(f32::INFINITY));
             let f = filter.to_lowercase();
             let list = |ui: &mut egui::Ui, items: &[(String, usize)], chosen: &[String]| -> Option<Vec<String>> {

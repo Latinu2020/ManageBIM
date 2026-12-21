@@ -79,8 +79,8 @@ impl App {
         }
         let mut open = true;
         let mut restart = false;
-        let tab_id = egui::Id::new("mcp_client_tab");
-        let show_tok_id = egui::Id::new("mcp_show_token");
+        let tab_id = egui::Id::unique("mcp_client_tab");
+        let show_tok_id = egui::Id::unique("mcp_show_token");
         egui::Window::new(crate::theme::icon_job(P::ROBOT, crate::i18n::tr("AI connection"), 15.0, ctx.global_style().visuals.strong_text_color()))
             .open(&mut open)
             .resizable(true)

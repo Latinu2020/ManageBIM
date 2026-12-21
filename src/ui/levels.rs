@@ -376,7 +376,7 @@ impl App {
 
     /// Orthographic view of the model with the level lines: zoom, pan, and drag a line to move a level.
     fn levels_ortho(&mut self, ui: &mut egui::Ui, oz: f64) {
-        let did = egui::Id::new("lvl_ortho_dir");
+        let did = egui::Id::unique("lvl_ortho_dir");
         let mut dir: OrthoDir = ui.data(|d| d.get_temp(did)).unwrap_or_default();
         ui.horizontal(|ui| {
             ui.label(RichText::new("Ortho elevation").strong());
@@ -388,7 +388,7 @@ impl App {
         let levels: Vec<(String, f64)> = self.scene_grids().levels.iter().map(|(n, z)| (n.clone(), *z as f64 + oz - self.level.zero)).collect();
         // the image: redrawn only when the models, the hidden items or the direction change
         let key = ortho_key(self, dir);
-        let tid = egui::Id::new("lvl_ortho_tex");
+        let tid = egui::Id::unique("lvl_ortho_tex");
         let cached: Option<(u64, egui::TextureHandle, [f32; 4])> = ui.data(|d| d.get_temp(tid));
         let img = match cached {
             Some((k, t, r)) if k == key => Some((t, r)),
@@ -427,7 +427,7 @@ impl App {
 
         // zoom (wheel / pinch, around the cursor) and pan (drag the empty area, or middle / right button);
         // double-click = fit everything again
-        let vid = egui::Id::new("lvl_ortho_view");
+        let vid = egui::Id::unique("lvl_ortho_view");
         let (mut zoom, mut pan): (f32, egui::Vec2) = ui.data(|d| d.get_temp(vid)).unwrap_or((1.0, egui::Vec2::ZERO));
         let c = plot.center();
         if let Some(h) = resp.hover_pos() {
@@ -471,7 +471,7 @@ impl App {
         let mut sorted: Vec<&(String, f64)> = levels.iter().collect();
         sorted.sort_by(|a, b| a.1.total_cmp(&b.1));
         let hover_y = resp.hover_pos().map(|h| h.y);
-        let drag_id = egui::Id::new("lvl_drag");
+        let drag_id = egui::Id::unique("lvl_drag");
         // the level being dragged, by name (indices change when the list is re-sorted)
         let mut dragging: Option<String> = ui.data(|d| d.get_temp(drag_id));
         let near = |h: f32| sorted.iter().map(|(n, e)| (n.clone(), (to_y(e + self.level.zero) - h).abs())).filter(|x| x.1 < 6.0).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0);
@@ -503,7 +503,7 @@ impl App {
             }
         }
         // dragging: on a level line = move that level (rounded to 1 cm); elsewhere = pan the view
-        let panning_id = egui::Id::new("lvl_panning");
+        let panning_id = egui::Id::unique("lvl_panning");
         let mut panning: bool = ui.data(|d| d.get_temp(panning_id)).unwrap_or(false);
         if resp.drag_started() {
             let other_button = ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle) || i.pointer.button_down(egui::PointerButton::Secondary));

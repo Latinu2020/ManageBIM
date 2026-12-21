@@ -21,7 +21,7 @@ impl App {
         let mut open = true;
         let mut export: Option<Purpose> = None;
         egui::Window::new(crate::theme::icon_job("📄", "Title block & sheet", 14.0, ctx.global_style().visuals.text_color()))
-            .id(egui::Id::new("tb_win"))
+            .id(egui::Id::unique("tb_win"))
             .open(&mut open)
             .default_width(420.0)
             .resizable(false)
@@ -98,7 +98,7 @@ impl App {
         let folders = self.vp_all_folders();
         let mut move_to: Option<(usize, String)> = None;
         let mut act: Option<(String, &'static str)> = None;
-        let rename_id = egui::Id::new("vp_folder_rename");
+        let rename_id = egui::Id::unique("vp_folder_rename");
         let mut renaming: Option<(String, String)> = ui.data(|d| d.get_temp(rename_id));
         let mut rename_vp: Option<usize> = None;
         if let Some(p) = self.vp.rename_pending.take() {
@@ -155,13 +155,13 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.add_space(depth as f32 * 14.0);
                     // the DRAG HANDLE is separate from the label: otherwise dnd eats the click.
-                    let _drag = ui.dnd_drag_source(egui::Id::new(("vp_drag", i)), i, |ui| {
+                    let _drag = ui.dnd_drag_source(egui::Id::unique(("vp_drag", i)), i, |ui| {
                         let (dr, _) = ui.allocate_exact_size(EV::splat(12.0), egui::Sense::hover());
                         ui.painter().circle_filled(dr.center(), 4.5, col);
                         dr
                     });
                     let resp = if editing {
-                        let id = egui::Id::new(("vp_rename_buf", i));
+                        let id = egui::Id::unique(("vp_rename_buf", i));
                         let mut buf: String = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| this.viewpoints[i].name.clone());
                         let te = ui.add(egui::TextEdit::singleline(&mut buf).desired_width(120.0));
                         te.request_focus();
@@ -218,7 +218,7 @@ impl App {
             // ---- the header of a folder: drop target + menu
             let header = |ui: &mut egui::Ui, f: &str, label: &str, depth: usize, count: usize, this: &mut App, act: &mut Option<(String, &'static str)>, renaming: &mut Option<(String, String)>, move_to: &mut Option<(usize, String)>| -> bool {
                 let cur = this.vp.folder_cur == f;
-                let open_id = egui::Id::new(("vp_folder_open", f));
+                let open_id = egui::Id::unique(("vp_folder_open", f));
                 let mut open: bool = ui.data(|d| d.get_temp(open_id)).unwrap_or(true);
                 let (_, dropped) = ui.dnd_drop_zone::<usize, ()>(egui::Frame::new(), |ui| {
                     ui.horizontal(|ui| {
@@ -498,7 +498,7 @@ impl App {
         let mut save = false;
         let n = self.view_templates.len();
         egui::Window::new(crate::theme::icon_job("◫", "View Templates", 14.0, ctx.global_style().visuals.text_color()))
-            .id(egui::Id::new("view_templates_win"))
+            .id(egui::Id::unique("view_templates_win"))
             .open(&mut open)
             .default_width(560.0)
             .default_height(480.0)
@@ -635,7 +635,7 @@ impl App {
         let size = egui::vec2(860.0f32.min(screen.width() * 0.6), 600.0f32.min(screen.height() * 0.62));
         let mut export: Option<Purpose> = None;
         egui::Window::new(crate::theme::icon_job("🗺", "2D Drawing Preview", 13.0, ctx.global_style().visuals.text_color()))
-            .id(egui::Id::new("sec_preview_win2"))
+            .id(egui::Id::unique("sec_preview_win2"))
             .open(&mut open)
             .default_size(size)
             .min_width(420.0)
@@ -645,7 +645,7 @@ impl App {
             .show(ctx, |ui| {
                 // ---- the toolbar
                 let mut changed = false;
-                let mid = egui::Id::new("sec_measure");
+                let mid = egui::Id::unique("sec_measure");
                 let mut ms: SheetMeasure = ui.data(|d| d.get_temp(mid)).unwrap_or_default();
                 ui.horizontal_wrapped(|ui| {
                     let view = self.settings.cad_view;
@@ -890,7 +890,7 @@ impl App {
         let size = egui::vec2(980.0f32.min(screen.width() * 0.66), 640.0f32.min(screen.height() * 0.66));
         let mut export = false;
         egui::Window::new(crate::theme::icon_job("◫", "Multi-view drawing", 13.0, ctx.global_style().visuals.text_color()))
-            .id(egui::Id::new("mv_win"))
+            .id(egui::Id::unique("mv_win"))
             .open(&mut open)
             .default_size(size)
             .min_width(520.0)
@@ -928,7 +928,7 @@ impl App {
                     }
                     ui.separator();
                     if ui.button("⛶ Fit").clicked() {
-                        ui.data_mut(|d| d.insert_temp(egui::Id::new("mv_view"), (1.0f32, egui::Vec2::ZERO)));
+                        ui.data_mut(|d| d.insert_temp(egui::Id::unique("mv_view"), (1.0f32, egui::Vec2::ZERO)));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button(RichText::new("⬇ Export PDF / DWG…").strong()).on_hover_text("DWG / DXF: 1:1 in model space, Front in real coordinates (attach it back as an overlay and it lands in place).\nPDF: the same sheet with title block.").clicked() {
@@ -954,7 +954,7 @@ impl App {
                     }
                 };
                 let draw_area = frame.shrink(18.0);
-                let vid = egui::Id::new("mv_view");
+                let vid = egui::Id::unique("mv_view");
                 let (mut zoom, mut pan): (f32, egui::Vec2) = ui.data(|d| d.get_temp(vid)).unwrap_or((1.0, egui::Vec2::ZERO));
                 if resp.hovered() {
                     let scroll = ui.input(|i| i.smooth_scroll_delta.y);
@@ -1094,7 +1094,7 @@ impl App {
         let mut add = false;
         let mut zoom = None;
         egui::Window::new(crate::theme::icon_job("📐", "DWG overlay", 14.0, ctx.global_style().visuals.text_color()))
-            .id(egui::Id::new("overlay_win"))
+            .id(egui::Id::unique("overlay_win"))
             .open(&mut open)
             .default_width(440.0)
             .resizable(true)

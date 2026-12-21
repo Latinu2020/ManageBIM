@@ -107,7 +107,7 @@ pub(crate) fn site_photo_in(ui: &mut egui::Ui, b64: &str, max: egui::Vec2) -> eg
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     b64.hash(&mut h);
-    let id = egui::Id::new(("site_photo", h.finish()));
+    let id = egui::Id::unique(("site_photo", h.finish()));
     let tex = match ui.ctx().data(|d| d.get_temp::<Option<egui::TextureHandle>>(id)) {
         Some(t) => t,
         None => {
@@ -123,7 +123,7 @@ pub(crate) fn site_photo_in(ui: &mut egui::Ui, b64: &str, max: egui::Vec2) -> eg
     };
     match tex {
         Some(t) => {
-            let size = t.size_vec2();
+            let size = t.resolution_vec2();
             let fit = |m: egui::Vec2| size * (m.x / size.x.max(1.0)).min(m.y / size.y.max(1.0)).min(1.0);
             ui.add(egui::Image::new((t.id(), fit(max))).corner_radius(4.0)).on_hover_ui(|ui| {
                 ui.add(egui::Image::new((t.id(), fit(egui::vec2(720.0, 720.0)))));
@@ -574,7 +574,7 @@ impl eframe::App for App {
                     // resize handle, visible on the top edge (drag up / down)
                     if let Some(r) = r.filter(|_| open) {
                         let top = r.response.rect.center_top();
-                        let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("bottom_grip")));
+                        let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("bottom_grip")));
                         p.rect_filled(Rect::from_center_size(top + EV::new(0.0, 2.0), EV::new(46.0, 4.0)), 2.0, accent().gamma_multiply(0.55));
                     }
                 }
@@ -610,7 +610,7 @@ impl eframe::App for App {
                 // --- the draggable separator (stretch) ---
                 let sep = ui.painter();
                 sep.rect_filled(Rect::from_center_size(egui::pos2(rect.min.x + half, rect.center().y), egui::vec2(3.0, rect.height())), 0.0, accent());
-                let drag = ui.interact(Rect::from_center_size(egui::pos2(rect.min.x + half, rect.center().y), egui::vec2(10.0, rect.height())), egui::Id::new("split_sep"), egui::Sense::drag());
+                let drag = ui.interact(Rect::from_center_size(egui::pos2(rect.min.x + half, rect.center().y), egui::vec2(10.0, rect.height())), egui::Id::unique("split_sep"), egui::Sense::drag());
                 if drag.dragged() {
                     self.split_ratio = ((drag.interact_pointer_pos().map(|p| p.x).unwrap_or(rect.min.x + half) - rect.min.x) / rect.width()).clamp(0.05, 0.95);
                 }

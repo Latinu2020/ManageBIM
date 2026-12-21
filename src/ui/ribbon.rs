@@ -55,7 +55,7 @@ impl App {
                 if r.clicked() {
                     egui::Popup::toggle_id(ui.ctx(), popup);
                 }
-                egui::Popup::from_response(&r).id(popup).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(r.rect.width()).show(|ui| self.file_menu(ui));
+                egui::Popup::from_response(&r).open_memory(None).id(popup).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(r.rect.width()).show(|ui| self.file_menu(ui));
                 ui.add_space(4.0);
                 // The Start / Back button lives in the application bar above the ribbon (it looked like a tab here).
                 // The tabs now have the full width: the top bar is separate.
@@ -122,12 +122,12 @@ impl App {
             // the ribbon fits in the window: the button width (62 px) shrinks automatically on the current
             // tab just enough for everything to fit (minimum 38 px), and grows back when there is room - no scroll bar
             let avail_w = ui.available_width();
-            let wid = egui::Id::new(("ribbon_btn_w", self.ribbon_tab));
+            let wid = egui::Id::unique(("ribbon_btn_w", self.ribbon_tab));
             let w_now: f32 = ui.data(|d| d.get_temp(wid)).unwrap_or(62.0);
             crate::theme::set_ribbon_btn_w(w_now);
             // if it does not fit even with the narrowest buttons: the tab switches to icons (name in the tooltip)
             // until the window is wide enough again (the needed width is remembered)
-            let cid = egui::Id::new(("ribbon_auto_compact", self.ribbon_tab));
+            let cid = egui::Id::unique(("ribbon_auto_compact", self.ribbon_tab));
             let auto_compact: Option<f32> = ui.data(|d| d.get_temp(cid));
             if let Some(need) = auto_compact {
                 if avail_w > need + 10.0 {
@@ -148,7 +148,7 @@ impl App {
                     ui.spacing_mut().button_padding = egui::vec2(6.0, 1.0);
                     // transition when changing tab: the content fades in
                     let now = ui.input(|i| i.time);
-                    let fid = egui::Id::new("ribbon_fade");
+                    let fid = egui::Id::unique("ribbon_fade");
                     let (ft, fs): (usize, f64) = ui.data(|d| d.get_temp(fid)).unwrap_or((usize::MAX, 0.0));
                     let start = if ft != self.ribbon_tab { ui.data_mut(|d| d.insert_temp(fid, (self.ribbon_tab, now))); now } else { fs };
                     let alpha = ((now - start) / 0.16).clamp(0.0, 1.0) as f32;
@@ -236,7 +236,7 @@ impl App {
                 // the window width at which the tab had to be narrowed: the buttons grow back only when
                 // the window gets bigger. Otherwise groups that change shape with width (Interface: wide
                 // slider / "UI 80%") caused a narrow - grow - narrow loop and the View tab flickered.
-                let sid = egui::Id::new(("ribbon_shrunk_at", self.ribbon_tab));
+                let sid = egui::Id::unique(("ribbon_shrunk_at", self.ribbon_tab));
                 let shrunk_at: Option<f32> = ui.data(|d| d.get_temp(sid));
                 let may_grow = shrunk_at.is_none_or(|a| avail_w > a + 8.0);
                 let target = if content > avail_w + 1.0 {
@@ -376,7 +376,7 @@ impl App {
             if spd.clicked() {
                 egui::Popup::toggle_id(ui.ctx(), sid);
             }
-            egui::Popup::from_response(&spd).id(sid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(spd.rect.width()).show(|ui| {
+            egui::Popup::from_response(&spd).open_memory(None).id(sid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(spd.rect.width()).show(|ui| {
                 ui.set_min_width(220.0);
                 let mut v = self.settings.walk_speed;
                 ui.label("Walk speed");
@@ -410,7 +410,7 @@ impl App {
             if eye.clicked() {
                 egui::Popup::toggle_id(ui.ctx(), eid);
             }
-            egui::Popup::from_response(&eye).id(eid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(eye.rect.width()).show(|ui| {
+            egui::Popup::from_response(&eye).open_memory(None).id(eid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(eye.rect.width()).show(|ui| {
                 ui.set_min_width(180.0);
                 let mut h = self.settings.eye_height;
                 if ui.add(egui::Slider::new(&mut h, 0.5..=3.0).suffix(" m")).changed() {
@@ -497,7 +497,7 @@ impl App {
             if fov.clicked() {
                 egui::Popup::toggle_id(ui.ctx(), id);
             }
-            egui::Popup::from_response(&fov).id(id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(fov.rect.width()).show(|ui| {
+            egui::Popup::from_response(&fov).open_memory(None).id(id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(fov.rect.width()).show(|ui| {
                 ui.set_min_width(200.0);
                 ui.add(egui::Slider::new(&mut self.cam.fov_deg, 25.0..=90.0).suffix("°"));
             });
@@ -546,7 +546,7 @@ impl App {
             if sel.clicked() {
                 egui::Popup::toggle_id(ui.ctx(), sid);
             }
-            egui::Popup::from_response(&sel).id(sid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(sel.rect.width()).show(|ui| {
+            egui::Popup::from_response(&sel).open_memory(None).id(sid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(sel.rect.width()).show(|ui| {
                 ui.set_min_width(180.0);
                 if ui.selectable_label(!self.relocate_selection, "Model").clicked() {
                     self.relocate_selection = false;
@@ -606,7 +606,7 @@ impl App {
                 if lev.clicked() {
                     egui::Popup::toggle_id(ui.ctx(), lid);
                 }
-                egui::Popup::from_response(&lev).id(lid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(lev.rect.width()).show(|ui| {
+                egui::Popup::from_response(&lev).open_memory(None).id(lid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(lev.rect.width()).show(|ui| {
                     ui.set_min_width(180.0);
                     for (i, l) in levels.iter().enumerate().rev() {
                         if ui.selectable_label(self.sec.level == Some(i), &l.0).clicked() {
@@ -972,7 +972,7 @@ impl App {
             if r.clicked() {
                 egui::Popup::toggle_id(ui.ctx(), pid);
             }
-            egui::Popup::from_response(&r).id(pid).close_behavior(egui::PopupCloseBehavior::CloseOnClick).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(r.rect.width()).show(|ui| {
+            egui::Popup::from_response(&r).open_memory(None).id(pid).close_behavior(egui::PopupCloseBehavior::CloseOnClick).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(r.rect.width()).show(|ui| {
                 ui.set_min_width(190.0);
                 if ui.add_enabled(!self.sets.is_empty(), egui::Button::new("📤 Export sets…")).clicked() {
                     self.request_path(Purpose::ExportSets);
@@ -986,7 +986,7 @@ impl App {
             if r.clicked() {
                 egui::Popup::toggle_id(ui.ctx(), pid);
             }
-            egui::Popup::from_response(&r).id(pid).close_behavior(egui::PopupCloseBehavior::CloseOnClick).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(r.rect.width()).show(|ui| {
+            egui::Popup::from_response(&r).open_memory(None).id(pid).close_behavior(egui::PopupCloseBehavior::CloseOnClick).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(r.rect.width()).show(|ui| {
                 ui.set_min_width(230.0);
                 if ui.button("📤 Export schedule (CSV)…").clicked() {
                     self.request_path(Purpose::ExportTasksCsv);
@@ -1111,7 +1111,7 @@ impl App {
         if gr.clicked() {
             egui::Popup::toggle_id(ui.ctx(), gid);
         }
-        egui::Popup::from_response(&gr).id(gid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(gr.rect.width()).show(|ui| {
+        egui::Popup::from_response(&gr).open_memory(None).id(gid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(gr.rect.width()).show(|ui| {
             ui.set_min_width(170.0);
             for (gname, tabs) in groups {
                 ui.label(RichText::new(gname).size(11.0).strong().color(accent()));
@@ -1156,7 +1156,7 @@ impl App {
             if r.clicked() {
                 egui::Popup::toggle_id(ui.ctx(), id);
             }
-            egui::Popup::from_response(&r).id(id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(r.rect.width()).show(|ui| {
+            egui::Popup::from_response(&r).open_memory(None).id(id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(r.rect.width()).show(|ui| {
                 ui.set_min_width(200.0);
                 // Recently closed panels
                 let history = self.settings.layout.panel_history.clone();
@@ -1271,7 +1271,7 @@ impl App {
             if r.clicked() {
                 egui::Popup::toggle_id(ui.ctx(), id);
             }
-            egui::Popup::from_response(&r).id(id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(r.rect.width()).show(|ui| {
+            egui::Popup::from_response(&r).open_memory(None).id(id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(r.rect.width()).show(|ui| {
                 ui.set_min_width(260.0);
                 let mut c = self.settings.clone();
                 ui.checkbox(&mut c.auto_cache, "Create .bimc cache when opening a model");
@@ -1386,7 +1386,7 @@ impl App {
             let col = rbtn(ui, "🎨", "Colour", "Markup colour and line weight", false, true);
             let cid = ui.make_persistent_id("red_col_pop");
             if col.clicked() { egui::Popup::toggle_id(ui.ctx(), cid); }
-            egui::Popup::from_response(&col).id(cid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(col.rect.width()).show(|ui| {
+            egui::Popup::from_response(&col).open_memory(None).id(cid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(col.rect.width()).show(|ui| {
                 ui.set_min_width(230.0);
                 ui.label(RichText::new("Colour").small().strong());
                 ui.horizontal_wrapped(|ui| {
@@ -1601,7 +1601,7 @@ pub(super) fn zoom_glide(state: &mut Option<ZoomGlide>, target: f32, now: f64, i
 /// Sets this frame's interface zoom, gliding towards `target`; the glide state lives in egui memory.
 /// Returns true while the glide is still moving (the caller asks for another frame).
 pub(super) fn apply_zoom_glide(ctx: &egui::Context, target: f32, instant: bool) -> bool {
-    let gid = egui::Id::new("ui_zoom_glide");
+    let gid = egui::Id::unique("ui_zoom_glide");
     let now = ctx.input(|i| i.time);
     let mut state: Option<ZoomGlide> = ctx.data(|d| d.get_temp(gid));
     let (z, moving) = zoom_glide(&mut state, target, now, instant);
@@ -1886,7 +1886,8 @@ mod ribbon_style_tests {
         let frame = |t: f64, target: f32| {
             let input = egui::RawInput { time: Some(t), ..Default::default() };
             let mut moving = false;
-            let _ = ctx.run_pass(input, |ctx| moving = apply_zoom_glide(ctx, target, false));
+            let mut out = ctx.run_pass(input, |ctx| moving = apply_zoom_glide(ctx, target, false));
+            out.textures_delta.clear();
             (ctx.zoom_factor(), moving)
         };
         frame(0.0, 1.0);

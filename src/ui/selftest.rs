@@ -31,7 +31,7 @@ impl App {
         let start = *START.get_or_init(Instant::now);
         let shot = take_screenshot();
         if let Some(img) = shot {
-            let (w, h) = (img.size()[0] as u32, img.size()[1] as u32);
+            let (w, h) = (img.resolution()[0] as u32, img.resolution()[1] as u32);
             let rgba: Vec<u8> = img.pixels().iter().flat_map(|c| c.to_array()).collect();
             if let Ok(f) = std::fs::File::create(&path) {
                 let mut enc = png::Encoder::new(std::io::BufWriter::new(f), w, h);

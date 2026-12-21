@@ -388,6 +388,7 @@ dependencies = [
  "cc",
  "earcutr",
  "eframe",
+ "egui",
  "egui-phosphor",
  "egui_extras",
  "gif",

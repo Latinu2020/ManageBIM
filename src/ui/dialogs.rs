@@ -124,13 +124,13 @@ impl App {
                         self.finish_report();
                     }
                 }
-                if let Some(img) = shot.filter(|im| im.size()[0] > 0 && im.size()[1] > 0) {
+                if let Some(img) = shot.filter(|im| im.resolution()[0] > 0 && im.resolution()[1] > 0) {
                     if let Some(j) = self.report_job.as_mut() {
                         j.shot_wait = 0;
                     }
                     let ppp = ctx.pixels_per_point();
                     let [x, y, w, h] = self.vp_rect;
-                    let (iw, ih) = (img.size()[0] as i64, img.size()[1] as i64);
+                    let (iw, ih) = (img.resolution()[0] as i64, img.resolution()[1] as i64);
                     let x0 = ((x * ppp).round() as i64).clamp(0, iw - 1);
                     let y0 = ((y * ppp).round() as i64).clamp(0, ih - 1);
                     let x1 = (((x + w) * ppp).round() as i64).clamp(x0 + 1, iw);
@@ -190,7 +190,7 @@ impl App {
                 .strong()
                 .color(accent()),
         )
-        .id(egui::Id::new("clash_focus_window"))
+        .id(egui::Id::unique("clash_focus_window"))
         .open(&mut open)
         .default_pos(screen.min + EV::new(m, m))
         .fixed_size(size)
@@ -336,7 +336,7 @@ impl App {
         let mut close = false;
         let mut cancel = false;
         egui::Window::new(crate::i18n::tr("Close ManageBIM?"))
-            .id(egui::Id::new("exit_ask"))
+            .id(egui::Id::unique("exit_ask"))
             .collapsible(false)
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
@@ -384,7 +384,7 @@ impl App {
         let total = self.toasts.len();
         let shown = self.toasts.iter().rposition(|t| t.2).unwrap_or(total - 1);
         let (m, t, err) = self.toasts[shown].clone();
-        egui::Area::new(egui::Id::new("toasts"))
+        egui::Area::new(egui::Id::unique("toasts"))
             .anchor(Align2::RIGHT_BOTTOM, [-16.0, -40.0])
             .interactable(false)
             .show(ctx, |ui| {

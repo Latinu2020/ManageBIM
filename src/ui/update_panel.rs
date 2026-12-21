@@ -83,7 +83,7 @@ impl App {
         let mut install = false;
         let busy = self.upd.dl_rx.is_some();
         egui::Window::new(crate::theme::icon_job("⬇", "Update available", 14.0, ctx.global_style().visuals.text_color()))
-            .id(egui::Id::new("update_win"))
+            .id(egui::Id::unique("update_win"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)

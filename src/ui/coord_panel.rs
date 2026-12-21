@@ -77,7 +77,7 @@ impl App {
         let mut select: Option<usize> = None;
         let mut zoom: Option<usize> = None;
         egui::Window::new(crate::theme::icon_job("🛡", "Coordination objects", 14.0, ctx.global_style().visuals.text_color()))
-            .id(egui::Id::new("coord_win"))
+            .id(egui::Id::unique("coord_win"))
             .open(&mut open)
             // in the bottom-left corner, not over the centre of the view where the object and its gizmo are
             .default_size([560.0, 420.0])

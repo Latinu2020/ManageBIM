@@ -1098,7 +1098,8 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
     }
     v.window_corner_radius = CornerRadius::from(RADIUS_LG - 2.0);
     v.menu_corner_radius = CornerRadius::from(RADIUS_MD);
-    v.striped = true;
+    v.grid.striped = true;
+    v.table.striped = true;
     // accessibility: reduced motion, focus ring, screen reader (must be before moving v into style.visuals)
     if REDUCED_MOTION.load(Ordering::Relaxed) {
         style.animation_time = 0.0;

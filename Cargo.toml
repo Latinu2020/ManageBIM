@@ -19,6 +19,8 @@ path = "src/main.rs"
 # text in exported images and videos (4D date, legend) - already used by egui, MIT / Apache-2.0
 ab_glyph = "0.2.32"
 eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+# the monochrome emoji fonts (🔍, ⏷ ...) are an opt-in feature since egui 0.38
+egui = { version = "0.38.1", default-features = false, features = ["monochrome_emoji_fonts"] }
 glam = "0.29"
 egui_extras = { version = "0.38.1", default-features = false }
 earcutr = "0.4"

@@ -711,7 +711,7 @@ impl App {
         let mut run = false;
         let mut colors: Option<bool> = None;
         egui::Window::new(crate::theme::icon_job("☁", "As-built check  (model vs point cloud)", 14.0, ctx.global_style().visuals.text_color()))
-            .id(egui::Id::new("asbuilt_win"))
+            .id(egui::Id::unique("asbuilt_win"))
             .open(&mut open)
             .default_size([520.0, 440.0])
             .resizable(true)

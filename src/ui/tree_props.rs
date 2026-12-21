@@ -997,8 +997,8 @@ impl App {
                 ui.end_row();
                 for (k, (n, v)) in rows.iter().enumerate() {
                     // the text being edited is kept between frames; it is written on Enter / leaving the field
-                    let nid = egui::Id::new(("udn", &cur, k, pid));
-                    let vid = egui::Id::new(("udv", &cur, k, pid));
+                    let nid = egui::Id::unique(("udn", &cur, k, pid));
+                    let vid = egui::Id::unique(("udv", &cur, k, pid));
                     let mut nn: String = ui.data(|d| d.get_temp(nid)).unwrap_or_else(|| n.clone());
                     let mut vv: String = ui.data(|d| d.get_temp(vid)).unwrap_or_else(|| v.clone());
                     // field width by the panel width (Properties is usually narrow)

@@ -155,7 +155,7 @@ impl App {
                 (Pos2::new(strip.left(), strip.top() - h), EV::new(strip.width(), h))
             }
         };
-        let fr = egui::Area::new(egui::Id::new("flyout")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
+        let fr = egui::Area::new(egui::Id::unique("flyout")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
             egui::Frame::window(&ctx.global_style()).corner_radius(6.0).inner_margin(8.0).show(ui, |ui| {
                 ui.set_min_size(size - EV::splat(16.0));
                 ui.set_max_size(size - EV::splat(16.0));
@@ -315,7 +315,7 @@ impl App {
             self.toggle_immersive();
             return;
         }
-        egui::Area::new(egui::Id::new("immersive_exit"))
+        egui::Area::new(egui::Id::unique("immersive_exit"))
             .anchor(Align2::LEFT_TOP, EV::new(10.0, 10.0))
             .show(ctx, |ui| {
                 let b = egui::Button::new(RichText::new("⛶ Exit model focus · Esc").size(12.0))
@@ -342,7 +342,7 @@ impl App {
             };
             // the id includes the state: on toggle egui recreates the window with the new size
             egui::Window::new(crate::theme::title_job(p.title(), 14.0, ctx.global_style().visuals.text_color()))
-                .id(egui::Id::new(("float_panel", p, max)))
+                .id(egui::Id::unique(("float_panel", p, max)))
                 .open(&mut open)
                 .default_size(size)
                 .min_width(260.0)

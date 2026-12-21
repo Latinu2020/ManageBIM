@@ -57,7 +57,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                 let mut clicked = None;
                 let mut changed = false;
                 // right click > Rename: the row being renamed, kept between frames
-                let rename_key = egui::Id::new("mb_tasks_rename");
+                let rename_key = egui::Id::unique("mb_tasks_rename");
                 let mut renaming: Option<usize> = ui.data(|d| d.get_temp(rename_key));
                 let cur = self.cur_task;
                 let tasks = &mut self.tasks;
@@ -86,16 +86,16 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                             row.set_selected(cur == Some(i));
                             let t = &mut tasks[i];
                             row.col(|ui| {
-                                if let Some(new) = super::table::name_cell(ui, egui::Id::new("mb_tasks"), i, &mut renaming, &t.name) {
+                                if let Some(new) = super::table::name_cell(ui, egui::Id::unique("mb_tasks"), i, &mut renaming, &t.name) {
                                     t.name = new;
                                     changed = true;
                                 }
                             });
                             row.col(|ui| {
-                                changed |= date_edit(ui, egui::Id::new(("ts", i)), &mut t.start);
+                                changed |= date_edit(ui, egui::Id::unique(("ts", i)), &mut t.start);
                             });
                             row.col(|ui| {
-                                changed |= date_edit(ui, egui::Id::new(("te", i)), &mut t.end);
+                                changed |= date_edit(ui, egui::Id::unique(("te", i)), &mut t.end);
                             });
                             row.col(|ui| {
                                 egui::ComboBox::from_id_salt(("tk", i)).width(90.0).selected_text(t.kind.label()).show_ui(ui, |ui| {
@@ -385,7 +385,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                         v.comments.remove(k);
                     }
                 });
-                let id = ui.id().with("new_comment");
+                let id = ui.scope_id().with("new_comment");
                 let mut txt: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
                 ui.horizontal(|ui| {
                     let r = ui.add(egui::TextEdit::singleline(&mut txt).hint_text("add a comment…").desired_width(320.0));

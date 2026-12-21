@@ -13,7 +13,7 @@ impl App {
             if r.clicked() {
                 egui::Popup::toggle_id(ui.ctx(), id);
             }
-            egui::Popup::from_response(&r).id(id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(r.rect.width()).show(|ui| {
+            egui::Popup::from_response(&r).open_memory(None).id(id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(r.rect.width()).show(|ui| {
                 ui.set_min_width(260.0);
                 for k in crate::lights::LightKind::ALL {
                     let tip = match k {

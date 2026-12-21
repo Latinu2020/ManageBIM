@@ -370,7 +370,7 @@ impl App {
             .show_separator_line(true)
             .frame(egui::Frame::new().fill(surface).inner_margin(egui::Margin::symmetric(10, 3)))
             .show(ui, |ui| {
-            let compact_id = egui::Id::new("status_compact");
+            let compact_id = egui::Id::unique("status_compact");
             let status_compact = ui.data(|d| d.get_temp::<bool>(compact_id)).unwrap_or(false);
             ui.horizontal(|ui| {
                 // bottom panel tabs (Find Items, Clash, TimeLiner...): click = the panel rises,

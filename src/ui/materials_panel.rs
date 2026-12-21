@@ -432,7 +432,7 @@ impl App {
         }
         // changes to a material in your library are saved there too (~1 s after the last change,
         // so we do not write the file at every step of a slider)
-        let key = egui::Id::new("mat_lib_autosave");
+        let key = egui::Id::unique("mat_lib_autosave");
         let now = ui.input(|i| i.time);
         if changed {
             if let Some(m) = self.materials.get(self.mats.sel) {
@@ -661,7 +661,7 @@ impl App {
         let w = (screen.width() * 0.8).clamp(720.0, 1600.0);
         let mut open = true;
         egui::Window::new(crate::theme::icon_job(egui_phosphor::regular::PALETTE, crate::i18n::tr("Materials"), 15.0, ctx.global_style().visuals.strong_text_color()))
-            .id(egui::Id::new(("materials_window", screen.height() as i32 / 50)))
+            .id(egui::Id::unique(("materials_window", screen.height() as i32 / 50)))
             .open(&mut open)
             .default_pos(egui::pos2((screen.width() - w) / 2.0, top))
             .default_size([w, h])
