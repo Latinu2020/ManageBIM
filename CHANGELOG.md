@@ -5,6 +5,15 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
+## 0.35.0-rc1 - 2026-12-21
+
+Release candidate: the interface library moved from egui 0.29 to 0.38.1 (the 3D drawing and the add-ins are untouched). Please look at menus, dialogs and panels and report what looks different.
+
+- **New interface library (egui 0.38.1)**: menus and drop-downs, panels, shadows and rounded corners were rewritten for it; the look is meant to stay the same.
+- **Photos on site follow their note**: remove a photo from a note in the web viewer (*Edit › Remove photo*) or delete the note, and the old photo is dropped from the issue or from the clash gallery in ManageBIM when the notes are sent again; before, the old photos stayed in the history.
+- **The web viewer notes page looks more professional**: line icons instead of emoji, notes as cards with their state (*Sent* / *Not sent yet*), *Send notes* as the main button.
+- The code of the application window is split into smaller files (no change for the user).
+
 ## 0.33.3 - 2026-12-18
 
 - **Grids and Levels windows redone**: the tools in one bar at the top, level names shown whole, the labels of close levels in the elevation no longer on top of each other, and a plan preview of the axes with their bubbles.

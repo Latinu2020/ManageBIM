@@ -143,6 +143,8 @@ Functionality:
 
 ## Last: the egui upgrade, in 0.35.0
 
+**Status: done in 0.35.0-rc1** (egui / eframe 0.38.1, glow kept, installer included). The stable 0.35.0 comes after the rc1 has been checked by hand; the points below are the plan that was followed.
+
 Only after the features are final and everything works. ManageBIM and the installer are on egui / eframe 0.29.1; the newest is 0.38.1 (2026-12-15). Target: **egui 0.38.1**, as a stable version **0.35.0** of ManageBIM. The plan, the measured size of the change (479 errors in the first compile phase, mostly mechanical) and the order of work are in `docs/EGUI-UPGRADE.md`; `egui-phosphor` goes to 0.15.0.
 
 - **Why:** sharper text and new font rendering, menus and pop-ups rewritten, accessibility always on, kinetic scrolling.

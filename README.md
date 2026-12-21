@@ -251,6 +251,13 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ## What's new
 
+**0.35.0-rc1** (December 2026, release candidate)
+
+| Area | Changes |
+|---|---|
+| **Interface** | New interface library (egui 0.38.1); the look stays the same, please report any difference |
+| **Site notes** | A photo removed on site, or a deleted note, no longer stays in the history in ManageBIM; the notes page of the web viewer redesigned |
+
 **0.33.3** (December 2026)
 
 | Area | Changes |
