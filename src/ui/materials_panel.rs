@@ -100,36 +100,36 @@ impl App {
             ui.menu_button("Library ⏷", |ui| {
                 if ui.button("📁 Import PBR folder…").clicked() {
                     io = Some(Purpose::ImportPbrFolder);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("★ Save selected to my library").clicked() {
                     let i = self.mats.sel;
                     self.save_material_to_library(i);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("📂 Open my library folder").clicked() {
                     if let Some(d) = crate::materials::user_library_dir() {
                         let _ = std::fs::create_dir_all(&d);
                         crate::formats::open_with_system(&d);
                     }
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 if ui.button("📤 Export .bimmat…").clicked() {
                     io = Some(Purpose::ExportMaterials);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("📥 Import .bimmat…").clicked() {
                     io = Some(Purpose::ImportMaterials);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("📤 Export MaterialX (.mtlx)…").on_hover_text("OpenPBR Surface + images, for Maya / Houdini / Blender / Omniverse").clicked() {
                     io = Some(Purpose::ExportMaterialX);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("📥 Import MaterialX (.mtlx)…").on_hover_text("Standard MaterialX files (ambientCG, GPUOpen, Substance, Blender): OpenPBR, standard_surface, UsdPreviewSurface, node graphs and image maps. Imported materials and their maps go to your library.").clicked() {
                     io = Some(Purpose::ImportMaterialX);
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 if ui.button("Reset library").clicked() {
@@ -141,7 +141,7 @@ impl App {
                         }
                     }
                     changed = true;
-                    ui.close_menu();
+                    ui.close();
                 }
             });
             ui.checkbox(&mut self.materials_on, "Show materials in 3D");
@@ -367,7 +367,7 @@ impl App {
                     for s in self.sets.clone() {
                         if ui.button(&s.name).clicked() {
                             self.assign_material(MatTarget::Set(s.name.clone()), &mname);
-                            ui.close_menu();
+                            ui.close();
                         }
                     }
                 });
@@ -376,7 +376,7 @@ impl App {
                         for t in self.cache_types.clone() {
                             if ui.button(&t).clicked() {
                                 self.assign_material(MatTarget::Type(t.clone()), &mname);
-                                ui.close_menu();
+                                ui.close();
                             }
                         }
                     });
@@ -489,7 +489,7 @@ impl App {
                 self.error(format!("{} material(s) could not be downloaded:\n{}", errors.len(), errors.join("\n")));
             }
         }
-        let frame = egui::Frame::none().fill(accent().gamma_multiply(0.10)).rounding(crate::theme::RADIUS_SM).inner_margin(egui::Margin::symmetric(8.0, 6.0));
+        let frame = egui::Frame::new().fill(accent().gamma_multiply(0.10)).corner_radius(crate::theme::RADIUS_SM).inner_margin(egui::Margin::symmetric(8, 6));
         frame.show(ui, |ui| {
             ui.set_width(ui.available_width());
             if let Some(job) = self.pro_lib_job.clone() {
@@ -613,7 +613,7 @@ impl App {
         let t = egui::Rect::from_min_size(r.min + egui::vec2(4.0, 3.0), egui::vec2(40.0, 40.0));
         match &thumb {
             Some(h) => {
-                egui::Image::new((h.id(), t.size())).rounding(4.0).paint_at(ui, t);
+                egui::Image::new((h.id(), t.size())).corner_radius(4.0).paint_at(ui, t);
             }
             None => {
                 // the color, with a simple sphere shading
@@ -625,7 +625,7 @@ impl App {
                 }
             }
         }
-        ui.painter().rect_stroke(t, 4.0, Stroke::new(1.0_f32, Color32::from_gray(110)));
+        ui.painter().rect_stroke(t, 4.0, Stroke::new(1.0_f32, Color32::from_gray(110)), egui::StrokeKind::Middle);
         let tx = t.max.x + 8.0;
         let name_col = if sel { vis.selection.stroke.color } else if accent_name { accent() } else { vis.text_color() };
         let mut x_end = r.max.x - 6.0;
@@ -655,12 +655,12 @@ impl App {
         if !self.mats.window {
             return;
         }
-        let screen = ctx.screen_rect();
+        let screen = ctx.content_rect();
         let top = 150.0f32.min(screen.height() * 0.2);
         let h = (screen.height() - top - 40.0).max(420.0);
         let w = (screen.width() * 0.8).clamp(720.0, 1600.0);
         let mut open = true;
-        egui::Window::new(crate::theme::icon_job(egui_phosphor::regular::PALETTE, crate::i18n::tr("Materials"), 15.0, ctx.style().visuals.strong_text_color()))
+        egui::Window::new(crate::theme::icon_job(egui_phosphor::regular::PALETTE, crate::i18n::tr("Materials"), 15.0, ctx.global_style().visuals.strong_text_color()))
             .id(egui::Id::new(("materials_window", screen.height() as i32 / 50)))
             .open(&mut open)
             .default_pos(egui::pos2((screen.width() - w) / 2.0, top))

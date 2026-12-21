@@ -1,5 +1,5 @@
 //! Light / Dark / Nord themes and persistent user settings.
-use eframe::egui::{self, Color32, Rounding, Shadow, Stroke};
+use eframe::egui::{self, Color32, CornerRadius, Shadow, Stroke};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -923,7 +923,7 @@ fn widget(v: &mut egui::style::WidgetVisuals, bg: Color32, stroke: Color32, fg: 
     v.weak_bg_fill = bg;
     v.bg_stroke = Stroke::new(1.0_f32, stroke);
     v.fg_stroke = Stroke::new(1.0_f32, fg);
-    v.rounding = Rounding::same(r);
+    v.corner_radius = CornerRadius::from(r);
 }
 
 pub fn apply(ctx: &egui::Context, t: Theme) {
@@ -938,7 +938,7 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
     for (s, c) in STATUS_RGB.iter().zip([p.elem_b, warn, p.elem_a]) {
         s.store(((c.r() as u32) << 16) | ((c.g() as u32) << 8) | c.b() as u32, Ordering::Relaxed);
     }
-    let mut style = (*ctx.style()).clone();
+    let mut style = (*ctx.global_style()).clone();
     let mut v = if t.is_dark() { egui::Visuals::dark() } else { egui::Visuals::light() };
     match t {
         Theme::Nord => {
@@ -946,7 +946,6 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
             v.window_fill = Color32::from_rgb(49, 55, 70);
             v.extreme_bg_color = Color32::from_rgb(31, 35, 44);
             v.faint_bg_color = Color32::from_rgb(43, 49, 62);
-            v.code_bg_color = Color32::from_rgb(31, 35, 44);
             v.window_stroke = Stroke::new(1.0_f32, Color32::from_rgb(63, 72, 90));
             let text = Color32::from_rgb(216, 222, 233);
             widget(&mut v.widgets.noninteractive, Color32::from_rgb(49, 55, 70), Color32::from_rgb(58, 66, 82), Color32::from_rgb(198, 205, 218), 6.0);
@@ -959,15 +958,14 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
             v.hyperlink_color = p.accent;
             v.warn_fg_color = Color32::from_rgb(235, 203, 139);
             v.error_fg_color = Color32::from_rgb(191, 97, 106);
-            v.window_shadow = Shadow { offset: egui::vec2(0.0, 6.0), blur: 18.0, spread: 0.0, color: Color32::from_black_alpha(90) };
-            v.popup_shadow = Shadow { offset: egui::vec2(0.0, 4.0), blur: 12.0, spread: 0.0, color: Color32::from_black_alpha(80) };
+            v.window_shadow = Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(90) };
+            v.popup_shadow = Shadow { offset: [0, 4], blur: 12, spread: 0, color: Color32::from_black_alpha(80) };
         }
         Theme::HighContrast => {
             v.panel_fill = Color32::BLACK;
             v.window_fill = Color32::BLACK;
             v.extreme_bg_color = Color32::BLACK;
             v.faint_bg_color = Color32::from_rgb(20, 20, 20);
-            v.code_bg_color = Color32::BLACK;
             v.window_stroke = Stroke::new(2.0_f32, Color32::WHITE);
             widget(&mut v.widgets.noninteractive, Color32::BLACK, Color32::WHITE, Color32::WHITE, 2.0);
             widget(&mut v.widgets.inactive, Color32::from_rgb(20, 20, 20), Color32::WHITE, Color32::WHITE, 2.0);
@@ -987,7 +985,6 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
             v.window_fill = Color32::from_rgb(22, 25, 31);
             v.extreme_bg_color = Color32::from_rgb(11, 12, 15);
             v.faint_bg_color = Color32::from_rgb(21, 24, 30);
-            v.code_bg_color = Color32::from_rgb(11, 12, 15);
             v.window_stroke = Stroke::new(1.0_f32, Color32::from_rgb(38, 42, 51));
             let text = Color32::from_rgb(214, 219, 228);
             widget(&mut v.widgets.noninteractive, Color32::from_rgb(22, 25, 31), Color32::from_rgb(34, 38, 46), Color32::from_rgb(170, 177, 190), 6.0);
@@ -1000,15 +997,14 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
             v.hyperlink_color = Color32::from_rgb(110, 160, 255);
             v.warn_fg_color = Color32::from_rgb(240, 180, 80);
             v.error_fg_color = Color32::from_rgb(255, 99, 99);
-            v.window_shadow = Shadow { offset: egui::vec2(0.0, 8.0), blur: 24.0, spread: 0.0, color: Color32::from_black_alpha(150) };
-            v.popup_shadow = Shadow { offset: egui::vec2(0.0, 4.0), blur: 14.0, spread: 0.0, color: Color32::from_black_alpha(130) };
+            v.window_shadow = Shadow { offset: [0, 8], blur: 24, spread: 0, color: Color32::from_black_alpha(150) };
+            v.popup_shadow = Shadow { offset: [0, 4], blur: 14, spread: 0, color: Color32::from_black_alpha(130) };
         }
         Theme::TokyoNight => {
             v.panel_fill = Color32::from_rgb(26, 27, 38);
             v.window_fill = Color32::from_rgb(31, 35, 53);
             v.extreme_bg_color = Color32::from_rgb(22, 22, 30);
             v.faint_bg_color = Color32::from_rgb(30, 32, 46);
-            v.code_bg_color = Color32::from_rgb(22, 22, 30);
             v.window_stroke = Stroke::new(1.0_f32, Color32::from_rgb(41, 46, 66));
             let text = Color32::from_rgb(192, 202, 245);
             widget(&mut v.widgets.noninteractive, Color32::from_rgb(31, 35, 53), Color32::from_rgb(41, 46, 66), Color32::from_rgb(169, 177, 214), 6.0);
@@ -1021,15 +1017,14 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
             v.hyperlink_color = Color32::from_rgb(125, 207, 255);
             v.warn_fg_color = Color32::from_rgb(224, 175, 104);
             v.error_fg_color = Color32::from_rgb(247, 118, 142);
-            v.window_shadow = Shadow { offset: egui::vec2(0.0, 6.0), blur: 18.0, spread: 0.0, color: Color32::from_black_alpha(120) };
-            v.popup_shadow = Shadow { offset: egui::vec2(0.0, 4.0), blur: 12.0, spread: 0.0, color: Color32::from_black_alpha(110) };
+            v.window_shadow = Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(120) };
+            v.popup_shadow = Shadow { offset: [0, 4], blur: 12, spread: 0, color: Color32::from_black_alpha(110) };
         }
         Theme::Dark => {
             v.panel_fill = Color32::from_rgb(30, 33, 40);
             v.window_fill = Color32::from_rgb(37, 41, 49);
             v.extreme_bg_color = Color32::from_rgb(21, 23, 28);
             v.faint_bg_color = Color32::from_rgb(35, 39, 47);
-            v.code_bg_color = Color32::from_rgb(24, 27, 33);
             v.window_stroke = Stroke::new(1.0_f32, Color32::from_rgb(55, 61, 72));
             let text = Color32::from_rgb(214, 219, 228);
             widget(&mut v.widgets.noninteractive, Color32::from_rgb(37, 41, 49), Color32::from_rgb(50, 55, 65), Color32::from_rgb(190, 196, 206), 6.0);
@@ -1040,15 +1035,14 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
             v.selection.bg_fill = Color32::from_rgb(43, 96, 196);
             v.selection.stroke = Stroke::new(1.0_f32, Color32::from_rgb(225, 235, 255));
             v.hyperlink_color = p.accent;
-            v.window_shadow = Shadow { offset: egui::vec2(0.0, 6.0), blur: 18.0, spread: 0.0, color: Color32::from_black_alpha(110) };
-            v.popup_shadow = Shadow { offset: egui::vec2(0.0, 4.0), blur: 12.0, spread: 0.0, color: Color32::from_black_alpha(100) };
+            v.window_shadow = Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(110) };
+            v.popup_shadow = Shadow { offset: [0, 4], blur: 12, spread: 0, color: Color32::from_black_alpha(100) };
         }
         Theme::Light => {
             v.panel_fill = Color32::from_rgb(246, 248, 251);
             v.window_fill = Color32::from_rgb(255, 255, 255);
             v.extreme_bg_color = Color32::from_rgb(255, 255, 255);
             v.faint_bg_color = Color32::from_rgb(239, 242, 247);
-            v.code_bg_color = Color32::from_rgb(238, 241, 246);
             v.window_stroke = Stroke::new(1.0_f32, Color32::from_rgb(214, 220, 229));
             let text = Color32::from_rgb(36, 42, 54);
             widget(&mut v.widgets.noninteractive, Color32::from_rgb(246, 248, 251), Color32::from_rgb(222, 227, 235), Color32::from_rgb(70, 78, 92), 6.0);
@@ -1059,8 +1053,8 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
             v.selection.bg_fill = Color32::from_rgb(198, 220, 255);
             v.selection.stroke = Stroke::new(1.0_f32, Color32::from_rgb(20, 70, 170));
             v.hyperlink_color = p.accent;
-            v.window_shadow = Shadow { offset: egui::vec2(0.0, 6.0), blur: 18.0, spread: 0.0, color: Color32::from_black_alpha(35) };
-            v.popup_shadow = Shadow { offset: egui::vec2(0.0, 4.0), blur: 12.0, spread: 0.0, color: Color32::from_black_alpha(30) };
+            v.window_shadow = Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(35) };
+            v.popup_shadow = Shadow { offset: [0, 4], blur: 12, spread: 0, color: Color32::from_black_alpha(30) };
         }
     }
     // ---- "borderless" look (redesign): depth comes from surfaces, not from outlines.
@@ -1094,16 +1088,16 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
         v.window_stroke = Stroke::new(1.0_f32, p.border);
         // design system shared by all themes: rounded corners, compact density, shadows
         for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
-            w.rounding = Rounding::same(8.0);
+            w.corner_radius = CornerRadius::from(8.0);
         }
         style.spacing.item_spacing = egui::vec2(6.0, 4.0);
         style.spacing.button_padding = egui::vec2(8.0, 3.0);
         style.spacing.interact_size.y = 20.0;
-        v.window_rounding = Rounding::same(RADIUS_LG - 2.0);
-        v.menu_rounding = Rounding::same(RADIUS_MD);
+        v.window_corner_radius = CornerRadius::from(RADIUS_LG - 2.0);
+        v.menu_corner_radius = CornerRadius::from(RADIUS_MD);
     }
-    v.window_rounding = Rounding::same(RADIUS_LG - 2.0);
-    v.menu_rounding = Rounding::same(RADIUS_MD);
+    v.window_corner_radius = CornerRadius::from(RADIUS_LG - 2.0);
+    v.menu_corner_radius = CornerRadius::from(RADIUS_MD);
     v.striped = true;
     // accessibility: reduced motion, focus ring, screen reader (must be before moving v into style.visuals)
     if REDUCED_MOTION.load(Ordering::Relaxed) {
@@ -1131,7 +1125,7 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
         style.text_styles.insert(Heading, egui::FontId::proportional(base * 1.3));
         style.text_styles.insert(Monospace, egui::FontId::monospace(base * 0.95));
     }
-    ctx.set_style(style);
+    ctx.set_global_style(style);
 }
 
 /// The ribbon steps (as in the redesign): it folds, it never disappears completely.
@@ -1270,7 +1264,7 @@ pub fn install_fonts_with(ctx: &egui::Context, family: &str) {
         _ => None,
     };
     if let Some((key, bytes)) = bundled {
-        f.font_data.insert(key.into(), egui::FontData::from_owned(bytes));
+        f.font_data.insert(key.into(), std::sync::Arc::new(egui::FontData::from_owned(bytes)));
         if let Some(p) = f.families.get_mut(&egui::FontFamily::Proportional) {
             p.insert(0, key.into());
         }
@@ -1279,12 +1273,12 @@ pub fn install_fonts_with(ctx: &egui::Context, family: &str) {
         let hit = system_fonts().iter().find(|(n, _)| n.eq_ignore_ascii_case(name));
         let bytes = hit.and_then(|(_, p)| std::fs::read(p).ok());
         if let Some(bytes) = bytes {
-            f.font_data.insert(name.into(), egui::FontData::from_owned(bytes));
+            f.font_data.insert(name.into(), std::sync::Arc::new(egui::FontData::from_owned(bytes)));
             if let Some(p) = f.families.get_mut(&egui::FontFamily::Proportional) {
                 p.insert(0, name.into());
             }
         } else {
-            f.font_data.insert("Inter".into(), egui::FontData::from_owned(include_bytes!("../assets/fonts/Inter-Regular.ttf").to_vec()));
+            f.font_data.insert("Inter".into(), std::sync::Arc::new(egui::FontData::from_owned(include_bytes!("../assets/fonts/Inter-Regular.ttf").to_vec())));
             if let Some(p) = f.families.get_mut(&egui::FontFamily::Proportional) {
                 p.insert(0, "Inter".into());
             }
@@ -1293,7 +1287,7 @@ pub fn install_fonts_with(ctx: &egui::Context, family: &str) {
     // the icons have their own family ("icons"): Phosphor also contains empty letters (for ligatures), and Inter
     // has its own glyphs in the private area (U+E000...) - mixed in the same family they would "steal" from each other.
     // The remaining emoji stay visible through the fallback fonts.
-    f.font_data.insert("phosphor".into(), egui_phosphor::Variant::Regular.font_data());
+    f.font_data.insert("phosphor".into(), std::sync::Arc::new(egui_phosphor::Variant::Regular.font_data()));
     let mut icons = vec!["phosphor".to_string()];
     if let Some(p) = f.families.get(&egui::FontFamily::Proportional) {
         icons.extend(p.iter().filter(|n| n.as_str() != "Inter").cloned());

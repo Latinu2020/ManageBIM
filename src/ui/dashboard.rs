@@ -78,7 +78,7 @@ fn bar_list(ui: &mut egui::Ui, list: &[(String, usize)], n: usize, active: &str,
             let resp = ui.interact(row.response.rect, ui.id().with(("dash_bar", name.as_str())), egui::Sense::click());
             if resp.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                ui.painter().rect_stroke(row.response.rect.expand(1.0), 4.0, Stroke::new(1.0_f32, accent().gamma_multiply(0.6)));
+                ui.painter().rect_stroke(row.response.rect.expand(1.0), 4.0, Stroke::new(1.0_f32, accent().gamma_multiply(0.6)), egui::StrokeKind::Middle);
             }
             if resp.clicked() {
                 clicked = Some(if on { String::new() } else { name.clone() });
@@ -96,7 +96,7 @@ fn bar_list(ui: &mut egui::Ui, list: &[(String, usize)], n: usize, active: &str,
 fn chip(ui: &mut egui::Ui, text: &str, color: Color32, on: bool) -> egui::Response {
     let fill = if on { color } else { Color32::TRANSPARENT };
     let fg = if on { Color32::WHITE } else { ui.visuals().text_color() };
-    let b = egui::Button::new(RichText::new(text).size(11.5).color(fg)).fill(fill).stroke(Stroke::new(1.0_f32, color.gamma_multiply(if on { 1.0 } else { 0.7 }))).rounding(12.0).min_size(egui::vec2(0.0, 22.0));
+    let b = egui::Button::new(RichText::new(text).size(11.5).color(fg)).fill(fill).stroke(Stroke::new(1.0_f32, color.gamma_multiply(if on { 1.0 } else { 0.7 }))).corner_radius(12.0).min_size(egui::vec2(0.0, 22.0));
     ui.add(b).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -104,7 +104,7 @@ fn chip(ui: &mut egui::Ui, text: &str, color: Color32, on: bool) -> egui::Respon
 /// (the counts on the chips), `shown` the clashes that pass.
 fn filter_bar(ui: &mut egui::Ui, f: &mut crate::dashboard::Filter, opts: &crate::dashboard::FilterOptions, base: &Summary, shown: usize) {
     let tr = crate::i18n::tr;
-    egui::Frame::none().fill(ui.visuals().faint_bg_color).stroke(ui.visuals().widgets.noninteractive.bg_stroke).rounding(8.0).inner_margin(egui::Margin::symmetric(12.0, 8.0)).show(ui, |ui| {
+    egui::Frame::new().fill(ui.visuals().faint_bg_color).stroke(ui.visuals().widgets.noninteractive.bg_stroke).corner_radius(8.0).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(tr("Filters").to_uppercase()).size(11.0).strong().color(ui.visuals().weak_text_color()));
@@ -328,8 +328,8 @@ impl App {
         let mut refresh = false;
         let mut goto: Option<Panel> = None;
         let mut focus: Option<(usize, usize)> = None;
-        let screen = ctx.screen_rect();
-        egui::Window::new(crate::theme::icon_job(P::CHART_BAR, crate::i18n::tr("Dashboard"), 15.0, ctx.style().visuals.strong_text_color()))
+        let screen = ctx.content_rect();
+        egui::Window::new(crate::theme::icon_job(P::CHART_BAR, crate::i18n::tr("Dashboard"), 15.0, ctx.global_style().visuals.strong_text_color()))
             .open(&mut open)
             .default_size([(screen.width() * 0.7).clamp(720.0, 1300.0), (screen.height() * 0.8).max(500.0)])
             .min_width(640.0)
@@ -369,7 +369,7 @@ impl App {
                     let w = (row_w - 10.0 * (cols as f32 - 1.0)) / cols as f32;
                     egui::Grid::new("dash_kpi").num_columns(cols).spacing([10.0, 10.0]).show(ui, |ui| {
                         for (i, (label, value, detail)) in kpis.iter().enumerate() {
-                            let card_resp = egui::Frame::none().fill(ui.visuals().faint_bg_color).stroke(ui.visuals().widgets.noninteractive.bg_stroke).rounding(8.0).inner_margin(egui::Margin::same(12.0)).show(ui, |ui| {
+                            let card_resp = egui::Frame::new().fill(ui.visuals().faint_bg_color).stroke(ui.visuals().widgets.noninteractive.bg_stroke).corner_radius(8.0).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
                                 ui.set_width((w - 26.0).max(60.0));
                                 // a grid cell lays its content out horizontally: label, value and
                                 // detail must be stacked, or they are drawn on top of each other
@@ -397,7 +397,7 @@ impl App {
                                 let resp = ui.interact(card_resp.response.rect, ui.id().with(("dash_kpi_click", i)), egui::Sense::click());
                                 if resp.hovered() {
                                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                                    ui.painter().rect_stroke(card_resp.response.rect, 8.0, Stroke::new(1.5_f32, accent()));
+                                    ui.painter().rect_stroke(card_resp.response.rect, 8.0, Stroke::new(1.5_f32, accent()), egui::StrokeKind::Middle);
                                 }
                                 let (st, sv): (Vec<String>, Vec<String>) = (st.into_iter().map(String::from).collect(), sv.into_iter().map(String::from).collect());
                                 if resp.on_hover_text(crate::i18n::tr("Click to filter the dashboard")).clicked() {
@@ -417,7 +417,7 @@ impl App {
                     });
                     ui.add_space(12.0);
                     let card = |ui: &mut egui::Ui, title: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
-                        egui::Frame::none().fill(ui.visuals().faint_bg_color).stroke(ui.visuals().widgets.noninteractive.bg_stroke).rounding(8.0).inner_margin(egui::Margin::same(12.0)).show(ui, |ui| {
+                        egui::Frame::new().fill(ui.visuals().faint_bg_color).stroke(ui.visuals().widgets.noninteractive.bg_stroke).corner_radius(8.0).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
                             ui.set_width(ui.available_width().max(0.0));
                             ui.label(RichText::new(crate::i18n::tr(title).to_uppercase()).size(11.0).strong().color(ui.visuals().weak_text_color()));
                             ui.add_space(6.0);

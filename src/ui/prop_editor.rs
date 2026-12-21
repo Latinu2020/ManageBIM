@@ -111,7 +111,7 @@ impl App {
         let mut apply_custom = false;
         let mut apply_std = false;
         let mut remove: Option<(String, String)> = None;
-        egui::Window::new(crate::theme::icon_job("🏷", "Property editor", 14.0, ctx.style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job("🏷", "Property editor", 14.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::new("prop_editor_win"))
             .open(&mut open)
             .default_size([520.0, 520.0])
@@ -120,7 +120,7 @@ impl App {
             .collapsible(false)
             .show(ctx, |ui| {
                 // ---- target
-                egui::Frame::none().fill(card_fill(ui.visuals())).rounding(6.0).inner_margin(8.0).show(ui, |ui| {
+                egui::Frame::new().fill(card_fill(ui.visuals())).corner_radius(6.0).inner_margin(8.0).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     if ids.is_empty() {
                         ui.label(RichText::new("No elements selected").strong());
@@ -201,7 +201,7 @@ impl App {
                                 for t in existing {
                                     if ui.button(&t).clicked() {
                                         self.pe.group = t;
-                                        ui.close_menu();
+                                        ui.close();
                                     }
                                 }
                             });

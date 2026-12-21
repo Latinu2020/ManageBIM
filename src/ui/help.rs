@@ -65,7 +65,7 @@ impl App {
             self.palette_sel += 1;
         }
         let mut chosen: Option<usize> = if enter && total > 0 { Some(self.palette_sel) } else { None };
-        let screen = ctx.screen_rect();
+        let screen = ctx.content_rect();
         let w = 560.0_f32.min(screen.width() - 40.0);
         // dimmed background; a click outside closes it
         let bg = egui::Area::new(egui::Id::new("palette_bg")).order(egui::Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
@@ -75,7 +75,7 @@ impl App {
         });
         let mut close = esc || bg.inner;
         egui::Area::new(egui::Id::new("palette")).order(egui::Order::Tooltip).fixed_pos(Pos2::new(screen.center().x - w / 2.0, screen.top() + 90.0)).show(ctx, |ui| {
-            egui::Frame::popup(ui.style()).rounding(12.0).inner_margin(10.0).show(ui, |ui| {
+            egui::Frame::popup(ui.style()).corner_radius(12.0).inner_margin(10.0).show(ui, |ui| {
                 ui.set_width(w);
                 let te = ui.add(egui::TextEdit::singleline(&mut self.palette_q).hint_text("Type a command or an element name…  (↑ ↓ Enter, Esc)").desired_width(f32::INFINITY).font(egui::FontId::proportional(16.0)).margin(egui::vec2(8.0, 6.0)));
                 te.request_focus();
@@ -163,7 +163,7 @@ impl App {
         }
         let mut open = true;
         let mut demo = false;
-        egui::Window::new(crate::theme::icon_job("❓", "ManageBIM manual", 14.0, ctx.style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job("❓", "ManageBIM manual", 14.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::new("manual_win"))
             .open(&mut open)
             .default_size([760.0, 520.0])
@@ -186,7 +186,7 @@ impl App {
                                 let b = egui::Button::new(crate::theme::icon_job(icon, title, 13.5, if sel { accent() } else { ui.visuals().text_color() }))
                                     .fill(if sel { accent().gamma_multiply(0.16) } else { Color32::TRANSPARENT })
                                     .stroke(Stroke::NONE)
-                                    .rounding(6.0)
+                                    .corner_radius(6.0)
                                     .min_size(EV::new(200.0, 26.0));
                                 if ui.add(b).clicked() {
                                     self.manual_page = i;
@@ -194,7 +194,7 @@ impl App {
                             }
                         });
                         ui.add_space(6.0);
-                        if ui.add(egui::Button::new(RichText::new("Open demo project").strong().color(Color32::WHITE)).fill(accent()).rounding(7.0).min_size(EV::new(200.0, 28.0))).clicked() {
+                        if ui.add(egui::Button::new(RichText::new("Open demo project").strong().color(Color32::WHITE)).fill(accent()).corner_radius(7.0).min_size(EV::new(200.0, 28.0))).clicked() {
                             demo = true;
                         }
                     });
@@ -212,7 +212,7 @@ impl App {
                                     ui.add_space(6.0);
                                     ui.label(RichText::new(h.to_uppercase()).small().strong().color(ui.visuals().weak_text_color()));
                                 } else if let Some(t) = line.strip_prefix("> ") {
-                                    egui::Frame::none().fill(accent().gamma_multiply(0.12)).rounding(7.0).inner_margin(8.0).show(ui, |ui| {
+                                    egui::Frame::new().fill(accent().gamma_multiply(0.12)).corner_radius(7.0).inner_margin(8.0).show(ui, |ui| {
                                         ui.set_width(ui.available_width());
                                         ui.label(crate::theme::icon_job("💡", t, 13.5, ui.visuals().text_color()));
                                     });
@@ -296,7 +296,7 @@ impl App {
             ("Help", vec![("F1".into(), "This list")]),
         ];
         let mut open = true;
-        egui::Window::new(crate::theme::icon_job(egui_phosphor::regular::KEYBOARD, crate::i18n::tr("Keyboard shortcuts"), 15.0, ctx.style().visuals.strong_text_color()))
+        egui::Window::new(crate::theme::icon_job(egui_phosphor::regular::KEYBOARD, crate::i18n::tr("Keyboard shortcuts"), 15.0, ctx.global_style().visuals.strong_text_color()))
             .open(&mut open)
             .default_width(560.0)
             .collapsible(false)
@@ -310,11 +310,11 @@ impl App {
                         ui.label(RichText::new(crate::i18n::tr(g).to_uppercase()).size(11.0).strong().color(accent()));
                         egui::Grid::new(("keys", *g)).num_columns(2).spacing([16.0, 5.0]).striped(true).show(ui, |ui| {
                             for (k, what) in rows {
-                                egui::Frame::none()
+                                egui::Frame::new()
                                     .fill(ui.visuals().extreme_bg_color)
                                     .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
-                                    .rounding(4.0)
-                                    .inner_margin(egui::Margin::symmetric(6.0, 1.0))
+                                    .corner_radius(4.0)
+                                    .inner_margin(egui::Margin::symmetric(6, 1))
                                     .show(ui, |ui| {
                                         ui.label(RichText::new(k).monospace().size(12.0));
                                     });

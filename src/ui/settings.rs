@@ -215,7 +215,7 @@ impl App {
                                 let (r, resp) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), Sense::click());
                                 ui.painter().rect_filled(r, crate::theme::RADIUS_SM, col);
                                 if self.settings.sel_rgb == rgb {
-                                    ui.painter().rect_stroke(r, crate::theme::RADIUS_SM, egui::Stroke::new(2.0_f32, ui.visuals().strong_text_color()));
+                                    ui.painter().rect_stroke(r, crate::theme::RADIUS_SM, egui::Stroke::new(2.0_f32, ui.visuals().strong_text_color()), egui::StrokeKind::Middle);
                                 }
                                 if resp.on_hover_text(name).clicked() {
                                     self.settings.sel_rgb = rgb;
@@ -255,9 +255,9 @@ impl App {
                             let btn = ui.small_button("⏷");
                             let id = ui.make_persistent_id("mb_font_list");
                             if btn.clicked() {
-                                ui.memory_mut(|m| m.toggle_popup(id));
+                                egui::Popup::toggle_id(ui.ctx(), id);
                             }
-                            egui::popup_below_widget(ui, id, &btn, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+                            egui::Popup::from_response(&btn).id(id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(btn.rect.width()).show(|ui| {
                                 ui.set_min_width(230.0);
                                 egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
                                     for name in ["Inter", "Lato", "Default"] {
@@ -453,7 +453,7 @@ impl App {
                             let cyan = Color32::from_rgb(120, 230, 255);
                             ui.painter().circle_stroke(pr.center(), rad, egui::Stroke::new(1.0_f32, cyan.gamma_multiply(0.5)));
                             let z = (rad / 12.0).clamp(0.8, 3.0);
-                            ui.painter().rect_stroke(egui::Rect::from_center_size(pr.center(), egui::Vec2::splat(11.0 * z)), 0.0, egui::Stroke::new(2.0 * z.sqrt(), cyan));
+                            ui.painter().rect_stroke(egui::Rect::from_center_size(pr.center(), egui::Vec2::splat(11.0 * z)), 0.0, egui::Stroke::new(2.0 * z.sqrt(), cyan), egui::StrokeKind::Middle);
                         });
                         ui.horizontal(|ui| {
                             ui.label("Snap to");

@@ -165,7 +165,7 @@ impl App {
             pill = pill.translate(EV::new(-over, 0.0));
         }
         p.rect_filled(pill, ph * 0.5, pal.overlay_btn);
-        p.rect_stroke(pill, ph * 0.5, Stroke::new(1.0_f32, Color32::from_white_alpha(28)));
+        p.rect_stroke(pill, ph * 0.5, Stroke::new(1.0_f32, Color32::from_white_alpha(28)), egui::StrokeKind::Middle);
         let left = Rect::from_min_size(pill.min, EV::new(aw, ph));
         let right = Rect::from_min_size(Pos2::new(pill.max.x - aw, pill.min.y), EV::new(aw, ph));
         let mid = Rect::from_min_max(Pos2::new(left.max.x, pill.min.y), Pos2::new(right.min.x, pill.max.y));
@@ -212,16 +212,16 @@ impl App {
         resp.context_menu(|ui| {
             if ui.button("🏠 Go Home").clicked() {
                 self.go_home();
-                ui.close_menu();
+                ui.close();
             }
             if ui.button("📌 Set Current View as Home").clicked() {
                 self.home = Some(self.cam);
                 self.toast("Current view set as Home (saved with the project).");
-                ui.close_menu();
+                ui.close();
             }
             if ui.add_enabled(self.home.is_some(), egui::Button::new("Reset Home")).clicked() {
                 self.home = None;
-                ui.close_menu();
+                ui.close();
             }
             ui.separator();
             let mut o = self.cam.ortho;
@@ -232,7 +232,7 @@ impl App {
             if ui.button("⛶ Fit to View").clicked() {
                 let bb = self.scene_aabb();
                 self.cam.fit(&bb);
-                ui.close_menu();
+                ui.close();
             }
         });
     }

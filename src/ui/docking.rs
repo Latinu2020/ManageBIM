@@ -8,18 +8,18 @@ impl App {
         for d in [Dock::Left, Dock::Right, Dock::Bottom, Dock::Float] {
             if Some(d) != cur && ui.button(d.label()).clicked() {
                 self.settings.layout.move_to(p, d);
-                ui.close_menu();
+                ui.close();
             }
         }
         if p == Panel::Clash && ui.button("⛶ Focus mode").clicked() {
             self.settings.layout.open(p);
             self.clash.focus_mode = true;
-            ui.close_menu();
+            ui.close();
         }
         ui.separator();
         if ui.button("✖ Close").clicked() {
             self.settings.layout.close(p);
-            ui.close_menu();
+            ui.close();
         }
     }
 
@@ -146,7 +146,7 @@ impl App {
             self.flyout = None;
             return;
         };
-        let screen = ctx.screen_rect();
+        let screen = ctx.content_rect();
         let (pos, size) = match d {
             Dock::Left => (strip.right_top(), EV::new(320.0, strip.height())),
             Dock::Right => (Pos2::new(strip.left() - 340.0, strip.top()), EV::new(340.0, strip.height())),
@@ -156,7 +156,7 @@ impl App {
             }
         };
         let fr = egui::Area::new(egui::Id::new("flyout")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
-            egui::Frame::window(&ctx.style()).rounding(6.0).inner_margin(8.0).show(ui, |ui| {
+            egui::Frame::window(&ctx.global_style()).corner_radius(6.0).inner_margin(8.0).show(ui, |ui| {
                 ui.set_min_size(size - EV::splat(16.0));
                 ui.set_max_size(size - EV::splat(16.0));
                 ui.horizontal(|ui| {
@@ -179,7 +179,7 @@ impl App {
         let area = fr.response.rect;
         // stays open while the mouse is on the panel / on the strip, while typing or dragging something
         let hover = ctx.pointer_hover_pos().is_some_and(|h| area.expand(6.0).contains(h) || strip.contains(h));
-        let busy = ctx.wants_keyboard_input() || ctx.is_using_pointer() || ctx.memory(|m| m.any_popup_open());
+        let busy = ctx.egui_wants_keyboard_input() || ctx.egui_is_using_pointer() || egui::Popup::is_any_open(ctx);
         if hover || busy {
             self.flyout_seen = Instant::now();
         }
@@ -212,7 +212,7 @@ impl App {
                         }
                         if ui.button("⧉ Float").on_hover_text("Open this panel in a large resizable floating window").clicked() {
                             self.settings.layout.move_to(a, Dock::Float);
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.add(egui::Button::new(RichText::new(egui_phosphor::regular::CARET_DOWN).font(crate::theme::icon_font(15.0))).frame(false)).on_hover_text("Lower the panel (click its tab in the status bar to raise it again)").clicked() {
                             self.settings.layout.bottom_open = false;
@@ -247,7 +247,7 @@ impl App {
             }
             // tabs as a segmented control (a card with "pills"): no outline, active = a lighter surface
             let seg_on = ui.visuals().widgets.hovered.weak_bg_fill;
-            egui::Frame::none().fill(card_fill(ui.visuals())).rounding(8.0).inner_margin(3.0).show(ui, |ui| {
+            egui::Frame::new().fill(card_fill(ui.visuals())).corner_radius(8.0).inner_margin(3.0).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
                     for p in &tabs {
@@ -256,7 +256,7 @@ impl App {
                         let t = p.short().to_string();
                         let txt = if on { RichText::new(t).size(13.0).strong() } else { RichText::new(t).size(13.0).color(ui.visuals().weak_text_color()) };
                         ui.spacing_mut().button_padding = egui::vec2(7.0, 2.0);
-                        let b = egui::Button::new(txt).fill(if on { seg_on } else { Color32::TRANSPARENT }).stroke(Stroke::NONE).rounding(6.0);
+                        let b = egui::Button::new(txt).fill(if on { seg_on } else { Color32::TRANSPARENT }).stroke(Stroke::NONE).corner_radius(6.0);
                         let r = ui.add(b).on_hover_text(format!("{}\nRight-click: dock left / right / bottom, float or close", p.title()));
                         if r.clicked() {
                             self.settings.layout.active[d.idx()] = Some(*p);
@@ -272,7 +272,7 @@ impl App {
                     for p in crate::layout::ALL_PANELS {
                         if !tabs.contains(&p) && ui.button(p.title()).clicked() {
                             self.settings.layout.move_to(p, Dock::Right);
-                            ui.close_menu();
+                            ui.close();
                         }
                     }
                 }).response.on_hover_text("Add any panel here (Blender-style properties tabs)");
@@ -320,7 +320,7 @@ impl App {
             .show(ctx, |ui| {
                 let b = egui::Button::new(RichText::new("⛶ Exit model focus · Esc").size(12.0))
                     .fill(accent().gamma_multiply(0.35))
-                    .rounding(8.0);
+                    .corner_radius(8.0);
                 if ui.add(b).clicked() {
                     self.toggle_immersive();
                 }
@@ -331,7 +331,7 @@ impl App {
         for p in self.settings.layout.in_area(Dock::Float) {
             let mut open = true;
             let max = self.float_max.contains(&p);
-            let screen = ctx.screen_rect();
+            let screen = ctx.content_rect();
             let size = if max {
                 [(screen.width() - 40.0).max(640.0), (screen.height() - 90.0).max(480.0)]
             } else if p == Panel::Clash {
@@ -341,7 +341,7 @@ impl App {
                 [560.0f32.min(screen.width() * 0.5), 400.0f32.min(screen.height() * 0.5)]
             };
             // the id includes the state: on toggle egui recreates the window with the new size
-            egui::Window::new(crate::theme::title_job(p.title(), 14.0, ctx.style().visuals.text_color()))
+            egui::Window::new(crate::theme::title_job(p.title(), 14.0, ctx.global_style().visuals.text_color()))
                 .id(egui::Id::new(("float_panel", p, max)))
                 .open(&mut open)
                 .default_size(size)

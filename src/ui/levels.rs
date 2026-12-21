@@ -538,8 +538,12 @@ impl App {
             d.insert_temp(vid, (zoom, pan));
             d.insert_temp(panning_id, panning);
             match &dragging {
-                Some(n) => d.insert_temp(drag_id, n.clone()),
-                None => d.remove::<String>(drag_id),
+                Some(n) => {
+                    d.insert_temp(drag_id, n.clone());
+                }
+                None => {
+                    d.remove::<String>(drag_id);
+                }
             }
         });
         if dragging.is_some() || (!panning && hot_name.is_some()) {

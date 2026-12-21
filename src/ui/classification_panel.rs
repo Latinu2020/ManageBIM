@@ -16,7 +16,7 @@ impl App {
             return;
         }
         let mut open = true;
-        egui::Window::new(crate::theme::icon_job("🏷", "Classification · bSDD", 14.0, ctx.style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job("🏷", "Classification · bSDD", 14.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::new("class_win"))
             .open(&mut open)
             .default_size([760.0, 560.0])
@@ -119,7 +119,7 @@ impl App {
     pub(super) fn classification_ui(&mut self, ui: &mut egui::Ui) {
         let sel_count = self.selected.len();
         // ---- header: the selection and its classifications
-        egui::Frame::none().fill(ui.visuals().faint_bg_color).rounding(crate::theme::RADIUS_SM).inner_margin(egui::Margin::symmetric(8.0, 6.0)).show(ui, |ui| {
+        egui::Frame::new().fill(ui.visuals().faint_bg_color).corner_radius(crate::theme::RADIUS_SM).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 let (txt, col) = if sel_count > 0 { (format!("{sel_count} element(s) selected"), accent()) } else { ("Select elements in the 3D view or the tree to assign a code".to_string(), ui.visuals().weak_text_color()) };

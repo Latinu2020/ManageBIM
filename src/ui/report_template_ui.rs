@@ -107,7 +107,7 @@ impl App {
             P::SLIDERS_HORIZONTAL,
             crate::i18n::tr("Report template"),
             15.0,
-            ctx.style().visuals.strong_text_color(),
+            ctx.global_style().visuals.strong_text_color(),
         ))
         .id(window_id())
         .open(&mut open)
@@ -304,10 +304,10 @@ impl App {
                     ui.style_mut().interaction.selectable_labels = false;
                     let items = t.sections.clone();
                     for (i, it) in items.into_iter().enumerate() {
-                        let row = egui::Frame::none()
+                        let row = egui::Frame::new()
                             .fill(card_fill(ui.visuals()))
-                            .rounding(crate::theme::RADIUS_MD)
-                            .inner_margin(egui::Margin::symmetric(6.0, 4.0))
+                            .corner_radius(crate::theme::RADIUS_MD)
+                            .inner_margin(egui::Margin::symmetric(6, 4))
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     // the handle is the drag source; the whole row is the drop target

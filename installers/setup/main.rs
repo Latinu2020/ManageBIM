@@ -279,10 +279,10 @@ fn needs_admin(p: &Path) -> bool {
 
 /// Buton principal (albastru plin, text alb) / secundar (contur).
 fn primary(t: &str) -> egui::Button<'static> {
-    egui::Button::new(RichText::new(t.to_string()).size(14.0).color(Color32::WHITE)).fill(ACCENT).rounding(2.0).min_size(egui::vec2(112.0, 32.0))
+    egui::Button::new(RichText::new(t.to_string()).size(14.0).color(Color32::WHITE)).fill(ACCENT).corner_radius(2.0).min_size(egui::vec2(112.0, 32.0))
 }
 fn secondary(t: &str) -> egui::Button<'static> {
-    egui::Button::new(RichText::new(t.to_string()).size(14.0).color(TEXT)).fill(Color32::TRANSPARENT).stroke(egui::Stroke::new(1.0_f32, LINE)).rounding(2.0).min_size(egui::vec2(96.0, 32.0))
+    egui::Button::new(RichText::new(t.to_string()).size(14.0).color(TEXT)).fill(Color32::TRANSPARENT).stroke(egui::Stroke::new(1.0_f32, LINE)).corner_radius(2.0).min_size(egui::vec2(96.0, 32.0))
 }
 
 fn mono(s: f32) -> egui::FontId {
@@ -299,7 +299,7 @@ fn fonts(ctx: &egui::Context) {
     let mut f = egui::FontDefinitions::default();
     for (file, family) in [("bahnschrift.ttf", egui::FontFamily::Proportional), ("consola.ttf", egui::FontFamily::Monospace)] {
         if let Ok(data) = std::fs::read(dir.join(file)) {
-            f.font_data.insert(file.into(), egui::FontData::from_owned(data));
+            f.font_data.insert(file.into(), std::sync::Arc::new(egui::FontData::from_owned(data)));
             f.families.entry(family).or_default().insert(0, file.into());
         }
     }
@@ -346,7 +346,7 @@ fn section(ui: &mut egui::Ui, t: &str) {
 fn drawing(ui: &mut egui::Ui, height: f32) {
     let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), egui::Sense::hover());
     let p = ui.painter().with_clip_rect(r);
-    p.rect(r, 2.0, SHEET, egui::Stroke::new(1.0_f32, LINE));
+    p.rect(r, 2.0, SHEET, egui::Stroke::new(1.0_f32, LINE), egui::StrokeKind::Middle);
     let mut x = r.left() + 16.0;
     while x < r.right() {
         p.vline(x, r.y_range(), egui::Stroke::new(1.0_f32, GRID));
@@ -525,7 +525,7 @@ impl Wizard {
             let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 20.0 * cells.len() as f32), egui::Sense::hover());
             let p = ui.painter();
             let s = egui::Stroke::new(1.0_f32, LINE);
-            p.rect_stroke(r, 0.0, s);
+            p.rect_stroke(r, 0.0, s, egui::StrokeKind::Middle);
             p.vline(r.left() + 66.0, r.y_range(), s);
             for (i, (k, v)) in cells.iter().enumerate() {
                 let y = r.top() + 20.0 * i as f32;
@@ -583,7 +583,7 @@ impl Wizard {
                 section(ui, "DESTINATION");
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.dir).desired_width(ui.available_width() - 196.0).font(mono(12.0)).margin(egui::Margin::symmetric(8.0, 8.0)));
+                    ui.add(egui::TextEdit::singleline(&mut self.dir).desired_width(ui.available_width() - 196.0).font(mono(12.0)).margin(egui::Margin::symmetric(8, 8)));
                     if ui.add(secondary("Browse…")).clicked() {
                         let start = PathBuf::from(self.dir.trim());
                         let mut d = rfd::FileDialog::new().set_title("Choose the ManageBIM installation folder");
@@ -660,7 +660,7 @@ impl Wizard {
                 // ~14 linii de progres la o instalare completa
                 let frac = ((j.lines.len() as f32) / 14.0).min(0.97);
                 ui.horizontal(|ui| {
-                    ui.add(egui::ProgressBar::new(frac).desired_width(ui.available_width() - 48.0).desired_height(6.0).fill(ACCENT).rounding(0.0));
+                    ui.add(egui::ProgressBar::new(frac).desired_width(ui.available_width() - 48.0).desired_height(6.0).fill(ACCENT).corner_radius(0.0));
                     ui.label(RichText::new(format!("{:>3.0}%", frac * 100.0)).font(mono(12.0)).color(TEXT));
                 });
                 ui.add_space(4.0);
@@ -723,7 +723,9 @@ impl Wizard {
 }
 
 impl eframe::App for Wizard {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let ctx = &ctx;
         // verificare automata (MB_SETUP_AUTO=welcome|components|install): sare la pagina ceruta, fara clicuri
         if let Ok(a) = std::env::var("MB_SETUP_AUTO") {
             if self.page == Page::Welcome && (a == "components" || a == "install") {
@@ -733,9 +735,9 @@ impl eframe::App for Wizard {
                 self.page = Page::Installing;
             }
         }
-        egui::TopBottomPanel::bottom("buttons")
-            .frame(egui::Frame::none().fill(PANEL).inner_margin(egui::Margin::symmetric(18.0, 12.0)))
-            .show(ctx, |ui| {
+        egui::Panel::bottom("buttons")
+            .frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(18, 12)))
+            .show(ui, |ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
                     match self.page {
@@ -783,8 +785,8 @@ impl eframe::App for Wizard {
                     }
                 });
             });
-        egui::SidePanel::left("steps").exact_width(196.0).resizable(false).frame(egui::Frame::none().fill(PANEL).inner_margin(egui::Margin::symmetric(12.0, 8.0))).show(ctx, |ui| self.steps(ui));
-        egui::CentralPanel::default().frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::symmetric(24.0, 6.0))).show(ctx, |ui| {
+        egui::Panel::left("steps").exact_size(196.0).resizable(false).frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(12, 8))).show(ui, |ui| self.steps(ui));
+        egui::CentralPanel::default_margins().frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin::symmetric(24, 6))).show(ui, |ui| {
             let c = ui.ctx().clone();
             egui::ScrollArea::vertical().show(ui, |ui| self.page_ui(ui, &c));
         });
@@ -847,7 +849,7 @@ fn main() {
             v.override_text_color = Some(TEXT);
             v.selection.bg_fill = ACCENT.gamma_multiply(0.5);
             for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
-                w.rounding = egui::Rounding::same(2.0);
+                w.corner_radius = egui::CornerRadius::same(2);
             }
             v.widgets.inactive.weak_bg_fill = Color32::from_rgb(52, 58, 68);
             v.widgets.inactive.bg_fill = Color32::from_rgb(52, 58, 68);

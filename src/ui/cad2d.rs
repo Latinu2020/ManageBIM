@@ -64,7 +64,7 @@ impl App {
                 egui::pos2(ui.cursor().min.x, top),
                 egui::vec2(layers_w, row_h),
             );
-            ui.allocate_new_ui(egui::UiBuilder::new().max_rect(layers_rect), |ui| {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(layers_rect), |ui| {
                 ui.strong(format!("Layers ({})", d.layers.len()));
                 ui.horizontal(|ui| {
                     ui.add(egui::TextEdit::singleline(&mut self.cad2d.filter).hint_text("Filter…").desired_width(80.0));

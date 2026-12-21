@@ -181,7 +181,7 @@ unsafe fn data_texture(gl: &glow::Context, data: &[f32]) -> Result<glow::Texture
     gl.bind_texture(glow::TEXTURE_2D, Some(t));
     gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::NEAREST as i32);
     gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::NEAREST as i32);
-    gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA32F as i32, TW as i32, rows as i32, 0, glow::RGBA, glow::FLOAT, Some(as_bytes(&buf)));
+    gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA32F as i32, TW as i32, rows as i32, 0, glow::RGBA, glow::FLOAT, glow::PixelUnpackData::Slice(Some(as_bytes(&buf))));
     gl.bind_texture(glow::TEXTURE_2D, None);
     Ok(t)
 }
@@ -237,7 +237,7 @@ impl GpuPt {
                 gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
                 gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::REPEAT as i32);
                 gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE as i32);
-                gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGB32F as i32, h.width as i32, h.height as i32, 0, glow::RGB, glow::FLOAT, Some(as_bytes(&h.pixels)));
+                gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGB32F as i32, h.width as i32, h.height as i32, 0, glow::RGB, glow::FLOAT, glow::PixelUnpackData::Slice(Some(as_bytes(&h.pixels))));
                 gl.bind_texture(glow::TEXTURE_2D, None);
                 self.hdri_tex = Some(t);
             }
@@ -276,7 +276,7 @@ impl GpuPt {
             gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
             gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE as i32);
             gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE as i32);
-            gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA32F as i32, w, h, 0, glow::RGBA, glow::FLOAT, None);
+            gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA32F as i32, w, h, 0, glow::RGBA, glow::FLOAT, glow::PixelUnpackData::Slice(None));
             gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0 + i, glow::TEXTURE_2D, Some(t), 0);
             ts.push(t);
         }
@@ -520,7 +520,7 @@ impl GpuPt {
         gl.pixel_store_i32(glow::PACK_ALIGNMENT, 4);
         let mut px = vec![0f32; (w * h * 4) as usize];
         gl.read_buffer(glow::COLOR_ATTACHMENT0);
-        gl.read_pixels(0, 0, w, h, glow::RGBA, glow::FLOAT, glow::PixelPackData::Slice(as_bytes_mut(&mut px)));
+        gl.read_pixels(0, 0, w, h, glow::RGBA, glow::FLOAT, glow::PixelPackData::Slice(Some(as_bytes_mut(&mut px))));
         gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
         let (w, h) = (w as usize, h as usize);
         let mut col = vec![0f32; w * h * 3];
@@ -546,7 +546,7 @@ impl GpuPt {
         for i in 0..3u32 {
             let mut px = vec![0f32; (w * h * 4) as usize];
             gl.read_buffer(glow::COLOR_ATTACHMENT0 + i);
-            gl.read_pixels(0, 0, w, h, glow::RGBA, glow::FLOAT, glow::PixelPackData::Slice(as_bytes_mut(&mut px)));
+            gl.read_pixels(0, 0, w, h, glow::RGBA, glow::FLOAT, glow::PixelPackData::Slice(Some(as_bytes_mut(&mut px))));
             planes.push(px);
         }
         gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
@@ -650,7 +650,7 @@ impl GpuPt {
                     gl.bind_texture(glow::TEXTURE_2D, Some(t));
                     gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::LINEAR as i32);
                     gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
-                    gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA32F as i32, w, h, 0, glow::RGBA, glow::FLOAT, Some(as_bytes(&rgba)));
+                    gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA32F as i32, w, h, 0, glow::RGBA, glow::FLOAT, glow::PixelUnpackData::Slice(Some(as_bytes(&rgba))));
                     gl.bind_texture(glow::TEXTURE_2D, None);
                     self.den_tex = Some((t, key));
                 }

@@ -126,7 +126,7 @@ impl App {
                             for (a, l) in [(0u8, "▶ Run"), (1, "Reset (remove results)"), (2, "Compact (remove resolved)"), (3, "Duplicate"), (4, "🗑 Delete")] {
                                 if ui.button(l).clicked() {
                                     ctx_action = Some((i, a));
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                             }
                             ui.separator();
@@ -226,7 +226,7 @@ impl App {
                         self.cur_test = self.clash.tests.len() - 1;
                         self.cur_result = None;
                         self.sel_results.clear();
-                        ui.close_menu();
+                        ui.close();
                     }
                 }
                 ui.separator();
@@ -235,7 +235,7 @@ impl App {
                     self.cur_test = self.clash.tests.len() - 1;
                     self.cur_result = None;
                     self.sel_results.clear();
-                    ui.close_menu();
+                    ui.close();
                 }
             })
             .response
@@ -251,18 +251,18 @@ impl App {
             let del = ui.add_enabled(idle, egui::Button::new("Delete All")).on_hover_text("Delete every clash test");
             let pid = ui.make_persistent_id("del_all_confirm");
             if del.clicked() {
-                ui.memory_mut(|m| m.toggle_popup(pid));
+                egui::Popup::toggle_id(ui.ctx(), pid);
             }
-            egui::popup_below_widget(ui, pid, &del, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+            egui::Popup::from_response(&del).id(pid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(del.rect.width()).show(|ui| {
                 ui.set_min_width(200.0);
                 ui.label(format!("Delete all {} clash tests?", self.clash.tests.len()));
                 ui.horizontal(|ui| {
                     if ui.button(RichText::new("Delete All").color(Color32::from_rgb(230, 80, 70))).clicked() {
                         self.clash_delete_all();
-                        ui.memory_mut(|m| m.close_popup());
+                        egui::Popup::close_all(ui.ctx());
                     }
                     if ui.button("Cancel").clicked() {
-                        ui.memory_mut(|m| m.close_popup());
+                        egui::Popup::close_all(ui.ctx());
                     }
                 });
             });
@@ -278,21 +278,21 @@ impl App {
                 ui.menu_button("Import / Export ⏷", |ui| {
                     if ui.button("📥 Import Clash Tests…").on_hover_text("Navisworks XML (Clash Detective > Import / Export > Export Clash Tests), CSV or Excel").clicked() {
                         self.request_path(Purpose::ImportClashTests);
-                        ui.close_menu();
+                        ui.close();
                     }
                     ui.separator();
                     if ui.button("📤 Export Clash Tests (Navisworks XML)…").on_hover_text("In Navisworks: Clash Detective > Import / Export > Import Clash Tests. The selection sets used are exported too.").clicked() {
                         self.request_path(Purpose::ExportNavisClash);
-                        ui.close_menu();
+                        ui.close();
                     }
                     if ui.button("📤 Export Clash Tests (CSV)…").on_hover_text("One row per test - edit in Excel and import back").clicked() {
                         self.request_path(Purpose::ExportClashTestsCsv);
-                        ui.close_menu();
+                        ui.close();
                     }
                     ui.separator();
                     if ui.button("Clash Matrix…").clicked() {
                         self.show_clash_matrix = true;
-                        ui.close_menu();
+                        ui.close();
                     }
                 });
                 if ui.selectable_label(self.show_clash_matrix, "Matrix").on_hover_text("Clash matrix: Selection A × Selection B, the results of each test").clicked() {
@@ -371,7 +371,7 @@ impl App {
                             let mut row_tot = 0;
                             for c in 0..m.cols.len() {
                                 let Some(ix) = m.cells.get(&(r, c)) else {
-                                    egui::Frame::none().fill(Color32::from_white_alpha(6)).rounding(4.0).inner_margin(egui::Margin::symmetric(8.0, 4.0)).show(ui, |ui| {
+                                    egui::Frame::new().fill(Color32::from_white_alpha(6)).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
                                         ui.set_min_width(90.0);
                                         ui.label(RichText::new("—").weak());
                                     });
@@ -396,10 +396,10 @@ impl App {
                                 } else {
                                     Color32::from_rgba_unmultiplied(230, (170.0 - 120.0 * t) as u8, 60, (90.0 + 110.0 * t) as u8)
                                 };
-                                let resp = egui::Frame::none()
+                                let resp = egui::Frame::new()
                                     .fill(fill)
-                                    .rounding(4.0)
-                                    .inner_margin(egui::Margin::symmetric(8.0, 4.0))
+                                    .corner_radius(4.0)
+                                    .inner_margin(egui::Margin::symmetric(8, 4))
                                     .show(ui, |ui| {
                                         ui.set_min_width(90.0);
                                         ui.vertical(|ui| {
@@ -735,11 +735,11 @@ impl App {
         // resizable both ways). The content takes the space the window has - nothing is sized
         // from a saved size, so the window can be dragged smaller or larger without fighting
         // its own contents.
-        let screen = ctx.screen_rect();
+        let screen = ctx.content_rect();
         let size = egui::vec2(980.0f32.min(screen.width() * 0.66), 640.0f32.min(screen.height() * 0.66));
         // the export dialog is opened after the window closes (like the 2D Drawing Preview)
         let mut export: Option<Purpose> = None;
-        egui::Window::new(crate::theme::icon_job(egui_phosphor::regular::MAP_TRIFOLD, "Clash Map — top view", 13.0, ctx.style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job(egui_phosphor::regular::MAP_TRIFOLD, "Clash Map — top view", 13.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::new("clash_map_window"))
             .open(&mut open)
             .default_size(size)
@@ -785,7 +785,7 @@ impl App {
         let cached = self.clash.move_hint_cache.clone();
 
         // N = jump to the next clash that still needs attention (not typing in a field)
-        if !ui.ctx().wants_keyboard_input() && ui.input(|i| i.key_pressed(egui::Key::N)) {
+        if !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_pressed(egui::Key::N)) {
             self.clash_map_next(ti);
         }
         // levels present in this test, for the map filter
@@ -876,9 +876,9 @@ Move it with the top blue arrow of the cube in 3D.");
                 let paper = Color32::from_rgb(246, 243, 232);
                 let ink = Color32::from_rgb(20, 22, 26);
                 pnt.rect_filled(rect, crate::theme::RADIUS_MD, paper);
-                pnt.rect_stroke(rect, crate::theme::RADIUS_MD, Stroke::new(1.0_f32, Color32::from_rgb(120, 124, 132)));
+                pnt.rect_stroke(rect, crate::theme::RADIUS_MD, Stroke::new(1.0_f32, Color32::from_rgb(120, 124, 132)), egui::StrokeKind::Middle);
                 let frame = rect.shrink(10.0);
-                pnt.rect_stroke(frame, 0.0, Stroke::new(1.2_f32, ink));
+                pnt.rect_stroke(frame, 0.0, Stroke::new(1.2_f32, ink), egui::StrokeKind::Middle);
                 // double-click = fit, like the 2D preview window
                 if resp.double_clicked() {
                     self.clash_map_view = (1.0, 0.0, 0.0);
@@ -956,7 +956,7 @@ Move it with the top blue arrow of the cube in 3D.");
                 // zoom (wheel) + pan (drag), clamped so the sheet never leaves the view
                 let zoom = self.clash_map_view.0.clamp(0.5, 8.0);
                 if resp.hovered() {
-                    let sc = ui.input(|i| i.raw_scroll_delta.y);
+                    let sc = ui.input(|i| i.smooth_scroll_delta.y);
                     if sc != 0.0 {
                         let nz = (zoom * if sc > 0.0 { 1.12 } else { 1.0 / 1.12 }).clamp(0.5, 8.0);
                         self.clash_map_view.0 = nz;
@@ -1116,7 +1116,7 @@ Move it with the top blue arrow of the cube in 3D.");
                         Pos2::new(rect.max.x - 10.0, rect.max.y - 10.0),
                     );
                     pnt.rect_filled(card, crate::theme::RADIUS_SM, Color32::from_rgba_unmultiplied(252, 250, 242, 235));
-                    pnt.rect_stroke(card, crate::theme::RADIUS_SM, Stroke::new(1.0_f32, Color32::from_rgb(150, 150, 140)));
+                    pnt.rect_stroke(card, crate::theme::RADIUS_SM, Stroke::new(1.0_f32, Color32::from_rgb(150, 150, 140)), egui::StrokeKind::Middle);
                     pnt.text(card.min + EV::new(8.0, 3.0), Align2::LEFT_TOP,
                         format!("CLASHES  {shown}"), FontId::proportional(10.5), ink);
                     let mut y = card.min.y + 18.0;
@@ -1146,7 +1146,7 @@ Move it with the top blue arrow of the cube in 3D.");
                         let nn = EV::new(-u.y, u.x) * 6.0;
                         pnt.line_segment([to, to - u * 12.0 + nn], Stroke::new(3.0_f32, Color32::from_rgb(255, 214, 0)));
                         pnt.line_segment([to, to - u * 12.0 - nn], Stroke::new(3.0_f32, Color32::from_rgb(255, 214, 0)));
-                        pnt.rect_stroke(egui::Rect::from_center_size(to, EV::splat(10.0)), 0.0, Stroke::new(2.0_f32, Color32::from_rgb(255, 214, 0)));
+                        pnt.rect_stroke(egui::Rect::from_center_size(to, EV::splat(10.0)), 0.0, Stroke::new(2.0_f32, Color32::from_rgb(255, 214, 0)), egui::StrokeKind::Middle);
                         let lbl = format!("move {:.2}m {}", hint.distance, hint.dir_label);
                         pnt.text(to + EV::new(0.0, -16.0), Align2::CENTER_BOTTOM,
                             lbl, FontId::proportional(12.0), Color32::from_rgb(255, 214, 0));
@@ -1164,7 +1164,7 @@ Move it with the top blue arrow of the cube in 3D.");
                         let b = tsl(cx + w * 0.5, cy + h * 0.5);
                         let r = egui::Rect::from_min_max(a, b);
                         pnt.rect_filled(r, 2.0, Color32::from_rgba_unmultiplied(90, 220, 255, 45));
-                        pnt.rect_stroke(r, 2.0, Stroke::new(2.0_f32, cyan));
+                        pnt.rect_stroke(r, 2.0, Stroke::new(2.0_f32, cyan), egui::StrokeKind::Middle);
                         pnt.text(r.center(), Align2::CENTER_CENTER, "penetration", FontId::proportional(10.0), cyan);
                     }
                 }
@@ -1197,7 +1197,7 @@ Move it with the top blue arrow of the cube in 3D.");
                     let half = px * 0.5;
                     let bar_h = 5.0;
                     pnt.rect_filled(egui::Rect::from_min_size(base - EV::new(0.0, bar_h), EV::new(half, bar_h)), 0.0, ink);
-                    pnt.rect_stroke(egui::Rect::from_min_size(base - EV::new(0.0, bar_h), EV::new(px, bar_h)), 0.0, Stroke::new(1.0_f32, ink));
+                    pnt.rect_stroke(egui::Rect::from_min_size(base - EV::new(0.0, bar_h), EV::new(px, bar_h)), 0.0, Stroke::new(1.0_f32, ink), egui::StrokeKind::Middle);
                     let fmt = |m: f32| if m < 1.0 { format!("{:.0} mm", m * 1000.0) } else { format!("{m:.0} m") };
                     pnt.text(base - EV::new(0.0, bar_h + 2.0), Align2::LEFT_BOTTOM, "0", FontId::proportional(9.5), ink);
                     pnt.text(base + EV::new(px, -bar_h - 2.0), Align2::CENTER_BOTTOM, fmt(len), FontId::proportional(9.5), ink);
@@ -1256,7 +1256,7 @@ Move it with the top blue arrow of the cube in 3D.");
                 // max_width: no text inside can widen the panel (and with it the window, which then could not shrink)
                 egui::ScrollArea::vertical().auto_shrink([false, false]).max_width(detail_w).show(ui, |ui| {
                 ui.set_max_width(detail_w - 4.0);
-                egui::Frame::none().fill(Color32::from_rgb(22, 26, 34)).rounding(crate::theme::RADIUS_MD).inner_margin(egui::Margin::same(8.0)).show(ui, |ui| {
+                egui::Frame::new().fill(Color32::from_rgb(22, 26, 34)).corner_radius(crate::theme::RADIUS_MD).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
                     ui.label(RichText::new("Selected clash").size(16.0).strong());
                     ui.separator();
                     if let Some(i) = sel {
@@ -1415,7 +1415,7 @@ Move it with the top blue arrow of the cube in 3D.");
                         let (pr, _) = ui.allocate_exact_size(EV::new(w, h), Sense::hover());
                         let p = ui.painter();
                         p.rect_filled(pr, crate::theme::RADIUS_MD, Color32::from_rgb(10, 12, 16));
-                        p.rect_stroke(pr, crate::theme::RADIUS_MD, Stroke::new(1.0_f32, crate::theme::border()));
+                        p.rect_stroke(pr, crate::theme::RADIUS_MD, Stroke::new(1.0_f32, crate::theme::border()), egui::StrokeKind::Middle);
                         if let Some(r) = self.clash.tests.get(ti).and_then(|t| t.results.get(i)) {
                             let aa = self.elem(r.a).map(|(_, e)| e.aabb);
                             let bb = self.elem(r.b).map(|(_, e)| e.aabb);
@@ -1532,7 +1532,7 @@ Move it with the top blue arrow of the cube in 3D.");
                 for (rows, label, n) in [(ClashRows::Open, "Open clashes", open), (ClashRows::Selected, "Selected rows", sel), (ClashRows::All, "All clashes", all)] {
                     if ui.add_enabled(n > 0, egui::Button::new(format!("{label} ({n})"))).clicked() {
                         self.request_path(Purpose::ExportClashExcel(rows));
-                        ui.close_menu();
+                        ui.close();
                     }
                 }
             })
@@ -1701,11 +1701,11 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                 let sel: Vec<usize> = self.sel_results.iter().copied().collect();
                 if ui.add_enabled(!sel.is_empty(), egui::Button::new("📁 New Group")).on_hover_text("Group the selected clashes (Ctrl / Shift + click to select several)").clicked() {
                     self.new_group(ti, &sel);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.add_enabled(!sel.is_empty(), egui::Button::new("Ungroup")).clicked() {
                     self.ungroup(ti, &sel);
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 ui.label(RichText::new("Auto-group").small().weak());
@@ -1714,29 +1714,29 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                         ui.horizontal(|ui| {
                             if ui.button(g.label()).clicked() {
                                 self.auto_group(ti, g, self.group_cell);
-                                ui.close_menu();
+                                ui.close();
                             }
                             ui.add(egui::DragValue::new(&mut self.group_cell).range(0.5..=100.0).speed(0.5).suffix(" m"));
                         });
                     } else if ui.button(format!("by {}", g.label())).clicked() {
                         self.auto_group(ti, g, self.group_cell);
-                        ui.close_menu();
+                        ui.close();
                     }
                 }
                 ui.separator();
                 if ui.button("Remove all groups").clicked() {
                     let all: Vec<usize> = (0..self.clash.tests[ti].results.len()).collect();
                     self.ungroup(ti, &all);
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 if ui.button("Expand all").clicked() {
                     self.open_groups = self.group_names(ti).into_iter().collect();
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Collapse all").clicked() {
                     self.open_groups.clear();
-                    ui.close_menu();
+                    ui.close();
                 }
             });
             ui.menu_button("👁 View ⏷", |ui| {
@@ -2080,7 +2080,7 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                             row.col(|ui| {
                                 let mut st = r.status;
                                 let badge = c32(r.status.color()).gamma_multiply(if dark_clash { 0.20 } else { 0.18 });
-                                egui::Frame::none().fill(badge).rounding(4.0).inner_margin(egui::Margin::symmetric(4.0, 1.0)).show(ui, |ui| {
+                                egui::Frame::new().fill(badge).corner_radius(4.0).inner_margin(egui::Margin::symmetric(4, 1)).show(ui, |ui| {
                                 let cb = egui::ComboBox::from_id_salt(("st", i)).width(72.0).selected_text(RichText::new(r.status.label()).color(c32(r.status.color())));
                                 let cb = cb.show_ui(ui, |ui| {
                                     for s in ClashStatus::ALL {
@@ -2127,7 +2127,7 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                                     for s in ClashStatus::ALL {
                                         if ui.button(RichText::new(s.label()).color(c32(s.color()))).clicked() {
                                             set_status = Some((i, s));
-                                            ui.close_menu();
+                                            ui.close();
                                         }
                                     }
                                 });
@@ -2135,7 +2135,7 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                                 for (which, label) in [(0u8, "Ignore everything like Item A…"), (1, "Ignore everything like Item B…"), (2, "Ignore everything like both…")] {
                                     if ui.button(label).on_hover_text("Opens Smart set with these items selected: tick what they share (type, system, level…) and save it as an exclusion of this test").clicked() {
                                         like_this = Some((i, which));
-                                        ui.close_menu();
+                                        ui.close();
                                     }
                                 }
                             });
@@ -2364,7 +2364,7 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
 }
 
 /// The site photos of a clash (web viewer notes) as a row of thumbnails; hover one to see it large.
-fn site_photos_strip(ui: &mut egui::Ui, photos: &[String], id: impl std::hash::Hash) {
+fn site_photos_strip(ui: &mut egui::Ui, photos: &[String], id: impl std::hash::Hash + std::fmt::Debug) {
     if photos.is_empty() {
         return;
     }

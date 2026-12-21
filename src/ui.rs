@@ -50,6 +50,7 @@ mod shortcuts;
 mod menus;
 mod dialogs;
 mod selftest;
+use selftest::{ask_screenshot, take_screenshot};
 mod manual;
 mod windows;
 use manual::*;
@@ -124,7 +125,7 @@ pub(crate) fn site_photo_in(ui: &mut egui::Ui, b64: &str, max: egui::Vec2) -> eg
         Some(t) => {
             let size = t.size_vec2();
             let fit = |m: egui::Vec2| size * (m.x / size.x.max(1.0)).min(m.y / size.y.max(1.0)).min(1.0);
-            ui.add(egui::Image::new((t.id(), fit(max))).rounding(4.0)).on_hover_ui(|ui| {
+            ui.add(egui::Image::new((t.id(), fit(max))).corner_radius(4.0)).on_hover_ui(|ui| {
                 ui.add(egui::Image::new((t.id(), fit(egui::vec2(720.0, 720.0)))));
             })
         }
@@ -155,7 +156,7 @@ fn label_bg(p: &egui::Painter, pos: Pos2, text: &str, col: Color32) {
     let g = p.layout_no_wrap(text.to_string(), FontId::proportional(crate::theme::annotation_font_size(13.0)), Color32::WHITE);
     let r = Rect::from_min_size(pos + EV::new(8.0, -8.0 - g.size().y), g.size()).expand(4.0);
     p.rect_filled(r, 4.0, Color32::from_black_alpha(190));
-    p.rect_stroke(r, 4.0, Stroke::new(1.0_f32, col));
+    p.rect_stroke(r, 4.0, Stroke::new(1.0_f32, col), egui::StrokeKind::Middle);
     p.galley(r.min + EV::splat(4.0), g, Color32::WHITE);
 }
 
@@ -196,7 +197,9 @@ impl eframe::App for App {
         std::mem::forget(std::mem::take(&mut self.models));
     }
 
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let ctx = &ctx;
         self.self_screenshot(ctx);
         self.self_bench(ctx);
         // the window X / Alt+F4 / File › Exit asks for confirmation first; the screenshot and bench modes close by themselves
@@ -301,7 +304,7 @@ impl eframe::App for App {
         self.update_sim(dt);
 
         // files dragged into the window
-        let dropped: Vec<String> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.as_ref().map(|p| p.to_string_lossy().to_string())).collect());
+        let dropped: Vec<String> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_string_lossy().to_string()).collect());
         for p in dropped {
             self.open_path(&p, true);
         }
@@ -537,11 +540,11 @@ impl eframe::App for App {
         if self.immersive_mode {
             self.immersive_overlay(ctx);
         } else {
-            self.ribbon(ctx);
+            self.ribbon(ctx, ui);
         }
         // start page: only the ribbon (inactive) and the start screen over the whole window
         if self.start_screen() {
-            egui::CentralPanel::default().frame(egui::Frame::none()).show(ctx, |ui| self.viewport(ui, true));
+            egui::CentralPanel::default_margins().frame(egui::Frame::new()).show(ui, |ui| self.viewport(ui, true));
             self.tools_window(ctx);
             self.windows(ctx);
             self.exit_dialog(ctx);
@@ -551,23 +554,23 @@ impl eframe::App for App {
             }
             return;
         }
-        self.status_bar(ctx);
+        self.status_bar(ctx, ui);
         // bottom panel: at most half the screen (65% only when maximized), the 3D view stays visible
-        let maxh = (ctx.screen_rect().height() * if self.settings.layout.bottom_tall { 0.65 } else { 0.5 }).max(200.0);
-        let side_max = (ctx.screen_rect().width() * 0.38).max(260.0);
+        let maxh = (ctx.content_rect().height() * if self.settings.layout.bottom_tall { 0.65 } else { 0.5 }).max(200.0);
+        let side_max = (ctx.content_rect().width() * 0.38).max(260.0);
         // panel zones: pinned or auto-hide (thin strip with tabs, the panel appears over the model)
         let mut strips: [Option<Rect>; 3] = [None; 3];
         if !self.settings.layout.hide_all {
             let ah = self.settings.layout.autohide;
-            let pf = egui::Frame::side_top_panel(&ctx.style()).inner_margin(egui::Margin::symmetric(6.0, 4.0)).rounding(crate::theme::RADIUS_MD).stroke(egui::Stroke::new(1.0_f32, theme::border()));
+            let pf = egui::Frame::side_top_panel(&ctx.global_style()).inner_margin(egui::Margin::symmetric(6, 4)).corner_radius(crate::theme::RADIUS_MD).stroke(egui::Stroke::new(1.0_f32, theme::border()));
             if !self.settings.layout.in_area(Dock::Bottom).is_empty() {
                 if ah[2] {
-                    strips[2] = Some(egui::TopBottomPanel::bottom("bottom_strip").exact_height(26.0).resizable(false).show(ctx, |ui| self.dock_strip(ui, Dock::Bottom)).response.rect);
+                    strips[2] = Some(egui::Panel::bottom("bottom_strip").exact_size(26.0).resizable(false).show(ui, |ui| self.dock_strip(ui, Dock::Bottom)).response.rect);
                 } else {
                     // rises / lowers with an animation from the tabs in the status bar
                     let open = self.settings.layout.bottom_open;
                     let h0 = if self.settings.layout.bottom_tall { maxh } else { 220.0 };
-                    let r = egui::TopBottomPanel::bottom("bottom").frame(pf).resizable(true).default_height(h0).min_height(60.0).max_height(maxh).show_animated(ctx, open, |ui| self.dock_area(ui, Dock::Bottom));
+                    let r = egui::Panel::bottom("bottom").frame(pf).resizable(true).default_size(h0).min_size(60.0).max_size(maxh).show_collapsible(ui, &mut { open }, |ui| self.dock_area(ui, Dock::Bottom));
                     // resize handle, visible on the top edge (drag up / down)
                     if let Some(r) = r.filter(|_| open) {
                         let top = r.response.rect.center_top();
@@ -578,22 +581,23 @@ impl eframe::App for App {
             }
             if !self.settings.layout.in_area(Dock::Left).is_empty() {
                 if ah[0] {
-                    strips[0] = Some(egui::SidePanel::left("left_strip").exact_width(30.0).resizable(false).show(ctx, |ui| self.dock_strip(ui, Dock::Left)).response.rect);
+                    strips[0] = Some(egui::Panel::left("left_strip").exact_size(30.0).resizable(false).show(ui, |ui| self.dock_strip(ui, Dock::Left)).response.rect);
                 } else {
-                    egui::SidePanel::left("left").frame(pf).resizable(true).default_width(250.0).min_width(180.0).max_width(side_max).show(ctx, |ui| self.dock_area(ui, Dock::Left));
+                    egui::Panel::left("left").frame(pf).resizable(true).default_size(250.0).min_size(180.0).max_size(side_max).show(ui, |ui| self.dock_area(ui, Dock::Left));
                 }
             }
             if !self.settings.layout.in_area(Dock::Right).is_empty() {
                 if ah[1] {
-                    strips[1] = Some(egui::SidePanel::right("right_strip").exact_width(30.0).resizable(false).show(ctx, |ui| self.dock_strip(ui, Dock::Right)).response.rect);
+                    strips[1] = Some(egui::Panel::right("right_strip").exact_size(30.0).resizable(false).show(ui, |ui| self.dock_strip(ui, Dock::Right)).response.rect);
                 } else {
-                    egui::SidePanel::right("right").frame(pf).resizable(true).default_width(270.0).min_width(190.0).max_width(side_max).show(ctx, |ui| self.dock_area(ui, Dock::Right));
+                    egui::Panel::right("right").frame(pf).resizable(true).default_size(270.0).min_size(190.0).max_size(side_max).show(ui, |ui| self.dock_area(ui, Dock::Right));
                 }
             }
         }
+        let full_rect: Rect;
         if self.split_view {
             // Split-view: two halves in the same window, with a draggable separator.
-            egui::CentralPanel::default().frame(egui::Frame::none()).show(ctx, |ui| {
+            full_rect = egui::CentralPanel::default_margins().frame(egui::Frame::new()).show(ui, |ui| {
                 let rect = ui.available_rect_before_wrap();
                 let half = rect.width() * self.split_ratio.clamp(0.05, 0.95);
                 let left = Rect::from_min_max(rect.min, egui::pos2(rect.min.x + half, rect.max.y));
@@ -602,7 +606,7 @@ impl eframe::App for App {
                 let pointer = ctx.input(|i| i.pointer.hover_pos());
                 let active_right = pointer.is_some_and(|p| p.x >= rect.min.x + half);
                 // --- left half (camera A) ---
-                ui.allocate_new_ui(egui::UiBuilder::new().max_rect(left), |ui| self.viewport(ui, !active_right));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(left), |ui| self.viewport(ui, !active_right));
                 // --- the draggable separator (stretch) ---
                 let sep = ui.painter();
                 sep.rect_filled(Rect::from_center_size(egui::pos2(rect.min.x + half, rect.center().y), egui::vec2(3.0, rect.height())), 0.0, accent());
@@ -613,25 +617,27 @@ impl eframe::App for App {
                 // --- right half (camera B), via a temporary swap ---
                 std::mem::swap(&mut self.cam, &mut self.cam_b);
                 std::mem::swap(&mut self.section, &mut self.section_b);
-                ui.allocate_new_ui(egui::UiBuilder::new().max_rect(right), |ui| self.viewport(ui, active_right));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(right), |ui| self.viewport(ui, active_right));
                 std::mem::swap(&mut self.cam, &mut self.cam_b);
                 std::mem::swap(&mut self.section, &mut self.section_b);
                 // highlight the active half with a subtle outline
                 let ar = if active_right { right } else { left };
-                ui.painter().rect_stroke(ar.shrink(1.0), crate::theme::RADIUS_MD, egui::Stroke::new(1.0_f32, accent().gamma_multiply(0.5)));
+                ui.painter().rect_stroke(ar.shrink(1.0), crate::theme::RADIUS_MD, egui::Stroke::new(1.0_f32, accent().gamma_multiply(0.5)), egui::StrokeKind::Middle);
                 // Link syncs the cameras ONLY on activation (in the ribbon), not on every frame —
                 // otherwise camera B could not be moved independently for comparison.
                 // labels + close button on the right half
                 ui.painter().text(left.center_top() + egui::vec2(0.0, 12.0), Align2::CENTER_TOP, "A", FontId::proportional(11.0), accent());
                 ui.painter().text(right.center_top() + egui::vec2(0.0, 12.0), Align2::CENTER_TOP, "B", FontId::proportional(11.0), accent());
-            });
+            })
+            .response
+            .rect;
         } else {
-            egui::CentralPanel::default().frame(egui::Frame::none()).show(ctx, |ui| self.viewport(ui, true));
+            full_rect = egui::CentralPanel::default_margins().frame(egui::Frame::new()).show(ui, |ui| self.viewport(ui, true)).response.rect;
         }
         // The navigation bar is a global Area: we draw it ONCE, centered on the whole
         // model area, and make it operate on the active half (A or B) in split-view.
         if self.settings.nav_bar && self.loaded_models().next().is_some() && self.render_job.is_none() {
-            let full = ctx.available_rect();
+            let full = full_rect;
             if self.split_view {
                 let active_b = ctx.input(|i| i.pointer.hover_pos()).is_some_and(|p| p.x >= full.min.x + full.width() * self.split_ratio.clamp(0.05, 0.95));
                 if active_b {
@@ -703,7 +709,7 @@ impl eframe::App for App {
         self.autosave_tick();
         self.shared_sync(false);
 
-        let walking = !ctx.wants_keyboard_input() && ctx.input(|i| [Key::W, Key::A, Key::S, Key::D, Key::Q, Key::E, Key::ArrowUp, Key::ArrowDown, Key::ArrowLeft, Key::ArrowRight].iter().any(|k| i.key_down(*k)));
+        let walking = !ctx.egui_wants_keyboard_input() && ctx.input(|i| [Key::W, Key::A, Key::S, Key::D, Key::Q, Key::E, Key::ArrowUp, Key::ArrowDown, Key::ArrowLeft, Key::ArrowRight].iter().any(|k| i.key_down(*k)));
         if !self.loads.is_empty() || self.clash.job.is_some() || (self.sim.play && self.sim_view()) || walking || self.anim_play.is_some() || self.render_job.is_some() || self.pending_capture.is_some() || !self.toasts.is_empty() || self.cam_anim.is_some() || self.report_job.is_some() || (self.settings.gravity && self.nav == NavMode::Walk) || self.walk_active() {
             ctx.request_repaint();
         }
@@ -928,12 +934,12 @@ fn value_field(ui: &mut egui::Ui, v: &mut crate::check::Value, id: egui::Id, hin
 }
 
 /// One condition of a rule: type / property / attribute ... ; returns (modified, to delete)
-fn facet_editor(ui: &mut egui::Ui, f: &mut crate::check::Facet, salt: impl std::hash::Hash + Copy, requirement: bool) -> (bool, bool) {
+fn facet_editor(ui: &mut egui::Ui, f: &mut crate::check::Facet, salt: impl std::hash::Hash + Copy + std::fmt::Debug, requirement: bool) -> (bool, bool) {
     use crate::check::{Card, Kind};
     let mut ch = false;
     let mut rm = false;
     let id = ui.make_persistent_id(salt);
-    egui::Frame::none().fill(ui.visuals().faint_bg_color).rounding(6.0).inner_margin(egui::Margin::symmetric(6.0, 4.0)).show(ui, |ui| {
+    egui::Frame::new().fill(ui.visuals().faint_bg_color).corner_radius(6.0).inner_margin(egui::Margin::symmetric(6, 4)).show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
             egui::ComboBox::from_id_salt(id.with("k")).width(96.0).selected_text(f.kind.label()).show_ui(ui, |ui| {
                 for k in Kind::ALL {
@@ -1014,7 +1020,7 @@ fn tree_row(ui: &mut egui::Ui, label: &str, count: Option<usize>, dot: Option<Co
     let mut right = rect.right() - 4.0;
     if let Some(n) = count {
         let t = thousands(n);
-        let g = ui.fonts(|f| f.layout_no_wrap(t, FontId::proportional(11.0), v.weak_text_color()));
+        let g = ui.fonts_mut(|f| f.layout_no_wrap(t, FontId::proportional(11.0), v.weak_text_color()));
         let bw = g.size().x + 10.0;
         let br = Rect::from_min_size(Pos2::new(right - bw, rect.center().y - 8.0), EV::new(bw, 16.0));
         p.rect_filled(br, 5.0, card_fill(v));
@@ -1022,7 +1028,7 @@ fn tree_row(ui: &mut egui::Ui, label: &str, count: Option<usize>, dot: Option<Co
         right = br.left() - 6.0;
     }
     let font = FontId::proportional(13.0);
-    let g = ui.fonts(|f| {
+    let g = ui.fonts_mut(|f| {
         let mut job = egui::text::LayoutJob::simple_singleline(label.to_string(), font.clone(), col);
         job.wrap = egui::text::TextWrapping::truncate_at_width((right - x).max(10.0));
         f.layout_job(job)

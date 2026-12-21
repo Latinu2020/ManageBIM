@@ -105,16 +105,11 @@ impl App {
                     j.wait -= 1;
                 } else {
                     j.phase = 2;
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot);
+                    ask_screenshot(ctx);
                 }
             }
             _ => {
-                let shot = ctx.input(|i| {
-                    i.raw.events.iter().find_map(|e| match e {
-                        egui::Event::Screenshot { image, .. } => Some(image.clone()),
-                        _ => None,
-                    })
-                });
+                let shot = take_screenshot();
                 // the screenshot may never come (minimized window / driver): we do not wait forever
                 if shot.is_none() {
                     let Some(j) = self.report_job.as_mut() else {
@@ -122,20 +117,20 @@ impl App {
                     };
                     j.shot_wait = j.shot_wait.saturating_add(1);
                     if j.shot_wait == 90 {
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot);
+                        ask_screenshot(ctx);
                     }
                     if j.shot_wait > 240 {
                         self.error("Viewpoint report stopped: the window did not return a screenshot (is it minimized?). The pages made so far are saved.");
                         self.finish_report();
                     }
                 }
-                if let Some(img) = shot.filter(|im| im.size[0] > 0 && im.size[1] > 0) {
+                if let Some(img) = shot.filter(|im| im.size()[0] > 0 && im.size()[1] > 0) {
                     if let Some(j) = self.report_job.as_mut() {
                         j.shot_wait = 0;
                     }
                     let ppp = ctx.pixels_per_point();
                     let [x, y, w, h] = self.vp_rect;
-                    let (iw, ih) = (img.size[0] as i64, img.size[1] as i64);
+                    let (iw, ih) = (img.size()[0] as i64, img.size()[1] as i64);
                     let x0 = ((x * ppp).round() as i64).clamp(0, iw - 1);
                     let y0 = ((y * ppp).round() as i64).clamp(0, ih - 1);
                     let x1 = (((x + w) * ppp).round() as i64).clamp(x0 + 1, iw);
@@ -144,7 +139,7 @@ impl App {
                     let mut rgb = Vec::with_capacity((cw * ch * 3) as usize);
                     for yy in y0..y1 {
                         for xx in x0..x1 {
-                            let c = img.pixels[(yy * iw + xx) as usize];
+                            let c = img.pixels()[(yy * iw + xx) as usize];
                             rgb.extend_from_slice(&[c.r(), c.g(), c.b()]);
                         }
                     }
@@ -183,7 +178,7 @@ impl App {
             self.clash.focus_mode = false;
             return;
         }
-        let screen = ctx.screen_rect();
+        let screen = ctx.content_rect();
         let m = 18.0_f32;
         let size = EV::new(
             (screen.width() - 2.0 * m).max(700.0),
@@ -400,8 +395,8 @@ impl App {
                     } else {
                         Color32::from_rgb(30, 45, 65)
                     })
-                    .rounding(crate::theme::RADIUS_MD)
-                    .inner_margin(egui::Margin::symmetric(12.0, 8.0))
+                    .corner_radius(crate::theme::RADIUS_MD)
+                    .inner_margin(egui::Margin::symmetric(12, 8))
                     .multiply_with_opacity(a)
                     .show(ui, |ui| {
                         ui.set_max_width(440.0);

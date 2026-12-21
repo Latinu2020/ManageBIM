@@ -29,7 +29,7 @@ impl App {
         let mut end = false;
         let mut minutes = false;
         let levels: Vec<String> = self.scene_grids().levels.iter().map(|(n, _)| n.clone()).collect();
-        egui::Window::new(crate::theme::icon_job(P::CHECK_SQUARE, crate::i18n::tr("Assistant review"), 15.0, ctx.style().visuals.strong_text_color()))
+        egui::Window::new(crate::theme::icon_job(P::CHECK_SQUARE, crate::i18n::tr("Assistant review"), 15.0, ctx.global_style().visuals.strong_text_color()))
             .open(&mut open)
             .default_size([680.0, 560.0])
             .resizable(true)
@@ -91,7 +91,7 @@ impl App {
                 ui.add_space(4.0);
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     for s in &self.review.steps {
-                        egui::Frame::none().fill(ui.visuals().faint_bg_color).rounding(6.0).inner_margin(egui::Margin::same(8.0)).show(ui, |ui| {
+                        egui::Frame::new().fill(ui.visuals().faint_bg_color).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.horizontal_wrapped(|ui| {
                                 ui.label(RichText::new(format!("{} ·", s.id)).weak());

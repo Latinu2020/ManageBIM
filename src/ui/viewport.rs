@@ -95,7 +95,7 @@ impl App {
         painter.add(egui::Shape::mesh(mesh));
         // start page: only it, no model / cube / overlays (the project stays open underneath)
         if self.start_screen() {
-            ui.allocate_new_ui(egui::UiBuilder::new().max_rect(rect), |ui| self.start_page(ui));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| self.start_page(ui));
             if self.show_start && ui.input(|i| i.key_pressed(Key::Escape)) && self.has_open_project() {
                 self.show_start = false;
             }
@@ -559,7 +559,7 @@ impl App {
                     let c = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
                     painter.extend(egui::Shape::dashed_line(&c, Stroke::new(1.2_f32, col), 6.0, 4.0));
                 } else {
-                    painter.rect_stroke(r, 0.0, Stroke::new(1.2_f32, col));
+                    painter.rect_stroke(r, 0.0, Stroke::new(1.2_f32, col), egui::StrokeKind::Middle);
                 }
                 if resp.drag_stopped() {
                     self.box_start = None;
@@ -1203,54 +1203,54 @@ impl App {
             ui.add_enabled_ui(!sel.is_empty(), |ui| {
                 if ui.button("⧉ Select Same Type  (Ctrl+Shift+A)").on_hover_text("Every visible item of the same type (Revit Family and Type / IFC type), in all models").clicked() {
                     self.select_similar(true);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("⧉ Select Same Category").on_hover_text("Every visible item of the same category / IFC class (all walls, all doors...)").clicked() {
                     self.select_similar(false);
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 if ui.button("Hide (H)").clicked() {
                     self.apply(Action::Hide(sel.clone()));
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Hide Unselected (I)").clicked() {
                     self.apply(Action::Isolate(sel.clone()));
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Focus (F)").clicked() {
                     self.apply(Action::Focus(sel.clone()));
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Section box around selection").clicked() {
                     self.section_to_selection();
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Save selection as set").clicked() {
                     let n = self.sets.len() + 1;
                     self.sets.push(SelSet { name: format!("Set {n}"), kind: SetKind::Explicit(sel.clone()) });
                     self.open_panel(Panel::Sets);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("🏗 Export selection to IFC…").clicked() {
                     self.ifc_selection = true;
                     self.request_path(Purpose::ExportIfc);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Attach to current TimeLiner task").clicked() {
                     self.attach_selection();
-                    ui.close_menu();
+                    ui.close();
                 }
             });
             ui.separator();
             if ui.button("Unhide All").clicked() {
                 self.apply(Action::ShowAll);
                 self.clash.focus = None;
-                ui.close_menu();
+                ui.close();
             }
             if ui.button("Clear selection (Esc)").clicked() {
                 self.clear_selection();
-                ui.close_menu();
+                ui.close();
             }
         });
     }
@@ -1690,7 +1690,7 @@ impl App {
                 let st = Stroke::new(2.0 * z.sqrt(), Color32::from_rgb(120, 230, 255));
                 match snap_kind {
                     1 => {
-                        painter.rect_stroke(Rect::from_center_size(sp, EV::splat(11.0 * z)), 0.0, st);
+                        painter.rect_stroke(Rect::from_center_size(sp, EV::splat(11.0 * z)), 0.0, st, egui::StrokeKind::Middle);
                     }
                     2 => {
                         let pts = vec![sp + EV::new(0.0, -7.0) * z, sp + EV::new(6.5, 5.0) * z, sp + EV::new(-6.5, 5.0) * z];
@@ -1837,7 +1837,7 @@ impl App {
             if self.render.show_frame && ta <= aspect + 1e-3 {
                 let fw = rect.height() * ta;
                 let fr = Rect::from_center_size(rect.center(), EV::new(fw, rect.height())).shrink(1.0);
-                painter.rect_stroke(fr, 0.0, Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(255, 190, 60, 200)));
+                painter.rect_stroke(fr, 0.0, Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(255, 190, 60, 200)), egui::StrokeKind::Middle);
                 painter.text(fr.left_bottom() + EV::new(6.0, -4.0), Align2::LEFT_BOTTOM, format!("{}×{}", self.render.width, self.render.height), FontId::proportional(11.0), Color32::from_rgb(255, 190, 60));
             }
             if let Some(j) = &self.render_job {
@@ -1907,7 +1907,7 @@ impl App {
         // states
         if self.start_screen() {
             // start page (like Navisworks): Open / New + recent files
-            ui.allocate_new_ui(egui::UiBuilder::new().max_rect(rect), |ui| self.start_page(ui));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| self.start_page(ui));
         } else if self.loaded_models().next().is_none() && self.loads.is_empty() {
             // new / empty project: empty scene, with a discreet hint
             painter.text(rect.center(), Align2::CENTER_CENTER, "Empty project - Home › Open / Append to add models (Ctrl+O), Save to keep it (Ctrl+S)", FontId::proportional(14.0), pal.overlay_weak);
@@ -2130,7 +2130,7 @@ mod drawing_text_bench {
                 let mut shapes = 0;
                 for _ in 0..10 {
                     let t = std::time::Instant::now();
-                    let out = ctx.run(Default::default(), |ctx| app.drawing_texts(&ctx.layer_painter(egui::LayerId::background()), rect, &vp));
+                    let out = ctx.run_pass(Default::default(), |ctx| app.drawing_texts(&ctx.layer_painter(egui::LayerId::background()), rect, &vp));
                     times.push(t.elapsed().as_secs_f64() * 1e3);
                     shapes = out.shapes.len();
                 }

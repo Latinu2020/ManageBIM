@@ -41,7 +41,7 @@ pub fn draw_redlines(painter: &egui::Painter, rect: Rect, reds: &[crate::markup:
                 ));
             }
             RedKind::Rect => {
-                painter.rect_stroke(bx, 0.0, st);
+                painter.rect_stroke(bx, 0.0, st, egui::StrokeKind::Middle);
             }
             RedKind::Ellipse => {
                 let c = bx.center();
@@ -89,7 +89,7 @@ pub fn draw_redlines(painter: &egui::Painter, rect: Rect, reds: &[crate::markup:
                 let g = painter.layout_no_wrap(r.text.clone(), FontId::proportional(fs), col);
                 let bg = Rect::from_min_size(a, g.size()).expand(3.0);
                 painter.rect_filled(bg, 3.0, Color32::from_rgba_unmultiplied(255, 255, 255, 200));
-                painter.rect_stroke(bg, 3.0, Stroke::new(1.0_f32, col));
+                painter.rect_stroke(bg, 3.0, Stroke::new(1.0_f32, col), egui::StrokeKind::Middle);
                 painter.galley(a, g, col);
             }
         }

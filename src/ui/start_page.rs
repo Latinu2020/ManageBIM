@@ -32,7 +32,7 @@ impl App {
             let p = ui.painter();
             let hero = Rect::from_min_size(side.min + EV::new(18.0, if back_on { 60.0 } else { 16.0 }), EV::new(side_w - 36.0, 82.0));
             p.rect_filled(hero, crate::theme::RADIUS_LG, card_bg);
-            p.rect_stroke(hero, crate::theme::RADIUS_LG, egui::Stroke::new(1.0_f32, crate::theme::border()));
+            p.rect_stroke(hero, crate::theme::RADIUS_LG, egui::Stroke::new(1.0_f32, crate::theme::border()), egui::StrokeKind::Middle);
             let tile = Rect::from_center_size(Pos2::new(hero.min.x + 37.0, hero.center().y), EV::new(42.0, 42.0));
             p.rect_filled(tile, crate::theme::RADIUS_MD, accent());
             let c = tile.center();
@@ -50,13 +50,13 @@ impl App {
         let mut act: Option<StartAction> = None;
         let mut forget: Option<String> = None;
         let open_name = self.bimd_path.as_ref().or(self.project_path.as_ref()).map(|p| crate::file_name(p)).or_else(|| self.loaded_models().next().map(|(_, m)| m.name.clone())).or_else(|| self.blank_project.then(|| "New project".to_string()));
-        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(side.shrink2(EV::new(18.0, 18.0))), |ui| {
+        ui.scope_builder(egui::UiBuilder::new().max_rect(side.shrink2(EV::new(18.0, 18.0))), |ui| {
             // like Navisworks: back arrow to the open project
             if self.show_start {
                 if let Some(n) = &open_name {
                     // the way back to the model: a clear button (also Esc), the project stays open meanwhile
                     let short: String = if n.chars().count() > 22 { format!("{}…", n.chars().take(21).collect::<String>()) } else { n.clone() };
-                    let back = egui::Button::new(crate::theme::title_job(&format!("⬅ Back to {short}"), 13.5, Color32::WHITE)).fill(accent()).rounding(8.0).min_size(EV::new(side_w - 36.0, 32.0));
+                    let back = egui::Button::new(crate::theme::title_job(&format!("⬅ Back to {short}"), 13.5, Color32::WHITE)).fill(accent()).corner_radius(8.0).min_size(EV::new(side_w - 36.0, 32.0));
                     if ui.add(back).on_hover_text(format!("Back to the open project: {n}  (Esc)")).clicked() {
                         self.show_start = false;
                     }
@@ -70,22 +70,22 @@ impl App {
             // vector icon + text (emojis have no glyphs in the UI font)
             let tcol = ui.visuals().text_color();
             let on_accent = match self.settings.theme { Theme::Nord | Theme::TokyoNight => Color32::from_rgb(30, 36, 48), Theme::HighContrast => Color32::BLACK, _ => Color32::WHITE };
-            let big = |t: &str| egui::Button::new(crate::theme::title_job(t, 14.0, tcol)).min_size(EV::new(bw, 34.0)).fill(card_bg).stroke(Stroke::new(1.0_f32, border)).rounding(8.0);
+            let big = |t: &str| egui::Button::new(crate::theme::title_job(t, 14.0, tcol)).min_size(EV::new(bw, 34.0)).fill(card_bg).stroke(Stroke::new(1.0_f32, border)).corner_radius(8.0);
             // Open… with a menu (model / project), like the Open button in Navisworks
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                let primary = egui::Button::new(crate::theme::title_job("📂 Open…", 14.0, on_accent)).fill(accent()).rounding(8.0).min_size(EV::new(bw - 34.0, 34.0));
+                let primary = egui::Button::new(crate::theme::title_job("📂 Open…", 14.0, on_accent)).fill(accent()).corner_radius(8.0).min_size(EV::new(bw - 34.0, 34.0));
                 if ui.add(primary).on_hover_text("Open a model or a project (IFC, Revit / Navisworks, DWG, STEP, FBX, E57, .bimr, .bimd…)  Ctrl+O").clicked() {
                     act = Some(StartAction::OpenModelDialog);
                 }
                 ui.menu_button(RichText::new("⏷").size(14.0), |ui| {
                     if ui.button("📂 Open model…").clicked() {
                         act = Some(StartAction::OpenModelDialog);
-                        ui.close_menu();
+                        ui.close();
                     }
                     if ui.button("🗂 Open project (.bimr / .bimd)…").clicked() {
                         act = Some(StartAction::OpenProjectDialog);
-                        ui.close_menu();
+                        ui.close();
                     }
                 });
             });
@@ -111,7 +111,7 @@ impl App {
             // recovery after an unexpected shutdown
             if let Some((_, orig, when)) = self.autosave.recover.clone() {
                 ui.add_space(20.0);
-                egui::Frame::none().fill(Color32::from_rgba_unmultiplied(235, 170, 60, 34)).stroke(Stroke::new(1.0_f32, Color32::from_rgb(235, 170, 60))).rounding(6.0).inner_margin(8.0).show(ui, |ui| {
+                egui::Frame::new().fill(Color32::from_rgba_unmultiplied(235, 170, 60, 34)).stroke(Stroke::new(1.0_f32, Color32::from_rgb(235, 170, 60))).corner_radius(6.0).inner_margin(8.0).show(ui, |ui| {
                     ui.label(RichText::new("⚠ ManageBIM was closed unexpectedly").strong());
                     ui.label(RichText::new(format!("Autosaved {when}{}", orig.as_deref().map(|p| format!(" - {}", crate::file_name(p))).unwrap_or_default())).small());
                     ui.horizontal(|ui| {
@@ -127,7 +127,7 @@ impl App {
         });
         // ---- Recent: list / grid, sorting, search
         let area = Rect::from_min_max(Pos2::new(side.right() + 28.0, rect.top() + 18.0), Pos2::new(rect.right() - 20.0, rect.bottom() - 10.0));
-        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(area), |ui| {
+        ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
             // private mode: do not show recently opened files on the start page
             if self.settings.private_mode {
                 ui.label(RichText::new("Recent files are hidden in private mode.").weak().small());
@@ -197,7 +197,7 @@ impl App {
                             let (r, resp) = ui.allocate_exact_size(EV::new(cw, ch), Sense::click());
                             let bg = if resp.hovered() { card_hover } else { card_bg };
                             let p = ui.painter();
-                            p.rect(r, 10.0, bg, Stroke::new(1.0_f32, if resp.hovered() { accent() } else { border }));
+                            p.rect(r, 10.0, bg, Stroke::new(1.0_f32, if resp.hovered() { accent() } else { border }), egui::StrokeKind::Middle);
                             p.text(Pos2::new(r.center().x, r.top() + 26.0), Align2::CENTER_CENTER, crate::theme::ph(glyph), crate::theme::icon_font(22.0), accent());
                             p.text(Pos2::new(r.center().x, r.top() + 56.0), Align2::CENTER_CENTER, title, FontId::proportional(14.0), strong);
                             p.text(Pos2::new(r.center().x, r.top() + 76.0), Align2::CENTER_CENTER, sub, FontId::proportional(12.0), weak);
@@ -225,7 +225,7 @@ impl App {
                     let hov = resp.hovered() && exists;
                     let bg = if hov { card_hover } else { card_bg };
                     let painter = ui.painter();
-                    painter.rect(r, 6.0, bg, Stroke::new(1.0_f32, if hov { accent() } else { border }));
+                    painter.rect(r, 6.0, bg, Stroke::new(1.0_f32, if hov { accent() } else { border }), egui::StrokeKind::Middle);
                     let (tag, col) = file_badge(p);
                     let col = if exists { col } else { col.gamma_multiply(0.35) };
                     let name = crate::file_name(p);
@@ -259,15 +259,15 @@ impl App {
                     resp.context_menu(|ui| {
                         if exists && ui.button("Open").clicked() {
                             act = Some(StartAction::Open(p.clone()));
-                            ui.close_menu();
+                            ui.close();
                         }
                         if cfg!(windows) && exists && ui.button("Show in folder").clicked() {
                             Self::open_folder(p);
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Remove from list").clicked() {
                             forget = Some(p.clone());
-                            ui.close_menu();
+                            ui.close();
                         }
                     });
                 };

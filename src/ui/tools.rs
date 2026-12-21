@@ -710,7 +710,7 @@ impl App {
         let mut acts: Vec<Action> = Vec::new();
         let mut run = false;
         let mut colors: Option<bool> = None;
-        egui::Window::new(crate::theme::icon_job("☁", "As-built check  (model vs point cloud)", 14.0, ctx.style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job("☁", "As-built check  (model vs point cloud)", 14.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::new("asbuilt_win"))
             .open(&mut open)
             .default_size([520.0, 440.0])

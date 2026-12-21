@@ -35,11 +35,11 @@ fn switch(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
 
 /// "Card" frame with a small title.
 fn card<R>(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    egui::Frame::none()
+    egui::Frame::new()
         .fill(ui.visuals().faint_bg_color)
         .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
-        .rounding(8.0)
-        .inner_margin(egui::Margin::same(12.0))
+        .corner_radius(8.0)
+        .inner_margin(egui::Margin::same(12))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new(crate::i18n::tr(title).to_uppercase()).size(11.0).strong().color(ui.visuals().weak_text_color()));
@@ -52,10 +52,10 @@ fn card<R>(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui) -> R)
 /// Code block with the Copy button in the corner.
 fn code_block(ui: &mut egui::Ui, text: &str) -> bool {
     let mut copied = false;
-    egui::Frame::none()
+    egui::Frame::new()
         .fill(ui.visuals().extreme_bg_color)
-        .rounding(6.0)
-        .inner_margin(egui::Margin::symmetric(10.0, 8.0))
+        .corner_radius(6.0)
+        .inner_margin(egui::Margin::symmetric(10, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_top(|ui| {
@@ -63,7 +63,7 @@ fn code_block(ui: &mut egui::Ui, text: &str) -> bool {
                 ui.add_sized([w, 0.0], egui::Label::new(RichText::new(text).monospace().size(12.0)).wrap());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                     if ui.button(ij(P::COPY, crate::i18n::tr("Copy"), ui)).clicked() {
-                        ui.output_mut(|o| o.copied_text = text.to_string());
+                        ui.ctx().copy_text(text.to_string());
                         copied = true;
                     }
                 });
@@ -81,7 +81,7 @@ impl App {
         let mut restart = false;
         let tab_id = egui::Id::new("mcp_client_tab");
         let show_tok_id = egui::Id::new("mcp_show_token");
-        egui::Window::new(crate::theme::icon_job(P::ROBOT, crate::i18n::tr("AI connection"), 15.0, ctx.style().visuals.strong_text_color()))
+        egui::Window::new(crate::theme::icon_job(P::ROBOT, crate::i18n::tr("AI connection"), 15.0, ctx.global_style().visuals.strong_text_color()))
             .open(&mut open)
             .resizable(true)
             .default_width(620.0)
@@ -103,14 +103,14 @@ impl App {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         // one-click start / stop server, right in the header
                         let label = if self.settings.mcp.enabled { "⏹ Stop server" } else { "▶ Start server" };
-                        if ui.add(egui::Button::new(RichText::new(label).strong()).fill(if self.settings.mcp.enabled { RED.gamma_multiply(0.75) } else { GREEN.gamma_multiply(0.85) }).rounding(8.0)).clicked() {
+                        if ui.add(egui::Button::new(RichText::new(label).strong()).fill(if self.settings.mcp.enabled { RED.gamma_multiply(0.75) } else { GREEN.gamma_multiply(0.85) }).corner_radius(8.0)).clicked() {
                             self.settings.mcp.enabled = !self.settings.mcp.enabled;
                             self.settings.save();
                             self.mcp.status.clear();
                             restart = true;
                         }
                         ui.add_space(6.0);
-                        egui::Frame::none().fill(col.gamma_multiply(0.18)).rounding(12.0).inner_margin(egui::Margin::symmetric(10.0, 4.0)).show(ui, |ui| {
+                        egui::Frame::new().fill(col.gamma_multiply(0.18)).corner_radius(12.0).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
                             ui.label(RichText::new(format!("● {state}")).color(col).strong());
                         });
                     });
@@ -163,7 +163,7 @@ impl App {
                                 let url = crate::mcp::url(self.settings.mcp.port);
                                 ui.label(RichText::new(&url).monospace());
                                 if ui.add(egui::Button::new(ib(P::COPY)).small()).on_hover_text(crate::i18n::tr("Copy")).clicked() {
-                                    ui.output_mut(|o| o.copied_text = url.clone());
+                                    ui.ctx().copy_text(url.clone());
                                     self.toast("Endpoint copied.");
                                 }
                             });
@@ -179,7 +179,7 @@ impl App {
                                     ui.data_mut(|d| d.insert_temp(show_tok_id, show));
                                 }
                                 if ui.add(egui::Button::new(ib(P::COPY)).small()).on_hover_text(crate::i18n::tr("Copy")).clicked() {
-                                    ui.output_mut(|o| o.copied_text = self.settings.mcp.token.clone());
+                                    ui.ctx().copy_text(self.settings.mcp.token.clone());
                                     self.toast("Token copied.");
                                 }
                                 if ui.add(egui::Button::new(ib(P::KEY)).small()).on_hover_text(crate::i18n::tr("New token - clients using the old token must be updated")).clicked() {
@@ -234,7 +234,7 @@ impl App {
                         let (name, steps, cfg) = &clients[tab];
                         for (k, s) in steps.iter().enumerate() {
                             ui.horizontal_wrapped(|ui| {
-                                egui::Frame::none().fill(accent().gamma_multiply(0.2)).rounding(9.0).inner_margin(egui::Margin::symmetric(6.0, 1.0)).show(ui, |ui| {
+                                egui::Frame::new().fill(accent().gamma_multiply(0.2)).corner_radius(9.0).inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
                                     ui.label(RichText::new(format!("{}", k + 1)).small().strong().color(accent()));
                                 });
                                 ui.label(crate::i18n::tr(s));

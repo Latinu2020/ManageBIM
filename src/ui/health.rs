@@ -72,7 +72,7 @@ impl App {
         let mut export = false;
         let mut compare = false;
         let mut close_compare = false;
-        egui::Window::new(crate::theme::icon_job(P::HEARTBEAT, crate::i18n::tr("Model health"), 15.0, ctx.style().visuals.strong_text_color()))
+        egui::Window::new(crate::theme::icon_job(P::HEARTBEAT, crate::i18n::tr("Model health"), 15.0, ctx.global_style().visuals.strong_text_color()))
             .open(&mut open)
             .default_size([620.0, 520.0])
             .resizable(true)

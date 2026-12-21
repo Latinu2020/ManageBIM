@@ -81,7 +81,7 @@ fn add_menu(ui: &mut egui::Ui) -> Option<Kind> {
     });
     if chosen.is_some() {
         text.clear();
-        ui.close_menu();
+        ui.close();
     }
     ui.data_mut(|d| d.insert_temp(id, text));
     chosen
@@ -110,8 +110,8 @@ impl App {
         let mut open_file = false;
         let mut load: Option<std::path::PathBuf> = None;
         let mut zoom: Option<f32> = None;
-        let screen = ctx.screen_rect();
-        egui::Window::new(crate::theme::icon_job(P::GRAPH, crate::i18n::tr("Workflow"), 15.0, ctx.style().visuals.strong_text_color()))
+        let screen = ctx.content_rect();
+        egui::Window::new(crate::theme::icon_job(P::GRAPH, crate::i18n::tr("Workflow"), 15.0, ctx.global_style().visuals.strong_text_color()))
             .open(&mut open)
             .default_size([(screen.width() * 0.75).clamp(720.0, 1300.0), (screen.height() * 0.7).max(460.0)])
             .min_width(600.0)
@@ -154,19 +154,19 @@ impl App {
                             let name = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
                             if ui.button(name).clicked() {
                                 load = Some(p.clone());
-                                ui.close_menu();
+                                ui.close();
                             }
                         }
                         ui.separator();
                         if ui.button(crate::i18n::tr("Open a file…")).clicked() {
                             open_file = true;
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button(crate::i18n::tr("Open the library folder")).clicked() {
                             let d = self.workflow_library_dir();
                             let _ = std::fs::create_dir_all(&d);
                             crate::formats::open_with_system(&d);
-                            ui.close_menu();
+                            ui.close();
                         }
                     });
                     ui.separator();
@@ -186,7 +186,7 @@ impl App {
                         for (name, about, g) in crate::workflow::Graph::templates() {
                             if ui.button(name).on_hover_text(about).clicked() {
                                 template = Some(g);
-                                ui.close_menu();
+                                ui.close();
                             }
                         }
                     });
@@ -360,13 +360,13 @@ impl App {
             let (r, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
             let p = ui.painter_at(r);
             p.rect_filled(r, 6.0, ui.visuals().extreme_bg_color.gamma_multiply(0.92));
-            p.rect_stroke(r.shrink(0.5), 6.0, ui.visuals().widgets.noninteractive.bg_stroke);
+            p.rect_stroke(r.shrink(0.5), 6.0, ui.visuals().widgets.noninteractive.bg_stroke, egui::StrokeKind::Middle);
             let k = (size.x / all.width()).min(size.y / all.height());
             let to = |q: Pos2| r.center() + (q - all.center()) * k;
             for (kind, n) in &nodes {
                 p.rect_filled(Rect::from_min_max(to(n.min), to(n.max)), 1.5, kind_color(*kind));
             }
-            p.rect_stroke(Rect::from_min_max(to(seen.min), to(seen.max)), 2.0, Stroke::new(1.2_f32, accent()));
+            p.rect_stroke(Rect::from_min_max(to(seen.min), to(seen.max)), 2.0, Stroke::new(1.2_f32, accent()), egui::StrokeKind::Middle);
             if let Some(q) = resp.interact_pointer_pos().filter(|_| resp.clicked() || resp.dragged()) {
                 let at = all.center() + (q - r.center()) / k;
                 self.wf_view.0 = [canvas.width() * 0.5 - at.x * z, canvas.height() * 0.5 - at.y * z];
@@ -442,12 +442,12 @@ impl App {
             let loose = g.kind.has_input() && self.workflow.input_of(g.id).is_none();
             let over = pointer.is_some_and(|p| g.rect.contains(p));
             let edge = if failed { Color32::from_rgb(230, 80, 70) } else if over { col } else { ui.visuals().widgets.noninteractive.bg_stroke.color };
-            painter.add(egui::Shadow { offset: egui::vec2(0.0, 4.0), blur: 14.0, spread: 0.0, color: Color32::from_black_alpha(if dark { 90 } else { 40 }) }.as_shape(g.rect, 10.0));
+            painter.add(egui::Shadow { offset: [0, 4], blur: 14, spread: 0, color: Color32::from_black_alpha(if dark { 90 } else { 40 }) }.as_shape(g.rect, 10.0));
             painter.rect_filled(g.rect, 10.0, fill);
             let head = Rect::from_min_size(g.rect.min, egui::vec2(W, HEAD));
-            painter.rect_filled(head, egui::Rounding { nw: 10.0, ne: 10.0, sw: 0.0, se: 0.0 }, fill.lerp_to_gamma(col, if dark { 0.28 } else { 0.16 }));
+            painter.rect_filled(head, egui::CornerRadius { nw: 10, ne: 10, sw: 0, se: 0 }, fill.lerp_to_gamma(col, if dark { 0.28 } else { 0.16 }));
             painter.rect_filled(Rect::from_min_size(Pos2::new(head.left(), head.bottom() - 2.0), egui::vec2(W, 2.0)), 0.0, col);
-            painter.rect_stroke(g.rect, 10.0, Stroke::new(if over || failed { 1.6_f32 } else { 1.0_f32 }, edge));
+            painter.rect_stroke(g.rect, 10.0, Stroke::new(if over || failed { 1.6_f32 } else { 1.0_f32 }, edge), egui::StrokeKind::Middle);
             painter.text(head.left_center() + egui::vec2(13.0, -1.0), Align2::LEFT_CENTER, kind_icon(g.kind), crate::theme::icon_font(15.0), col);
             painter.text(head.left_center() + egui::vec2(35.0, -1.0), Align2::LEFT_CENTER, crate::i18n::tr(g.kind.title()), FontId::proportional(13.5), ui.visuals().strong_text_color());
             if loose {
@@ -462,11 +462,11 @@ impl App {
             drag.context_menu(|ui| {
                 if ui.button(crate::i18n::tr("Duplicate")).clicked() {
                     copy = Some(g.id);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button(crate::i18n::tr("Delete")).clicked() {
                     remove = Some(g.id);
-                    ui.close_menu();
+                    ui.close();
                 }
             });
             let x_rect = Rect::from_center_size(head.right_center() - egui::vec2(34.0, 0.0), egui::vec2(18.0, 18.0));
@@ -536,7 +536,7 @@ impl App {
                     for l in r.text.lines().take(10) {
                         let mut job = egui::text::LayoutJob::simple_singleline(l.to_string(), FontId::proportional(11.0), ui.visuals().weak_text_color());
                         job.wrap = egui::text::TextWrapping::truncate_at_width(W - 24.0);
-                        inside.galley(Pos2::new(g.rect.left() + 12.0, y), ui.fonts(|f| f.layout_job(job)), ui.visuals().weak_text_color());
+                        inside.galley(Pos2::new(g.rect.left() + 12.0, y), ui.fonts_mut(|f| f.layout_job(job)), ui.visuals().weak_text_color());
                         y += 15.0;
                     }
                 }

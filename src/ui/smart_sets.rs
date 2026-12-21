@@ -43,7 +43,7 @@ impl App {
         let mut open = true;
         let mut action: Option<u8> = None; // 1 select, 2 save, 3 save+exclude, 4 save as A, 5 save as B
         let mut exclude_test: Option<usize> = None;
-        egui::Window::new(crate::theme::icon_job(P::SPARKLE, crate::i18n::tr("Smart set"), 15.0, ctx.style().visuals.strong_text_color()))
+        egui::Window::new(crate::theme::icon_job(P::SPARKLE, crate::i18n::tr("Smart set"), 15.0, ctx.global_style().visuals.strong_text_color()))
             .open(&mut open)
             .default_size([760.0, 600.0])
             .min_width(560.0)
@@ -68,7 +68,7 @@ impl App {
                 if let Some(ti) = self.smart.target_test.filter(|t| *t < self.clash.tests.len()) {
                     let tname = self.clash.tests[ti].name.clone();
                     let n = self.smart.count.map(|c| c.1).unwrap_or(0);
-                    egui::Frame::none().fill(Color32::from_rgb(230, 120, 40).gamma_multiply(0.15)).rounding(6.0).inner_margin(egui::Margin::same(8.0)).show(ui, |ui| {
+                    egui::Frame::new().fill(Color32::from_rgb(230, 120, 40).gamma_multiply(0.15)).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new(format!("{} \"{tname}\": {}", crate::i18n::tr("Ignore in"), crate::i18n::tr("tick what the items share below (type, system, level…), then"))).strong());
                             if ui.add_enabled(n > 0, egui::Button::new(RichText::new(format!("{} ({n})", crate::i18n::tr("Save & exclude"))).strong())).clicked() {
@@ -164,7 +164,7 @@ impl App {
                         if i > 0 {
                             ui.label(RichText::new("AND").small().weak());
                         }
-                        egui::Frame::none().fill(accent().gamma_multiply(0.15)).rounding(10.0).inner_margin(egui::Margin::symmetric(8.0, 2.0)).show(ui, |ui| {
+                        egui::Frame::new().fill(accent().gamma_multiply(0.15)).corner_radius(10.0).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.label(RichText::new(format!("{}: {}", k.1, v.join(" OR "))).color(accent()));
                                 if ui.small_button("✖").clicked() {
@@ -201,7 +201,7 @@ impl App {
                                 if ui.button(t).clicked() {
                                     exclude_test = Some(i);
                                     action = Some(3);
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                             }
                         });

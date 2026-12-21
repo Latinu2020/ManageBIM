@@ -235,7 +235,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                 let r = Rect::from_min_max(Pos2::new(x(t.start as f32), yy + 2.0), Pos2::new(x(t.end as f32 + 1.0).max(x(t.start as f32) + 3.0), yy + 15.0));
                 let mut c = Color32::from_rgb(col[0], col[1], col[2]);
                 if self.cur_task == Some(i) {
-                    p.rect_stroke(r.expand(1.5), 3.0, Stroke::new(1.5_f32, pal.gantt_text));
+                    p.rect_stroke(r.expand(1.5), 3.0, Stroke::new(1.5_f32, pal.gantt_text), egui::StrokeKind::Middle);
                 } else {
                     c = c.gamma_multiply(0.8);
                 }
@@ -267,7 +267,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
         // Professional toolbar: compact, grouped cards, with visible Phosphor glyphs.
         let card = |ui: &mut egui::Ui, ic: &str, label: &str, tip: &str, enabled: bool| -> bool {
             let txt = crate::theme::icon_job(ic, label, 12.0, ui.visuals().text_color());
-            let btn = egui::Button::new(txt).frame(false).rounding(6.0_f32).min_size(egui::vec2(0.0, 24.0));
+            let btn = egui::Button::new(txt).frame(false).corner_radius(6.0_f32).min_size(egui::vec2(0.0, 24.0));
             ui.add_enabled(enabled, btn).on_hover_text(tip).clicked()
         };
         ui.horizontal_wrapped(|ui| {
@@ -316,19 +316,19 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                 let v = &mut self.viewpoints[i];
                 ui.horizontal(|ui| {
                     ui.add(egui::TextEdit::singleline(&mut v.name).desired_width(240.0).font(egui::TextStyle::Heading));
-                    let go = egui::Button::new(crate::theme::icon_job("▶", "Go to", 12.0, accent())).frame(false).rounding(6.0_f32);
+                    let go = egui::Button::new(crate::theme::icon_job("▶", "Go to", 12.0, accent())).frame(false).corner_radius(6.0_f32);
                     if ui.add(go).on_hover_text("Restore the camera, section and hidden items of this viewpoint").clicked() {
                         restore = Some(i);
                     }
-                    let upd = egui::Button::new(crate::theme::icon_job("⟳", "Update", 12.0, ui.visuals().text_color())).frame(false).rounding(6.0_f32);
+                    let upd = egui::Button::new(crate::theme::icon_job("⟳", "Update", 12.0, ui.visuals().text_color())).frame(false).corner_radius(6.0_f32);
                     if ui.add(upd).on_hover_text("Store the current camera, section, hidden items and selection").clicked() {
                         update = true;
                     }
-                    let clear = egui::Button::new(crate::theme::icon_job("✖", "Clear", 12.0, ui.visuals().weak_text_color())).frame(false).rounding(6.0_f32);
+                    let clear = egui::Button::new(crate::theme::icon_job("✖", "Clear", 12.0, ui.visuals().weak_text_color())).frame(false).corner_radius(6.0_f32);
                     if ui.add_enabled(!v.redlines.is_empty(), clear).on_hover_text("Remove the redlines of this viewpoint").clicked() {
                         v.redlines.clear();
                     }
-                    let trash = egui::Button::new(crate::theme::icon_job("🗑", "", 13.0, Color32::from_rgb(248, 113, 113))).frame(false).rounding(6.0_f32);
+                    let trash = egui::Button::new(crate::theme::icon_job("🗑", "", 13.0, Color32::from_rgb(248, 113, 113))).frame(false).corner_radius(6.0_f32);
                     if ui.add(trash).on_hover_text("Delete viewpoint").clicked() {
                         del = Some(i);
                     }
@@ -450,7 +450,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                     for st in self.sets.clone() {
                         if ui.button(&st.name).clicked() {
                             self.animations[ai].sets.push(AnimSet { name: st.name.clone(), target: Selector { kind: SelKind::Set, value: st.name.clone() }, items: Vec::new(), keys: vec![ObjKey { t: self.anim_time, visible: true, color: None, transparency: 0.0 }], enabled: true });
-                            ui.close_menu();
+                            ui.close();
                         }
                     }
                 });
@@ -514,7 +514,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                         st.keys.remove(k);
                         changed = true;
                     }
-                    if changed && !ui.ctx().is_using_pointer() {
+                    if changed && !ui.ctx().egui_is_using_pointer() {
                         st.sort();
                     }
                 }
@@ -677,7 +677,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                                 let a = &mut self.animations[ai];
                                 let t = if a.keys.is_empty() { 0.0 } else { a.duration() + self.key_step };
                                 a.keys.push(crate::anim::Keyframe { t, cam: v.cam });
-                                ui.close_menu();
+                                ui.close();
                             }
                         }
                         if self.viewpoints.is_empty() {
@@ -711,7 +711,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                         }
                     });
                 });
-                if resort && !ui.ctx().is_using_pointer() {
+                if resort && !ui.ctx().egui_is_using_pointer() {
                     self.animations[ai].sort();
                 }
                 if let Some(k) = kupd {
@@ -765,7 +765,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                 }
             });
             if let Some((start, keys)) = &self.anim_rec {
-                egui::Frame::none().fill(Color32::from_rgb(200, 50, 50)).rounding(6.0).inner_margin(6.0).show(ui, |ui| {
+                egui::Frame::new().fill(Color32::from_rgb(200, 50, 50)).corner_radius(6.0).inner_margin(6.0).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.label(RichText::new(format!("⏺ Recording {:.1} s ({} keys) - move around in the 3D view, then press Stop recording.", start.elapsed().as_secs_f32(), keys.len())).color(Color32::WHITE));
                 });
@@ -783,10 +783,10 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                     let cur = i == self.cur_anim;
                     let playing = cur && self.anim_play.is_some();
                     let fill = if cur { accent().gamma_multiply(0.18) } else { ui.visuals().faint_bg_color };
-                    egui::Frame::none().fill(fill).rounding(6.0).inner_margin(egui::Margin::symmetric(6.0, 4.0)).show(ui, |ui| {
+                    egui::Frame::new().fill(fill).corner_radius(6.0).inner_margin(egui::Margin::symmetric(6, 4)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
-                            let b = egui::Button::new(RichText::new(if playing { "⏸" } else { "▶" }).size(16.0).color(Color32::WHITE)).fill(if playing { Color32::from_rgb(230, 150, 40) } else { accent() }).min_size(EV::new(34.0, 28.0)).rounding(14.0);
+                            let b = egui::Button::new(RichText::new(if playing { "⏸" } else { "▶" }).size(16.0).color(Color32::WHITE)).fill(if playing { Color32::from_rgb(230, 150, 40) } else { accent() }).min_size(EV::new(34.0, 28.0)).corner_radius(14.0);
                             if ui.add_enabled(!busy && self.animations[i].duration() > 0.0, b).on_hover_text(if playing { "Pause" } else { "Play this animation in the 3D view" }).clicked() {
                                 play_row = Some(i);
                             }
@@ -932,7 +932,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
             let info = self.animations.get(self.cur_anim).map(|a| (a.name.clone(), a.duration(), a.keys.len(), a.sets.iter().filter(|s| s.enabled).count(), a.sim_4d));
             let fps = self.render.fps.max(1);
             let can = info.as_ref().is_some_and(|i| i.1 > 0.0 && i.2 >= 1) && self.anim_rec.is_none();
-            egui::Frame::group(ui.style()).rounding(6.0).show(ui, |ui| {
+            egui::Frame::group(ui.style()).corner_radius(6.0).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 match &info {
                     None => {

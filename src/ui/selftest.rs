@@ -2,6 +2,23 @@
 
 use super::*;
 
+/// The last screenshot the window gave back: egui 0.38 returns it through a callback, no longer as an event.
+static SHOT: std::sync::Mutex<Option<std::sync::Arc<egui::ColorImage>>> = std::sync::Mutex::new(None);
+
+/// Asks the window for a screenshot of itself; `take_screenshot` has it a frame or two later.
+pub(super) fn ask_screenshot(ctx: &egui::Context) {
+    ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::ScreenshotCallback::new(|img| {
+        if let Ok(mut s) = SHOT.lock() {
+            *s = Some(img);
+        }
+    })));
+}
+
+/// The screenshot asked for with `ask_screenshot`, once it has arrived (taken: a second call gives `None`).
+pub(super) fn take_screenshot() -> Option<std::sync::Arc<egui::ColorImage>> {
+    SHOT.lock().ok().and_then(|mut s| s.take())
+}
+
 impl App {
     /// Tests: with MANAGEBIM_SCREENSHOT=<file.png> the window saves a picture of itself once it has been drawn
     /// for a few seconds (models loaded), then closes. Nothing happens without the variable.
@@ -12,15 +29,10 @@ impl App {
         static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
         let start = *START.get_or_init(Instant::now);
-        let shot = ctx.input(|i| {
-            i.raw.events.iter().find_map(|e| match e {
-                egui::Event::Screenshot { image, .. } => Some(image.clone()),
-                _ => None,
-            })
-        });
+        let shot = take_screenshot();
         if let Some(img) = shot {
-            let (w, h) = (img.size[0] as u32, img.size[1] as u32);
-            let rgba: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_array()).collect();
+            let (w, h) = (img.size()[0] as u32, img.size()[1] as u32);
+            let rgba: Vec<u8> = img.pixels().iter().flat_map(|c| c.to_array()).collect();
             if let Ok(f) = std::fs::File::create(&path) {
                 let mut enc = png::Encoder::new(std::io::BufWriter::new(f), w, h);
                 enc.set_color(png::ColorType::Rgba);
@@ -40,7 +52,7 @@ impl App {
             && self.loads.is_empty()
             && !ASKED.swap(true, std::sync::atomic::Ordering::Relaxed)
         {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot);
+            ask_screenshot(ctx);
         }
         ctx.request_repaint();
     }

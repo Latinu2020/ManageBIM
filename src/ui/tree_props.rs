@@ -28,23 +28,23 @@ impl App {
             r.context_menu(|ui| {
                 if ui.button("Select").clicked() {
                     acts.push(Action::Select(ids.clone(), false));
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Hide").clicked() {
                     acts.push(Action::Hide(ids.clone()));
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Hide Unselected").clicked() {
                     acts.push(Action::Isolate(ids.clone()));
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Unhide").clicked() {
                     acts.push(Action::Show(ids.clone()));
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Focus").clicked() {
                     acts.push(Action::Focus(ids.clone()));
-                    ui.close_menu();
+                    ui.close();
                 }
             });
         };
@@ -66,30 +66,30 @@ impl App {
                     r.context_menu(|ui| {
                         if ui.button("Select").clicked() {
                             acts.push(Action::Select(mids.clone(), false));
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Hide").clicked() {
                             acts.push(Action::Hide(mids.clone()));
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Hide Unselected").clicked() {
                             acts.push(Action::Isolate(mids.clone()));
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Unhide").clicked() {
                             acts.push(Action::Show(mids.clone()));
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Focus").clicked() {
                             acts.push(Action::Focus(mids.clone()));
-                            ui.close_menu();
+                            ui.close();
                         }
                         ui.separator();
                         let picked: Vec<usize> = if self.picked_models.contains(&mi) { self.picked_models.iter().copied().collect() } else { vec![mi] };
                         let label = if picked.len() > 1 { format!("🗑 Remove {} selected models from project", picked.len()) } else { "🗑 Remove model from project".into() };
                         if ui.button(label).on_hover_text("Closed in ManageBIM only. The files on disk are not touched.").clicked() {
                             acts.push(Action::RemoveModels(picked));
-                            ui.close_menu();
+                            ui.close();
                         }
                     });
                 })
@@ -246,7 +246,7 @@ impl App {
                     for (name, lv) in presets {
                         if ui.button(name).clicked() {
                             new = lv;
-                            ui.close_menu();
+                            ui.close();
                         }
                     }
                 });
@@ -386,7 +386,7 @@ impl App {
                                 } else {
                                     ex.push(set_name.clone());
                                 }
-                                ui.close_menu();
+                                ui.close();
                             }
                         }
                         if !self.clash.tests.is_empty() {
@@ -395,11 +395,11 @@ impl App {
                             let tname = self.clash.tests[ti].name.clone();
                             if ui.button(format!("Selection A of \"{tname}\"")).clicked() {
                                 self.clash.tests[ti].a = Selector { kind: SelKind::Set, value: set_name.clone() };
-                                ui.close_menu();
+                                ui.close();
                             }
                             if ui.button(format!("Selection B of \"{tname}\"")).clicked() {
                                 self.clash.tests[ti].b = Selector { kind: SelKind::Set, value: set_name.clone() };
-                                ui.close_menu();
+                                ui.close();
                             }
                         }
                     })
@@ -492,7 +492,7 @@ impl App {
                             ui.label(RichText::new("OR").small().strong().color(accent()));
                         }
                         let val = if r.op.needs_value() { if r.value.is_empty() { "…".to_string() } else { r.value.clone() } } else { String::new() };
-                        egui::Frame::none().fill(chip_bg).rounding(7.0).inner_margin(egui::Margin { left: 9.0, right: 4.0, top: 3.0, bottom: 3.0 }).show(ui, |ui| {
+                        egui::Frame::new().fill(chip_bg).corner_radius(7.0).inner_margin(egui::Margin { left: 9, right: 4, top: 3, bottom: 3 }).show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 4.0;
                                 ui.label(RichText::new(&r.field).size(12.5).color(ui.visuals().weak_text_color()));
@@ -506,7 +506,7 @@ impl App {
                             });
                         });
                     }
-                    if ui.add(egui::Button::new(RichText::new("+ Condition").size(12.5)).fill(chip_bg).stroke(Stroke::NONE).rounding(7.0)).on_hover_text("Add a condition (AND) - set it in the rows below").clicked() {
+                    if ui.add(egui::Button::new(RichText::new("+ Condition").size(12.5)).fill(chip_bg).stroke(Stroke::NONE).corner_radius(7.0)).on_hover_text("Add a condition (AND) - set it in the rows below").clicked() {
                         let last = self.find_rules.last().cloned();
                         let r = match last {
                             Some(l) if !l.group.is_empty() => SearchRule::new(&l.group, &l.field, SearchOp::Equals, "", false),
@@ -515,7 +515,7 @@ impl App {
                         self.find_rules.push(r);
                     }
                     ui.add_space(8.0);
-                    chip_go = ui.add(egui::Button::new(RichText::new("Find All").strong().color(Color32::WHITE)).fill(accent()).rounding(7.0).min_size(EV::new(96.0, 24.0))).clicked();
+                    chip_go = ui.add(egui::Button::new(RichText::new("Find All").strong().color(Color32::WHITE)).fill(accent()).corner_radius(7.0).min_size(EV::new(96.0, 24.0))).clicked();
                 });
                 if let Some(i) = remove {
                     self.find_rules.remove(i);
@@ -706,7 +706,7 @@ impl App {
         ui.add(egui::TextEdit::singleline(&mut filter).hint_text("🔍 Filter properties").desired_width(f32::INFINITY));
         ui.add_space(4.0);
         // the main action at the top, not at the bottom
-        let b = egui::Button::new(RichText::new("🎯  Show in Model").strong().size(13.0).color(Color32::WHITE)).fill(accent()).rounding(7.0);
+        let b = egui::Button::new(RichText::new("🎯  Show in Model").strong().size(13.0).color(Color32::WHITE)).fill(accent()).corner_radius(7.0);
         if ui.add_sized([ui.available_width(), 28.0], b).on_hover_text("Zoom to the selected item(s)").clicked() {
             acts.push(Action::Focus(sel.clone()));
         }
@@ -795,7 +795,7 @@ impl App {
         let card_stroke = Stroke::new(1.0_f32, ui.visuals().widgets.noninteractive.bg_stroke.color);
         let weak = ui.visuals().weak_text_color();
         {
-                egui::Frame::none().fill(card_fill).stroke(card_stroke).rounding(6.0).inner_margin(5.0).show(ui, |ui| {
+                egui::Frame::new().fill(card_fill).stroke(card_stroke).corner_radius(6.0).inner_margin(5.0).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
                         let c = m.tri_color.get(e.tri_start as usize).copied().unwrap_or([200, 200, 200, 255]);
@@ -818,7 +818,7 @@ impl App {
                         if rows.is_empty() {
                             continue;
                         }
-                        egui::Frame::none().fill(card_fill).stroke(card_stroke).rounding(6.0).inner_margin(egui::Margin { left: 6.0, right: 6.0, top: 3.0, bottom: 3.0 }).show(ui, |ui| {
+                        egui::Frame::new().fill(card_fill).stroke(card_stroke).corner_radius(6.0).inner_margin(egui::Margin { left: 6, right: 6, top: 3, bottom: 3 }).show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             let id = ui.make_persistent_id(("pcard", g));
                             let mut st = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true);
@@ -844,7 +844,7 @@ impl App {
                                         r.context_menu(|ui| {
                                             if ui.button("Copy value").clicked() {
                                                 copy = Some(v.clone());
-                                                ui.close_menu();
+                                                ui.close();
                                             }
                                         });
                                         ui.end_row();
@@ -927,7 +927,7 @@ impl App {
             Del(String),
         }
         let mut ops: Vec<Op> = Vec::new();
-        egui::Frame::none().fill(card_fill).stroke(card_stroke).rounding(8.0).inner_margin(egui::Margin { left: 10.0, right: 10.0, top: 8.0, bottom: 8.0 }).show(ui, |ui| {
+        egui::Frame::new().fill(card_fill).stroke(card_stroke).corner_radius(8.0).inner_margin(egui::Margin { left: 10, right: 10, top: 8, bottom: 8 }).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.label(RichText::new("USER DATA").small().strong());
@@ -936,28 +936,28 @@ impl App {
                     ui.menu_button("Custom ⏷", |ui| {
                         if ui.button("Add User Data Tab").clicked() {
                             ops.push(Op::AddTab);
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.add_enabled(!cur.is_empty(), egui::Button::new("Delete User Data Tab")).clicked() {
                             ops.push(Op::DelTab);
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.add_enabled(!cur.is_empty(), egui::Button::new("Rename User Data Tab")).clicked() {
                             self.user_tab_rename = Some(cur.clone());
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Insert New Property").clicked() {
                             ops.push(Op::Insert);
-                            ui.close_menu();
+                            ui.close();
                         }
                         ui.separator();
                         if ui.button("📥 Import properties (Excel / CSV)…").on_hover_text("Write properties onto elements from a table: one row per element, matched by GlobalId, Name or any property; every other column becomes a property").clicked() {
                             self.request_path(Purpose::ImportUserProps);
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("📤 Export properties (Excel)…").on_hover_text("One row per element (selection, or all visible) with its key - fill in values or add columns, then import").clicked() {
                             self.request_path(Purpose::ExportUserProps);
-                            ui.close_menu();
+                            ui.close();
                         }
                     });
                 });

@@ -4,7 +4,7 @@ use super::*;
 
 impl App {
     pub(super) fn shortcuts(&mut self, ctx: &egui::Context) {
-        let typing = ctx.wants_keyboard_input();
+        let typing = ctx.egui_wants_keyboard_input();
         // F11: all panels hidden / back (full screen for the model)
         if ctx.input(|i| i.key_pressed(Key::F11)) {
             self.settings.layout.hide_all = !self.settings.layout.hide_all;

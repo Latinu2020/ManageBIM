@@ -998,7 +998,7 @@ impl App {
                                             if !matches!(r.op, SearchOp::Equals | SearchOp::NotEquals | SearchOp::Contains | SearchOp::NotContains) {
                                                 r.op = SearchOp::Equals;
                                             }
-                                            ui.close_menu();
+                                            ui.close();
                                         }
                                         if logic && ui.small_button("OR").on_hover_text("Add an OR row with this value").clicked() {
                                             add_or.push(SearchRule::new(&r.group, &r.field, SearchOp::Equals, v, true));

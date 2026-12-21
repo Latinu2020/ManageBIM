@@ -76,12 +76,12 @@ impl App {
         let mut remove: Option<usize> = None;
         let mut select: Option<usize> = None;
         let mut zoom: Option<usize> = None;
-        egui::Window::new(crate::theme::icon_job("🛡", "Coordination objects", 14.0, ctx.style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job("🛡", "Coordination objects", 14.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::new("coord_win"))
             .open(&mut open)
             // in the bottom-left corner, not over the centre of the view where the object and its gizmo are
             .default_size([560.0, 420.0])
-            .default_pos(ctx.screen_rect().left_bottom() + EV::new(330.0, -470.0))
+            .default_pos(ctx.content_rect().left_bottom() + EV::new(330.0, -470.0))
             .min_width(480.0)
             .resizable(true)
             .collapsible(false)
@@ -91,7 +91,7 @@ impl App {
                         for k in CoordKind::ALL {
                             if ui.button(format!("{}  {}", k.icon(), k.label())).on_hover_text(k.tip()).clicked() {
                                 self.add_coord_object(k);
-                                ui.close_menu();
+                                ui.close();
                             }
                         }
                     });
@@ -128,10 +128,10 @@ impl App {
                         "at the centre of the view (select elements first to wrap them)".to_string()
                     };
                     let c = self.coord_color(k);
-                    egui::Frame::none()
+                    egui::Frame::new()
                         .fill(Color32::from_rgba_unmultiplied(c[0], c[1], c[2], 34))
                         .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(c[0], c[1], c[2])))
-                        .rounding(4.0)
+                        .corner_radius(4.0)
                         .inner_margin(6.0)
                         .show(ui, |ui| {
                             ui.horizontal_wrapped(|ui| {

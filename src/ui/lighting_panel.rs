@@ -11,9 +11,9 @@ impl App {
             let id = ui.make_persistent_id("create_light_menu");
             let r = ui.button("💡 Create Light ⏷");
             if r.clicked() {
-                ui.memory_mut(|m| m.toggle_popup(id));
+                egui::Popup::toggle_id(ui.ctx(), id);
             }
-            egui::popup_below_widget(ui, id, &r, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+            egui::Popup::from_response(&r).id(id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(r.rect.width()).show(|ui| {
                 ui.set_min_width(260.0);
                 for k in crate::lights::LightKind::ALL {
                     let tip = match k {
@@ -44,13 +44,13 @@ impl App {
                         let mut t = self.cam;
                         t.focus = t.focus.min(30.0);
                         self.fly_to(t);
-                        ui.memory_mut(|m| m.close_popup());
+                        egui::Popup::close_all(ui.ctx());
                     }
                 }
                 ui.separator();
                 if ui.button("🎯 Place by clicking in 3D").on_hover_text("Switches to the Place Light tool: click a surface in the 3D view to drop a point light there").clicked() {
                     self.tool = Tool::PlaceLight;
-                    ui.memory_mut(|m| m.close_popup());
+                    egui::Popup::close_all(ui.ctx());
                 }
             });
             ui.separator();
@@ -174,10 +174,10 @@ impl App {
         ui.horizontal_wrapped(|ui| {
         for (i, lamp) in self.lights.iter_mut().enumerate() {
             let sel = self.light_sel == Some(i);
-            let frame = egui::Frame::none()
+            let frame = egui::Frame::new()
                 .fill(if sel { accent().gamma_multiply(0.14) } else { ui.visuals().faint_bg_color })
-                .rounding(crate::theme::RADIUS_SM)
-                .inner_margin(egui::Margin::symmetric(7.0, 5.0));
+                .corner_radius(crate::theme::RADIUS_SM)
+                .inner_margin(egui::Margin::symmetric(7, 5));
             // cards side by side: the bottom panel is wide and short, it no longer has to be enlarged over the 3D view
             ui.vertical(|ui| {
             ui.set_width(card_w);

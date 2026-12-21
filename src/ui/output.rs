@@ -20,7 +20,7 @@ impl App {
         }
         let mut open = true;
         let mut export: Option<Purpose> = None;
-        egui::Window::new(crate::theme::icon_job("📄", "Title block & sheet", 14.0, ctx.style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job("📄", "Title block & sheet", 14.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::new("tb_win"))
             .open(&mut open)
             .default_width(420.0)
@@ -198,18 +198,18 @@ impl App {
                     resp.context_menu(|ui| {
                         if ui.button("✏ Rename").clicked() {
                             *rename_vp = Some(i);
-                            ui.close_menu();
+                            ui.close();
                         }
                         ui.separator();
                         ui.label(RichText::new("Move to folder").small().weak());
                         if ui.button("(no folder)").clicked() {
                             *move_to = Some((i, String::new()));
-                            ui.close_menu();
+                            ui.close();
                         }
                         for f in &folders {
                             if ui.button(format!("📁 {f}")).clicked() {
                                 *move_to = Some((i, f.clone()));
-                                ui.close_menu();
+                                ui.close();
                             }
                         }
                     });
@@ -220,7 +220,7 @@ impl App {
                 let cur = this.vp.folder_cur == f;
                 let open_id = egui::Id::new(("vp_folder_open", f));
                 let mut open: bool = ui.data(|d| d.get_temp(open_id)).unwrap_or(true);
-                let (_, dropped) = ui.dnd_drop_zone::<usize, ()>(egui::Frame::none(), |ui| {
+                let (_, dropped) = ui.dnd_drop_zone::<usize, ()>(egui::Frame::new(), |ui| {
                     ui.horizontal(|ui| {
                         ui.add_space(depth as f32 * 14.0);
                         if !f.is_empty() && ui.add(egui::Button::new(if open { "▾" } else { "▸" }).frame(false)).clicked() {
@@ -259,7 +259,7 @@ impl App {
                                 for (lbl, key) in [("➕ New folder", "sub"), ("✏ Rename label", "rename")] {
                                     if ui.button(lbl).clicked() {
                                         *act = Some((f.to_string(), key));
-                                        ui.close_menu();
+                                        ui.close();
                                     }
                                 }
                             } else {
@@ -275,7 +275,7 @@ impl App {
                                 ] {
                                     if ui.button(lbl).clicked() {
                                         *act = Some((f.to_string(), key));
-                                        ui.close_menu();
+                                        ui.close();
                                     }
                                 }
                             }
@@ -397,8 +397,12 @@ impl App {
             }
         }
         ui.data_mut(|d| match renaming {
-            Some(r) => d.insert_temp(rename_id, r),
-            None => d.remove::<(String, String)>(rename_id),
+            Some(r) => {
+                d.insert_temp(rename_id, r);
+            }
+            None => {
+                d.remove::<(String, String)>(rename_id);
+            }
         });
     }
 
@@ -493,7 +497,7 @@ impl App {
         let mut swap: Option<(usize, usize)> = None;
         let mut save = false;
         let n = self.view_templates.len();
-        egui::Window::new(crate::theme::icon_job("◫", "View Templates", 14.0, ctx.style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job("◫", "View Templates", 14.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::new("view_templates_win"))
             .open(&mut open)
             .default_width(560.0)
@@ -518,11 +522,11 @@ impl App {
                     for i in 0..n {
                         let active = cur == i;
                         let frame_col = if active { accent() } else { crate::theme::border() };
-                        egui::Frame::none()
+                        egui::Frame::new()
                             .fill(if active { accent().gamma_multiply(0.10) } else { ui.visuals().faint_bg_color })
-                            .rounding(crate::theme::RADIUS_MD)
+                            .corner_radius(crate::theme::RADIUS_MD)
                             .stroke(egui::Stroke::new(1.0_f32, frame_col))
-                            .inner_margin(egui::Margin::symmetric(10.0, 7.0))
+                            .inner_margin(egui::Margin::symmetric(10, 7))
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 let t = &mut self.view_templates[i];
@@ -559,7 +563,7 @@ impl App {
                                 if t.show_levels { chips.push("Levels".into()); }
                                 ui.horizontal_wrapped(|ui| {
                                     for c in &chips {
-                                        egui::Frame::none().fill(ui.visuals().extreme_bg_color).rounding(8.0).inner_margin(egui::Margin::symmetric(6.0, 1.0)).show(ui, |ui| {
+                                        egui::Frame::new().fill(ui.visuals().extreme_bg_color).corner_radius(8.0).inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
                                             ui.label(RichText::new(c).small());
                                         });
                                     }
@@ -627,10 +631,10 @@ impl App {
             return;
         }
         let mut open = true;
-        let screen = ctx.screen_rect();
+        let screen = ctx.content_rect();
         let size = egui::vec2(860.0f32.min(screen.width() * 0.6), 600.0f32.min(screen.height() * 0.62));
         let mut export: Option<Purpose> = None;
-        egui::Window::new(crate::theme::icon_job("🗺", "2D Drawing Preview", 13.0, ctx.style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job("🗺", "2D Drawing Preview", 13.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::new("sec_preview_win2"))
             .open(&mut open)
             .default_size(size)
@@ -688,7 +692,7 @@ impl App {
                 let sheet = area.shrink(10.0);
                 painter.rect_filled(sheet, 0.0, paper);
                 let frame = sheet.shrink(12.0);
-                painter.rect_stroke(frame, 0.0, Stroke::new(1.4_f32, ink));
+                painter.rect_stroke(frame, 0.0, Stroke::new(1.4_f32, ink), egui::StrokeKind::Middle);
                 if !self.section.enabled && self.settings.cad_view == crate::app::CadView::Current {
                     painter.text(frame.center(), Align2::CENTER_CENTER, "Turn on the section box, then pick a face (Annotation › Pick face)", FontId::proportional(13.0), Color32::from_rgb(90, 90, 90));
                     return;
@@ -805,7 +809,7 @@ impl App {
                     for k in 0..4 {
                         let r = egui::Rect::from_min_size(o + egui::vec2(w * k as f32 / 4.0, 0.0), egui::vec2(w / 4.0, 5.0));
                         painter.rect_filled(r, 0.0, if k % 2 == 0 { ink } else { paper });
-                        painter.rect_stroke(r, 0.0, Stroke::new(0.8_f32, ink));
+                        painter.rect_stroke(r, 0.0, Stroke::new(0.8_f32, ink), egui::StrokeKind::Middle);
                     }
                     painter.text(o + egui::vec2(0.0, -2.0), Align2::CENTER_BOTTOM, "0", FontId::proportional(9.0), ink);
                     painter.text(o + egui::vec2(w, -2.0), Align2::CENTER_BOTTOM, crate::app::fmt_len(len), FontId::proportional(9.0), ink);
@@ -827,7 +831,7 @@ impl App {
                     if let Some((q, snapped)) = here {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
                         if snapped {
-                            clip.rect_stroke(egui::Rect::from_center_size(pt(q[0], q[1]), egui::vec2(9.0, 9.0)), 0.0, Stroke::new(1.5_f32, blue));
+                            clip.rect_stroke(egui::Rect::from_center_size(pt(q[0], q[1]), egui::vec2(9.0, 9.0)), 0.0, Stroke::new(1.5_f32, blue), egui::StrokeKind::Middle);
                         }
                         if resp.clicked() {
                             if ms.pts.len() >= 2 {
@@ -854,7 +858,7 @@ impl App {
                 }
                 // ---- the title block, like in Inventor (project / title / scale / date / number)
                 painter.rect_filled(tb, 0.0, paper);
-                painter.rect_stroke(tb, 0.0, Stroke::new(1.2_f32, ink));
+                painter.rect_stroke(tb, 0.0, Stroke::new(1.2_f32, ink), egui::StrokeKind::Middle);
                 let split = tb.left() + 160.0;
                 painter.line_segment([egui::pos2(tb.left(), tb.top() + 26.0), egui::pos2(tb.right(), tb.top() + 26.0)], Stroke::new(0.8_f32, ink));
                 painter.line_segment([egui::pos2(split, tb.top() + 26.0), egui::pos2(split, tb.bottom())], Stroke::new(0.8_f32, ink));
@@ -882,10 +886,10 @@ impl App {
             return;
         }
         let mut open = true;
-        let screen = ctx.screen_rect();
+        let screen = ctx.content_rect();
         let size = egui::vec2(980.0f32.min(screen.width() * 0.66), 640.0f32.min(screen.height() * 0.66));
         let mut export = false;
-        egui::Window::new(crate::theme::icon_job("◫", "Multi-view drawing", 13.0, ctx.style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job("◫", "Multi-view drawing", 13.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::new("mv_win"))
             .open(&mut open)
             .default_size(size)
@@ -941,7 +945,7 @@ impl App {
                 let sheet_r = area.shrink(10.0);
                 painter.rect_filled(sheet_r, 0.0, paper);
                 let frame = sheet_r.shrink(12.0);
-                painter.rect_stroke(frame, 0.0, Stroke::new(1.4_f32, ink));
+                painter.rect_stroke(frame, 0.0, Stroke::new(1.4_f32, ink), egui::StrokeKind::Middle);
                 let sheet = match sheet {
                     Ok(s) => s,
                     Err(e) => {
@@ -1089,7 +1093,7 @@ impl App {
         let mut reload = None;
         let mut add = false;
         let mut zoom = None;
-        egui::Window::new(crate::theme::icon_job("📐", "DWG overlay", 14.0, ctx.style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job("📐", "DWG overlay", 14.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::new("overlay_win"))
             .open(&mut open)
             .default_width(440.0)
@@ -1102,7 +1106,7 @@ impl App {
                     ui.label(RichText::new("No drawings yet.").weak());
                 }
                 for (i, ov) in self.overlays.iter_mut().enumerate() {
-                    egui::Frame::none().fill(card_fill(ui.visuals())).rounding(7.0).inner_margin(8.0).show(ui, |ui| {
+                    egui::Frame::new().fill(card_fill(ui.visuals())).corner_radius(7.0).inner_margin(8.0).show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.checkbox(&mut ov.visible, RichText::new(&ov.name).strong());
                             ui.label(RichText::new(format!("{} lines", ov.segs.len())).small().weak());

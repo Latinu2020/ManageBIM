@@ -44,14 +44,14 @@ impl App {
                 let tid = ui.make_persistent_id("vb_templates");
                 let tr = ui.button("📋 Templates").on_hover_text("Start from a ready-made scenario");
                 if tr.clicked() {
-                    ui.memory_mut(|m| m.toggle_popup(tid));
+                    egui::Popup::toggle_id(ui.ctx(), tid);
                 }
-                egui::popup_below_widget(ui, tid, &tr, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+                egui::Popup::from_response(&tr).id(tid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(tr.rect.width()).show(|ui| {
                     ui.set_min_width(320.0);
                     for (name, desc, sc) in Scenario::templates() {
                         if ui.button(RichText::new(name).strong()).on_hover_text(desc).clicked() {
                             self.scenario = sc;
-                            ui.memory_mut(|m| m.close_popup());
+                            egui::Popup::close_all(ui.ctx());
                         }
                         ui.label(RichText::new(desc).small().weak());
                         ui.add_space(4.0);
@@ -80,14 +80,14 @@ impl App {
             let add_id = ui.make_persistent_id("vb_add_menu");
             let add_r = ui.button("➕ Add step");
             if add_r.clicked() {
-                ui.memory_mut(|m| m.toggle_popup(add_id));
+                egui::Popup::toggle_id(ui.ctx(), add_id);
             }
-            egui::popup_below_widget(ui, add_id, &add_r, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+            egui::Popup::from_response(&add_r).id(add_id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(add_r.rect.width()).show(|ui| {
                 ui.set_min_width(300.0);
                 for k in StepKind::ALL {
                     if ui.button(RichText::new(format!("{}  — {}", k.label(), k.ro()))).on_hover_text(k.explain()).clicked() {
                         self.scenario.steps.push(Step::new(k));
-                        ui.memory_mut(|m| m.close_popup());
+                        egui::Popup::close_all(ui.ctx());
                     }
                 }
             });
@@ -95,7 +95,7 @@ impl App {
             let mut pending: Option<Pending> = None;
             let red = Color32::from_rgb(235, 85, 80);
             for (i, st) in self.scenario.steps.iter_mut().enumerate() {
-                egui::Frame::none().fill(ui.visuals().faint_bg_color).rounding(crate::theme::RADIUS_SM).inner_margin(egui::Margin::symmetric(7.0, 4.0)).show(ui, |ui| {
+                egui::Frame::new().fill(ui.visuals().faint_bg_color).corner_radius(crate::theme::RADIUS_SM).inner_margin(egui::Margin::symmetric(7, 4)).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(format!("{}.", i + 1)).small().weak());
                         ui.label(RichText::new(st.kind.label()).strong()).on_hover_text(st.kind.explain());
@@ -122,16 +122,16 @@ impl App {
                                         let Some(val) = st.values.get_mut(fi) else { return };
                                         let r = ui.add(egui::TextEdit::singleline(val).desired_width(190.0).hint_text(fl.hint));
                                         if err.is_some() {
-                                            ui.painter().rect_stroke(r.rect.expand(1.0), crate::theme::RADIUS_SM, egui::Stroke::new(1.5_f32, red));
+                                            ui.painter().rect_stroke(r.rect.expand(1.0), crate::theme::RADIUS_SM, egui::Stroke::new(1.5_f32, red), egui::StrokeKind::Middle);
                                         }
                                         match fl.kind {
                                             FieldKind::Prop | FieldKind::Value if ix.total > 0 => {
                                                 let pid = ui.make_persistent_id(("vb_pick", i, fi));
                                                 let b = ui.small_button("⏷").on_hover_text("Pick from the model");
                                                 if b.clicked() {
-                                                    ui.memory_mut(|m| m.toggle_popup(pid));
+                                                    egui::Popup::toggle_id(ui.ctx(), pid);
                                                 }
-                                                egui::popup_below_widget(ui, pid, &b, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+                                                egui::Popup::from_response(&b).id(pid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(b.rect.width()).show(|ui| {
                                                     ui.set_min_width(260.0);
                                                     let filter = val.trim().to_lowercase();
                                                     let items: Vec<(String, String)> = if fl.kind == FieldKind::Prop {
@@ -148,7 +148,7 @@ impl App {
                                                         for (k, shown) in items.iter().filter(|(k, _)| !any || filter.is_empty() || k.to_lowercase().contains(&filter)).take(400) {
                                                             if ui.selectable_label(false, shown).clicked() {
                                                                 *val = k.clone();
-                                                                ui.memory_mut(|m| m.close_popup());
+                                                                egui::Popup::close_all(ui.ctx());
                                                             }
                                                         }
                                                     });

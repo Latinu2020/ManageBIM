@@ -2,7 +2,7 @@
 use super::*;
 
 impl App {
-    pub(super) fn ribbon(&mut self, ctx: &egui::Context) {
+    pub(super) fn ribbon(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         use crate::theme::RibbonMode;
         const TABS: [&str; 14] = ["Home", "Select", "Viewpoint", "Review", "Sections", "Annotation", "BIM", "Coordination", "Analyze", "Render", "Export", "Share", "Script", "View"];
         // old settings: "collapsed ribbon" = the Mini level
@@ -16,12 +16,12 @@ impl App {
         let mode = self.settings.ribbon_mode;
         crate::theme::RIBBON_COMPACT.store(mode == RibbonMode::Compact, std::sync::atomic::Ordering::Relaxed);
         crate::theme::COLOR_ICONS.store(self.settings.color_icons, std::sync::atomic::Ordering::Relaxed);
-        let fill = ctx.style().visuals.panel_fill;
+        let fill = ctx.global_style().visuals.panel_fill;
         // top bar: search / focus / theme / settings / project - separate from the ribbon
-        self.app_bar(ctx);
-        egui::TopBottomPanel::top("ribbon").show_separator_line(false).frame(egui::Frame::none().fill(fill)
-            .shadow(egui::Shadow { offset: egui::vec2(0.0, 4.0), blur: 12.0, spread: 0.0, color: Color32::from_black_alpha(80) })
-            .inner_margin(egui::Margin { left: 8.0, right: 8.0, top: 5.0, bottom: 5.0 })).show(ctx, |ui| {
+        self.app_bar(ctx, ui);
+        egui::Panel::top("ribbon").show_separator_line(false).frame(egui::Frame::new().fill(fill)
+            .shadow(egui::Shadow { offset: [0, 4], blur: 12, spread: 0, color: Color32::from_black_alpha(80) })
+            .inner_margin(egui::Margin { left: 8, right: 8, top: 5, bottom: 5 })).show(ui, |ui| {
             // vertical gradient on the ribbon surface: paint-only, no layout or input change.
             // egui has no gradient fill, so a 4-vertex mesh is drawn over the panel background.
             {
@@ -46,16 +46,16 @@ impl App {
                 ui.style_mut().spacing.item_spacing.x = 3.0;
                 // the Nord accent is light (cyan): dark text for contrast
                 let ftxt = match self.settings.theme { Theme::Nord => Color32::from_rgb(46, 52, 64), Theme::TokyoNight => Color32::from_rgb(26, 27, 38), Theme::HighContrast => Color32::BLACK, _ => Color32::WHITE };
-                let fb = egui::Button::new(crate::theme::icon_job("≡", crate::i18n::tr("File "), 14.0, ftxt)).fill(accent()).rounding(crate::theme::RADIUS_MD).min_size(EV::new(78.0, 26.0));
+                let fb = egui::Button::new(crate::theme::icon_job("≡", crate::i18n::tr("File "), 14.0, ftxt)).fill(accent()).corner_radius(crate::theme::RADIUS_MD).min_size(EV::new(78.0, 26.0));
                 let r = ui.add(fb);
                 let popup = ui.make_persistent_id("file_menu");
                 if std::mem::take(&mut self.test_file_menu) {
-                    ui.memory_mut(|m| m.open_popup(popup));
+                    egui::Popup::open_id(ui.ctx(), popup);
                 }
                 if r.clicked() {
-                    ui.memory_mut(|m| m.toggle_popup(popup));
+                    egui::Popup::toggle_id(ui.ctx(), popup);
                 }
-                egui::popup_below_widget(ui, popup, &r, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| self.file_menu(ui));
+                egui::Popup::from_response(&r).id(popup).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(r.rect.width()).show(|ui| self.file_menu(ui));
                 ui.add_space(4.0);
                 // The Start / Back button lives in the application bar above the ribbon (it looked like a tab here).
                 // The tabs now have the full width: the top bar is separate.
@@ -83,7 +83,7 @@ impl App {
                             if on {
                                 label = label.color(accent()).strong();
                             }
-                            let b = egui::Button::new(label).fill(if on { accent().gamma_multiply(0.18) } else { Color32::TRANSPARENT }).stroke(Stroke::NONE).rounding(crate::theme::RADIUS_LG).min_size(EV::new(tab_min, 28.0));
+                            let b = egui::Button::new(label).fill(if on { accent().gamma_multiply(0.18) } else { Color32::TRANSPARENT }).stroke(Stroke::NONE).corner_radius(crate::theme::RADIUS_LG).min_size(EV::new(tab_min, 28.0));
                     let r = ui.add(b);
                     if on {
                         // rounded underline of the active tab (as in Office / Navisworks 2024)
@@ -374,9 +374,9 @@ impl App {
             let spd = rbtn(ui, "⏩", &format!("{:.1}", self.settings.walk_speed), "Walk speed (m/s)", false, true);
             let sid = ui.make_persistent_id("walk_speed_pop");
             if spd.clicked() {
-                ui.memory_mut(|m| m.toggle_popup(sid));
+                egui::Popup::toggle_id(ui.ctx(), sid);
             }
-            egui::popup_below_widget(ui, sid, &spd, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+            egui::Popup::from_response(&spd).id(sid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(spd.rect.width()).show(|ui| {
                 ui.set_min_width(220.0);
                 let mut v = self.settings.walk_speed;
                 ui.label("Walk speed");
@@ -408,9 +408,9 @@ impl App {
             let eye = rbtn(ui, "👁", &format!("{:.2}", self.settings.eye_height), "Eye height (m)", false, true);
             let eid = ui.make_persistent_id("eye_pop");
             if eye.clicked() {
-                ui.memory_mut(|m| m.toggle_popup(eid));
+                egui::Popup::toggle_id(ui.ctx(), eid);
             }
-            egui::popup_below_widget(ui, eid, &eye, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+            egui::Popup::from_response(&eye).id(eid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(eye.rect.width()).show(|ui| {
                 ui.set_min_width(180.0);
                 let mut h = self.settings.eye_height;
                 if ui.add(egui::Slider::new(&mut h, 0.5..=3.0).suffix(" m")).changed() {
@@ -495,9 +495,9 @@ impl App {
             let fov = rbtn(ui, "◎", &format!("{:.0}°", self.cam.fov_deg), "Field of view", false, true);
             let id = ui.make_persistent_id("fov_pop");
             if fov.clicked() {
-                ui.memory_mut(|m| m.toggle_popup(id));
+                egui::Popup::toggle_id(ui.ctx(), id);
             }
-            egui::popup_below_widget(ui, id, &fov, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+            egui::Popup::from_response(&fov).id(id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(fov.rect.width()).show(|ui| {
                 ui.set_min_width(200.0);
                 ui.add(egui::Slider::new(&mut self.cam.fov_deg, 25.0..=90.0).suffix("°"));
             });
@@ -544,17 +544,17 @@ impl App {
             let sel = rbtn(ui, "◎", if self.relocate_selection { "Selection" } else { "Model" }, "Relocate: whole model or only the selection", false, true);
             let sid = ui.make_persistent_id("reloc_sel_pop");
             if sel.clicked() {
-                ui.memory_mut(|m| m.toggle_popup(sid));
+                egui::Popup::toggle_id(ui.ctx(), sid);
             }
-            egui::popup_below_widget(ui, sid, &sel, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+            egui::Popup::from_response(&sel).id(sid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(sel.rect.width()).show(|ui| {
                 ui.set_min_width(180.0);
                 if ui.selectable_label(!self.relocate_selection, "Model").clicked() {
                     self.relocate_selection = false;
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.selectable_label(self.relocate_selection, "Selection").clicked() {
                     self.relocate_selection = true;
-                    ui.close_menu();
+                    ui.close();
                 }
             });
         });
@@ -604,14 +604,14 @@ impl App {
                 let lev = rbtn(ui, "▤", cur, "Current level (click to choose)", false, true);
                 let lid = ui.make_persistent_id("rib_lev_pop");
                 if lev.clicked() {
-                    ui.memory_mut(|m| m.toggle_popup(lid));
+                    egui::Popup::toggle_id(ui.ctx(), lid);
                 }
-                egui::popup_below_widget(ui, lid, &lev, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+                egui::Popup::from_response(&lev).id(lid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(lev.rect.width()).show(|ui| {
                     ui.set_min_width(180.0);
                     for (i, l) in levels.iter().enumerate().rev() {
                         if ui.selectable_label(self.sec.level == Some(i), &l.0).clicked() {
                             self.section_level_box(i);
-                            ui.close_menu();
+                            ui.close();
                         }
                     }
                 });
@@ -970,9 +970,9 @@ impl App {
             let r = rbtn(ui, "📋", "Sets ⏷", "Import / export selection and search sets", false, true);
             let pid = ui.make_persistent_id("data_sets_menu");
             if r.clicked() {
-                ui.memory_mut(|m| m.toggle_popup(pid));
+                egui::Popup::toggle_id(ui.ctx(), pid);
             }
-            egui::popup_below_widget(ui, pid, &r, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+            egui::Popup::from_response(&r).id(pid).close_behavior(egui::PopupCloseBehavior::CloseOnClick).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(r.rect.width()).show(|ui| {
                 ui.set_min_width(190.0);
                 if ui.add_enabled(!self.sets.is_empty(), egui::Button::new("📤 Export sets…")).clicked() {
                     self.request_path(Purpose::ExportSets);
@@ -984,9 +984,9 @@ impl App {
             let r = rbtn(ui, "📅", "Schedule ⏷", "Import / export the TimeLiner schedule", false, true);
             let pid = ui.make_persistent_id("data_sched_menu");
             if r.clicked() {
-                ui.memory_mut(|m| m.toggle_popup(pid));
+                egui::Popup::toggle_id(ui.ctx(), pid);
             }
-            egui::popup_below_widget(ui, pid, &r, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+            egui::Popup::from_response(&r).id(pid).close_behavior(egui::PopupCloseBehavior::CloseOnClick).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(r.rect.width()).show(|ui| {
                 ui.set_min_width(230.0);
                 if ui.button("📤 Export schedule (CSV)…").clicked() {
                     self.request_path(Purpose::ExportTasksCsv);
@@ -1105,13 +1105,13 @@ impl App {
             ("Advanced", &[12, 13]),
         ];
         let tab_names = ["Home", "Select", "Viewpoint", "Review", "Sections", "Annotation", "BIM", "Coordination", "Analyze", "Render", "Export", "Share", "Script", "View"];
-        let gr = ui.add(egui::Button::new(RichText::new("Groups ⏷").size(11.5).color(ui.visuals().text_color())).fill(ui.visuals().window_fill).stroke(Stroke::NONE).rounding(7.0).min_size(EV::new(70.0, 22.0)));
+        let gr = ui.add(egui::Button::new(RichText::new("Groups ⏷").size(11.5).color(ui.visuals().text_color())).fill(ui.visuals().window_fill).stroke(Stroke::NONE).corner_radius(7.0).min_size(EV::new(70.0, 22.0)));
         let gr = gr.on_hover_text("Ribbon tabs grouped by task: Modeling, Coordination, Output, Advanced");
         let gid = ui.make_persistent_id("tab_groups");
         if gr.clicked() {
-            ui.memory_mut(|m| m.toggle_popup(gid));
+            egui::Popup::toggle_id(ui.ctx(), gid);
         }
-        egui::popup_below_widget(ui, gid, &gr, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+        egui::Popup::from_response(&gr).id(gid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(gr.rect.width()).show(|ui| {
             ui.set_min_width(170.0);
             for (gname, tabs) in groups {
                 ui.label(RichText::new(gname).size(11.0).strong().color(accent()));
@@ -1119,7 +1119,7 @@ impl App {
                     if ui.selectable_label(self.ribbon_tab == i, crate::i18n::tr(tab_names[i])).clicked() {
                         self.ribbon_tab = i;
                         self.settings.ribbon_mode = crate::theme::RibbonMode::Full;
-                        ui.close_menu();
+                        ui.close();
                     }
                 }
                 ui.add_space(4.0);
@@ -1154,9 +1154,9 @@ impl App {
             let r = rbtn(ui, "🗔", &format!("Panels ({open_n}) ⏷"), "Show / hide any panel", false, true);
             let id = ui.make_persistent_id("win_menu");
             if r.clicked() {
-                ui.memory_mut(|m| m.toggle_popup(id));
+                egui::Popup::toggle_id(ui.ctx(), id);
             }
-            egui::popup_below_widget(ui, id, &r, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+            egui::Popup::from_response(&r).id(id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(r.rect.width()).show(|ui| {
                 ui.set_min_width(200.0);
                 // Recently closed panels
                 let history = self.settings.layout.panel_history.clone();
@@ -1166,7 +1166,7 @@ impl App {
                     for p in history.iter().take(5) {
                         if ui.selectable_label(false, crate::theme::title_job(p.title(), 14.0, ui.visuals().text_color())).clicked() {
                             self.open_panel(*p);
-                            ui.close_menu();
+                            ui.close();
                         }
                     }
                     ui.separator();
@@ -1269,9 +1269,9 @@ impl App {
             let r = rbtn(ui, "⚙", "Options ⏷", "Cache, converters, file associations", false, true);
             let id = ui.make_persistent_id("opt_menu");
             if r.clicked() {
-                ui.memory_mut(|m| m.toggle_popup(id));
+                egui::Popup::toggle_id(ui.ctx(), id);
             }
-            egui::popup_below_widget(ui, id, &r, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+            egui::Popup::from_response(&r).id(id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(r.rect.width()).show(|ui| {
                 ui.set_min_width(260.0);
                 let mut c = self.settings.clone();
                 ui.checkbox(&mut c.auto_cache, "Create .bimc cache when opening a model");
@@ -1326,12 +1326,12 @@ impl App {
                 ui.separator();
                 if ui.button("Converters (DWG, Navisworks)…").clicked() {
                     self.show_tools = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 #[cfg(windows)]
                 if ui.button("Associate .bimc / .bimr with ManageBIM").clicked() {
                     self.register_file_types();
-                    ui.close_menu();
+                    ui.close();
                 }
             });
         });
@@ -1385,8 +1385,8 @@ impl App {
         rgroup(ui, "Style", |ui| {
             let col = rbtn(ui, "🎨", "Colour", "Markup colour and line weight", false, true);
             let cid = ui.make_persistent_id("red_col_pop");
-            if col.clicked() { ui.memory_mut(|m| m.toggle_popup(cid)); }
-            egui::popup_below_widget(ui, cid, &col, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+            if col.clicked() { egui::Popup::toggle_id(ui.ctx(), cid); }
+            egui::Popup::from_response(&col).id(cid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(col.rect.width()).show(|ui| {
                 ui.set_min_width(230.0);
                 ui.label(RichText::new("Colour").small().strong());
                 ui.horizontal_wrapped(|ui| {
@@ -1395,7 +1395,7 @@ impl App {
                         let (r, resp) = ui.allocate_exact_size(EV::splat(18.0), Sense::click());
                         ui.painter().rect_filled(r, crate::theme::RADIUS_SM, Color32::from_rgb(c[0], c[1], c[2]));
                         if self.red_color == c {
-                            ui.painter().rect_stroke(r.expand(2.0), crate::theme::RADIUS_SM, Stroke::new(2.0_f32, accent()));
+                            ui.painter().rect_stroke(r.expand(2.0), crate::theme::RADIUS_SM, Stroke::new(2.0_f32, accent()), egui::StrokeKind::Middle);
                         }
                         if resp.clicked() { self.red_color = c; }
                     }
@@ -1517,7 +1517,7 @@ impl App {
 /// `w`, otherwise split at the space that gives the most even rows; the font shrinks slightly only if a
 /// single word is wider than the button.
 pub(super) fn ribbon_label_lines(ui: &egui::Ui, label: &str, w: f32) -> Vec<(String, FontId)> {
-    let width = |t: &str, f: &FontId| ui.fonts(|fo| fo.layout_no_wrap(t.to_string(), f.clone(), Color32::WHITE).size().x);
+    let width = |t: &str, f: &FontId| ui.fonts_mut(|fo| fo.layout_no_wrap(t.to_string(), f.clone(), Color32::WHITE).size().x);
     for size in [10.5_f32, 9.5, 8.8] {
         let f = FontId::proportional(size);
         if width(label, &f) <= w {
@@ -1620,7 +1620,7 @@ pub(super) fn zoom_stepper(ui: &mut egui::Ui, pct: &mut i32) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(2.0, 0.0);
         let btn = |ui: &mut egui::Ui, text: &str| {
-            ui.add(egui::Button::new(RichText::new(text).size(12.0)).frame(false).rounding(crate::theme::RADIUS_SM).min_size(EV::new(22.0, 20.0)))
+            ui.add(egui::Button::new(RichText::new(text).size(12.0)).frame(false).corner_radius(crate::theme::RADIUS_SM).min_size(EV::new(22.0, 20.0)))
         };
         if btn(ui, "−").clicked() {
             *pct = (*pct - 5).max(75);
@@ -1668,7 +1668,7 @@ pub(super) fn rbtn(ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, on: bo
     let p = ui.painter();
     // hover with fade (short transition), active = accent tint; rounded corners + thin outline (Mitcad style)
     let hov = ui.ctx().animate_bool_with_time(resp.id.with("rh"), enabled && resp.hovered(), 0.12);
-    let rounding = egui::Rounding::same(crate::theme::RADIUS_MD);
+    let rounding = egui::CornerRadius::from(crate::theme::RADIUS_MD);
     if on {
         // Active state = a soft accent tint + the accent outline below; no line drawn across the label
         p.rect_filled(rect, rounding, accent().gamma_multiply(0.14));
@@ -1678,7 +1678,7 @@ pub(super) fn rbtn(ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, on: bo
     // subtle outline: only when hover/active, so it does not clutter the ribbon
     if on || hov > 0.0 {
         let stroke_col = if on { accent() } else { crate::theme::border().gamma_multiply(0.55 + 0.45 * hov) };
-        p.rect_stroke(rect, rounding, egui::Stroke::new(1.0_f32, stroke_col));
+        p.rect_stroke(rect, rounding, egui::Stroke::new(1.0_f32, stroke_col), egui::StrokeKind::Middle);
     }
     let col = if !enabled { ui.visuals().weak_text_color().gamma_multiply(0.6) } else if on { accent() } else { ui.visuals().text_color() };
     // icon colored by category (only active and unselected; disabled stays gray)
@@ -1766,8 +1766,8 @@ pub(super) fn rgroup(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui:
     let compact = crate::theme::RIBBON_COMPACT.load(std::sync::atomic::Ordering::Relaxed);
     let fill = card_fill(ui.visuals());
     let avail_h = ui.available_height();
-    egui::Frame::none().fill(fill).rounding(crate::theme::RADIUS_LG).stroke(egui::Stroke::new(1.0_f32, crate::theme::border()))
-        .inner_margin(egui::Margin { left: if compact { 4.0 } else { 7.0 }, right: if compact { 4.0 } else { 7.0 }, top: 4.0, bottom: 3.0 }).show(ui, |ui| {
+    egui::Frame::new().fill(fill).corner_radius(crate::theme::RADIUS_LG).stroke(egui::Stroke::new(1.0_f32, crate::theme::border()))
+        .inner_margin(egui::Margin { left: if compact { 4 } else { 7 }, right: if compact { 4 } else { 7 }, top: 4, bottom: 3 }).show(ui, |ui| {
         ui.set_min_height(avail_h - 5.0);
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -1886,7 +1886,7 @@ mod ribbon_style_tests {
         let frame = |t: f64, target: f32| {
             let input = egui::RawInput { time: Some(t), ..Default::default() };
             let mut moving = false;
-            let _ = ctx.run(input, |ctx| moving = apply_zoom_glide(ctx, target, false));
+            let _ = ctx.run_pass(input, |ctx| moving = apply_zoom_glide(ctx, target, false));
             (ctx.zoom_factor(), moving)
         };
         frame(0.0, 1.0);

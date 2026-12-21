@@ -9,12 +9,12 @@ impl App {
         let pal = self.pal();
         let pos = rect.center_bottom() - EV::new(0.0, 14.0);
         egui::Area::new(egui::Id::new("nav_bar")).fixed_pos(pos).pivot(Align2::CENTER_BOTTOM).order(egui::Order::Middle).show(ctx, |ui| {
-            egui::Frame::none()
+            egui::Frame::new()
                 .fill(pal.overlay_btn)
                 .stroke(Stroke::new(1.0_f32, Color32::from_white_alpha(18)))
-                .rounding(egui::Rounding::same(14.0))
-                .shadow(egui::epaint::Shadow { offset: EV::new(0.0, 6.0), blur: 20.0, spread: 0.0, color: Color32::from_black_alpha(110) })
-                .inner_margin(egui::Margin::symmetric(8.0, 3.0))
+                .corner_radius(egui::CornerRadius::from(14.0))
+                .shadow(egui::epaint::Shadow { offset: [0, 6], blur: 20, spread: 0, color: Color32::from_black_alpha(110) })
+                .inner_margin(egui::Margin::symmetric(8, 3))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;

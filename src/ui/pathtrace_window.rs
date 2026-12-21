@@ -9,7 +9,7 @@ impl App {
         egui::Window::new(crate::i18n::tr("Path Trace"))
             .open(&mut open)
             // large window: the settings on the left, the render preview on the right (0.28)
-            .default_size([(ctx.screen_rect().width() * 0.72).clamp(760.0, 1400.0), (ctx.screen_rect().height() * 0.75).clamp(520.0, 900.0)])
+            .default_size([(ctx.content_rect().width() * 0.72).clamp(760.0, 1400.0), (ctx.content_rect().height() * 0.75).clamp(520.0, 900.0)])
             .min_width(640.0)
             .min_height(400.0)
             .resizable(true)

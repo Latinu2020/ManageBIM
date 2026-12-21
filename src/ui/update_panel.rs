@@ -66,7 +66,7 @@ impl App {
     pub(super) fn update_badge(&mut self, ui: &mut egui::Ui) {
         let Some(u) = &self.upd.info else { return };
         let txt = format!("⬆ Update {}", u.version);
-        if ui.add(egui::Button::new(RichText::new(txt).small().strong().color(Color32::WHITE)).fill(accent()).rounding(8.0)).on_hover_text("A new version of ManageBIM is available").clicked() {
+        if ui.add(egui::Button::new(RichText::new(txt).small().strong().color(Color32::WHITE)).fill(accent()).corner_radius(8.0)).on_hover_text("A new version of ManageBIM is available").clicked() {
             self.upd.open = true;
         }
     }
@@ -82,7 +82,7 @@ impl App {
         let mut open = true;
         let mut install = false;
         let busy = self.upd.dl_rx.is_some();
-        egui::Window::new(crate::theme::icon_job("⬇", "Update available", 14.0, ctx.style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job("⬇", "Update available", 14.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::new("update_win"))
             .open(&mut open)
             .collapsible(false)
@@ -156,7 +156,7 @@ impl App {
             });
             if ui.button(crate::i18n::tr("Copy all")).clicked() {
                 let all: Vec<String> = self.notes.iter().map(|(_, e, m)| format!("{}{m}", if *e { "ERROR: " } else { "" })).collect();
-                ui.output_mut(|o| o.copied_text = all.join("\n"));
+                ui.ctx().copy_text(all.join("\n"));
             }
         });
         r.response.on_hover_text(if unseen > 0 { format!("{unseen} new message(s) - click to read") } else { "Messages and errors".into() });

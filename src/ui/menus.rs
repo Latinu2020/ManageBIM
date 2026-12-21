@@ -95,22 +95,22 @@ impl App {
 
         Self::menu_title(ui, tr("Models"));
         if Self::menu_row(ui, tr("📂 Open Model…  (Ctrl+O)")).clicked() {
-            ui.close_menu();
+            ui.close();
             self.request_path(Purpose::OpenModel { append: false });
         }
         if Self::menu_row(ui, tr("➕ Append Model…")).clicked() {
-            ui.close_menu();
+            ui.close();
             self.request_path(Purpose::OpenModel { append: true });
         }
         if Self::menu_row(ui, tr("⟳ Refresh Changed Models  (F5)"))
             .on_hover_text("Reload the models whose files were modified on disk")
             .clicked()
         {
-            ui.close_menu();
+            ui.close();
             self.refresh_models(false);
         }
         if Self::menu_row(ui, tr("⟳ Reload All Models  (Ctrl+F5)")).clicked() {
-            ui.close_menu();
+            ui.close();
             self.refresh_models(true);
         }
 
@@ -118,19 +118,19 @@ impl App {
         ui.separator();
         Self::menu_title(ui, tr("Project"));
         if Self::menu_row(ui, tr("📁 Open Project (.bimr)…")).clicked() {
-            ui.close_menu();
+            ui.close();
             self.request_path(Purpose::OpenProject);
         }
         if Self::menu_row(ui, tr("💾 Save Project  (Ctrl+S)")).clicked() {
-            ui.close_menu();
+            ui.close();
             self.save_now();
         }
         if Self::menu_row(ui, &format!("📥 {}", tr("Save Project As…"))).clicked() {
-            ui.close_menu();
+            ui.close();
             self.request_path(Purpose::SaveProject);
         }
         if Self::menu_row(ui, &format!("📄 {}", tr("New Project (close all)"))).clicked() {
-            ui.close_menu();
+            ui.close();
             self.new_project();
         }
         ui.menu_button(
@@ -147,7 +147,7 @@ impl App {
                         .on_hover_text(&p)
                         .clicked()
                     {
-                        ui.close_menu();
+                        ui.close();
                         self.open_path(
                             &p,
                             !p.to_lowercase().ends_with(".bimr")
@@ -159,7 +159,7 @@ impl App {
                 if ui.button(tr("Clear list")).clicked() {
                     self.settings.recent.clear();
                     self.settings.save();
-                    ui.close_menu();
+                    ui.close();
                 }
             },
         );
@@ -168,11 +168,11 @@ impl App {
         ui.separator();
         Self::menu_title(ui, tr("Share"));
         if Self::menu_row(ui, tr("📦 Publish .bimd…  (project + models in one file)")).on_hover_text("Like Navisworks NWD: one file with the project and all models - opens on any PC without the source files").clicked() {
-            ui.close_menu();
+            ui.close();
             self.request_path(Purpose::PublishBimd);
         }
         if Self::menu_row(ui, tr("📦 Export Model Cache (.bimc)")).on_hover_text("Native compact format with all geometry and properties (like NWC), written next to the sources.").clicked() {
-            ui.close_menu();
+            ui.close();
             self.export_all_caches();
         }
 
@@ -185,14 +185,14 @@ impl App {
             )
             .clicked()
         {
-            ui.close_menu();
+            ui.close();
             self.show_start = true;
         }
         if Self::menu_row(ui, tr("⚙ Settings…"))
             .on_hover_text("Appearance, fonts / DPI, DWG export, navigation, files")
             .clicked()
         {
-            ui.close_menu();
+            ui.close();
             self.settings_open = true;
         }
         if Self::menu_row(ui, tr("🌐 Română / English"))
@@ -200,7 +200,7 @@ impl App {
             .clicked()
         {
             self.toggle_language();
-            ui.close_menu();
+            ui.close();
         }
         if Self::menu_row(ui, &format!("🚪 {}", tr("Exit"))).clicked() {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
@@ -275,19 +275,19 @@ impl App {
         more
     }
 
-    pub(super) fn app_bar(&mut self, ctx: &egui::Context) {
+    pub(super) fn app_bar(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         use crate::theme::RibbonMode;
         let mode = self.settings.ribbon_mode;
-        let surface = card_fill(&ctx.style().visuals);
-        egui::TopBottomPanel::top("appbar")
+        let surface = card_fill(&ctx.global_style().visuals);
+        egui::Panel::top("appbar")
             .show_separator_line(true)
-            .frame(egui::Frame::none().fill(ctx.style().visuals.panel_fill).inner_margin(egui::Margin::symmetric(10.0, 4.0)))
-            .show(ctx, |ui| {
+            .frame(egui::Frame::new().fill(ctx.global_style().visuals.panel_fill).inner_margin(egui::Margin::symmetric(10, 4)))
+            .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     // brand mark: the same blue tile as the application icon
                     let (r, _) = ui.allocate_exact_size(EV::new(22.0, 22.0), Sense::hover());
-                    ui.painter().rect_filled(r, egui::Rounding::same(7.0), accent());
+                    ui.painter().rect_filled(r, egui::CornerRadius::from(7.0), accent());
                     ui.painter().text(r.center(), Align2::CENTER_CENTER, "M", FontId::proportional(13.0), Color32::WHITE);
                     ui.add_space(2.0);
                     ui.label(RichText::new("ManageBIM").strong().size(14.5).color(ui.visuals().strong_text_color()));
@@ -299,7 +299,7 @@ impl App {
                     ui.add_space(4.0);
                     if let Some(p) = &self.project_path {
                         let name = crate::file_name(p);
-                        egui::Frame::none().fill(surface).rounding(crate::theme::RADIUS_SM).inner_margin(egui::Margin::symmetric(8.0, 2.0)).show(ui, |ui| {
+                        egui::Frame::new().fill(surface).corner_radius(crate::theme::RADIUS_SM).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
                             ui.set_max_width(280.0);
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 5.0;
@@ -322,7 +322,7 @@ impl App {
                         };
                         let col = if on_start { Color32::WHITE } else { ui.visuals().text_color() };
                         let fill = if on_start { accent() } else { surface };
-                        let b = egui::Button::new(crate::theme::icon_job(icon, label, 11.5, col)).fill(fill).stroke(Stroke::NONE).rounding(7.0).min_size(EV::new(88.0, 24.0));
+                        let b = egui::Button::new(crate::theme::icon_job(icon, label, 11.5, col)).fill(fill).stroke(Stroke::NONE).corner_radius(7.0).min_size(EV::new(88.0, 24.0));
                         if ui.add(b).on_hover_text(tip).clicked() {
                             self.show_start = !on_start;
                         }
@@ -340,11 +340,11 @@ impl App {
                             self.settings.ribbon_mode = next;
                             self.settings.save();
                         }
-                        if ui.add(egui::Button::new(RichText::new("⛶ Model focus").size(11.5).color(ui.visuals().text_color())).fill(surface).stroke(Stroke::NONE).rounding(7.0).min_size(EV::new(108.0, 24.0))).on_hover_text("Hide the ribbon and panels, keep Properties floating - maximum space for the model (Esc to exit)").clicked() {
+                        if ui.add(egui::Button::new(RichText::new("⛶ Model focus").size(11.5).color(ui.visuals().text_color())).fill(surface).stroke(Stroke::NONE).corner_radius(7.0).min_size(EV::new(108.0, 24.0))).on_hover_text("Hide the ribbon and panels, keep Properties floating - maximum space for the model (Esc to exit)").clicked() {
                             self.toggle_immersive();
                         }
                         let nt = self.settings.theme.next();
-                        let chip = egui::Button::new(RichText::new(self.settings.theme.label()).size(11.5).color(ui.visuals().text_color())).fill(surface).stroke(Stroke::NONE).rounding(7.0).min_size(EV::new(78.0, 24.0));
+                        let chip = egui::Button::new(RichText::new(self.settings.theme.label()).size(11.5).color(ui.visuals().text_color())).fill(surface).stroke(Stroke::NONE).corner_radius(7.0).min_size(EV::new(78.0, 24.0));
                         if ui.add(chip).on_hover_text(format!("Theme: {} - click for {}", self.settings.theme.label(), nt.label())).clicked() {
                             self.set_theme(nt);
                         }
@@ -353,7 +353,7 @@ impl App {
                         if ui.add(egui::Button::new("⚙ Settings").frame(false)).on_hover_text("Application settings: fonts / DPI, export, navigation, files").clicked() {
                             self.settings_open = true;
                         }
-                        let sb = egui::Button::new(crate::theme::icon_job("🔍", "Search or Ctrl+K", 12.0, ui.visuals().weak_text_color())).fill(ui.visuals().extreme_bg_color).stroke(Stroke::new(1.0_f32, crate::theme::border().gamma_multiply(0.6))).rounding(7.0).min_size(EV::new(210.0, 24.0));
+                        let sb = egui::Button::new(crate::theme::icon_job("🔍", "Search or Ctrl+K", 12.0, ui.visuals().weak_text_color())).fill(ui.visuals().extreme_bg_color).stroke(Stroke::new(1.0_f32, crate::theme::border().gamma_multiply(0.6))).corner_radius(7.0).min_size(EV::new(210.0, 24.0));
                         if ui.add(sb).on_hover_text("Command palette: type a command or an element name").clicked() {
                             self.palette_open = true;
                         }
@@ -364,12 +364,12 @@ impl App {
             });
     }
 
-    pub(super) fn status_bar(&mut self, ctx: &egui::Context) {
-        let surface = card_fill(&ctx.style().visuals);
-        egui::TopBottomPanel::bottom("status")
+    pub(super) fn status_bar(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        let surface = card_fill(&ctx.global_style().visuals);
+        egui::Panel::bottom("status")
             .show_separator_line(true)
-            .frame(egui::Frame::none().fill(surface).inner_margin(egui::Margin::symmetric(10.0, 3.0)))
-            .show(ctx, |ui| {
+            .frame(egui::Frame::new().fill(surface).inner_margin(egui::Margin::symmetric(10, 3)))
+            .show(ui, |ui| {
             let compact_id = egui::Id::new("status_compact");
             let status_compact = ui.data(|d| d.get_temp::<bool>(compact_id)).unwrap_or(false);
             ui.horizontal(|ui| {
@@ -384,7 +384,7 @@ impl App {
                         let on = open && active == Some(p);
                         let col = if on { accent() } else { ui.visuals().weak_text_color() };
                         let icon = p.title().split_whitespace().next().unwrap_or("");
-                        let b = egui::Button::new(crate::theme::icon_job(icon, if status_compact { "" } else { p.short() }, 12.5, col)).fill(if on { accent().gamma_multiply(0.16) } else { Color32::TRANSPARENT }).stroke(Stroke::NONE).rounding(6.0);
+                        let b = egui::Button::new(crate::theme::icon_job(icon, if status_compact { "" } else { p.short() }, 12.5, col)).fill(if on { accent().gamma_multiply(0.16) } else { Color32::TRANSPARENT }).stroke(Stroke::NONE).corner_radius(6.0);
                         let r = ui.add(b).on_hover_text(if on { format!("{} - click to lower it", p.title()) } else { format!("{} - click to raise it", p.title()) });
                         if r.clicked() {
                             if on {
@@ -404,18 +404,18 @@ impl App {
                         // nothing is lost: restore everything, or put every panel in this bar at once
                         if ui.button("⟲ Restore all panels").on_hover_text("Bring back every panel (nothing hidden, all open)").clicked() {
                             self.settings.layout.restore_all_panels();
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("＋ Add all panels here").on_hover_text("Put every panel as a tab in this bottom bar").clicked() {
                             self.settings.layout.add_all_to_bottom();
-                            ui.close_menu();
+                            ui.close();
                         }
                         ui.separator();
                         for p in crate::layout::ALL_PANELS {
                             let in_bottom = self.settings.layout.get(p).map(|s| s.dock == Dock::Bottom).unwrap_or(false);
                             if !in_bottom && ui.button(p.title()).clicked() {
                                 self.settings.layout.move_to(p, Dock::Bottom);
-                                ui.close_menu();
+                                ui.close();
                             }
                         }
                     }).response.on_hover_text("Add a panel as a tab in the bottom horizontal bar");
@@ -516,7 +516,7 @@ impl App {
                                 self.settings.units_mm = code == "mm";
                                 crate::app::set_unit(crate::app::Unit::from_code(code));
                                 self.settings.save();
-                                ui.close_menu();
+                                ui.close();
                             }
                         }
                     })

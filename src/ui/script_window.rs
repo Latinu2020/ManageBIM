@@ -56,7 +56,7 @@ impl App {
                             last_cat = spec.category;
                         }
                         let accent = crate::theme::accent();
-                        egui::Frame::none().fill(ui.visuals().faint_bg_color).rounding(7.0).inner_margin(egui::Margin::symmetric(9.0, 6.0)).show(ui, |ui| {
+                        egui::Frame::new().fill(ui.visuals().faint_bg_color).corner_radius(7.0).inner_margin(egui::Margin::symmetric(9, 6)).show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.label(RichText::new(spec.name).strong());
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -129,7 +129,7 @@ impl App {
                         }
                         ui.label(RichText::new(if ro { "FUNCȚII DISPONIBILE (9)" } else { "AVAILABLE FUNCTIONS (9)" }).strong().color(crate::theme::accent()));
                         for e in crate::script_guide::ENTRIES {
-                            egui::Frame::none().fill(ui.visuals().faint_bg_color).rounding(crate::theme::RADIUS_SM).inner_margin(egui::Margin::symmetric(7.0, 4.0)).show(ui, |ui| {
+                            egui::Frame::new().fill(ui.visuals().faint_bg_color).corner_radius(crate::theme::RADIUS_SM).inner_margin(egui::Margin::symmetric(7, 4)).show(ui, |ui| {
                                 ui.label(RichText::new(e.func).strong().monospace().color(crate::theme::accent()));
                                 ui.label(RichText::new(if ro { e.ro } else { e.en }).small());
                                 ui.label(RichText::new(e.example).small().monospace().color(ui.visuals().weak_text_color()));

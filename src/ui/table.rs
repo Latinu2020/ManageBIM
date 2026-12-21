@@ -35,7 +35,7 @@ pub fn num(width: f32) -> Column {
 pub fn rename_item(ui: &mut egui::Ui, renaming: &mut Option<usize>, row: usize) {
     if ui.button("✏ Rename").clicked() {
         *renaming = Some(row);
-        ui.close_menu();
+        ui.close();
     }
 }
 

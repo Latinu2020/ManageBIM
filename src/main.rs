@@ -20,7 +20,7 @@ fn run(files: Vec<String>, depth: u8, msaa: u16) -> eframe::Result<()> {
         depth_buffer: depth,
         multisampling: msaa,
         // the frame timing of the reference models measures the drawing, not the screen refresh
-        vsync: std::env::var_os("MANAGEBIM_BENCH").is_none(),
+        glow_options: eframe::egui_glow::GlowConfiguration { vsync: std::env::var_os("MANAGEBIM_BENCH").is_none(), ..Default::default() },
         ..Default::default()
     };
     eframe::run_native(

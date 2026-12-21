@@ -85,11 +85,11 @@ fn issue_color(s: &str) -> Color32 {
 
 /// A small coloured status pill.
 fn pill(ui: &mut egui::Ui, text: &str, c: Color32) {
-    egui::Frame::none()
+    egui::Frame::new()
         .fill(c.gamma_multiply(0.18))
         .stroke(egui::Stroke::new(1.0_f32, c.gamma_multiply(0.6)))
-        .rounding(8.0)
-        .inner_margin(egui::Margin::symmetric(6.0, 1.0))
+        .corner_radius(8.0)
+        .inner_margin(egui::Margin::symmetric(6, 1))
         .show(ui, |ui| {
             ui.label(RichText::new(text).small().color(c));
         });
@@ -97,11 +97,11 @@ fn pill(ui: &mut egui::Ui, text: &str, c: Color32) {
 
 /// A section with a quiet background, used for the sources and the notes.
 fn card(ui: &egui::Ui) -> egui::Frame {
-    egui::Frame::none()
+    egui::Frame::new()
         .fill(ui.visuals().faint_bg_color)
         .stroke(egui::Stroke::new(1.0_f32, crate::theme::border()))
-        .rounding(6.0)
-        .inner_margin(egui::Margin::same(10.0))
+        .corner_radius(6.0)
+        .inner_margin(egui::Margin::same(10))
 }
 
 impl App {
@@ -192,7 +192,7 @@ impl App {
             sel = shown.first().map(|r| r.it);
         }
 
-        let strong = ctx.style().visuals.strong_text_color();
+        let strong = ctx.global_style().visuals.strong_text_color();
         egui::Window::new(crate::theme::icon_job(P::DOWNLOAD_SIMPLE, tr("Site updates"), 15.0, strong))
             .open(&mut open)
             .default_size([900.0, 600.0])
@@ -287,10 +287,10 @@ impl App {
                             for r in &shown {
                                 let on = sel == Some(r.it);
                                 let fill = if on { ui.visuals().selection.bg_fill.gamma_multiply(0.45) } else { Color32::TRANSPARENT };
-                                let resp = egui::Frame::none()
+                                let resp = egui::Frame::new()
                                     .fill(fill)
-                                    .rounding(4.0)
-                                    .inner_margin(egui::Margin::symmetric(8.0, 5.0))
+                                    .corner_radius(4.0)
+                                    .inner_margin(egui::Margin::symmetric(8, 5))
                                     .show(ui, |ui| {
                                         ui.set_width(ui.available_width());
                                         ui.horizontal(|ui| {
@@ -369,10 +369,10 @@ impl App {
                         let mut k: usize = ui.ctx().data(|d| d.get_temp(pid).unwrap_or(0)).min(photos.len().saturating_sub(1));
                         let ph = (h * 0.5).clamp(160.0, 340.0);
                         let w = ui.available_width();
-                        egui::Frame::none()
+                        egui::Frame::new()
                             .fill(ui.visuals().extreme_bg_color)
                             .stroke(egui::Stroke::new(1.0_f32, crate::theme::border()))
-                            .rounding(6.0)
+                            .corner_radius(6.0)
                             .show(ui, |ui| {
                                 ui.set_width(w - 2.0);
                                 ui.set_height(ph);
@@ -393,7 +393,7 @@ impl App {
                                         let r = super::site_photo(ui, p, 56.0);
                                         let r = ui.interact(r.rect, pid.with(i), egui::Sense::click());
                                         if i == k {
-                                            ui.painter().rect_stroke(r.rect.expand(1.5), 4.0, egui::Stroke::new(2.0_f32, accent()));
+                                            ui.painter().rect_stroke(r.rect.expand(1.5), 4.0, egui::Stroke::new(2.0_f32, accent()), egui::StrokeKind::Middle);
                                         }
                                         if r.clicked() {
                                             k = i;
@@ -414,7 +414,7 @@ impl App {
                                 ui.label(RichText::new(tr("No notes")).weak());
                             }
                             for (who, text) in &notes {
-                                card(ui).inner_margin(egui::Margin::symmetric(10.0, 6.0)).show(ui, |ui| {
+                                card(ui).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
                                     ui.set_width(ui.available_width());
                                     if !who.trim().is_empty() {
                                         ui.label(RichText::new(who).small().weak());
@@ -431,8 +431,12 @@ impl App {
             d.insert_temp(id.with("tab"), tab);
             d.insert_temp(id.with("find"), find);
             match sel {
-                Some(s) => d.insert_temp(id.with("sel"), s),
-                None => d.remove::<Item>(id.with("sel")),
+                Some(s) => {
+                    d.insert_temp(id.with("sel"), s);
+                }
+                None => {
+                    d.remove::<Item>(id.with("sel"));
+                }
             }
         });
         if refresh || !open || !import.is_empty() {
