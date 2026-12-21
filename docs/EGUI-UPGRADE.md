@@ -14,6 +14,8 @@ Keep `default-features = false` and the feature `glow` in both `Cargo.toml` file
 
 ## What a first test showed (the `cargo check --lib` after raising the versions, not committed)
 
+The right-hand column is from memory and from the compiler help; confirm each one against the egui 0.38 docs before changing the code.
+
 479 errors, in the first compile phase only (more appear after, mostly borrow and type errors). About 100 warnings. They are mechanical:
 
 | Count | What | Change |
@@ -31,11 +33,11 @@ Keep `default-features = false` and the feature `glow` in both `Cargo.toml` file
 | 1 | `eframe::App::update(ctx, frame)` | `ui` (+ `logic`): the whole `update()` of `src/ui.rs`, 515 lines |
 | 1 | `egui::TopBottomPanel`, `SidePanel` | `Panel` |
 
-Files with most of it: `src/ui.rs`, `src/ui/menus.rs`, `src/ui/ribbon.rs`, `src/ui/coordination.rs`, `src/theme.rs`, `src/ui/viewport.rs`. They were split in 0.33.4-dev so that each change is small and reviewable.
+Files with most of it: `src/ui.rs`, `src/ui/menus.rs`, `src/ui/ribbon.rs`, `src/ui/coordination.rs`, `src/theme.rs`, `src/ui/viewport.rs`. They were split out of `ui.rs` on 2026-12-21 so that each change is small and reviewable.
 
 ## Silent changes (compile, but look or act differently) - check by eye
 
-From the egui changelog, 0.30 - 0.38: popups and menus rewritten (focus, closing, position), text rendering and kerning (widths of labels change: ribbon buttons, tree rows, tables), colour emojis (the emoji in labels and in `theme::icon_tint`), accessibility on by default (a cost per frame: measure), kinetic scrolling, `Frame` / `Margin` integer types, new default spacing in some widgets. Read the sections of 0.31, 0.32 (popups, atoms), 0.34 (wgpu default) and 0.38 in `CHANGELOG.md` of egui while working.
+From the egui changelog, 0.30 - 0.38: popups and menus rewritten (focus, closing, position), text rendering and kerning (widths of labels change: ribbon buttons, tree rows, tables), colour emojis (the emoji in labels and in `theme::icon_tint`), accessibility on by default (a cost per frame: measure), kinetic scrolling, `Frame` / `Margin` integer types, other defaults in some widgets (not checked). Read the sections of 0.31, 0.32 (popups, atoms), 0.34 (wgpu default) and 0.38 in `CHANGELOG.md` of egui while working.
 
 ## Order of work (one commit per step; `cargo check` between steps)
 
