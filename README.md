@@ -251,6 +251,12 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ## What's new
 
+**0.35.0-rc6** (December 2026, release candidate)
+
+| Area | Changes |
+|---|---|
+| **BCF** | The 3.0 export follows the buildingSMART schema; elements without an IFC GUID (Revit, Navisworks, DWG) are found when a BCF is imported |
+
 **0.35.0-rc5** (December 2026, release candidate)
 
 | Area | Changes |

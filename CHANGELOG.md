@@ -5,6 +5,10 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
+## 0.35.0-rc6 - 2026-12-22
+
+Sixth release candidate: the BCF export is corrected.
+
 - **BCF 3.0 export** follows the buildingSMART schema: `extensions.xml`, the viewpoints inside the topic and the aspect ratio of the camera were missing. **BCF 2.1 and 3.0**: the elements without an IFC GUID (Revit, Navisworks, DWG) are written the way the schema asks, and are found when a BCF from another program is imported.
 
 ## 0.35.0-rc5 - 2026-12-22
