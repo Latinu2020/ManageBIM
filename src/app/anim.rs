@@ -558,6 +558,10 @@ impl App {
     pub fn render_step(&mut self) {
         let captured = self.renderer.lock().unwrap_or_else(|e| e.into_inner()).captured.take();
         if let Some(r) = captured {
+            // the picture of the Recent list comes first: without legends, and never taken for a user's image
+            if self.recent_thumb_done(&r) {
+                return;
+            }
             let overlay = self.image_overlays();
             let r = r.map(|mut f| {
                 for (title, rows, bottom) in &overlay {

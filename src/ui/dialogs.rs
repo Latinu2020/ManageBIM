@@ -218,112 +218,66 @@ impl App {
         }
     }
 
-    /// Welcome dialog on first run - shows key shortcuts.
+    /// Welcome dialog on first run: three steps and the language.
     pub(super) fn show_welcome_dialog(&mut self, ctx: &egui::Context) {
+        use crate::i18n::tr;
         let mut open = self.settings.first_run;
-        // "Got it" / "Open Settings" close the dialog: they must win over the window's own `open` flag
+        // the buttons close the dialog: they must win over the window's own `open` flag
         // (it was a copy taken before the click and put `first_run` back to true, so Got it did nothing)
         let mut dismissed = false;
-        let mut open_settings = false;
-        egui::Window::new(crate::i18n::tr("Welcome to ManageBIM"))
+        egui::Window::new(tr("Welcome to ManageBIM"))
+            // the title changes with the language: the window keeps its identity
+            .id(egui::Id::unique("welcome"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
-                ui.set_max_width(500.0);
-                ui.vertical_centered(|ui| {
-                    // the window title already says welcome: the first line says what the program is
-                    ui.add_space(8.0);
-                    ui.label(
-                        RichText::new(crate::i18n::tr(
-                            "A native BIM viewer for IFC, DWG, NWD, Revit and Navisworks models.",
-                        ))
-                        .size(15.0),
-                    );
-                    ui.add_space(16.0);
-
-                    // Key shortcuts
-                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.set_width(440.0);
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    for (name, ro) in [("English", false), ("Română", true)] {
+                        if ui.selectable_label(self.settings.romanian == ro, name).clicked() && self.settings.romanian != ro {
+                            self.toggle_language();
+                        }
+                    }
+                });
+                ui.add_space(14.0);
+                for (icon, title, text) in [
+                    ("📂", tr("Open your models"), tr("One or more, from any discipline: IFC, Revit, Navisworks, DWG, scans.")),
+                    ("👆", tr("Look around"), tr("Drag to turn the model, click an element to read about it.")),
+                    ("🔍", tr("Cannot find something?"), tr("Press Ctrl+K and type what you want to do.")),
+                ] {
+                    ui.horizontal(|ui| {
+                        let (r, _) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
+                        ui.painter().rect_filled(r, crate::theme::RADIUS_LG, accent().gamma_multiply(0.18));
+                        ui.painter().text(r.center(), Align2::CENTER_CENTER, crate::theme::ph(icon), crate::theme::icon_font(22.0), accent());
+                        ui.add_space(8.0);
                         ui.vertical(|ui| {
-                            ui.label(
-                                RichText::new(crate::i18n::tr("Essential shortcuts"))
-                                    .size(14.0)
-                                    .strong(),
-                            );
-                            ui.add_space(8.0);
-
-                            let shortcuts = [
-                                (
-                                    "Ctrl+K",
-                                    crate::i18n::tr("Command Palette — search any command"),
-                                ),
-                                ("Ctrl+O", crate::i18n::tr("Open Model")),
-                                ("Ctrl+S", crate::i18n::tr("Save Project")),
-                                (
-                                    "Ctrl+Z / Y",
-                                    crate::i18n::tr("Undo / Redo (view and coordination edits)"),
-                                ),
-                                ("F1", crate::i18n::tr("All keyboard shortcuts")),
-                                (
-                                    "F5 / Ctrl+F5",
-                                    crate::i18n::tr("Refresh / Reload all models"),
-                                ),
-                                ("Ctrl+F", crate::i18n::tr("Find Items")),
-                                (
-                                    "Alt+1..4",
-                                    crate::i18n::tr(
-                                        "Focus Left / Right / Bottom / Properties panel",
-                                    ),
-                                ),
-                                ("H / Ctrl+0", crate::i18n::tr("Home view / Fit all in view")),
-                            ];
-
-                            for (key, desc) in shortcuts {
-                                ui.horizontal(|ui| {
-                                    ui.label(
-                                        RichText::new(key)
-                                            .font(FontId::monospace(12.0))
-                                            .color(accent())
-                                            .strong(),
-                                    );
-                                    ui.add_space(8.0);
-                                    ui.label(desc);
-                                });
-                                ui.add_space(4.0);
-                            }
+                            ui.label(RichText::new(title).size(15.0).strong());
+                            ui.label(RichText::new(text).weak());
                         });
                     });
-
-                    ui.add_space(16.0);
-                    ui.label(
-                        RichText::new(crate::i18n::tr(
-                            "You can change these in Settings › Keyboard shortcuts.",
-                        ))
-                        .weak()
-                        .small(),
-                    );
-                    ui.add_space(16.0);
-
-                    ui.horizontal(|ui| {
-                        if ui.button(crate::i18n::tr("Got it")).clicked() {
-                            dismissed = true;
-                        }
-                        if ui.button(crate::i18n::tr("Open Settings")).clicked() {
-                            dismissed = true;
-                            open_settings = true;
-                        }
-                    });
-                    ui.add_space(10.0);
+                    ui.add_space(12.0);
+                }
+                ui.add_space(4.0);
+                // a fixed height: a right-to-left row takes all the room it is given
+                ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 32.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let go = egui::Button::new(crate::theme::title_job(tr("Got it"), 14.0, crate::theme::on_accent())).fill(accent()).min_size(egui::vec2(96.0, 30.0));
+                    if ui.add(go).clicked() {
+                        dismissed = true;
+                    }
+                    if ui.add(egui::Button::new(tr("All keyboard shortcuts")).min_size(egui::vec2(0.0, 30.0))).clicked() {
+                        dismissed = true;
+                        self.keys_open = true;
+                    }
                 });
+                ui.add_space(6.0);
             });
-        // the X of the window, "Got it" and "Open Settings" all end the first-run dialog, once and for good
+        // the X of the window and both buttons end the first-run dialog, once and for good
         if dismissed || !open {
             self.settings.first_run = false;
             self.settings.save();
-        }
-        if open_settings {
-            self.settings_open = true;
         }
     }
 
@@ -385,7 +339,8 @@ impl App {
         let shown = self.toasts.iter().rposition(|t| t.2).unwrap_or(total - 1);
         let (m, t, err) = self.toasts[shown].clone();
         egui::Area::new(egui::Id::unique("toasts"))
-            .anchor(Align2::RIGHT_BOTTOM, [-16.0, -40.0])
+            // above the status bar, and above the tool bar of the 3D view when it is shown
+            .anchor(Align2::RIGHT_BOTTOM, [-16.0, if self.settings.nav_bar && !self.start_screen() { -96.0 } else { -40.0 }])
             .interactable(false)
             .show(ctx, |ui| {
                 let a = (1.0 - (t.elapsed().as_secs_f32() - 5.0).max(0.0)).clamp(0.0, 1.0);

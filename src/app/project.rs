@@ -600,6 +600,8 @@ impl App {
         self.editing_set = None;
         self.still_path = None;
         self.pending_capture = None;
+        self.thumb_wait.clear();
+        self.settings.thumb_due.clear();
         self.still_wait = 0;
         self.still_restore = None;
     }

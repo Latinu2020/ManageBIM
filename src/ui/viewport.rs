@@ -110,7 +110,7 @@ impl App {
             let (bg_top, bg_bottom) = self.render_bg();
             let cp = self.frame_params(w as f32 / h.max(1) as f32);
             // Dashboard / AI: the image shows what is seen in the viewport (hidden items and clash dimming included)
-            let lists = (self.dash_job.is_some() || self.mcp.capture.is_some()).then(|| std::sync::Arc::new(self.draw_lists(&cp, h as f32)));
+            let lists = (self.dash_job.is_some() || self.mcp.capture.is_some() || !self.thumb_wait.is_empty()).then(|| std::sync::Arc::new(self.draw_lists(&cp, h as f32)));
             // Ray Trace view on: the image is path traced too (64 samples, or the view's own count if lower)
             let pt = if self.rt.on && !live { self.rt.scene.clone().map(|sc| (self.rt_capture_frame(sc), self.settings.rt_samples.clamp(16, 64))) } else { None };
             let require_pt = pt.is_some();

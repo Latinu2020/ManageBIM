@@ -190,6 +190,7 @@ impl eframe::App for App {
         self.autosave.finish();
         if self.settings.clear_recent_on_exit {
             self.settings.recent.clear();
+            crate::app::recent_thumbs::prune_recent_thumbs(&[]);
             self.settings.save();
         }
         // a large model has millions of texts and arrays: freeing them one by one takes seconds, the system frees the
@@ -300,6 +301,7 @@ impl eframe::App for App {
         self.gravity_tick(dt);
         self.report_step(ctx);
         self.dashboard_step(ctx);
+        self.recent_thumb_step(ctx);
         self.render_step();
         self.pathtrace_step(ctx);
         self.update_sim(dt);
@@ -556,7 +558,7 @@ impl eframe::App for App {
             egui::CentralPanel::default_margins().frame(egui::Frame::new()).show(ui, |ui| self.viewport(ui, true));
             self.tools_window(ctx);
             self.windows(ctx);
-            self.settings_window(ctx); // the Settings button and "Open Settings" of the welcome dialog work here too
+            self.settings_window(ctx); // the Settings button works here too
             self.exit_dialog(ctx);
             self.toasts_ui(ctx);
             if !self.toasts.is_empty() {

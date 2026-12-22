@@ -5,6 +5,13 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
+## Unreleased
+
+- **A friendlier start**: a greeting, two large buttons (open a model, try the demo) and the recent files with a picture of the model. The pictures are in the application's own folder (`%LOCALAPPDATA%\ManageBIM\thumbs`), never beside your files; none are taken in private mode and they go away with the Recent list.
+- **A shorter welcome**: three steps and the choice of the language, English or Romanian. The start page is now translated.
+- **A calmer ribbon**: softer outlines, unavailable buttons are no longer outlined, grey texts are easier to read, and the *Loaded* message no longer covers the 3D tool bar.
+- **High Contrast**: titles and other strong texts were black on black.
+
 ## 0.35.0-rc4 - 2026-12-22
 
 Fourth release candidate: one fix.

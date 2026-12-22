@@ -26,6 +26,12 @@ type Screen = (
 const SCREENS: &[Screen] = &[
     ("welcome", &[], None),
     ("start", &[], Some(false)),
+    // a model was opened before: its picture is on the start page (the whole way: capture, file, texture)
+    (
+        "start-recent-ro",
+        &[("MB_UI_RECENT", "demo_arhitectura.ifc")],
+        Some(true),
+    ),
     (
         "settings",
         &[("MANAGEBIM_TEST_OPEN_SETTINGS", "1")],
@@ -99,7 +105,7 @@ fn take(name: &str, env: &[(&str, &str)], settings: Option<bool>) -> Option<Path
         .env("MANAGEBIM_SCREENSHOT", &png)
         .env("MANAGEBIM_SCREENSHOT_SECS", "3");
     for (k, v) in env {
-        if *k == "MB_UI_MODEL" {
+        if *k == "MB_UI_MODEL" || *k == "MB_UI_RECENT" {
             // a copy in the temporary folder: no cache is written next to the fixture
             let copy = dir.join(v);
             std::fs::copy(
@@ -110,7 +116,25 @@ fn take(name: &str, env: &[(&str, &str)], settings: Option<bool>) -> Option<Path
                 &copy,
             )
             .ok()?;
-            cmd.arg(copy);
+            if *k == "MB_UI_RECENT" {
+                // a first run opens the model; the second one, below, starts empty with the same profile
+                let mut first = Command::new(env!("CARGO_BIN_EXE_ManageBIM"));
+                first
+                    .arg(copy)
+                    .env("APPDATA", &dir)
+                    .env("LOCALAPPDATA", dir.join("local"))
+                    .env("MANAGEBIM_SCREENSHOT", dir.join("first.png"))
+                    .env("MANAGEBIM_SCREENSHOT_SECS", "3");
+                first.status().ok()?;
+                let thumbs = dir.join("local").join("ManageBIM").join("thumbs");
+                assert_eq!(
+                    std::fs::read_dir(&thumbs).map_or(0, |d| d.count()),
+                    1,
+                    "one picture for the opened model"
+                );
+            } else {
+                cmd.arg(copy);
+            }
         } else {
             cmd.env(k, v);
         }

@@ -1657,6 +1657,8 @@ pub(super) fn rbtn(ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, on: bo
     }
     let tip = tip_owned.as_str();
     let enabled = enabled && ui.is_enabled();
+    // a button that cannot be used is never shown as active
+    let on = on && enabled;
     let compact = crate::theme::RIBBON_COMPACT.load(std::sync::atomic::Ordering::Relaxed);
     // FIXED size for all ribbon buttons; labels are shortened so they do not overlap.
     let size = if compact {
@@ -1677,7 +1679,7 @@ pub(super) fn rbtn(ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, on: bo
     }
     // subtle outline: only when hover/active, so it does not clutter the ribbon
     if on || hov > 0.0 {
-        let stroke_col = if on { accent() } else { crate::theme::border().gamma_multiply(0.55 + 0.45 * hov) };
+        let stroke_col = if on { crate::theme::soft(accent()) } else { crate::theme::border().gamma_multiply(0.55 + 0.45 * hov) };
         p.rect_stroke(rect, rounding, egui::Stroke::new(1.0_f32, stroke_col), egui::StrokeKind::Middle);
     }
     let col = if !enabled { ui.visuals().weak_text_color().gamma_multiply(0.6) } else if on { accent() } else { ui.visuals().text_color() };
@@ -1777,7 +1779,7 @@ pub(super) fn rgroup(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui:
         avail_h = ui.available_height();
     }
     let mut natural = 0.0;
-    let card = egui::Frame::new().fill(fill).corner_radius(crate::theme::RADIUS_LG).stroke(egui::Stroke::new(1.0_f32, crate::theme::border()))
+    let card = egui::Frame::new().fill(fill).corner_radius(crate::theme::RADIUS_LG).stroke(egui::Stroke::new(1.0_f32, crate::theme::soft(crate::theme::border())))
         .inner_margin(egui::Margin { left: if compact { 4 } else { 7 }, right: if compact { 4 } else { 7 }, top: 4, bottom: 3 }).show(ui, |ui| {
         ui.set_min_height(prev);
         let v = ui.vertical(|ui| {
