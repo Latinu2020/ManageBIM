@@ -5,6 +5,10 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
+## 0.35.0-rc4 - 2026-12-22
+
+Fourth release candidate: one fix.
+
 - **A damaged LAZ file can no longer close the application**: with a damaged chunk count the decompression library asked for tens of gigabytes of memory, which ends the process (0.35.0-rc3 only handled its panics). The count is checked first.
 
 ## 0.35.0-rc3 - 2026-12-22
