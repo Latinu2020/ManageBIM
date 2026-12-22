@@ -329,7 +329,7 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 | **Privacy** | Private mode without recent files; one `.bimc` cache file, no sidecar files next to your models |
 </details>
 
-The installer is not code-signed yet. To go back to 0.30.26 see [Going back](docs/ROLLBACK.md): projects, caches and settings stay valid.
+The installer is not code-signed yet. To go back to 0.33.3 see [Going back](docs/ROLLBACK.md): projects, caches and settings stay.
 
 Complete history: [Changelog](CHANGELOG.md) · Planned work: [Roadmap](ROADMAP.md) · Interface guidelines: [Design](docs/DESIGN.md)
 
@@ -357,7 +357,7 @@ cargo test            # the fast way: no --release, a few minutes
 
 The repository is self-contained. The OpenCascade runtime (STEP / IGES / BREP) and the Autodesk add-ins are optional: without them the application builds and runs, and those formats report that the runtime is missing. The Windows installer, the add-ins, the Linux AppImage and the FreeBSD package, cross-compilation and the release checks are described in the **[developer guide](docs/BUILDING.md)**. Every push is built and tested on Windows, Linux and FreeBSD with [GitHub Actions](.github/workflows/ci.yml), together with static analysis and licence checks; [publishing a release](docs/BUILDING.md#publishing-a-release) is one command.
 
-Further documentation: [BIMC file format](BIMC_FORMAT.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Third-party components](THIRD_PARTY.md) · [Going back to 0.30.26](docs/ROLLBACK.md)
+Further documentation: [BIMC file format](BIMC_FORMAT.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Third-party components](THIRD_PARTY.md) · [Going back to 0.33.3](docs/ROLLBACK.md)
 
 ---
 

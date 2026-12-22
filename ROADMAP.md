@@ -3,11 +3,11 @@
 What is planned next. What is already done is in the [changelog](CHANGELOG.md); the features are described in the [README](README.md).
 Priorities change with user feedback: bug reports and requests are welcome in [GitHub Issues](https://github.com/Latinu2020/ManageBIM/issues).
 
-## First: before the stable 0.31.0
+## First: before the stable 0.35.0
 
-Nothing else comes before this list. 0.31.0 stays a release candidate until every box is ticked.
+Nothing else comes before this list. 0.35.0 stays a release candidate (now rc2) until every box is ticked. The last stable release is 0.33.3. The list was first written for 0.31.0: the checks were cleared again for 0.35.0.
 
-**Bugs found in the reviews of 0.31.0-rc4 and rc5.**
+**Bugs found in the reviews of 0.31.0-rc4 and rc5** (fixed, kept for history).
 
 - [x] **1. Saving while models load empties the `.bimd`.** Ctrl+S or *Save and close* before every model has loaded writes the file without the missing models, the viewpoints and the clash tests. Fix: refuse to save while loading, disable *Save and close*, keep the previous file as `.bimd.bak` (also covers a model that failed to load). `.bimr` has the same weakness (it does keep a `.bak`).
 - [x] **2. *Save and close* during a running publish loses the last changes.** The second save is ignored and the window closes after the older one. Fix: wait for the running publish, then save again; the same for "save first" before opening another project.
@@ -23,32 +23,33 @@ Nothing else comes before this list. 0.31.0 stays a release candidate until ever
 - [x] New view cube: dark faces, bevelled corners, the top face in the accent colour, a plain disc under it.
 - [x] Screenshots on the light and dark themes approved before the installer is built.
 
-**Checks on the installed application** (on the release candidate that contains the fixes)
+**Checks on the installed application** (on 0.35.0-rc2)
 
-- [ ] Install on a clean user and over 0.30.26; settings and recent files are kept; uninstall works.
+- [ ] Install on a clean user and over 0.33.3; settings and recent files are kept; uninstall works.
 - [ ] `.bimd`: publish, open, change, Save, close, reopen; Save and close; opened on a second computer without the source files.
 - [ ] `.bimr`: save, reopen, autosave recovery after the process is ended.
-- [ ] Real models, small to very large: IFC, RVT, DWG / DXF, NWD, E57, STEP, FCStd - load time and memory compared with 0.30.26.
+- [ ] Real models, small to very large: IFC, RVT, DWG / DXF, NWD, E57, STEP, FCStd - load time and memory compared with 0.33.3.
 - [ ] Drawings: the new AutoCAD colours in 3D and rotated texts in the 2D window.
 - [ ] Clash detection, Dashboard, PDF / Word / Excel / BCF exports open in their programs.
 - [ ] Add-ins in Revit, Navisworks and AutoCAD / Plant 3D: send, issues back, Live Link.
 - [ ] In-app update from the previous release candidate (checksum verified).
-- [x] The release run on GitHub is green on Windows, Linux and FreeBSD (v0.31.0-rc5, 2026-12-10). Still to do by hand: start every package.
-- [x] Decided 2026-12-10: 0.31.0 is published unsigned (Windows SmartScreen will warn). Signing as a private person is looked at after the release; see *Code signing* below.
+- [x] The release run on GitHub is green and the five files are published (v0.35.0-rc2, 2026-12-22).
+- [ ] Start every package by hand (setup, portable zip, AppImage, FreeBSD).
+- [x] Decided 2026-12-10: the releases are published unsigned (Windows SmartScreen will warn). Signing as a private person is looked at after the release; see *Code signing* below.
 
 **Security** (before the stable tag)
 
-- [ ] `cargo deny check` (advisories, licences, sources) passes on the release commit; no known-vulnerable dependency is left.
+- [x] `cargo deny check` (advisories, licences, sources) passes on the release commit (f5eb591, 2026-12-22); no known-vulnerable dependency is left.
 - [ ] Files from outside (damaged IFC / E57 / LAZ / DWG / `.bimd`) are rejected without a crash or a huge allocation: the fuzz and budget tests pass.
 - [x] The updater accepts only a package with a matching `.sha256` (`src/update.rs`); the MCP server listens on 127.0.0.1 only and the add-ins open no port (checked in the sources, 2026-12-10).
-- [ ] No secret or personal path in the release assets or the repository. (Sources and history checked on 2026-12-10: none. Still to check on the installer files themselves.)
+- [ ] No secret or personal path in the release assets or the repository. (Tracked files checked on 2026-12-22: none. Still to check on the installer files themselves.)
 
 **Maintenance** (before the stable tag)
 
-- [ ] CI is green on every job (done, rc5) - still to check: `tools\release.ps1` runs from a clean checkout.
+- [ ] CI is green on every job (done, 0.35.0-rc2) - still to check: `tools\release.ps1` runs from a clean checkout.
 - [ ] `CHANGELOG.md`, `README.md`, `docs\BUILDING.md` and `ROADMAP.md` match the released version; no dead links.
 - [x] Clippy baseline 0 and rustfmt clean; every ignored test has its reason written next to it (checked 2026-12-10).
-- [x] The way back is written: how to go back to 0.30.26 and where the old installers are.
+- [x] The way back is written for 0.35.0 (docs/ROLLBACK.md, 2026-12-22): how to go back to 0.33.3 and where the old installers are.
 
 ## Current release - 0.33.3
 
