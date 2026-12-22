@@ -5,6 +5,10 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
+## 0.35.0-rc7 - 2026-12-22
+
+Seventh release candidate: site notes, drawing labels and the interface.
+
 - **Site updates**: notes and photos can be added, edited and deleted there.
 - **Web viewer › Save HTML**: the page is saved with the notes and photos inside, with the notes file (.json) beside it. Site updates › Import file reads both.
 - **2D drawings**: element labels stand outside the elements, on free paper, with a short arrow, in line with their neighbours.

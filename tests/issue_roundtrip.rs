@@ -302,8 +302,13 @@ fn a_note_edited_or_deleted_in_the_web_viewer_changes_the_same_comment() {
     assert_eq!(clash(&mut app, "seen", false), 1);
     assert_eq!(clash(&mut app, "seen again", false), 1);
     assert_eq!(app.clash.tests.iter().find(|t| &*t.name == "S vs A").unwrap().results[0].comment, "Old\nIon 2026-12-02 10:00: seen again");
+    // edited in ManageBIM (Site updates): who and when stay, and the web note still finds its line
+    let ti = app.clash.tests.iter().position(|t| &*t.name == "S vs A").unwrap();
+    app.site_set_note(SiteItem::Clash(ti, 0), 1, "mine");
+    app.site_set_note(SiteItem::Clash(ti, 0), 0, "");
+    assert_eq!(app.clash.tests[ti].results[0].comment, "Ion 2026-12-02 10:00: mine");
     assert_eq!(clash(&mut app, "", true), 1);
-    assert_eq!(app.clash.tests.iter().find(|t| &*t.name == "S vs A").unwrap().results[0].comment, "Old\nIon 2026-12-02 10:00: [deleted on site] seen again");
+    assert_eq!(app.clash.tests[ti].results[0].comment, "Ion 2026-12-02 10:00: [deleted on site] mine");
 }
 
 #[test]

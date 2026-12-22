@@ -251,6 +251,15 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ## What's new
 
+**0.35.0-rc7** (December 2026, release candidate)
+
+| Area | Changes |
+|---|---|
+| **Site updates** | Notes and photos can be added, edited and deleted; the web viewer carries only the last note of each clash and issue |
+| **Web viewer** | *Save HTML* keeps the notes and photos inside the page, and the page can be imported back |
+| **2D drawings** | Element labels stand outside the elements, with short aligned arrows |
+| **Interface** | New title font and filled icons, a button for the grids, a clash panel that keeps its height, coordination objects outlined over the model |
+
 **0.35.0-rc6** (December 2026, release candidate)
 
 | Area | Changes |

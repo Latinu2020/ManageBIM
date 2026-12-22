@@ -8,6 +8,44 @@ pub enum SiteItem {
     Issue(usize),
 }
 
+/// The EXIF orientation of a JPEG (1 = as stored): a phone keeps the sensor's picture and says here how to turn it.
+fn jpeg_orientation(data: &[u8]) -> u16 {
+    let mut dec = jpeg_decoder::Decoder::new(std::io::Cursor::new(data));
+    if dec.read_info().is_err() {
+        return 1;
+    }
+    let Some(t) = dec.exif_data() else { return 1 };
+    let le = t.starts_with(b"II");
+    let u16_at = |o: usize| t.get(o..o + 2).map(|b| if le { u16::from_le_bytes([b[0], b[1]]) } else { u16::from_be_bytes([b[0], b[1]]) });
+    let u32_at = |o: usize| t.get(o..o + 4).map(|b| if le { u32::from_le_bytes([b[0], b[1], b[2], b[3]]) } else { u32::from_be_bytes([b[0], b[1], b[2], b[3]]) });
+    let Some(dir) = u32_at(4).map(|d| d as usize) else { return 1 };
+    let entries = u16_at(dir).unwrap_or(0) as usize;
+    (0..entries).map(|i| dir + 2 + i * 12).find(|&e| u16_at(e) == Some(0x0112)).and_then(|e| u16_at(e + 8)).unwrap_or(1)
+}
+
+/// An RGB picture turned upright for the EXIF orientations of cameras: 3 (upside down), 6 and 8 (on a side).
+// shortcut: the mirrored orientations (2, 4, 5, 7) stay as stored; no camera writes them
+fn upright(rgb: Vec<u8>, w: u32, h: u32, orientation: u16) -> (Vec<u8>, u32, u32) {
+    let (nw, nh) = match orientation {
+        3 => (w, h),
+        6 | 8 => (h, w),
+        _ => return (rgb, w, h),
+    };
+    let mut out = Vec::with_capacity(rgb.len());
+    for y in 0..nh {
+        for x in 0..nw {
+            let (sx, sy) = match orientation {
+                3 => (w - 1 - x, h - 1 - y),
+                6 => (y, h - 1 - x),
+                _ => (w - 1 - y, x),
+            };
+            let i = (sy * w + sx) as usize * 3;
+            out.extend_from_slice(&rgb[i..i + 3]);
+        }
+    }
+    (out, nw, nh)
+}
+
 /// The note lines of a clash comment (one note per line).
 fn note_lines(comment: &str) -> Vec<String> {
     comment.lines().filter(|l| !l.trim().is_empty()).map(str::to_string).collect()
@@ -106,8 +144,9 @@ impl App {
 
     /// A photo from a file of this PC (JPEG / PNG), made as small as those of the web page (at most 1280 px wide).
     pub fn site_add_photo(&mut self, it: SiteItem, path: &str) {
-        let photo = std::fs::read(path).map_err(|e| e.to_string()).and_then(|b| crate::materials::decode_bytes(&b)).and_then(|(w, h, px)| {
+        let photo = std::fs::read(path).map_err(|e| e.to_string()).and_then(|b| Ok((jpeg_orientation(&b), crate::materials::decode_bytes(&b)?))).and_then(|(turn, (w, h, px))| {
             let rgb: Vec<u8> = px.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
+            let (rgb, w, h) = upright(rgb, w, h, turn);
             let (rgb, w, h) = crate::markup::downscale_rgb(&rgb, w, h, 1280);
             let mut jpg = Vec::new();
             jpeg_encoder::Encoder::new(&mut jpg, 80).encode(&rgb, w as u16, h as u16, jpeg_encoder::ColorType::Rgb).map_err(|e| e.to_string())?;

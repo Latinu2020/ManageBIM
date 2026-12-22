@@ -130,6 +130,17 @@ fn site_notes_are_added_edited_and_deleted() {
     assert_eq!(app.viewpoints[0].comments.len(), 1);
     app.site_clear(it);
     assert!(app.viewpoints[0].comments.is_empty());
+    // a phone photo lies on its side with "turn me right" (EXIF orientation 6) in it: it is stored upright
+    let mut jpg = Vec::new();
+    let mut enc = jpeg_encoder::Encoder::new(&mut jpg, 90);
+    enc.add_app_segment(1, b"Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0").unwrap();
+    enc.encode(&[120u8; 16 * 8 * 3], 16, 8, jpeg_encoder::ColorType::Rgb).unwrap();
+    std::fs::write(&file, jpg).unwrap();
+    app.site_add_photo(it, &file.to_string_lossy());
+    use base64::Engine;
+    let stored = base64::engine::general_purpose::STANDARD.decode(&app.viewpoints[0].comments[0].photo).unwrap();
+    let (w, h, _) = bimrust::materials::decode_bytes(&stored).unwrap();
+    assert_eq!((w, h), (8, 16));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
