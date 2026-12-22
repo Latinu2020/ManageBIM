@@ -581,6 +581,8 @@ pub struct App {
     pub manual_q: String,
     /// Cut to DWG: on an A3 sheet with title block (otherwise 2D in Model space)
     pub cad_sheet: bool,
+    /// the 2D drawings in model space: metres per millimetre of label on paper
+    pub cad_u: f64,
     /// Cut to DWG: full plan (hatch, labels, grids with dimensions, levels on sections)
     pub cad_annotate: bool,
     /// Cut to DWG: include the chain dimensions in the exported drawing
@@ -1096,6 +1098,7 @@ impl App {
             manual_page: 0,
             manual_q: String::new(),
             cad_sheet: false,
+            cad_u: MODEL_U,
             cad_annotate: true,
             cad_dims: true,
             cad_levels: true,

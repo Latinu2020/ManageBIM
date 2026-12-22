@@ -355,6 +355,7 @@ impl App {
         // ---- the selected coordination object (Coordination objects window open): gizmo with three modes,
         // as for lights - Resize (arrows on faces, in the rotated object's axes), Move (X / Y / Z arrows from the
         // centre), Rotate (circle around the vertical). The virtual model is rebuilt when the mouse is released.
+        self.vp_coord_outlines(&painter, rect, &params.view_proj);
         self.vp_coord_gizmo(ui, &painter, rect, &resp, &params, hover, handle_hover);
         // ---- lights: 3D gizmo. Move = the X/Y/Z arrows, Rotate = the XY / XZ / YZ circles.
         // The hit test and the drag start happen BEFORE navigation: otherwise the orbit moves
@@ -775,6 +776,35 @@ impl App {
 
         // --------------------------------------------------------- overlays
         self.viewport_overlays(ui, &painter, rect, &resp, &params, overlays, &pal, hover, snap, snap_kind);
+    }
+
+    /// The edges of the visible coordination objects, drawn over the model: a zone inside closed walls would
+    /// otherwise not be seen at all. The eye in the tree hides them, as any element.
+    fn vp_coord_outlines(&self, painter: &egui::Painter, rect: Rect, vp: &glam::Mat4) {
+        let Some(slot) = self.coord_slot else { return };
+        for (k, o) in self.coord_objects.iter().enumerate() {
+            if self.hidden.contains(&ElemId { m: slot as u32, e: k as u32 }) {
+                continue;
+            }
+            let [r, g, b, _] = self.coord_color(o.kind);
+            let (a, z) = (Vec3::from(o.min), Vec3::from(o.max));
+            let c = (a + z) * 0.5;
+            let turn = glam::Quat::from_rotation_z(o.rot_deg.to_radians());
+            let pts: Vec<Option<Pos2>> = (0..8).map(|i| {
+                let p = Vec3::new(if i & 1 == 0 { a.x } else { z.x }, if i & 2 == 0 { a.y } else { z.y }, if i & 4 == 0 { a.z } else { z.z });
+                to_screen(vp, rect, c + turn * (p - c))
+            }).collect();
+            // the 12 edges: the corners which differ in one bit
+            for i in 0..8usize {
+                for bit in [1, 2, 4] {
+                    if i & bit == 0 {
+                        if let (Some(p), Some(q)) = (pts[i], pts[i | bit]) {
+                            painter.line_segment([p, q], egui::Stroke::new(1.5, egui::Color32::from_rgb(r, g, b)));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// The gizmo of the selected coordination object (Coordination objects window open): Resize arrows on the faces,

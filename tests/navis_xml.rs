@@ -1037,8 +1037,13 @@ fn site_notes_round_trip_from_the_exported_web_viewer() {
         {"clash":{"test":c["test"],"result":c["name"]},"text":"pipe moved 10 cm","photo":photo,"date":"2026-12-17 08:00","author":"Ion","status":""},
         {"clash":{"test":c["test"],"result":c["name"]},"text":"","date":"2026-12-17 08:01","author":"Ion","status":"Resolved"},
         {"guid":guid,"text":"see the crack","photo":photo,"date":"2026-12-17 08:02","author":"Ion","status":""}]});
-    let file = dir.join("site-notes-Ion-20261217-0800.json");
-    std::fs::write(&file, serde_json::to_string_pretty(&notes).unwrap()).unwrap();
+    // the page itself, as "Save HTML" writes it: the notes are inside
+    let empty = "id=\"siteNotes\"></script>";
+    let page = std::fs::read_to_string(&html).unwrap();
+    assert!(page.contains(empty) && bimrust::web::parse_notes(&page).is_none(), "a page without notes has none to import");
+    let inside = serde_json::to_string_pretty(&notes).unwrap().replace('<', "\\u003c");
+    let file = dir.join("site-notes-Ion-20261217-0800.html");
+    std::fs::write(&file, page.replacen(empty, &format!("id=\"siteNotes\">{inside}</script>"), 1)).unwrap();
     a.handle_path(Purpose::ImportSiteNotes, file.to_string_lossy().to_string());
     let r = &a.clash.tests.iter().find(|t| &*t.name == "MEP vs Structure").unwrap().results[0];
     assert_eq!(r.photos, vec![b64.clone()], "the clash photo arrives");

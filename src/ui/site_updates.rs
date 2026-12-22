@@ -244,7 +244,7 @@ impl App {
                         let txt = if files.is_empty() { tr("no notes files").to_string() } else { format!("{} {} · {} {}", files.len(), tr("notes files"), new.len(), tr("not imported")) };
                         ui.label(RichText::new(txt).small().weak());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button(tr("Import file…")).on_hover_text(tr("A notes file received by e-mail or chat (site-notes-....json)")).clicked() {
+                            if ui.button(tr("Import file…")).on_hover_text(tr("A notes file or a page saved with Save HTML (site-notes-....json / .html)")).clicked() {
                                 import.push(String::new());
                             }
                             if ui.button(tr("Refresh")).clicked() {

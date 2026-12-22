@@ -72,3 +72,35 @@ fn bcf_2_1_and_3_0_follow_their_schemas() {
         assert_eq!(t.comments[0].text, "move <it>");
     }
 }
+
+/// The web viewer gets only the last note of a clash, not the whole history.
+#[test]
+fn only_the_last_site_note_of_a_clash_is_exported() {
+    use bimrust::web::last_note;
+    assert_eq!(last_note("dd 2026-12-17 15:27: ffff\ndd 2026-12-17 21:08: hghg"), "dd 2026-12-17 21:08: hghg");
+    assert_eq!(last_note("Ana Pop 2026-12-17 15:27: old\nIon 2026-12-18 08:00: two\nlines"), "Ion 2026-12-18 08:00: two\nlines");
+    assert_eq!(last_note("written by hand\nsecond line"), "written by hand\nsecond line");
+    assert_eq!(last_note(""), "");
+}
+
+/// The element labels of a 2D drawing go on free paper, with an arrow to the element.
+#[test]
+fn labels_do_not_sit_on_the_drawing_or_on_each_other() {
+    // a wall seen in plan: two faces, 0.3 m apart
+    let wall = [("CUT".to_string(), [0.0, 0.0, 0.0, 10.0]), ("CUT".to_string(), [0.3, 0.0, 0.3, 10.0])];
+    let mut p = bimrust::app::LabelPlacer::new(&wall, 0.26);
+    let mut boxes = Vec::new();
+    for _ in 0..3 {
+        let (at, lines) = p.place(&[wall[0].1, wall[1].1], 2.0, 0.26);
+        let b = [at[0], at[1], at[0] + 2.0, at[1] + 0.2];
+        assert!(b[0] > 0.3 || b[2] < 0.0, "a label on the wall: {b:?}");
+        assert!(boxes.iter().all(|o: &[f64; 4]| !(b[0] < o[2] && o[0] < b[2] && b[1] < o[3] && o[1] < b[3])), "two labels on each other");
+        let l = lines[0];
+        assert!(l[0] == 0.0 || l[0] == 0.3, "the arrow starts on the element");
+        assert!((l[2] - l[0]).hypot(l[3] - l[1]) < 4.0 * 0.26, "a short arrow: {l:?}");
+        // in line with the first label: the same column on this side, or the same row across the wall
+        let first = boxes.first().copied().unwrap_or(b);
+        assert!([0, 1, 2].iter().any(|&i| (b[i] - first[i]).abs() < 1e-9), "not in line: {b:?} {first:?}");
+        boxes.push(b);
+    }
+}

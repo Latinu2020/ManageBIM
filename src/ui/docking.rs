@@ -103,7 +103,7 @@ impl App {
             let title = p.title().trim_start_matches(|c: char| !c.is_alphanumeric()).to_string();
             let icon = crate::theme::ph(p.title().split_whitespace().next().unwrap_or("•")).to_string();
             let on = this.flyout.map(|f| f.1 == p).unwrap_or(false);
-            let r = ui.add(egui::Button::new(RichText::new(icon).font(crate::theme::icon_font(15.0))).selected(on).min_size(EV::new(24.0, 24.0))).on_hover_text(title.clone());
+            let r = ui.add(egui::Button::new(RichText::new(icon).font(crate::theme::icon_font_on(15.0, on))).selected(on).min_size(EV::new(24.0, 24.0))).on_hover_text(title.clone());
             if r.hovered() || r.clicked() {
                 this.flyout = Some((d, p));
                 this.flyout_seen = Instant::now();
@@ -260,7 +260,7 @@ impl App {
                         let on = Some(*p) == active;
                         // in the bottom zone the icon stays too; on the sides only the name (more compact)
                         let t = p.short().to_string();
-                        let txt = if on { RichText::new(t).size(13.0).strong() } else { RichText::new(t).size(13.0).color(ui.visuals().weak_text_color()) };
+                        let txt = if on { RichText::new(t).font(crate::theme::semibold(13.0)).strong() } else { RichText::new(t).size(13.0).color(ui.visuals().weak_text_color()) };
                         ui.spacing_mut().button_padding = egui::vec2(7.0, 2.0);
                         let b = egui::Button::new(txt).fill(if on { seg_on } else { Color32::TRANSPARENT }).stroke(Stroke::NONE).corner_radius(6.0);
                         let r = ui.add(b).on_hover_text(crate::trf!("{}\nRight-click: dock left / right / bottom, float or close", p.title()));
@@ -296,18 +296,23 @@ impl App {
                 // the content may not keep the panel tall: limited to the chosen height (it can be dragged freely)
                 let h = ui.available_height().max(40.0);
                 let size = EV::new(ui.available_width(), h);
-                ui.allocate_ui_with_layout(size, egui::Layout::top_down(egui::Align::Min), |ui| {
+                // exactly this size is taken: content which does not fit must not move the panel (its title bar and its
+                // buttons went under the 3D view)
+                let (area, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::top_down(egui::Align::Min)));
+                {
+                    let ui = &mut child;
                     ui.set_max_height(h);
                     let clip = ui.max_rect().intersect(ui.clip_rect());
                     ui.set_clip_rect(clip);
                     // panels without their own scrolling: tall content scrolls inside the panel,
                     // it no longer pushes the bottom panel over the 3D view
-                    if matches!(a, Panel::Project | Panel::Section | Panel::Measure | Panel::Coords | Panel::Profiler | Panel::Compare) {
+                    if matches!(a, Panel::Project | Panel::Section | Panel::Measure | Panel::Coords | Panel::Profiler | Panel::Compare | Panel::Clash) {
                         egui::ScrollArea::vertical().id_salt(("bottom_scroll", a)).max_height(h).auto_shrink([false, false]).show(ui, |ui| self.panel_body(ui, a));
                     } else {
                         self.panel_body(ui, a);
                     }
-                });
+                }
             } else {
                 // the side panels may not push the viewport: wide content scrolls
                 egui::ScrollArea::horizontal().id_salt(("side_scroll", d.idx())).auto_shrink([false, false]).show(ui, |ui| self.panel_body(ui, a));

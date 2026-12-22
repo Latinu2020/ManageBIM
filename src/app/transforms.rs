@@ -205,7 +205,7 @@ impl App {
                         }
                         self.toast(format!("Site notes: {n} of {} notes applied to the issues, {m} of {} to the clashes ({ph} photos in the file).", ups.len(), cn.len()));
                     }
-                    None => self.error(format!("{} is not a notes file from the web viewer (Download notes).", crate::file_name(&path))),
+                    None => self.error(format!("{} has no notes from the web viewer (use Save HTML or Download notes on the page).", crate::file_name(&path))),
                 }
             }
             Purpose::ExportAsBuilt => self.export_asbuilt_xlsx(&path),
@@ -749,7 +749,7 @@ impl App {
                     let _ = std::fs::create_dir_all(&lib);
                     d.set_title("Export the workflow as a .rhai script").set_directory(&lib).add_filter("Rhai script", &["rhai"]).set_file_name(format!("{}.rhai", self.workflow_file_name())).save_file().map(|p| vec![p.to_string_lossy().to_string()])
                 }
-                Purpose::ImportSiteNotes => d.set_title("Import site notes (from the web viewer)").add_filter("Notes", &["json"]).pick_file().map(|p| vec![p.to_string_lossy().to_string()]),
+                Purpose::ImportSiteNotes => d.set_title("Import site notes (from the web viewer)").add_filter("Notes", &["json", "html", "htm"]).pick_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportWeb => d.set_title("Web viewer (HTML)").add_filter("Web page", &["html"]).set_file_name("model.html").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportAsBuilt => d.set_title("As-built report (Excel)").add_filter("Excel workbook", &["xlsx"]).set_file_name("as_built.xlsx").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportSectionCad => d.set_title("Section cut (DWG / DXF)").add_filter("AutoCAD DWG (2018)", &["dwg"]).add_filter("DXF", &["dxf"]).add_filter("PDF sheet", &["pdf"]).set_file_name("section.dwg").save_file().map(|p| vec![p.to_string_lossy().to_string()]),

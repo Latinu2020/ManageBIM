@@ -5,6 +5,13 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
+- **Web viewer › Save HTML**: the page is saved with the notes and photos inside, with the notes file (.json) beside it. Site updates › Import file reads both.
+- **2D drawings**: element labels stand outside the elements, on free paper, with a short arrow, in line with their neighbours.
+- **Interface**: titles and the active tab use Inter SemiBold; active buttons have filled icons. The bar under the 3D view has a button for the grids.
+- **Web viewer**: each clash and issue carries only its last note; the whole history stays in ManageBIM.
+- **The bottom panel** (Clash Detective) keeps the height you give it: its title bar and buttons no longer go under the 3D view.
+- **Coordination objects** are outlined over the model, so a zone inside closed walls is seen; the eye in the tree hides it.
+
 ## 0.35.0-rc6 - 2026-12-22
 
 Sixth release candidate: the BCF export is corrected.

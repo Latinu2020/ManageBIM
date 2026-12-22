@@ -31,7 +31,7 @@ impl App {
                                 p.rect_filled(r.shrink(1.0), 7.0, Color32::from_white_alpha(16));
                             }
                             let col = if !enabled { text_col.gamma_multiply(0.35) } else if on { Color32::WHITE } else { text_col };
-                            p.text(r.center(), Align2::CENTER_CENTER, crate::theme::ph(icon), crate::theme::icon_font(16.0), col);
+                            p.text(r.center(), Align2::CENTER_CENTER, crate::theme::ph(icon), crate::theme::icon_font_on(16.0, on), col);
                             let resp = resp.on_hover_text(format!("{}: {}", crate::i18n::tr(label), crate::i18n::tr(tip)));
                             enabled && resp.clicked()
                         };
@@ -122,6 +122,9 @@ impl App {
                         // levels on / off (close / open level lines in the 3D view)
                 if big(ui, "≡", "Levels", "Show / hide level lines in the 3D view", self.level.show_lines, true) {
                     self.level.show_lines = !self.level.show_lines;
+                }
+                if big(ui, "#", "Grids", "Show / hide the grid axes in the 3D view", self.show_grids, true) {
+                    self.show_grids = !self.show_grids;
                 }
                 let red = matches!(self.tool, Tool::Redline(_) | Tool::RedErase);
                         if big(ui, "✏", "Markup", "Markups on the current view (cloud; more in Review › Redline) - saved with a viewpoint", red, true) {

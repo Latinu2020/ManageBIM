@@ -34,10 +34,18 @@ try{const wait=ms=>new Promise(r=>setTimeout(r,ms));
   const files=[];
   dir={name:"t",queryPermission:async()=>"granted",getFileHandle:async()=>({createWritable:async()=>({write:async f=>files.push(await f.text()),close:async()=>{}})})};
   await autoSave();
-  const notes=JSON.parse(files[0]||"{}").notes||[];
-  if(notes.length!==1||notes[0].text!=="from the test")throw "saved: "+files[0];
+  const saved=JSON.parse(files[0]||"{}").notes||[];
+  if(saved.length!==1||saved[0].text!=="from the test")throw "saved: "+files[0];
   await autoSave();
   if(files.length!==1)throw "the same note was saved twice";
+  // "Save HTML": the page with the note inside, and the notes file beside it
+  await saveHtml();
+  const page=new DOMParser().parseFromString(files[2]||"","text/html"),inside=JSON.parse(page.getElementById("siteNotes").textContent||"{}").notes||[];
+  if(inside.length!==1||inside[0].text!=="from the test")throw "the saved page has no note inside";
+  if(JSON.parse(files[1]).notes.length!==1)throw "no notes file beside the saved page";
+  if(!files[2].includes(DATA))throw "the saved page has no model";
+  notes={};document.getElementById("siteNotes").textContent=page.getElementById("siteNotes").textContent;readSaved();
+  if(Object.values(notes)[0].list[0].text!=="from the test")throw "the saved page does not show its note";
   say("OK");
 }catch(e){say("FAIL "+e);}});
 </script>"""

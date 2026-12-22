@@ -41,7 +41,7 @@ acadrust = "0.6.8"
 # baza de date a proiectului Plant 3D (Piping.dcf = SQLite), doar citire; MIT, SQLite inclus (bundled)
 rusqlite = { version = "0.41", features = ["bundled"] }
 # iconite vectoriale (Phosphor, MIT) in locul emoji-urilor
-egui-phosphor = "0.15.0"
+egui-phosphor = { version = "0.15.0", features = ["fill"] }
 # motorul de scripturi pentru consola Script (Rhai, MIT/Apache-2.0)
 rhai = { version = "1.20", default-features = false, features = ["std", "no_module", "no_custom_syntax"] }
 laz = "0.9"

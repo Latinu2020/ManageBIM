@@ -215,7 +215,7 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("Sets", "Seturi"),
     ("Shared Issues", "Probleme partajate"),
     ("Site updates", "Actualizări de pe șantier"),
-    ("A notes file received by e-mail or chat (site-notes-....json)", "Un fișier de notițe primit pe e-mail sau chat (site-notes-....json)"),
+    ("A notes file or a page saved with Save HTML (site-notes-....json / .html)", "Un fișier de notițe sau o pagină salvată cu Save HTML (site-notes-....json / .html)"),
     ("All", "Toate"),
     ("Change…", "Schimbă…"),
     ("Choose a clash or an issue on the left.", "Alege o coliziune sau o problemă din stânga."),
