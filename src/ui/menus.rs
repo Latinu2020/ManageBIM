@@ -220,7 +220,7 @@ impl App {
             .num_columns(2)
             .spacing([10.0, 6.0])
             .show(ui, |ui| {
-                ui.label("Brightness");
+                ui.label(crate::i18n::tr("Brightness"));
                 changed |= ui
                     .add(
                         egui::Slider::new(
@@ -232,12 +232,12 @@ impl App {
                     )
                     .changed();
                 ui.end_row();
-                ui.label("Ambient light");
+                ui.label(crate::i18n::tr("Ambient light"));
                 changed |= ui
                     .add(egui::Slider::new(&mut self.render.ambient, 0.0..=3.0).fixed_decimals(2))
                     .changed();
                 ui.end_row();
-                ui.label("Sun intensity");
+                ui.label(crate::i18n::tr("Sun intensity"));
                 changed |= ui
                     .add(
                         egui::Slider::new(&mut self.render.sun_power, 0.0..=10.0)
@@ -247,20 +247,20 @@ impl App {
                     )
                     .changed();
                 ui.end_row();
-                ui.label("Shadows");
+                ui.label(crate::i18n::tr("Shadows"));
                 changed |= ui
-                    .checkbox(&mut self.render.shadows, "Cast shadows")
+                    .checkbox(&mut self.render.shadows, crate::i18n::tr("Cast shadows"))
                     .changed();
                 ui.end_row();
             });
         ui.horizontal(|ui| {
-            if ui.button("↺ Default").clicked() {
+            if ui.button(crate::i18n::tr("↺ Default")).clicked() {
                 self.render.reset_light();
                 changed = true;
             }
             if ui
-                .button("More lighting…")
-                .on_hover_text("The Lighting panel: sky, sun position by date / place, lamps")
+                .button(crate::i18n::tr("More lighting…"))
+                .on_hover_text(crate::i18n::tr("The Lighting panel: sky, sun position by date / place, lamps"))
                 .clicked()
             {
                 self.render_subtab = 2;
@@ -308,7 +308,7 @@ impl App {
                             });
                         });
                     } else {
-                        ui.label(RichText::new("No project").size(11.0).weak());
+                        ui.label(RichText::new(crate::i18n::tr("No project")).size(11.0).weak());
                     }
                     // Start page <-> back to the model: here in the application bar, not in the ribbon, where the
                     // button sat between the tabs and was often mistaken for one of them.
@@ -323,7 +323,7 @@ impl App {
                         let col = if on_start { Color32::WHITE } else { ui.visuals().text_color() };
                         let fill = if on_start { accent() } else { surface };
                         let b = egui::Button::new(crate::theme::icon_job(icon, label, 11.5, col)).fill(fill).stroke(Stroke::NONE).corner_radius(7.0).min_size(EV::new(88.0, 24.0));
-                        if ui.add(b).on_hover_text(tip).clicked() {
+                        if ui.add(b).on_hover_text(crate::i18n::tr(tip)).clicked() {
                             self.show_start = !on_start;
                         }
                     }
@@ -336,25 +336,25 @@ impl App {
                             RibbonMode::Compact => "⏶",
                             RibbonMode::Mini => "⏷",
                         };
-                        if ui.add(egui::Button::new(RichText::new(ic).size(13.0)).frame(false)).on_hover_text(format!("Ribbon: {} - click for {} (Full = icons + labels, Compact = icons only, Mini = tabs only)", mode.label(), next.label())).clicked() {
+                        if ui.add(egui::Button::new(RichText::new(ic).size(13.0)).frame(false)).on_hover_text(format!("{}: {} - {} {} ({})", crate::i18n::tr("Ribbon"), crate::i18n::tr(mode.label()), crate::i18n::tr("click for"), crate::i18n::tr(next.label()), crate::i18n::tr("Full = icons + labels, Compact = icons only, Mini = tabs only"))).clicked() {
                             self.settings.ribbon_mode = next;
                             self.settings.save();
                         }
-                        if ui.add(egui::Button::new(RichText::new("⛶ Model focus").size(11.5).color(ui.visuals().text_color())).fill(surface).stroke(Stroke::NONE).corner_radius(7.0).min_size(EV::new(108.0, 24.0))).on_hover_text("Hide the ribbon and panels, keep Properties floating - maximum space for the model (Esc to exit)").clicked() {
+                        if ui.add(egui::Button::new(RichText::new(format!("⛶ {}", crate::i18n::tr("Model focus"))).size(11.5).color(ui.visuals().text_color())).fill(surface).stroke(Stroke::NONE).corner_radius(7.0).min_size(EV::new(108.0, 24.0))).on_hover_text(crate::i18n::tr("Hide the ribbon and panels, keep Properties floating - maximum space for the model (Esc to exit)")).clicked() {
                             self.toggle_immersive();
                         }
                         let nt = self.settings.theme.next();
-                        let chip = egui::Button::new(RichText::new(self.settings.theme.label()).size(11.5).color(ui.visuals().text_color())).fill(surface).stroke(Stroke::NONE).corner_radius(7.0).min_size(EV::new(78.0, 24.0));
-                        if ui.add(chip).on_hover_text(format!("Theme: {} - click for {}", self.settings.theme.label(), nt.label())).clicked() {
+                        let chip = egui::Button::new(RichText::new(crate::i18n::tr(self.settings.theme.label())).size(11.5).color(ui.visuals().text_color())).fill(surface).stroke(Stroke::NONE).corner_radius(7.0).min_size(EV::new(78.0, 24.0));
+                        if ui.add(chip).on_hover_text(format!("{}: {} - {} {}", crate::i18n::tr("Theme"), crate::i18n::tr(self.settings.theme.label()), crate::i18n::tr("click for"), crate::i18n::tr(nt.label()))).clicked() {
                             self.set_theme(nt);
                         }
                         // the top-bar Light button was removed: the Lighting panel in the View ribbon
                         // has the same controls (brightness, ambient, sun, shadows, lamps)
-                        if ui.add(egui::Button::new("⚙ Settings").frame(false)).on_hover_text("Application settings: fonts / DPI, export, navigation, files").clicked() {
+                        if ui.add(egui::Button::new(format!("⚙ {}", crate::i18n::tr("Settings"))).frame(false)).on_hover_text(crate::i18n::tr("Application settings: fonts / DPI, export, navigation, files")).clicked() {
                             self.settings_open = true;
                         }
-                        let sb = egui::Button::new(crate::theme::icon_job("🔍", "Search or Ctrl+K", 12.0, ui.visuals().weak_text_color())).fill(ui.visuals().extreme_bg_color).stroke(Stroke::new(1.0_f32, crate::theme::border().gamma_multiply(0.6))).corner_radius(7.0).min_size(EV::new(210.0, 24.0));
-                        if ui.add(sb).on_hover_text("Command palette: type a command or an element name").clicked() {
+                        let sb = egui::Button::new(crate::theme::icon_job("🔍", crate::i18n::tr("Search or Ctrl+K"), 12.0, ui.visuals().weak_text_color())).fill(ui.visuals().extreme_bg_color).stroke(Stroke::new(1.0_f32, crate::theme::border().gamma_multiply(0.6))).corner_radius(7.0).min_size(EV::new(210.0, 24.0));
+                        if ui.add(sb).on_hover_text(crate::i18n::tr("Command palette: type a command or an element name")).clicked() {
                             self.palette_open = true;
                         }
                         // right-to-left: this lands just left of the search box
@@ -385,7 +385,7 @@ impl App {
                         let col = if on { accent() } else { ui.visuals().weak_text_color() };
                         let icon = p.title().split_whitespace().next().unwrap_or("");
                         let b = egui::Button::new(crate::theme::icon_job(icon, if status_compact { "" } else { p.short() }, 12.5, col)).fill(if on { accent().gamma_multiply(0.16) } else { Color32::TRANSPARENT }).stroke(Stroke::NONE).corner_radius(6.0);
-                        let r = ui.add(b).on_hover_text(if on { format!("{} - click to lower it", p.title()) } else { format!("{} - click to raise it", p.title()) });
+                        let r = ui.add(b).on_hover_text(if on { format!("{} - {}", p.title(), crate::i18n::tr("click to lower it")) } else { format!("{} - {}", p.title(), crate::i18n::tr("click to raise it")) });
                         if r.clicked() {
                             if on {
                                 self.settings.layout.bottom_open = false;
@@ -398,15 +398,15 @@ impl App {
                     }
                 }
                 if !self.settings.layout.hide_all {
-                    ui.menu_button(if status_compact { "+" } else { "+ Add panel" }, |ui| {
-                        ui.label(RichText::new("Add a panel to the bottom toolbar").small().weak());
+                    ui.menu_button(if status_compact { "+" } else { crate::i18n::tr("+ Add panel") }, |ui| {
+                        ui.label(RichText::new(crate::i18n::tr("Add a panel to the bottom toolbar")).small().weak());
                         ui.separator();
                         // nothing is lost: restore everything, or put every panel in this bar at once
-                        if ui.button("⟲ Restore all panels").on_hover_text("Bring back every panel (nothing hidden, all open)").clicked() {
+                        if ui.button(crate::i18n::tr("⟲ Restore all panels")).on_hover_text(crate::i18n::tr("Bring back every panel (nothing hidden, all open)")).clicked() {
                             self.settings.layout.restore_all_panels();
                             ui.close();
                         }
-                        if ui.button("+ Add all panels here").on_hover_text("Put every panel as a tab in this bottom bar").clicked() {
+                        if ui.button(crate::i18n::tr("+ Add all panels here")).on_hover_text(crate::i18n::tr("Put every panel as a tab in this bottom bar")).clicked() {
                             self.settings.layout.add_all_to_bottom();
                             ui.close();
                         }
@@ -418,22 +418,22 @@ impl App {
                                 ui.close();
                             }
                         }
-                    }).response.on_hover_text("Add a panel as a tab in the bottom horizontal bar");
+                    }).response.on_hover_text(crate::i18n::tr("Add a panel as a tab in the bottom horizontal bar"));
                     ui.separator();
                 }
                 let nm = self.loaded_models().count();
                 let ne: usize = self.loaded_models().map(|(_, m)| m.elements.len()).sum();
                 let nt: usize = self.loaded_models().map(|(_, m)| m.tri_total()).sum();
                 if nm == 0 {
-                    ui.label(RichText::new("No model open").weak());
+                    ui.label(RichText::new(crate::i18n::tr("No model open")).weak());
                 } else {
                     // current level: choosing it makes the level section (as in Navisworks / Revit)
                     let levels = self.scene_grids().levels;
                     if !levels.is_empty() {
-                        let cur = self.sec.level.filter(|_| self.section.enabled).and_then(|i| levels.get(i)).map(|l| l.0.clone()).unwrap_or_else(|| "All levels".into());
+                        let cur = self.sec.level.filter(|_| self.section.enabled).and_then(|i| levels.get(i)).map(|l| l.0.clone()).unwrap_or_else(|| crate::i18n::tr("All levels").into());
                         let mut pick: Option<Option<usize>> = None;
-                        egui::ComboBox::from_id_salt("status_level").width(120.0).selected_text(format!("Level: {cur}")).show_ui(ui, |ui| {
-                            if ui.selectable_label(!self.section.enabled, "All levels").clicked() {
+                        egui::ComboBox::from_id_salt("status_level").width(120.0).selected_text(format!("{}: {cur}", crate::i18n::tr("Level"))).show_ui(ui, |ui| {
+                            if ui.selectable_label(!self.section.enabled, crate::i18n::tr("All levels")).clicked() {
                                 pick = Some(None);
                             }
                             for (i, l) in levels.iter().enumerate().rev() {
@@ -449,39 +449,39 @@ impl App {
                         }
                         ui.separator();
                     }
-                    ui.label(format!("{} {} · {} elements", nm, if nm == 1 { "model" } else { "models" }, thousands(ne))).on_hover_text(format!("{} triangles", thousands(nt)));
+                    ui.label(format!("{} {} · {} {}", nm, crate::i18n::tr(if nm == 1 { "model" } else { "models" }), thousands(ne), crate::i18n::tr("elements"))).on_hover_text(format!("{} {}", thousands(nt), crate::i18n::tr("triangles")));
                 }
                 // point cloud loaded: the density right in the status bar (drag = change, click = window)
                 if self.loaded_models().any(|(_, m)| m.cloud.is_some()) {
                     ui.separator();
                     let mut pct = (self.cloud.density * 100.0).round();
                     let r = ui
-                        .add(egui::DragValue::new(&mut pct).range(1.0..=100.0).speed(0.5).prefix("☁ Points ").suffix(" %"))
-                        .on_hover_text("Point cloud density - drag left / right to change it; double-click to type a value. Point size, colour and shape: View › Point Cloud (or click the cloud button in Analyze › Scan).");
+                        .add(egui::DragValue::new(&mut pct).range(1.0..=100.0).speed(0.5).prefix(format!("{} ", crate::i18n::tr("☁ Points"))).suffix(" %"))
+                        .on_hover_text(crate::i18n::tr("Point cloud density - drag left / right to change it; double-click to type a value. Point size, colour and shape: View › Point Cloud (or click the cloud button in Analyze › Scan)."));
                     if r.changed() {
                         self.cloud.density = pct / 100.0;
                     }
-                    if ui.small_button("⚙").on_hover_text("Point cloud settings (density, point size, real size, colour by elevation, shape)").clicked() {
+                    if ui.small_button("⚙").on_hover_text(crate::i18n::tr("Point cloud settings (density, point size, real size, colour by elevation, shape)")).clicked() {
                         self.cloud.show = !self.cloud.show;
                     }
                 }
                 if !self.selected.is_empty() {
                     ui.separator();
-                    ui.label(RichText::new(format!("{} selected", thousands(self.selected.len()))).color(accent()));
+                    ui.label(RichText::new(format!("{} {}", thousands(self.selected.len()), crate::i18n::tr("selected"))).color(accent()));
                 }
                 if !self.hidden.is_empty() {
                     ui.separator();
-                    ui.label(format!("{} hidden", thousands(self.hidden.len())));
+                    ui.label(format!("{} {}", thousands(self.hidden.len()), crate::i18n::tr("hidden")));
                 }
                 if self.section.enabled {
                     ui.separator();
-                    ui.colored_label(Color32::from_rgb(240, 180, 60), "Section active");
+                    ui.colored_label(Color32::from_rgb(240, 180, 60), crate::i18n::tr("Section active"));
                 }
                 if self.settings.sync_selection {
                     ui.separator();
                     // green = an add-in replied in the last 10 minutes
                     let live: Vec<&str> = crate::sync::PEERS.iter().enumerate().filter(|(k, _)| self.sync.peer_seen[*k].map(|t| t.elapsed().as_secs() < 600).unwrap_or(false)).map(|(_, p)| p.1).collect();
-                    let (txt, col) = if live.is_empty() { ("Live Link: waiting for Revit / Navisworks".to_string(), ui.visuals().weak_text_color()) } else { (format!("Live Link: {}", live.join(" + ")), crate::theme::status_ok()) };
+                    let (txt, col) = if live.is_empty() { (crate::i18n::tr("Live Link: waiting for Revit / Navisworks").to_string(), ui.visuals().weak_text_color()) } else { (format!("Live Link: {}", live.join(" + ")), crate::theme::status_ok()) };
                     let r = ui.label(crate::theme::icon_job("🔗", &txt, 13.0, col));
                     if !self.sync.last_msg.is_empty() {
                         r.on_hover_text(&self.sync.last_msg);
@@ -489,11 +489,11 @@ impl App {
                 }
                 if self.sim_view() {
                     ui.separator();
-                    ui.colored_label(Color32::from_rgb(90, 200, 120), format!("Simulation: {}", timeline::fmt_date(self.sim.day.floor() as i32)));
+                    ui.colored_label(Color32::from_rgb(90, 200, 120), format!("{}: {}", crate::i18n::tr("Simulation"), timeline::fmt_date(self.sim.day.floor() as i32)));
                 }
                 let left_end = ui.min_rect().right();
                 let rr = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let nb = if self.settings.nav_bar { "Hide the navigation bar" } else { "Show the navigation bar" };
+                    let nb = if self.settings.nav_bar { crate::i18n::tr("Hide the navigation bar") } else { crate::i18n::tr("Show the navigation bar") };
                     let nav_icon = RichText::new(egui_phosphor::regular::COMPASS).font(crate::theme::icon_font(14.0)).color(if self.settings.nav_bar { accent() } else { ui.visuals().weak_text_color() });
                     if ui.add(egui::Button::new(nav_icon).frame(false)).on_hover_text(nb).clicked() {
                         self.settings.nav_bar = !self.settings.nav_bar;
@@ -501,15 +501,15 @@ impl App {
                     }
                     self.notes_bell(ui);
                     self.update_badge(ui);
-                    ui.label(RichText::new(format!("{:.0} FPS", self.fps)).weak()).on_hover_text("Frames per second");
+                    ui.label(RichText::new(format!("{:.0} FPS", self.fps)).weak()).on_hover_text(crate::i18n::tr("Frames per second"));
                     if crate::softgl::active() {
                         ui.label(RichText::new("Software GL").small().color(Color32::from_rgb(230, 160, 60)))
-                            .on_hover_text("The 3D view is drawn by the processor (Mesa llvmpipe) because the graphics card has no OpenGL 3.3, or Settings › Software rendering is on. Much slower than a graphics card.");
+                            .on_hover_text(crate::i18n::tr("The 3D view is drawn by the processor (Mesa llvmpipe) because the graphics card has no OpenGL 3.3, or Settings › Software rendering is on. Much slower than a graphics card."));
                     }
                     // length unit: the same system as in Settings (m / mm / in / ft)
                     let cur_u = if self.settings.unit_system.is_empty() { "m".to_string() } else { self.settings.unit_system.clone() };
                     ui.menu_button(RichText::new(&cur_u).strong(), |ui| {
-                        ui.label(RichText::new("Length unit").small().weak());
+                        ui.label(RichText::new(crate::i18n::tr("Length unit")).small().weak());
                         for (code, label) in crate::app::Unit::ALL {
                             if ui.selectable_label(cur_u == code, label).clicked() {
                                 self.settings.unit_system = code.into();
@@ -521,9 +521,9 @@ impl App {
                         }
                     })
                     .response
-                    .on_hover_text("Length unit for measurements, distances and coordinates (quantities stay in m, m², m³)");
+                    .on_hover_text(crate::i18n::tr("Length unit for measurements, distances and coordinates (quantities stay in m, m², m³)"));
                     let os_col = if self.osnap_on { crate::theme::status_ok() } else { ui.visuals().weak_text_color() };
-                    if ui.add(egui::Button::new(RichText::new("OSNAP").small().strong().color(os_col)).frame(false)).on_hover_text(if self.osnap_on { "Object snap ON - click or F3 to turn off" } else { "Object snap OFF - click or F3 to turn on" }).clicked() {
+                    if ui.add(egui::Button::new(RichText::new("OSNAP").small().strong().color(os_col)).frame(false)).on_hover_text(if self.osnap_on { crate::i18n::tr("Object snap ON - click or F3 to turn off") } else { crate::i18n::tr("Object snap OFF - click or F3 to turn on") }).clicked() {
                         self.osnap_on = !self.osnap_on;
                     }
                     // the shared folder of the project: always in sight, so it is clear whether site notes can arrive
@@ -532,13 +532,13 @@ impl App {
                         let unsaved = self.project_path.is_none();
                         let col = if bad || unsaved { crate::theme::status_warn() } else { crate::theme::status_ok() };
                         let name = std::path::Path::new(&dir).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| dir.clone());
-                        let label = if status_compact { "●".to_string() } else { format!("● Shared: {name}") };
+                        let label = if status_compact { "●".to_string() } else { format!("● {}: {name}", crate::i18n::tr("Shared")) };
                         let tip = if bad {
-                            format!("{}\nCheck that the folder (or its OneDrive / network drive) is available.", self.shared.status)
+                            format!("{}\n{}", self.shared.status, crate::i18n::tr("Check that the folder (or its OneDrive / network drive) is available."))
                         } else if unsaved {
-                            format!("Shared folder: {dir}\nThe project is not saved: save it (Ctrl+S) to keep this folder.")
+                            format!("{}: {dir}\n{}", crate::i18n::tr("Shared folder"), crate::i18n::tr("The project is not saved: save it (Ctrl+S) to keep this folder."))
                         } else {
-                            format!("Shared folder: {dir}\n{}\nClick: Site updates", self.shared.status)
+                            format!("{}: {dir}\n{}\n{}", crate::i18n::tr("Shared folder"), self.shared.status, crate::i18n::tr("Click: Site updates"))
                         };
                         if ui.add(egui::Button::new(RichText::new(label).small().color(col)).frame(false)).on_hover_text(tip).clicked() {
                             self.site_open = true;

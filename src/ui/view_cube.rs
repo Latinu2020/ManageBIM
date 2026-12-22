@@ -147,7 +147,7 @@ impl App {
         let n = self.view_templates.len();
         let mut apply: Option<usize> = None;
         let cur_name = if n == 0 {
-            "View templates".to_string()
+            crate::i18n::tr("View templates").to_string()
         } else {
             let i = self.vt_current.min(n - 1);
             let t = &self.view_templates[i].name;

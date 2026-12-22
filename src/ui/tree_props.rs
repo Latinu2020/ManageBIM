@@ -217,7 +217,7 @@ impl App {
         let levels = self.settings.tree_levels.clone();
         let desc = if levels.is_empty() { "(flat list)".to_string() } else { levels.iter().map(|l| l.prop.clone()).collect::<Vec<_>>().join(" › ") };
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Group by").small().weak());
+            ui.label(RichText::new(crate::i18n::tr("Group by")).small().weak());
             if ui.selectable_label(self.tree_edit, RichText::new(format!("⚙ {desc}")).small()).on_hover_text("Choose how the Selection Tree is grouped (any property, any order)").clicked() {
                 self.tree_edit = !self.tree_edit;
             }
@@ -721,7 +721,7 @@ impl App {
 
     pub(super) fn properties_panel(&mut self, ui: &mut egui::Ui) {
         let Some(pid) = self.primary.or_else(|| self.selected.iter().next().copied()) else {
-            ui.label(RichText::new("Select an element in the 3D view or in the tree.").weak());
+            ui.label(RichText::new(crate::i18n::tr("Select an element in the 3D view or in the tree.")).weak());
             return;
         };
         let sel: Vec<ElemId> = self.selected.iter().copied().collect();

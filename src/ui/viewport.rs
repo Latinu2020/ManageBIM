@@ -1946,11 +1946,11 @@ impl App {
                 rect.left_top() + EV::new(10.0, 8.0),
                 Align2::LEFT_TOP,
                 if self.nav == NavMode::Walk {
-                    "Walk · drag up / down: forward / back · sideways: turn · right-drag: look · W A S D".to_string()
+                    crate::i18n::tr("Walk · drag up / down: forward / back · sideways: turn · right-drag: look · W A S D").to_string()
                 } else if self.nav == NavMode::Pan {
-                    "Pan · drag: move the model · wheel: zoom · right-drag: look · click: select".to_string()
+                    crate::i18n::tr("Pan · drag: move the model · wheel: zoom · right-drag: look · click: select").to_string()
                 } else {
-                    "Click: select · drag: orbit · middle-drag: pan · wheel: zoom · double-click: focus".to_string()
+                    crate::i18n::tr("Click: select · drag: orbit · middle-drag: pan · wheel: zoom · double-click: focus").to_string()
                 },
                 FontId::proportional(12.0),
                 // on a light background (Hidden line, white background / sky) the text is dark, otherwise it is not visible

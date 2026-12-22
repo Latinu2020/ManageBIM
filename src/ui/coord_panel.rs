@@ -17,7 +17,7 @@ impl App {
                 };
                 // opens the window with the type prepared; the object is created only when you press Create
                 let on = self.coord_open && self.coord_pending == Some(k);
-                if rbtn(ui, k.icon(), short, &format!("{} - {} Opens the Coordination objects window; press Create there to add one around the selection, or at the centre of the view.", k.label(), k.tip()), on, has).clicked() {
+                if rbtn(ui, k.icon(), short, &format!("{} - {} {}", crate::i18n::tr(k.label()), crate::i18n::tr(k.tip()), crate::i18n::tr("Opens the Coordination objects window; press Create there to add one around the selection, or at the centre of the view.")), on, has).clicked() {
                     if on {
                         self.coord_pending = None;
                     } else {

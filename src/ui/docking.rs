@@ -29,7 +29,7 @@ impl App {
                 // search in the model (name, type, level, GUID): the results replace the tree while searching
                 let sid = ui.make_persistent_id("tree_search");
                 let mut q: String = ui.data_mut(|d| d.get_temp(sid)).unwrap_or_default();
-                ui.add(egui::TextEdit::singleline(&mut q).hint_text("🔍 Search model").desired_width(f32::INFINITY));
+                ui.add(egui::TextEdit::singleline(&mut q).hint_text(format!("🔍 {}", crate::i18n::tr("Search model"))).desired_width(f32::INFINITY));
                 ui.data_mut(|d| d.insert_temp(sid, q.clone()));
                 let ql = q.trim().to_lowercase();
                 if ql.is_empty() {

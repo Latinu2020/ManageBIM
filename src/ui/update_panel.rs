@@ -65,8 +65,8 @@ impl App {
     /// The badge in the status bar when there is a new version.
     pub(super) fn update_badge(&mut self, ui: &mut egui::Ui) {
         let Some(u) = &self.upd.info else { return };
-        let txt = format!("⬆ Update {}", u.version);
-        if ui.add(egui::Button::new(RichText::new(txt).small().strong().color(Color32::WHITE)).fill(accent()).corner_radius(8.0)).on_hover_text("A new version of ManageBIM is available").clicked() {
+        let txt = format!("{} {}", crate::i18n::tr("⬆ Update"), u.version);
+        if ui.add(egui::Button::new(RichText::new(txt).small().strong().color(Color32::WHITE)).fill(accent()).corner_radius(8.0)).on_hover_text(crate::i18n::tr("A new version of ManageBIM is available")).clicked() {
             self.upd.open = true;
         }
     }

@@ -180,7 +180,7 @@ impl App {
         // --- row 2: grouping
         let mut del_g: Option<usize> = None;
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Group by").strong());
+            ui.label(RichText::new(crate::i18n::tr("Group by")).strong());
             for (i, lv) in self.qto.group_by.iter_mut().enumerate() {
                 if i > 0 {
                     ui.label("›");
