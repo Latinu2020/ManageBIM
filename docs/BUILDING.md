@@ -78,9 +78,9 @@ git config core.hooksPath .githooks
 
 ## Publishing a release
 
-1. Set the version in `Cargo.toml`, `installers/setup/Cargo.toml` and `installers/user/install.ps1`, and add a `## <version>` section to `CHANGELOG.md` (it becomes the release notes).
-2. Merge the work into `main`.
-3. Check, without changing anything:
+1. Set the version in `Cargo.toml`, `installers/setup/Cargo.toml`, the three `Cargo.lock` files (the root, `installers/setup` and `fuzz`) and `installers/user/install.ps1`; add a `## <version>` section to `CHANGELOG.md` (it becomes the release notes) and a table under *What's new* in `README.md`.
+2. Merge the work into `main`, push it and wait for a green CI run.
+3. Check, without changing anything (needs `cargo install cargo-deny cargo-audit --locked`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\release.ps1

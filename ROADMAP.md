@@ -40,13 +40,13 @@ Nothing else comes before this list. 0.35.0 stays a release candidate (now rc3) 
 **Security** (before the stable tag)
 
 - [x] `cargo deny check` (advisories, licences, sources) passes on the release commit (f5eb591, 2026-12-22); no known-vulnerable dependency is left.
-- [ ] Files from outside (damaged IFC / E57 / LAZ / DWG / `.bimd`) are rejected without a crash or a huge allocation: the fuzz and budget tests pass. (2026-12-22: `tests/corrupt_files.rs` now covers LAZ and `.bimd` too, found and fixed a panic on a damaged LAZ, and passes with `MB_FUZZ_N=600`. Still to run: the targets in `fuzz/`, which need a nightly toolchain and `cargo-fuzz`.)
+- [x] Files from outside (damaged IFC / E57 / LAZ / DWG / `.bimd`) are rejected without a crash or a huge allocation: the fuzz and budget tests pass. (2026-12-22: `tests/corrupt_files.rs` now covers LAZ and `.bimd` too, found and fixed a panic on a damaged LAZ, and passes with `MB_FUZZ_N=600`. The targets in `fuzz/` (hdri, bimc, las) ran 3 minutes each on the same day without a crash.)
 - [x] The updater accepts only a package with a matching `.sha256` (`src/update.rs`); the MCP server listens on 127.0.0.1 only and the add-ins open no port (checked in the sources, 2026-12-10).
 - [ ] No secret or personal path in the release assets or the repository. (Tracked files checked on 2026-12-22: none. Still to check on the installer files themselves.)
 
 **Maintenance** (before the stable tag)
 
-- [ ] CI is green on every job (done, 0.35.0-rc2) - still to check: `tools\release.ps1` runs from a clean checkout.
+- [x] CI is green on every job and `tools\release.ps1` passes from a clean checkout (2026-12-22, 0.35.0-rc3, all checks except the reference models).
 - [ ] `CHANGELOG.md`, `README.md`, `docs\BUILDING.md` and `ROADMAP.md` match the released version; no dead links.
 - [x] Clippy baseline 0 and rustfmt clean; every ignored test has its reason written next to it (checked 2026-12-10).
 - [x] The way back is written for 0.35.0 (docs/ROLLBACK.md, 2026-12-22): how to go back to 0.33.3 and where the old installers are.

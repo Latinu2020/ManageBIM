@@ -758,6 +758,7 @@ pub fn read_las(path: &str, progress: &dyn Fn(f32, &str)) -> Result<(RawModel, R
             count = u64::from_le_bytes(h[247..255].try_into().unwrap()) as usize;
         }
         laz_points_bytes(file_len, count, rec)?;
+        laz_check_chunk_table(&mut f, offset as u64, file_len as u64, rec)?;
         f.seek(SeekFrom::Start(offset as u64)).map_err(|e| e.to_string())?;
         let dec = laz::LasZipDecompressor::new(std::io::BufReader::with_capacity(1 << 20, f), vlr).map_err(|e| format!("LAZ: {e}"))?;
         Box::new(LazRecords { dec, rec })
@@ -824,6 +825,34 @@ impl Records for LazRecords {
         let n = buf.len() / self.rec.max(1) * self.rec;
         laz_guard(|| self.dec.decompress_many(&mut buf[..n]))?;
         Ok(n)
+    }
+}
+
+/// The `laz` crate reserves memory for as many chunks as the file claims: a damaged count asks for tens of GB and
+/// the application is closed (a failed allocation cannot be caught). Every chunk holds at least one whole point, so a
+/// file cannot have more chunks than points fit in it. The table is where `laz` looks for it: at the offset written
+/// at the start of the point data, or, when that was not filled in, at the offset in the last 8 bytes.
+fn laz_check_chunk_table(src: &mut (impl std::io::Read + std::io::Seek), data: u64, file_len: u64, rec: usize) -> Result<(), String> {
+    use std::io::SeekFrom;
+    fn word<const N: usize>(src: &mut (impl std::io::Read + std::io::Seek), at: SeekFrom) -> Option<[u8; N]> {
+        let mut b = [0u8; N];
+        src.seek(at).ok()?;
+        src.read_exact(&mut b).ok()?;
+        Some(b)
+    }
+    // a table that cannot be found or read is reported by `laz` itself
+    let Some(mut at) = word::<8>(src, SeekFrom::Start(data)).map(i64::from_le_bytes) else { return Ok(()) };
+    if at <= data as i64 {
+        at = word::<8>(src, SeekFrom::End(-8)).map(i64::from_le_bytes).unwrap_or(0);
+    }
+    if at <= data as i64 {
+        return Ok(());
+    }
+    match word::<8>(src, SeekFrom::Start(at as u64)) {
+        Some(h) if u32::from_le_bytes([h[4], h[5], h[6], h[7]]) as u64 > file_len / rec.max(1) as u64 => {
+            Err("LAZ: the chunk table is damaged (more chunks than the file can hold).".into())
+        }
+        _ => Ok(()),
     }
 }
 
@@ -906,6 +935,7 @@ pub fn laz_to_las(b: &[u8]) -> Result<Vec<u8>, String> {
     let start = out.len();
     out.resize(start + points, 0);
     let mut cur = std::io::Cursor::new(b);
+    laz_check_chunk_table(&mut cur, offset as u64, b.len() as u64, rec)?;
     cur.set_position(offset as u64);
     let mut dec = laz::LasZipDecompressor::new(cur, vlr).map_err(|e| format!("LAZ: {e}"))?;
     laz_guard(|| dec.decompress_many(&mut out[start..])).map(|_| out)
@@ -1600,6 +1630,18 @@ mod laz_budget_tests {
     fn a_big_real_scan_is_accepted() {
         // G_Sw_Anny.laz: 218 MB, 33 066 000 points of 34 bytes = 1.12 GB decompressed
         assert_eq!(laz_points_bytes(218_636_181, 33_066_000, 34), Ok(33_066_000 * 34));
+    }
+
+    #[test]
+    fn a_damaged_chunk_count_is_rejected_before_the_table_is_reserved() {
+        // point data at 0: the table offset (16), then at 16 the version and the number of chunks
+        let mut b = vec![0u8; 1000];
+        b[..8].copy_from_slice(&16i64.to_le_bytes());
+        let check = |b: &[u8]| super::laz_check_chunk_table(&mut std::io::Cursor::new(b), 0, b.len() as u64, 26);
+        b[20..24].copy_from_slice(&3u32.to_le_bytes());
+        assert!(check(&b).is_ok());
+        b[20..24].copy_from_slice(&3_734_096_560u32.to_le_bytes());
+        assert!(check(&b).is_err());
     }
 
     #[test]

@@ -1,5 +1,5 @@
 //! Robustness: truncated files or files with damaged bytes must never stop the app (panic).
-//! Formats: IFC, DXF, OBJ, PLY, FBX, STL, .bimc, .bimd, LAS, LAZ, E57, glTF (.glb) and Navisworks NWD (when Navisworks is installed).
+//! Formats: IFC, DXF, DWG, OBJ, PLY, FBX, STL, .bimc, .bimd, LAS, LAZ, E57, glTF (.glb) and Navisworks NWD (when Navisworks is installed).
 //! For every test file: cuts at several lengths and copies with changed bytes
 //! (deterministic generator, the same variants on every run). Error = ok; panic = bug.
 use bimrust::app::App;
@@ -190,6 +190,11 @@ fn corrupt_files_never_panic() {
         .iter()
         .filter_map(|f| Some((f.to_string(), std::fs::read(f).ok()?, std::path::Path::new(f).extension()?.to_string_lossy().to_string())))
         .collect();
+    // DWG: written from the DXF fixture by the built-in writer
+    let dxf = dir.join("sample.dxf");
+    std::fs::copy("tests/fixtures/fmt/test.dxf", &dxf).unwrap();
+    let dwg = formats::dxf_to_dwg(&dxf.to_string_lossy()).unwrap();
+    inputs.push(("generated.dwg".into(), std::fs::read(dwg).unwrap(), "dwg".into()));
     inputs.push(("generated.las".into(), las_sample(), "las".into()));
     inputs.push(("generated.laz".into(), laz_sample(), "laz".into()));
     inputs.push(("generated.glb".into(), glb_sample(), "glb".into()));

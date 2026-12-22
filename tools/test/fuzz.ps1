@@ -4,7 +4,7 @@
   Corpus and crashes stay in fuzz\corpus / fuzz\artifacts (git-ignored).
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File tools\fuzz.ps1 -Target hdri -Seconds 120
+  powershell -ExecutionPolicy Bypass -File tools\test\fuzz.ps1 -Target hdri -Seconds 120
 #>
 param(
     [ValidateSet('hdri', 'bimc', 'las', 'all')]
