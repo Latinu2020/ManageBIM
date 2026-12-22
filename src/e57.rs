@@ -822,8 +822,16 @@ struct LazRecords {
 impl Records for LazRecords {
     fn read(&mut self, buf: &mut [u8]) -> Result<usize, String> {
         let n = buf.len() / self.rec.max(1) * self.rec;
-        self.dec.decompress_many(&mut buf[..n]).map_err(|e| format!("LAZ: decompression failed ({e})."))?;
+        laz_guard(|| self.dec.decompress_many(&mut buf[..n]))?;
         Ok(n)
+    }
+}
+
+/// The `laz` crate panics on some damaged files instead of returning an error: both become our error.
+fn laz_guard(f: impl FnOnce() -> std::io::Result<()>) -> Result<(), String> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(r) => r.map_err(|e| format!("LAZ: decompression failed ({e}).")),
+        Err(_) => Err("LAZ: decompression failed (the file is damaged).".into()),
     }
 }
 
@@ -900,7 +908,7 @@ pub fn laz_to_las(b: &[u8]) -> Result<Vec<u8>, String> {
     let mut cur = std::io::Cursor::new(b);
     cur.set_position(offset as u64);
     let mut dec = laz::LasZipDecompressor::new(cur, vlr).map_err(|e| format!("LAZ: {e}"))?;
-    dec.decompress_many(&mut out[start..]).map_err(|e| format!("LAZ: decompression failed ({e}).")).map(|_| out)
+    laz_guard(|| dec.decompress_many(&mut out[start..])).map(|_| out)
 }
 
 /// A whole uncompressed LAS file in memory (tests, the fuzz target). The file reader streams instead: `read_las`.

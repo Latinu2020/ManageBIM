@@ -1,7 +1,8 @@
 //! Robustness: truncated files or files with damaged bytes must never stop the app (panic).
-//! Formats: IFC, DXF, OBJ, PLY, FBX, STL, .bimc, LAS, E57, glTF (.glb) and Navisworks NWD (when Navisworks is installed).
+//! Formats: IFC, DXF, OBJ, PLY, FBX, STL, .bimc, .bimd, LAS, LAZ, E57, glTF (.glb) and Navisworks NWD (when Navisworks is installed).
 //! For every test file: cuts at several lengths and copies with changed bytes
 //! (deterministic generator, the same variants on every run). Error = ok; panic = bug.
+use bimrust::app::App;
 use bimrust::*;
 
 /// simple pseudo-random generator (xorshift), so the results are reproducible
@@ -167,6 +168,7 @@ fn corrupt_files_never_panic() {
         "tests/fixtures/demo_instalatii.ifc",
         "tests/data/wall_opening.ifc",
         "tests/fixtures/fmt/attribs.dxf",
+        "tests/fixtures/fmt/test.dxf",
         "tests/fixtures/fmt/from_blender.obj",
         "tests/fixtures/fmt/test.obj",
         "tests/fixtures/fmt/segmented.ply",
@@ -189,6 +191,7 @@ fn corrupt_files_never_panic() {
         .filter_map(|f| Some((f.to_string(), std::fs::read(f).ok()?, std::path::Path::new(f).extension()?.to_string_lossy().to_string())))
         .collect();
     inputs.push(("generated.las".into(), las_sample(), "las".into()));
+    inputs.push(("generated.laz".into(), laz_sample(), "laz".into()));
     inputs.push(("generated.glb".into(), glb_sample(), "glb".into()));
     inputs.push(("generated.e57".into(), e57_sample(), "e57".into()));
     // Navisworks: a sample that comes with Navisworks (Autodesk's file, read in place, not kept in the repo), or MB_NWD
@@ -206,7 +209,7 @@ fn corrupt_files_never_panic() {
             let r = std::panic::catch_unwind(|| {
                 // the .bimc cache has its own reader; a model that was read must also build (indices, colours)
                 // point clouds have their own reader (they do not go through load_any)
-                if path.ends_with(".las") {
+                if path.ends_with(".las") || path.ends_with(".laz") {
                     let _ = e57::read_las(&path, &|_, _| {});
                     return;
                 }
@@ -237,6 +240,76 @@ fn corrupt_files_never_panic() {
     let _ = std::panic::take_hook();
     assert!(runs > 100, "{runs}");
     assert!(panics.is_empty(), "{} of {runs} corrupt files panicked (kept in {}):\n{}", panics.len(), dir.display(), panics.join("\n"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The LAS sample compressed: the same header, the laszip VLR and the compressed points.
+fn laz_sample() -> Vec<u8> {
+    let las = las_sample();
+    let items = laz::LazItemRecordBuilder::default_for_point_format_id(2, 0).unwrap();
+    let vlr = laz::LazVlr::from_laz_items(items);
+    let mut data = Vec::new();
+    vlr.write_to(&mut data).unwrap();
+    let mut out = las[..227].to_vec();
+    out[96..100].copy_from_slice(&((227 + 54 + data.len()) as u32).to_le_bytes());
+    out[100..104].copy_from_slice(&1u32.to_le_bytes());
+    out[104] |= 0x80;
+    let mut head = [0u8; 54];
+    head[2..16].copy_from_slice(b"laszip encoded");
+    head[18..20].copy_from_slice(&22204u16.to_le_bytes());
+    head[20..22].copy_from_slice(&(data.len() as u16).to_le_bytes());
+    out.extend_from_slice(&head);
+    out.extend_from_slice(&data);
+    let mut c = std::io::Cursor::new(out);
+    c.set_position(c.get_ref().len() as u64);
+    let mut z = laz::LasZipCompressor::new(&mut c, vlr).unwrap();
+    z.compress_many(&las[227..]).unwrap();
+    z.done().unwrap();
+    drop(z);
+    c.into_inner()
+}
+
+#[test]
+fn laz_sample_reads_back() {
+    let p = std::env::temp_dir().join(format!("mb_laz_{}.laz", std::process::id()));
+    std::fs::write(&p, laz_sample()).unwrap();
+    let r = e57::read_las(&p.to_string_lossy(), &|_, _| {});
+    let _ = std::fs::remove_file(&p);
+    assert_eq!(r.unwrap().1.pos.len(), 50);
+}
+
+#[test]
+fn corrupt_bimd_never_panics() {
+    let dir = std::env::temp_dir().join(format!("mb_corrupt_bimd_{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("local")).unwrap();
+    // the settings and the unpacked projects stay in the temporary folder
+    std::env::set_var("APPDATA", &dir);
+    std::env::set_var("LOCALAPPDATA", dir.join("local"));
+    let model = dir.join("demo.ifc");
+    std::fs::copy("tests/fixtures/demo_arhitectura.ifc", &model).unwrap();
+    let good = dir.join("good.bimd");
+    let mut a = App::new(vec![]);
+    a.open_path(&model.to_string_lossy(), false);
+    let t0 = std::time::Instant::now();
+    while !a.loads.is_empty() && t0.elapsed().as_secs() < 60 {
+        a.poll_jobs();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    a.poll_jobs();
+    assert!(a.loaded_models().next().is_some(), "the demo model loaded");
+    a.publish_bimd(&good.to_string_lossy()).unwrap();
+    let data = std::fs::read(&good).unwrap();
+    // opening reads the archive and the project; the .bimc models inside are read in the background and are
+    // covered by `corrupt_files_never_panic`
+    let mut panics = Vec::new();
+    for (name, bytes) in variants(&data, 0xB13D) {
+        let p = dir.join(format!("{name}.bimd"));
+        std::fs::write(&p, bytes).unwrap();
+        if std::panic::catch_unwind(|| App::new(vec![]).open_bimd(&p.to_string_lossy())).is_err() {
+            panics.push(name);
+        }
+    }
+    assert!(panics.is_empty(), "damaged .bimd files panicked (kept in {}): {panics:?}", dir.display());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

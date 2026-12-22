@@ -40,7 +40,7 @@ Nothing else comes before this list. 0.35.0 stays a release candidate (now rc2) 
 **Security** (before the stable tag)
 
 - [x] `cargo deny check` (advisories, licences, sources) passes on the release commit (f5eb591, 2026-12-22); no known-vulnerable dependency is left.
-- [ ] Files from outside (damaged IFC / E57 / LAZ / DWG / `.bimd`) are rejected without a crash or a huge allocation: the fuzz and budget tests pass.
+- [ ] Files from outside (damaged IFC / E57 / LAZ / DWG / `.bimd`) are rejected without a crash or a huge allocation: the fuzz and budget tests pass. (2026-12-22: `tests/corrupt_files.rs` now covers LAZ and `.bimd` too, found and fixed a panic on a damaged LAZ, and passes with `MB_FUZZ_N=600`. Still to run: the targets in `fuzz/`, which need a nightly toolchain and `cargo-fuzz`.)
 - [x] The updater accepts only a package with a matching `.sha256` (`src/update.rs`); the MCP server listens on 127.0.0.1 only and the add-ins open no port (checked in the sources, 2026-12-10).
 - [ ] No secret or personal path in the release assets or the repository. (Tracked files checked on 2026-12-22: none. Still to check on the installer files themselves.)
 
