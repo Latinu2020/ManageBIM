@@ -12,7 +12,7 @@ impl App {
         let mut hits: Vec<(i32, usize)> = cmds
             .iter()
             .enumerate()
-            .filter_map(|(i, c)| fuzzy(&q, &format!("{} {} {}", c.name, c.cat, c.keys)).map(|s| (s + if fuzzy(&q, c.name).is_some() { 50 } else { 0 }, i)))
+            .filter_map(|(i, c)| fuzzy(&q, &format!("{} {} {} {}", c.name, crate::i18n::tr(c.name), c.cat, c.keys)).map(|s| (s + if fuzzy(&q, c.name).is_some() || fuzzy(&q, crate::i18n::tr(c.name)).is_some() { 50 } else { 0 }, i)))
             .collect();
         hits.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         // no text: the most recently used commands appear first (the "RECENT" group)
@@ -77,7 +77,7 @@ impl App {
         egui::Area::new(egui::Id::unique("palette")).order(egui::Order::Tooltip).fixed_pos(Pos2::new(screen.center().x - w / 2.0, screen.top() + 90.0)).show(ctx, |ui| {
             egui::Frame::popup(ui.style()).corner_radius(12.0).inner_margin(10.0).show(ui, |ui| {
                 ui.set_width(w);
-                let te = ui.add(egui::TextEdit::singleline(&mut self.palette_q).hint_text("Type a command or an element name…  (↑ ↓ Enter, Esc)").desired_width(f32::INFINITY).font(egui::FontId::proportional(16.0)).margin(egui::vec2(8.0, 6.0)));
+                let te = ui.add(egui::TextEdit::singleline(&mut self.palette_q).hint_text(crate::i18n::tr("Type a command or an element name…  (↑ ↓ Enter, Esc)")).desired_width(f32::INFINITY).font(egui::FontId::proportional(16.0)).margin(egui::vec2(8.0, 6.0)));
                 te.request_focus();
                 if te.changed() {
                     self.palette_sel = 0;
@@ -89,11 +89,11 @@ impl App {
                     let c = &cmds[*i];
                     if k < recent_n {
                         if k == 0 {
-                            ui.label(RichText::new("RECENT").small().weak());
+                            ui.label(RichText::new(crate::i18n::tr("RECENT")).small().weak());
                         }
                     } else if c.cat != last_cat || k == recent_n {
                         last_cat = c.cat;
-                        ui.label(RichText::new(c.cat.to_uppercase()).small().weak());
+                        ui.label(RichText::new(crate::i18n::tr(c.cat).to_uppercase()).small().weak());
                     }
                     let sel = k == self.palette_sel;
                     let col = if sel { ui.visuals().strong_text_color() } else { ui.visuals().text_color() };
@@ -104,7 +104,7 @@ impl App {
                         ui.painter().rect_filled(r, 6.0, ui.visuals().widgets.hovered.weak_bg_fill);
                     }
                     ui.painter().text(r.left_center() + EV::new(16.0, 0.0), Align2::CENTER_CENTER, crate::theme::ph(c.icon), crate::theme::icon_font(15.0), if sel { accent() } else { ui.visuals().weak_text_color() });
-                    ui.painter().text(r.left_center() + EV::new(34.0, 0.0), Align2::LEFT_CENTER, c.name, FontId::proportional(14.0), col);
+                    ui.painter().text(r.left_center() + EV::new(34.0, 0.0), Align2::LEFT_CENTER, crate::i18n::tr(c.name), FontId::proportional(14.0), col);
                     if resp.clicked() {
                         chosen = Some(k);
                     }
@@ -114,7 +114,7 @@ impl App {
                     k += 1;
                 }
                 if !elems.is_empty() {
-                    ui.label(RichText::new("ELEMENTS").small().weak());
+                    ui.label(RichText::new(crate::i18n::tr("ELEMENTS")).small().weak());
                     for (_, name, ty) in &elems {
                         let sel = k == self.palette_sel;
                         let (r, resp) = ui.allocate_exact_size(EV::new(w, 24.0), Sense::click());
@@ -130,7 +130,7 @@ impl App {
                     }
                 }
                 if total == 0 {
-                    ui.label(RichText::new("Nothing found.").weak());
+                    ui.label(RichText::new(crate::i18n::tr("Nothing found.")).weak());
                 }
             });
         });
@@ -163,7 +163,7 @@ impl App {
         }
         let mut open = true;
         let mut demo = false;
-        egui::Window::new(crate::theme::icon_job("❓", "ManageBIM manual", 14.0, ctx.global_style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job("❓", crate::i18n::tr("ManageBIM manual"), 14.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::unique("manual_win"))
             .open(&mut open)
             .default_size([760.0, 520.0])
@@ -174,7 +174,7 @@ impl App {
                     // ---- table of contents
                     ui.vertical(|ui| {
                         ui.set_width(210.0);
-                        ui.add(egui::TextEdit::singleline(&mut self.manual_q).hint_text("🔍 Search the manual").desired_width(200.0));
+                        ui.add(egui::TextEdit::singleline(&mut self.manual_q).hint_text(crate::i18n::tr("🔍 Search the manual")).desired_width(200.0));
                         ui.add_space(4.0);
                         let q = self.manual_q.trim().to_lowercase();
                         egui::ScrollArea::vertical().id_salt("manual_toc").max_height(ui.available_height() - 40.0).show(ui, |ui| {
@@ -194,7 +194,7 @@ impl App {
                             }
                         });
                         ui.add_space(6.0);
-                        if ui.add(egui::Button::new(RichText::new("Open demo project").strong().color(Color32::WHITE)).fill(accent()).corner_radius(7.0).min_size(EV::new(200.0, 28.0))).clicked() {
+                        if ui.add(egui::Button::new(RichText::new(crate::i18n::tr("Open demo project")).strong().color(Color32::WHITE)).fill(accent()).corner_radius(7.0).min_size(EV::new(200.0, 28.0))).clicked() {
                             demo = true;
                         }
                     });

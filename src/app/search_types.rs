@@ -143,4 +143,15 @@ impl Selector {
             SelKind::Discipline => format!("Discipline: {}", self.value),
         }
     }
+
+    /// `label` in the language of the interface (`label` itself goes in the reports).
+    pub fn shown(&self) -> String {
+        match self.kind {
+            SelKind::All | SelKind::Selection => crate::i18n::tr(&self.label()).to_string(),
+            SelKind::Model => crate::trf!("Model: {}", self.value),
+            SelKind::Set => crate::trf!("Set: {}", self.value),
+            SelKind::Type => crate::trf!("Type: {}", self.value),
+            SelKind::Discipline => crate::trf!("Discipline: {}", crate::i18n::tr(&self.value)),
+        }
+    }
 }

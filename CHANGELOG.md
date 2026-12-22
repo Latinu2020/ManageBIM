@@ -5,7 +5,22 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
-- **BCF export follows the official layout**: a BCF 3.0 file was missing `extensions.xml`, had the viewpoints outside the topic and no camera aspect ratio; in 2.1 and 3.0 the ids of non-IFC elements (Revit, Navisworks, DWG) were written in a form other programs ignore.
+- **Messages in Romanian**: the messages in the corner and in the notification list are translated; the log stays in English.
+- **Ten minutes with the demo**: a short first project on the first page of the manual.
+- **BCF 3.0 export** follows the buildingSMART schema: `extensions.xml`, the viewpoints inside the topic and the aspect ratio of the camera were missing. **BCF 2.1 and 3.0**: the elements without an IFC GUID (Revit, Navisworks, DWG) are written the way the schema asks, and are found when a BCF from another program is imported.
+
+## 0.35.0-rc5 - 2026-12-22
+
+Fifth release candidate: a friendlier interface, in English and Romanian.
+
+- **A friendlier start**: a greeting, two large buttons (open a model, try the demo) and the recent files with a picture of the model. The pictures are in the application's own folder (`%LOCALAPPDATA%\ManageBIM\thumbs`), never beside your files; none are taken in private mode and they go away with the Recent list.
+- **A shorter welcome**: three steps and the choice of the language, English or Romanian. The start page, the application bar, the whole ribbon (names and tooltips), the 3D navigation bar and the status bar are now in Romanian too.
+- **Settings and all the panels in Romanian**: the Settings window, every panel and its tooltips, the dialogs, the command palette (which also finds the Romanian names), the workflow and the script builder follow the language of the application. The property names stay as they are in the model, so Find Items works with them; the messages in the corner and the manual are still in English.
+- **Panels fit at the sides**: Sectioning, Coordinates, Render, Project, Animations, Compare and the Model Checker put their columns one under another in a narrow place, instead of drawing them over each other. Find Items, TimeLiner and Clash Detective scroll sideways. In Properties a long name or value is shortened, with the whole text in the tooltip.
+- **Search in Settings** finds a word while you type it, in English and in Romanian (with or without diacritics).
+- **Icons**: the ones drawn as a broken box (Float, Maximize, Duplicate and others) are now real icons. The last column of the Quantities table is next to the others.
+- **A calmer ribbon**: softer outlines, unavailable buttons are no longer outlined, grey texts are easier to read, and the *Loaded* message no longer covers the 3D tool bar.
+- **High Contrast**: titles and other strong texts were black on black.
 
 ## 0.35.0-rc4 - 2026-12-22
 

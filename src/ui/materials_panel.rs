@@ -4,7 +4,7 @@ use super::*;
 
 fn section(ui: &mut egui::Ui, title: &str, tip: &str) {
     ui.add_space(6.0);
-    ui.label(RichText::new(crate::i18n::tr(title).to_uppercase()).size(11.0).strong().color(accent())).on_hover_text(tip);
+    ui.label(RichText::new(crate::i18n::tr(title).to_uppercase()).size(11.0).strong().color(accent())).on_hover_text(crate::i18n::tr(tip));
     ui.add_space(2.0);
 }
 
@@ -21,25 +21,25 @@ impl App {
         if !self.pending_mat_assign.is_empty() {
             let names = self.pending_mat_assign.clone();
             let mut choice: Option<u8> = None;
-            egui::Window::new("🎨 PBR material imported")
+            egui::Window::new(crate::i18n::tr("🎨 PBR material imported"))
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
                 .show(ui.ctx(), |ui| {
-                    ui.label(RichText::new(format!("Where should {} be applied?", names.join(", "))).strong());
-                    ui.label(RichText::new("The material is already in your library. You can change this later.").small().weak());
+                    ui.label(RichText::new(crate::trf!("Where should {} be applied?", names.join(", "))).strong());
+                    ui.label(RichText::new(crate::i18n::tr("The material is already in your library. You can change this later.")).small().weak());
                     ui.add_space(6.0);
                     ui.horizontal_wrapped(|ui| {
-                        if ui.add_enabled(!self.selected.is_empty(), egui::Button::new(format!("🎯 Selection ({})", self.selected.len()))).clicked() {
+                        if ui.add_enabled(!self.selected.is_empty(), egui::Button::new(crate::trf!("🎯 Selection ({})", self.selected.len()))).clicked() {
                             choice = Some(0);
                         }
-                        if ui.button("🌐 All visible items").clicked() {
+                        if ui.button(crate::i18n::tr("🌐 All visible items")).clicked() {
                             choice = Some(1);
                         }
-                        if ui.button("🏗 By IFC type…").clicked() {
+                        if ui.button(crate::i18n::tr("🏢 By IFC type…")).clicked() {
                             choice = Some(2);
                         }
-                        if ui.button("Later").clicked() {
+                        if ui.button(crate::i18n::tr("Later")).clicked() {
                             choice = Some(3);
                         }
                     });
@@ -70,13 +70,13 @@ impl App {
         self.pro_library_ui(ui);
         // ---- toolbar
         ui.horizontal_wrapped(|ui| {
-            if ui.small_button("➕ New").clicked() {
+            if ui.small_button(crate::i18n::tr("➕ New")).clicked() {
                 let mut m = self.materials.get(self.mats.sel).cloned().unwrap_or_else(|| crate::materials::library()[0].clone());
                 m.name = format!("Material {}", self.materials.len() + 1);
                 self.materials.push(m);
                 self.mats.sel = self.materials.len() - 1;
             }
-            if ui.small_button("Duplicate").clicked() {
+            if ui.small_button(crate::i18n::tr("Duplicate")).clicked() {
                 if let Some(m) = self.materials.get(self.mats.sel).cloned() {
                     let mut m = m;
                     m.name.push_str(" copy");
@@ -91,23 +91,23 @@ impl App {
                 changed = true;
             }
             ui.separator();
-            if ui.small_button("📦 PBR .zip / folder…").on_hover_text("freepbr.com, Poliigon, ambientCG, Poly Haven: all maps are kept").clicked() {
+            if ui.small_button(crate::i18n::tr("📦 PBR .zip / folder…")).on_hover_text(crate::i18n::tr("freepbr.com, Poliigon, ambientCG, Poly Haven: all maps are kept")).clicked() {
                 io = Some(Purpose::ImportPbr);
             }
-            if ui.small_button("📥 Images…").clicked() {
+            if ui.small_button(crate::i18n::tr("📥 Images…")).clicked() {
                 io = Some(Purpose::ImportTextures);
             }
-            ui.menu_button("Library ⏷", |ui| {
-                if ui.button("📁 Import PBR folder…").clicked() {
+            ui.menu_button(crate::i18n::tr("Library ⏷"), |ui| {
+                if ui.button(crate::i18n::tr("📁 Import PBR folder…")).clicked() {
                     io = Some(Purpose::ImportPbrFolder);
                     ui.close();
                 }
-                if ui.button("★ Save selected to my library").clicked() {
+                if ui.button(crate::i18n::tr("★ Save selected to my library")).clicked() {
                     let i = self.mats.sel;
                     self.save_material_to_library(i);
                     ui.close();
                 }
-                if ui.button("📂 Open my library folder").clicked() {
+                if ui.button(crate::i18n::tr("📂 Open my library folder")).clicked() {
                     if let Some(d) = crate::materials::user_library_dir() {
                         let _ = std::fs::create_dir_all(&d);
                         crate::formats::open_with_system(&d);
@@ -115,24 +115,24 @@ impl App {
                     ui.close();
                 }
                 ui.separator();
-                if ui.button("📤 Export .bimmat…").clicked() {
+                if ui.button(crate::i18n::tr("📤 Export .bimmat…")).clicked() {
                     io = Some(Purpose::ExportMaterials);
                     ui.close();
                 }
-                if ui.button("📥 Import .bimmat…").clicked() {
+                if ui.button(crate::i18n::tr("📥 Import .bimmat…")).clicked() {
                     io = Some(Purpose::ImportMaterials);
                     ui.close();
                 }
-                if ui.button("📤 Export MaterialX (.mtlx)…").on_hover_text("OpenPBR Surface + images, for Maya / Houdini / Blender / Omniverse").clicked() {
+                if ui.button(crate::i18n::tr("📤 Export MaterialX (.mtlx)…")).on_hover_text(crate::i18n::tr("OpenPBR Surface + images, for Maya / Houdini / Blender / Omniverse")).clicked() {
                     io = Some(Purpose::ExportMaterialX);
                     ui.close();
                 }
-                if ui.button("📥 Import MaterialX (.mtlx)…").on_hover_text("Standard MaterialX files (ambientCG, GPUOpen, Substance, Blender): OpenPBR, standard_surface, UsdPreviewSurface, node graphs and image maps. Imported materials and their maps go to your library.").clicked() {
+                if ui.button(crate::i18n::tr("📥 Import MaterialX (.mtlx)…")).on_hover_text(crate::i18n::tr("Standard MaterialX files (ambientCG, GPUOpen, Substance, Blender): OpenPBR, standard_surface, UsdPreviewSurface, node graphs and image maps. Imported materials and their maps go to your library.")).clicked() {
                     io = Some(Purpose::ImportMaterialX);
                     ui.close();
                 }
                 ui.separator();
-                if ui.button("Reset library").clicked() {
+                if ui.button(crate::i18n::tr("Reset library")).clicked() {
                     for m in crate::materials::full_library() {
                         if let Some(x) = self.materials.iter_mut().find(|x| x.name == m.name) {
                             *x = m;
@@ -144,7 +144,7 @@ impl App {
                     ui.close();
                 }
             });
-            ui.checkbox(&mut self.materials_on, "Show materials in 3D");
+            ui.checkbox(&mut self.materials_on, crate::i18n::tr("Show materials in 3D"));
         });
 
         // three columns over the full panel height: the list (wide), the editor (with its own scrolling), the assignments
@@ -226,48 +226,48 @@ impl App {
             let m = &mut self.materials[i];
             section(ui, "Surface", "Base colour, gloss and transparency");
             egui::Grid::new("mated_base").num_columns(2).spacing([8.0, 3.0]).show(ui, |ui| {
-                ui.label("Name");
+                ui.label(crate::i18n::tr("Name"));
                 ui.add(egui::TextEdit::singleline(&mut m.name).desired_width(160.0));
                 ui.end_row();
-                ui.label("Colour");
+                ui.label(crate::i18n::tr("Colour"));
                 changed |= egui::color_picker::color_edit_button_srgb(ui, &mut m.color).changed();
                 ui.end_row();
-                ui.label("Transparency");
+                ui.label(crate::i18n::tr("Transparency"));
                 changed |= ui.add(egui::Slider::new(&mut m.transparency, 0..=90).suffix(" %")).changed();
                 ui.end_row();
-                ui.label("Gloss");
+                ui.label(crate::i18n::tr("Gloss"));
                 changed |= ui.add(egui::Slider::new(&mut m.gloss, 0..=100)).changed();
                 ui.end_row();
-                ui.label("Metallic");
+                ui.label(crate::i18n::tr("Metallic"));
                 changed |= ui.add(egui::Slider::new(&mut m.metal, 0..=100)).changed();
                 ui.end_row();
-                ui.label("Pattern");
-                egui::ComboBox::from_id_salt("pat").selected_text(m.pattern.label()).show_ui(ui, |ui| {
+                ui.label(crate::i18n::tr("Pattern"));
+                egui::ComboBox::from_id_salt("pat").selected_text(crate::i18n::tr(m.pattern.label())).show_ui(ui, |ui| {
                     for p in crate::materials::Pattern::ALL {
-                        changed |= ui.selectable_value(&mut m.pattern, p, p.label()).changed();
+                        changed |= ui.selectable_value(&mut m.pattern, p, crate::i18n::tr(p.label())).changed();
                     }
                 });
                 ui.end_row();
-                ui.label("Texture size");
+                ui.label(crate::i18n::tr("Texture size"));
                 changed |= ui.add(egui::DragValue::new(&mut m.scale).range(0.05..=4.0).speed(0.01).suffix(" m")).changed();
                 ui.end_row();
             });
 
             section(ui, "OpenPBR Surface", "Clean coat, fabric sheen and index of refraction");
             egui::Grid::new("mated_openpbr").num_columns(2).spacing([8.0, 3.0]).show(ui, |ui| {
-                ui.label("Coat (clearcoat)");
-                changed |= ui.add(egui::Slider::new(&mut m.coat, 0..=100).suffix(" %")).on_hover_text("A thin clear layer over the surface, like lacquer or a varnished car").changed();
+                ui.label(crate::i18n::tr("Coat (clearcoat)"));
+                changed |= ui.add(egui::Slider::new(&mut m.coat, 0..=100).suffix(" %")).on_hover_text(crate::i18n::tr("A thin clear layer over the surface, like lacquer or a varnished car")).changed();
                 ui.end_row();
-                ui.label("Coat roughness");
+                ui.label(crate::i18n::tr("Coat roughness"));
                 changed |= ui.add(egui::Slider::new(&mut m.coat_roughness, 0..=100)).changed();
                 ui.end_row();
-                ui.label("Sheen");
-                changed |= ui.add(egui::Slider::new(&mut m.sheen, 0..=100).suffix(" %")).on_hover_text("Soft grazing-angle reflections of fabric, velvet and upholstery").changed();
+                ui.label(crate::i18n::tr("Sheen"));
+                changed |= ui.add(egui::Slider::new(&mut m.sheen, 0..=100).suffix(" %")).on_hover_text(crate::i18n::tr("Soft grazing-angle reflections of fabric, velvet and upholstery")).changed();
                 ui.end_row();
-                ui.label("Refraction (IOR)");
-                changed |= ui.add(egui::DragValue::new(&mut m.ior).range(1.0..=2.5).speed(0.01)).on_hover_text("1.0 = air, 1.5 = glass, 1.6 = acrylic, 2.4 = diamond").changed();
+                ui.label(crate::i18n::tr("Refraction (IOR)"));
+                changed |= ui.add(egui::DragValue::new(&mut m.ior).range(1.0..=2.5).speed(0.01)).on_hover_text(crate::i18n::tr("1.0 = air, 1.5 = glass, 1.6 = acrylic, 2.4 = diamond")).changed();
                 ui.end_row();
-                if ui.button("↺ Reset OpenPBR").clicked() {
+                if ui.button(crate::i18n::tr("↺ Reset OpenPBR")).clicked() {
                     m.coat = 0;
                     m.coat_roughness = 5;
                     m.sheen = 0;
@@ -280,7 +280,7 @@ impl App {
             section(ui, "Texture maps", "Albedo / normal / roughness / metallic / AO / height");
             egui::Grid::new("mated_maps").num_columns(2).spacing([8.0, 3.0]).show(ui, |ui| {
                 let mut map_row = |ui: &mut egui::Ui, label: &str, path: &mut String, purpose: Purpose| {
-                    ui.label(label);
+                    ui.label(crate::i18n::tr(label));
                     ui.horizontal(|ui| {
                         if path.is_empty() {
                             ui.label(RichText::new("—").weak());
@@ -303,13 +303,13 @@ impl App {
                 map_row(ui, "Metallic", &mut m.metallic_map, Purpose::MaterialMetallic);
                 map_row(ui, "AO", &mut m.ao_map, Purpose::MaterialAo);
                 map_row(ui, "Height", &mut m.height_map, Purpose::MaterialHeight);
-                ui.label("Normal strength");
+                ui.label(crate::i18n::tr("Normal strength"));
                 changed |= ui.add(egui::Slider::new(&mut m.normal_strength, 0.0..=2.0).step_by(0.05).suffix("×")).changed();
                 ui.end_row();
-                ui.label("Roughness ×");
+                ui.label(crate::i18n::tr("Roughness ×"));
                 changed |= ui.add(egui::Slider::new(&mut m.rough_mult, 0.0..=2.0).step_by(0.05).suffix("×")).changed();
                 ui.end_row();
-                ui.label("Metallic ×");
+                ui.label(crate::i18n::tr("Metallic ×"));
                 changed |= ui.add(egui::Slider::new(&mut m.metal_mult, 0.0..=2.0).step_by(0.05).suffix("×")).changed();
                 ui.end_row();
             });
@@ -337,9 +337,9 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.image((t.id(), egui::vec2(96.0, 96.0)));
                         ui.vertical(|ui| {
-                            ui.label(RichText::new("Albedo preview").small().weak());
+                            ui.label(RichText::new(crate::i18n::tr("Albedo preview")).small().weak());
                             ui.label(RichText::new(&mat.name).strong());
-                            ui.label(RichText::new(format!("IOR {:.2} · coat {}% · sheen {}%", mat.ior, mat.coat, mat.sheen)).small().weak());
+                            ui.label(RichText::new(crate::trf!("IOR {:.2} · coat {}% · sheen {}%", mat.ior, mat.coat, mat.sheen)).small().weak());
                         });
                     });
                 }
@@ -359,11 +359,11 @@ impl App {
             section(ui, "Assignments", "Rules lower in the list win");
             let mname = self.materials.get(self.mats.sel).map(|m| m.name.clone()).unwrap_or_default();
             ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(!self.selected.is_empty(), egui::Button::new(format!("🎯 Selection ({})", self.selected.len()))).clicked() {
+                if ui.add_enabled(!self.selected.is_empty(), egui::Button::new(crate::trf!("🎯 Selection ({})", self.selected.len()))).clicked() {
                     let v: Vec<_> = self.selected.iter().copied().collect();
                     self.assign_material(MatTarget::Items(v), &mname);
                 }
-                ui.menu_button("Set ⏷", |ui| {
+                ui.menu_button(crate::i18n::tr("Set ⏷"), |ui| {
                     for s in self.sets.clone() {
                         if ui.button(&s.name).clicked() {
                             self.assign_material(MatTarget::Set(s.name.clone()), &mname);
@@ -371,7 +371,7 @@ impl App {
                         }
                     }
                 });
-                ui.menu_button("IFC type ⏷", |ui| {
+                ui.menu_button(crate::i18n::tr("IFC type ⏷"), |ui| {
                     egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
                         for t in self.cache_types.clone() {
                             if ui.button(&t).clicked() {
@@ -381,10 +381,10 @@ impl App {
                         }
                     });
                 });
-                if ui.button("⚡ Auto by IFC type").clicked() {
+                if ui.button(crate::i18n::tr("⚡ Auto by IFC type")).clicked() {
                     self.auto_materials();
                 }
-                if ui.add_enabled(!self.mats.assign.is_empty(), egui::Button::new("Clear all")).clicked() {
+                if ui.add_enabled(!self.mats.assign.is_empty(), egui::Button::new(crate::i18n::tr("Clear all"))).clicked() {
                     self.mats.assign.clear();
                     changed = true;
                 }
@@ -395,7 +395,7 @@ impl App {
                 for (k, a) in self.mats.assign.iter_mut().enumerate() {
                     ui.horizontal(|ui| {
                         changed |= ui.checkbox(&mut a.enabled, "").changed();
-                        ui.add_sized([130.0, 18.0], egui::Label::new(a.target.label()).truncate());
+                        ui.add_sized([130.0, 18.0], egui::Label::new(a.target.shown()).truncate());
                         let names: Vec<String> = self.materials.iter().map(|m| m.name.clone()).collect();
                         egui::ComboBox::from_id_salt(("am", k)).width(120.0).selected_text(a.material.clone()).show_ui(ui, |ui| {
                             for n in &names {
@@ -499,8 +499,8 @@ impl App {
                 };
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(RichText::new(format!("Downloading professional materials… {done} / {total}  ·  {cur}")).small());
-                    if ui.small_button("Cancel").clicked() {
+                    ui.label(RichText::new(crate::trf!("Downloading professional materials… {done} / {total}  ·  {cur}")).small());
+                    if ui.small_button(crate::i18n::tr("Cancel")).clicked() {
                         job.lock().unwrap_or_else(|e| e.into_inner()).cancel = true;
                     }
                 });
@@ -508,14 +508,15 @@ impl App {
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
             } else {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("✨ Professional PBR library").strong().color(accent()));
+                    ui.label(RichText::new(crate::i18n::tr("✨ Professional PBR library")).strong().color(accent()));
                     let included = crate::materials::bundled_library_dir().is_some();
-                    ui.label(RichText::new(if included { format!("✓ {} scanned materials included (concrete, brick, plaster, metals, wood, tiles, roof, stone, grass…) - ambientCG, CC0. Download 2K for sharper close-ups.", crate::pro_materials::PRO_LIBRARY.len()) } else { format!("{} scanned materials (concrete, brick, plaster, metals, wood, tiles, roof, stone, grass…) from ambientCG - CC0, free for commercial use.", crate::pro_materials::PRO_LIBRARY.len()) }).small().weak());
+                    ui.label(RichText::new(if included { crate::trf!("✓ {} scanned materials included (concrete, brick, plaster, metals, wood, tiles, roof, stone, grass…) - ambientCG, CC0. Download 2K for sharper close-ups.", crate::pro_materials::PRO_LIBRARY.len()) } else { crate::trf!("{} scanned materials (concrete, brick, plaster, metals, wood, tiles, roof, stone, grass…) from ambientCG - CC0, free for commercial use.", crate::pro_materials::PRO_LIBRARY.len()) }).small().weak());
                     for (res, size, tip) in [("1K", "~85 MB", "1024 px - fast, good for the 3D view"), ("2K", "~500 MB", "2048 px - sharper close-ups and print renders. Your own 4K / 8K images also work: set Settings › Appearance › Texture size to 4096 / 8192 (8K needs a GPU with MAX_TEXTURE_SIZE ≥ 8192 and loads one textured material at a time)")] {
+                        let tip = crate::i18n::tr(tip);
                         if included && res == "1K" {
                             continue;
                         }
-                        if ui.button(RichText::new(format!("⬇ Install {res}  ({size})")).strong()).on_hover_text(format!("{tip}. Downloads the maps (colour, normal, roughness, metallic, AO, height) into your material library; materials with the same name replace the built-in ones.")).clicked() {
+                        if ui.button(RichText::new(crate::trf!("⬇ Install {res}  ({size})")).strong()).on_hover_text(crate::trf!("{tip}. Downloads the maps (colour, normal, roughness, metallic, AO, height) into your material library; materials with the same name replace the built-in ones.")).clicked() {
                             match crate::pro_materials::spawn_install(if res == "1K" { "1K" } else { "2K" }) {
                                 Ok(j) => self.pro_lib_job = Some(j),
                                 Err(e) => self.error(e),
@@ -587,15 +588,15 @@ impl App {
         let (tex, name, sub, color, used, accent_name) = {
             let m = &self.materials[i];
             let maps = [&m.texture, &m.normal_map, &m.roughness_map, &m.metallic_map, &m.ao_map, &m.height_map].iter().filter(|p| !p.is_empty()).count();
-            let mut sub = if maps > 0 { format!("PBR · {maps} map{}", if maps == 1 { "" } else { "s" }) } else { "Colour".to_string() };
+            let mut sub = if maps > 0 { if maps == 1 { crate::i18n::tr("PBR · 1 map").to_string() } else { crate::trf!("PBR · {maps} maps") } } else { crate::i18n::tr("Colour").to_string() };
             if m.metal > 40 {
-                sub.push_str(" · metal");
+                sub.push_str(crate::i18n::tr(" · metal"));
             }
             if m.coat > 0 {
-                sub.push_str(" · coat");
+                sub.push_str(crate::i18n::tr(" · coat"));
             }
             if m.transparency > 0 {
-                sub.push_str(&format!(" · {}% transp.", m.transparency));
+                sub.push_str(&crate::trf!(" · {}% transp.", m.transparency));
             }
             let used = self.mats.assign.iter().filter(|a| a.material == m.name).count();
             (m.texture.clone(), m.name.clone(), sub, m.color, used, m.is_pbr() || m.coat > 0 || m.sheen > 0)
@@ -637,13 +638,13 @@ impl App {
         let galley = ui.painter().layout(name.clone(), font, name_col, (x_end - tx).max(20.0));
         let name_h = galley.size().y.min(18.0);
         ui.painter().with_clip_rect(egui::Rect::from_min_max(egui::pos2(tx, r.min.y), egui::pos2(x_end, r.max.y))).galley(egui::pos2(tx, r.min.y + 6.0), galley, name_col);
-        let sub = if used > 0 { format!("{sub} · used ×{used}") } else { sub };
+        let sub = if used > 0 { crate::trf!("{sub} · used ×{used}") } else { sub };
         ui.painter().with_clip_rect(egui::Rect::from_min_max(egui::pos2(tx, r.min.y), egui::pos2(x_end, r.max.y))).text(egui::pos2(tx, r.min.y + 8.0 + name_h), Align2::LEFT_TOP, sub, FontId::proportional(11.5), vis.weak_text_color());
         if sel && self.mats.scroll {
             resp.scroll_to_me(Some(egui::Align::Center));
             self.mats.scroll = false;
         }
-        let resp = if in_lib { resp.on_hover_text("★ In your material library - available in every project; changes are saved there too") } else { resp };
+        let resp = if in_lib { resp.on_hover_text(crate::i18n::tr("★ In your material library - available in every project; changes are saved there too")) } else { resp };
         resp.clicked()
     }
 }

@@ -500,9 +500,9 @@ impl App {
                 }
                 if !prm.opts.is_empty() {
                     let cur = node.params[i].clone();
-                    egui::ComboBox::from_id_salt(("wf_opt", g.id, i)).width(val.width() - 8.0).selected_text(if cur.is_empty() { prm.opts[0].to_string() } else { cur }).show_ui(&mut ui.new_child(egui::UiBuilder::new().max_rect(val).layout(*ui.layout())), |ui| {
+                    egui::ComboBox::from_id_salt(("wf_opt", g.id, i)).width(val.width() - 8.0).selected_text(crate::i18n::tr(if cur.is_empty() { prm.opts[0] } else { &cur })).show_ui(&mut ui.new_child(egui::UiBuilder::new().max_rect(val).layout(*ui.layout())), |ui| {
                         for o in prm.opts {
-                            if ui.selectable_label(node.params[i] == *o, *o).clicked() {
+                            if ui.selectable_label(node.params[i] == *o, crate::i18n::tr(o)).clicked() {
                                 node.params[i] = o.to_string();
                                 edited = true;
                             }

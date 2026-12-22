@@ -135,11 +135,11 @@ impl App {
                 Purpose::ExportCostXlsx => "Export 5D Cost (Excel)",
                 Purpose::ExportCostCsv => "Export 5D Cost (CSV)",
             };
-            egui::Window::new(title)
+            egui::Window::new(crate::i18n::tr(title))
                 .collapsible(false)
                 .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
                 .show(ctx, |ui| {
-                    ui.label("File path:");
+                    ui.label(crate::i18n::tr("File path:"));
                     let r = ui.add(egui::TextEdit::singleline(&mut pr.text).desired_width(420.0));
                     r.request_focus();
                     if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
@@ -147,7 +147,7 @@ impl App {
                     }
                     ui.horizontal(|ui| {
                         ok |= ui.button("OK").clicked();
-                        cancel = ui.button("Cancel").clicked();
+                        cancel = ui.button(crate::i18n::tr("Cancel")).clicked();
                     });
                 });
             if ok {
@@ -158,7 +158,7 @@ impl App {
             }
         }
         if self.show_help {
-            egui::Window::new("ManageBIM Controls").open(&mut self.show_help).default_width(520.0).show(ctx, |ui| {
+            egui::Window::new(crate::i18n::tr("ManageBIM Controls")).open(&mut self.show_help).default_width(520.0).show(ctx, |ui| {
                 egui::Grid::new("help").striped(true).num_columns(2).show(ui, |ui| {
                     for (k, v) in [
                         ("Left click", "Select element (Ctrl+click: add / remove)"),
@@ -178,13 +178,13 @@ impl App {
                         ("Page Up / Down", "Previous / next clash result"),
                         ("Drag files", ".ifc, .bimc, .glb, .gltf, .bimr, .csv into the window"),
                     ] {
-                        ui.strong(k);
-                        ui.label(v);
+                        ui.strong(crate::i18n::tr(k));
+                        ui.label(crate::i18n::tr(v));
                         ui.end_row();
                     }
                 });
                 ui.separator();
-                ui.label("Formats: IFC 2x3 / IFC4 (STEP), ManageBIM cache (.bimc) and glTF 2.0. Navisworks (NWD/NWC) and Revit (RVT) files are closed formats — export to IFC from Revit.");
+                ui.label(crate::i18n::tr("Formats: IFC 2x3 / IFC4 (STEP), ManageBIM cache (.bimc) and glTF 2.0. Navisworks (NWD/NWC) and Revit (RVT) files are closed formats — export to IFC from Revit."));
             });
         }
         if self.confirm_overwrite {
@@ -194,13 +194,13 @@ impl App {
                 .or(self.project_path.clone())
                 .unwrap_or_default();
             let (mut over, mut other, mut cancel) = (false, false, false);
-            egui::Window::new("The project was changed by someone else").collapsible(false).resizable(false).order(egui::Order::Foreground).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-                ui.label(format!("{} was saved from another window or computer after you opened it.\nSaving over it loses those changes.", crate::file_name(&target)));
+            egui::Window::new(crate::i18n::tr("The project was changed by someone else")).collapsible(false).resizable(false).order(egui::Order::Foreground).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+                ui.label(crate::trf!("{} was saved from another window or computer after you opened it.\nSaving over it loses those changes.", crate::file_name(&target)));
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    other = ui.button("💾 Save as…").clicked();
-                    over = ui.button("Replace it").clicked();
-                    cancel = ui.button("Cancel").clicked();
+                    other = ui.button(crate::i18n::tr("💾 Save as…")).clicked();
+                    over = ui.button(crate::i18n::tr("Replace it")).clicked();
+                    cancel = ui.button(crate::i18n::tr("Cancel")).clicked();
                 });
             });
             if over || other || cancel {
@@ -227,7 +227,7 @@ impl App {
                 self.run_start_action(pending);
             } else {
                 let mut action = 0u8;
-                egui::Window::new("Save the project?")
+                egui::Window::new(crate::i18n::tr("Save the project?"))
                     .collapsible(false)
                     .resizable(false)
                     .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
@@ -237,17 +237,17 @@ impl App {
                             .as_ref()
                             .or(self.project_path.as_ref())
                             .map(|p| crate::file_name(p))
-                            .unwrap_or_else(|| "the current project".into());
-                        ui.label(format!("Save the changes to {name}?"));
+                            .unwrap_or_else(|| crate::i18n::tr("the current project").into());
+                        ui.label(crate::trf!("Save the changes to {name}?"));
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
-                            if ui.button("💾 Save").clicked() {
+                            if ui.button(crate::i18n::tr("💾 Save")).clicked() {
                                 action = 1;
                             }
-                            if ui.button("Don't save").clicked() {
+                            if ui.button(crate::i18n::tr("Don't save")).clicked() {
                                 action = 2;
                             }
-                            if ui.button("Cancel").clicked() {
+                            if ui.button(crate::i18n::tr("Cancel")).clicked() {
                                 action = 3;
                             }
                         });
@@ -290,10 +290,10 @@ impl App {
         if self.show_grids_editor {
             let mut open = true;
             let mut export = false;
-            egui::Window::new("# Grids").open(&mut open).collapsible(false).default_size([1040.0, 560.0]).min_width(760.0).show(ctx, |ui| {
+            egui::Window::new(crate::i18n::tr("# Grids")).open(&mut open).collapsible(false).default_size([1040.0, 560.0]).min_width(760.0).show(ctx, |ui| {
                 // the tools first: the list below is read after they have changed it
                 ui.horizontal_wrapped(|ui| {
-                        if ui.button("➕ Add axis").clicked() {
+                        if ui.button(crate::i18n::tr("➕ Add axis")).clicked() {
                             let n = self.user_grids.len();
                             let last = self.user_grids.last().cloned();
                             let g = match last {
@@ -311,7 +311,7 @@ impl App {
                             self.user_grids.push(g);
                             self.use_user_grids = true;
                         }
-                        if ui.button("⤓ Edit the model's grids").on_hover_text("Start from the grids found in the loaded models (then change or delete them)").clicked() {
+                        if ui.button(crate::i18n::tr("⤓ Edit the model's grids")).on_hover_text(crate::i18n::tr("Start from the grids found in the loaded models (then change or delete them)")).clicked() {
                             let saved = self.use_user_grids;
                             self.use_user_grids = false;
                             let g = self.grids_world();
@@ -321,25 +321,25 @@ impl App {
                                 self.use_user_grids = true;
                             }
                         }
-                        if ui.button("🗑 Remove all grids").on_hover_text("Hides every grid in the view (the model itself is not changed)").clicked() {
+                        if ui.button(crate::i18n::tr("🗑 Remove all grids")).on_hover_text(crate::i18n::tr("Hides every grid in the view (the model itself is not changed)")).clicked() {
                             self.user_grids.clear();
                             self.use_user_grids = true;
                         }
-                    if ui.button("📤 Export DXF / DWG…").on_hover_text("Lines on layer GRID, bubbles and tags on GRID_TAGS, real coordinates in metres").clicked() {
+                    if ui.button(crate::i18n::tr("📤 Export DXF / DWG…")).on_hover_text(crate::i18n::tr("Lines on layer GRID, bubbles and tags on GRID_TAGS, real coordinates in metres")).clicked() {
                         export = true;
                     }
                     });
                     // import from DWG / DXF (the architect's / structural engineer's grid plan)
                     ui.horizontal_wrapped(|ui| {
-                        if ui.button("📥 Import from DWG / DXF…").on_hover_text("Grid lines from the drawing (layer GRID / AXE / AX…) with the tags from their bubbles; units from the drawing").clicked() {
+                        if ui.button(crate::i18n::tr("📥 Import from DWG / DXF…")).on_hover_text(crate::i18n::tr("Grid lines from the drawing (layer GRID / AXE / AX…) with the tags from their bubbles; units from the drawing")).clicked() {
                             self.request_path(Purpose::ImportGridsCad);
                         }
                         if let Some((path, layers, cur)) = self.grid_import.clone() {
-                            ui.label(RichText::new("Layer").weak());
+                            ui.label(RichText::new(crate::i18n::tr("Layer")).weak());
                             let mut pick: Option<String> = None;
-                            egui::ComboBox::from_id_salt("grid_layer").width(150.0).selected_text(if cur.is_empty() { "choose…".to_string() } else { cur.clone() }).show_ui(ui, |ui| {
+                            egui::ComboBox::from_id_salt("grid_layer").width(150.0).selected_text(if cur.is_empty() { crate::i18n::tr("choose…").to_string() } else { cur.clone() }).show_ui(ui, |ui| {
                                 for (l, n) in layers.iter().take(200) {
-                                    if ui.selectable_label(*l == cur, format!("{l}  ({n} lines)")).clicked() {
+                                    if ui.selectable_label(*l == cur, crate::trf!("{l}  ({n} lines)")).clicked() {
                                         pick = Some(l.clone());
                                     }
                                 }
@@ -353,31 +353,31 @@ impl App {
                 let avail = ui.available_size();
                 ui.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(egui::vec2(480.0, avail.y.max(300.0)), egui::Layout::top_down(egui::Align::Min), |ui| {
-                ui.checkbox(&mut self.use_user_grids, "Use my grids (instead of the grids in the models)").on_hover_text("An empty list means no grids: Remove all grids hides them without changing the models");
+                ui.checkbox(&mut self.use_user_grids, crate::i18n::tr("Use my grids (instead of the grids in the models)")).on_hover_text(crate::i18n::tr("An empty list means no grids: Remove all grids hides them without changing the models"));
                 if !self.use_user_grids {
-                    ui.label(RichText::new("The grids come from the models - use Edit the model's grids below to change or delete them.").small().weak());
+                    ui.label(RichText::new(crate::i18n::tr("The grids come from the models - use Edit the model's grids below to change or delete them.")).small().weak());
                 }
                 ui.add_space(4.0);
                 // generator: origin and rotation can be picked with a click in the model (snap to corners)
-                egui::CollapsingHeader::new(RichText::new("Generate a grid").strong()).default_open(self.user_grids.is_empty()).show(ui, |ui| {
+                egui::CollapsingHeader::new(RichText::new(crate::i18n::tr("Generate a grid")).strong()).default_open(self.user_grids.is_empty()).show(ui, |ui| {
                     let gg = &mut self.grid_gen;
                     egui::Grid::new("gg").num_columns(4).spacing([8.0, 4.0]).show(ui, |ui| {
-                        ui.label("Origin X / Y (real, m)");
+                        ui.label(crate::i18n::tr("Origin X / Y (real, m)"));
                         ui.add(egui::DragValue::new(&mut gg.origin[0]).speed(0.1).fixed_decimals(3));
                         ui.add(egui::DragValue::new(&mut gg.origin[1]).speed(0.1).fixed_decimals(3));
                         ui.label("");
                         ui.end_row();
-                        ui.label("Rotation");
+                        ui.label(crate::i18n::tr("Rotation"));
                         ui.add(egui::DragValue::new(&mut gg.angle_deg).speed(0.1).range(-360.0..=360.0).fixed_decimals(2).suffix("°"));
                         ui.label("");
                         ui.label("");
                         ui.end_row();
                         let bays = "Bays in m, written short: 3x6, 7.5 = three bays of 6 m, then one of 7.5 m (5 axes). Empty = no axes.";
                         for (label, s, f) in [("Numbered axes (bays m, first)", &mut gg.sx, &mut gg.fx), ("Lettered axes (bays m, first)", &mut gg.sy, &mut gg.fy)] {
-                            ui.label(label);
-                            ui.add(egui::TextEdit::singleline(s).desired_width(130.0).hint_text("3x6, 7.5")).on_hover_text(bays);
+                            ui.label(crate::i18n::tr(label));
+                            ui.add(egui::TextEdit::singleline(s).desired_width(130.0).hint_text("3x6, 7.5")).on_hover_text(crate::i18n::tr(bays));
                             ui.label(match crate::app::parse_axes(s) {
-                                Ok(a) => RichText::new(format!("{} axes", a.len())).small().weak(),
+                                Ok(a) => RichText::new(crate::trf!("{} axes", a.len())).small().weak(),
                                 Err(e) => RichText::new(e).small().color(crate::theme::status_bad()),
                             });
                             ui.add(egui::TextEdit::singleline(f).desired_width(40.0));
@@ -385,35 +385,35 @@ impl App {
                         }
                     });
                     ui.horizontal_wrapped(|ui| {
-                        if ui.button("🎯 Pick origin + direction in 3D").on_hover_text("Click the grid origin in the model (snaps to corners), then a point along the first lettered axis").clicked() {
+                        if ui.button(crate::i18n::tr("🎯 Pick origin + direction in 3D")).on_hover_text(crate::i18n::tr("Click the grid origin in the model (snaps to corners), then a point along the first lettered axis")).clicked() {
                             self.grid_pick = 1;
                         }
-                        if ui.small_button("Model corner").on_hover_text("Origin at the lower-left corner of the loaded models").clicked() {
+                        if ui.small_button(crate::i18n::tr("Model corner")).on_hover_text(crate::i18n::tr("Origin at the lower-left corner of the loaded models")).clicked() {
                             let bb = self.scene_aabb();
                             if bb.is_valid() {
                                 let o = self.origin_f64();
                                 self.grid_gen.origin = [(bb.min.x as f64 + o.x).round(), (bb.min.y as f64 + o.y).round()];
                             }
                         }
-                        if ui.button("⚙ Generate (replaces my grids)").clicked() {
+                        if ui.button(crate::i18n::tr("⚙ Generate (replaces my grids)")).clicked() {
                             self.generate_user_grid();
                         }
                     });
                     if self.grid_pick > 0 {
-                        ui.label(RichText::new(if self.grid_pick == 1 { "Click the origin in the 3D view…" } else { "Click a point along the first axis direction…" }).color(accent()));
+                        ui.label(RichText::new(if self.grid_pick == 1 { crate::i18n::tr("Click the origin in the 3D view…") } else { crate::i18n::tr("Click a point along the first axis direction…") }).color(accent()));
                     }
                 });
                 // moving / rotating the existing grids
-                egui::CollapsingHeader::new(RichText::new("Move / rotate my axes").strong()).default_open(false).show(ui, |ui| {
+                egui::CollapsingHeader::new(RichText::new(crate::i18n::tr("Move / rotate my axes")).strong()).default_open(false).show(ui, |ui| {
                     let id = ui.make_persistent_id("gridmove");
                     let mut mv: (f64, f64, f64) = ui.data_mut(|d| d.get_temp(id)).unwrap_or((0.0, 0.0, 0.0));
                     ui.horizontal(|ui| {
-                        ui.label("Move X / Y");
+                        ui.label(crate::i18n::tr("Move X / Y"));
                         ui.add(egui::DragValue::new(&mut mv.0).speed(0.05).fixed_decimals(3).suffix(" m"));
                         ui.add(egui::DragValue::new(&mut mv.1).speed(0.05).fixed_decimals(3).suffix(" m"));
-                        ui.label("Rotate");
+                        ui.label(crate::i18n::tr("Rotate"));
                         ui.add(egui::DragValue::new(&mut mv.2).speed(0.1).fixed_decimals(2).suffix("°"));
-                        if ui.button("Apply").on_hover_text("Rotation around the generator origin, then the move").clicked() {
+                        if ui.button(crate::i18n::tr("Apply")).on_hover_text(crate::i18n::tr("Rotation around the generator origin, then the move")).clicked() {
                             let c = self.grid_gen.origin;
                             crate::app::transform_grids(&mut self.user_grids, c, mv.2, [mv.0, mv.1]);
                             mv = (0.0, 0.0, 0.0);
@@ -422,12 +422,12 @@ impl App {
                     ui.data_mut(|d| d.insert_temp(id, mv));
                 });
                 // list
-                egui::CollapsingHeader::new(RichText::new(format!("My axes ({})", self.user_grids.len())).strong()).default_open(true).show(ui, |ui| {
+                egui::CollapsingHeader::new(RichText::new(crate::trf!("My axes ({})", self.user_grids.len())).strong()).default_open(true).show(ui, |ui| {
                     let mut del = None;
                     egui::ScrollArea::vertical().max_height((ui.available_height() - 110.0).max(140.0)).show(ui, |ui| {
                         egui::Grid::new("ug").num_columns(6).striped(true).spacing([6.0, 3.0]).show(ui, |ui| {
                             for h in ["Tag", "X1", "Y1", "X2", "Y2", ""] {
-                                ui.label(RichText::new(h).small().strong());
+                                ui.label(RichText::new(crate::i18n::tr(h)).small().strong());
                             }
                             ui.end_row();
                             for (i, g) in self.user_grids.iter_mut().enumerate() {
@@ -450,14 +450,14 @@ impl App {
                 });
                 ui.separator();
                 ui.horizontal(|ui| {
-                    ui.label("Bubble size");
+                    ui.label(crate::i18n::tr("Bubble size"));
                     ui.add(egui::Slider::new(&mut self.grid_bubble, 6.0..=30.0).suffix(" px").fixed_decimals(0));
                 });
                 ui.horizontal(|ui| {
-                    ui.label("Extend lines");
-                    ui.add(egui::Slider::new(&mut self.grid_ext, 0.0..=50.0).suffix(" m").fixed_decimals(1)).on_hover_text("Draw the axes longer than they are, so they stay visible from far away");
+                    ui.label(crate::i18n::tr("Extend lines"));
+                    ui.add(egui::Slider::new(&mut self.grid_ext, 0.0..=50.0).suffix(" m").fixed_decimals(1)).on_hover_text(crate::i18n::tr("Draw the axes longer than they are, so they stay visible from far away"));
                 });
-                    ui.label(RichText::new("Saved with the project (.bimr).").weak().small());
+                    ui.label(RichText::new(crate::i18n::tr("Saved with the project (.bimr).")).weak().small());
                 });
                 ui.separator();
                 ui.allocate_ui_with_layout(egui::vec2(ui.available_width().max(260.0), avail.y.max(300.0)), egui::Layout::top_down(egui::Align::Min), |ui| self.grids_plan(ui));
@@ -475,42 +475,42 @@ impl App {
                 .loaded_models()
                 .filter_map(|(_, m)| m.cloud.as_ref().map(|c| c.pos.len()))
                 .sum();
-            egui::Window::new("☁ Point Cloud").open(&mut open).collapsible(false).resizable(false).default_width(320.0).show(ctx, |ui| {
+            egui::Window::new(crate::i18n::tr("☁ Point Cloud")).open(&mut open).collapsible(false).resizable(false).default_width(320.0).show(ctx, |ui| {
                 let mut pct = (self.cloud.density * 100.0).round();
                 egui::Grid::new("cloud").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                    ui.label("Density");
+                    ui.label(crate::i18n::tr("Density"));
                     if ui.add(egui::Slider::new(&mut pct, 1.0..=100.0).suffix(" %").integer()).changed() {
                         self.cloud.density = pct / 100.0;
                     }
                     ui.end_row();
-                    ui.label("Point size");
-                    ui.add(egui::Slider::new(&mut self.cloud.point_size, 1.0..=8.0).suffix(" px").fixed_decimals(0).step_by(1.0)).on_hover_text("Smallest size on screen (far away)");
+                    ui.label(crate::i18n::tr("Point size"));
+                    ui.add(egui::Slider::new(&mut self.cloud.point_size, 1.0..=8.0).suffix(" px").fixed_decimals(0).step_by(1.0)).on_hover_text(crate::i18n::tr("Smallest size on screen (far away)"));
                     ui.end_row();
-                    ui.label("Real size");
-                    ui.add(egui::Slider::new(&mut self.cloud.world_mm, 0.0..=50.0).suffix(" mm").fixed_decimals(0)).on_hover_text("Size of a point in the model: close up the points grow and close the gaps (continuous surface). 0 = always the pixel size above.");
+                    ui.label(crate::i18n::tr("Real size"));
+                    ui.add(egui::Slider::new(&mut self.cloud.world_mm, 0.0..=50.0).suffix(" mm").fixed_decimals(0)).on_hover_text(crate::i18n::tr("Size of a point in the model: close up the points grow and close the gaps (continuous surface). 0 = always the pixel size above."));
                     ui.end_row();
-                    ui.label("Colour");
+                    ui.label(crate::i18n::tr("Colour"));
                     ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.cloud.mode, 0, "Scan RGB");
-                        ui.selectable_value(&mut self.cloud.mode, 1, "Elevation").on_hover_text("Blue (low) → red (high): read heights at a glance");
-                        ui.selectable_value(&mut self.cloud.mode, 2, "Grey");
+                        ui.selectable_value(&mut self.cloud.mode, 0, crate::i18n::tr("Scan RGB"));
+                        ui.selectable_value(&mut self.cloud.mode, 1, crate::i18n::tr("Elevation")).on_hover_text(crate::i18n::tr("Blue (low) → red (high): read heights at a glance"));
+                        ui.selectable_value(&mut self.cloud.mode, 2, crate::i18n::tr("Grey"));
                     });
                     ui.end_row();
-                    ui.label("Shape");
-                    ui.checkbox(&mut self.cloud.round, "Round points with relief").on_hover_text("Each point drawn as a small lit sphere - smoother, more realistic surfaces");
+                    ui.label(crate::i18n::tr("Shape"));
+                    ui.checkbox(&mut self.cloud.round, crate::i18n::tr("Round points with relief")).on_hover_text(crate::i18n::tr("Each point drawn as a small lit sphere - smoother, more realistic surfaces"));
                     ui.end_row();
                 });
-                ui.label(RichText::new("Measure snaps exactly onto scan points (the tool picks the nearest visible point under the cursor).").weak().small());
+                ui.label(RichText::new(crate::i18n::tr("Measure snaps exactly onto scan points (the tool picks the nearest visible point under the cursor).")).weak().small());
                 let shown = (total as f64 * self.cloud.density as f64) as usize;
-                ui.label(RichText::new(format!("{} of {} points shown. While the camera moves only about a third of them are drawn.", fmt_count(shown), fmt_count(total))).weak().small());
-                ui.label(RichText::new("Each scan is an item in the Selection Tree: hide it, isolate it or cut it with the section box.").weak().small());
+                ui.label(RichText::new(crate::trf!("{} of {} points shown. While the camera moves only about a third of them are drawn.", fmt_count(shown), fmt_count(total))).weak().small());
+                ui.label(RichText::new(crate::i18n::tr("Each scan is an item in the Selection Tree: hide it, isolate it or cut it with the section box.")).weak().small());
             });
             self.cloud.show = open;
         }
         if self.show_light {
             let mut open = true;
             let mut changed = false;
-            egui::Window::new("💡 Lighting")
+            egui::Window::new(crate::i18n::tr("💡 Lighting"))
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(false)
@@ -518,12 +518,12 @@ impl App {
                 .show(ctx, |ui| {
                     changed |= self.sun_settings_ui(ui, "light");
                     ui.horizontal(|ui| {
-                        if ui.button("⟲ Default").clicked() {
+                        if ui.button(crate::i18n::tr("⟲ Default")).clicked() {
                             self.render.reset_light();
                             changed = true;
                         }
                         ui.label(
-                            RichText::new("Applies to the 3D view, images and videos.")
+                            RichText::new(crate::i18n::tr("Applies to the 3D view, images and videos."))
                                 .weak()
                                 .small(),
                         );
@@ -535,13 +535,13 @@ impl App {
             }
         }
         if self.show_about {
-            egui::Window::new("About ManageBIM").open(&mut self.show_about).collapsible(false).show(ctx, |ui| {
+            egui::Window::new(crate::i18n::tr("About ManageBIM")).open(&mut self.show_about).collapsible(false).show(ctx, |ui| {
                 ui.heading(format!("ManageBIM {}", env!("CARGO_PKG_VERSION")));
-                ui.label("Review and coordination of federated BIM models, written in Rust.");
-                ui.label(RichText::new(format!("Build {} · OpenCascade: {}", env!("MB_BUILD_DATE"), crate::occt::status().unwrap_or_else(|e| e))).weak().small());
-                ui.label(RichText::new("What's new: see docs\\CHANGELOG.md").weak().small());
-                ui.label("Modules: 3D viewer, selection tree, properties, find items & sets, Clash Detective, TimeLiner 4D, sectioning, measuring, viewpoints, .bimr projects, .bimc model cache.");
-                ui.label(RichText::new("Independent project, not affiliated with Autodesk.").weak());
+                ui.label(crate::i18n::tr("Review and coordination of federated BIM models, written in Rust."));
+                ui.label(RichText::new(crate::trf!("Build {} · OpenCascade: {}", env!("MB_BUILD_DATE"), crate::occt::status().unwrap_or_else(|e| e))).weak().small());
+                ui.label(RichText::new(crate::i18n::tr("What's new: see docs\\CHANGELOG.md")).weak().small());
+                ui.label(crate::i18n::tr("Modules: 3D viewer, selection tree, properties, find items & sets, Clash Detective, TimeLiner 4D, sectioning, measuring, viewpoints, .bimr projects, .bimc model cache."));
+                ui.label(RichText::new(crate::i18n::tr("Independent project, not affiliated with Autodesk.")).weak());
             });
         }
     }

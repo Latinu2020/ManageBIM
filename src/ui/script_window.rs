@@ -6,7 +6,7 @@ impl App {
     pub(super) fn script_window(&mut self, ctx: &egui::Context) {
         if !self.script_open { return; }
         let mut open = self.script_open;
-        egui::Window::new("📜 Script Library")
+        egui::Window::new(crate::i18n::tr("📜 Script Library"))
             .open(&mut open)
             .default_size([620.0, 540.0])
             .min_width(450.0)
@@ -14,21 +14,21 @@ impl App {
             .resizable(true)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    if ui.button("📁 Choose folder…").on_hover_text("Pick the folder with your .rhai scripts").clicked() {
+                    if ui.button(crate::i18n::tr("📁 Choose folder…")).on_hover_text(crate::i18n::tr("Pick the folder with your .rhai scripts")).clicked() {
                         self.request_path(Purpose::SelectScriptsDir);
                     }
-                    if ui.button("↺ Default").on_hover_text("Use %APPDATA%\\ManageBIM\\Scripts").clicked() {
+                    if ui.button(crate::i18n::tr("↺ Default")).on_hover_text(crate::i18n::tr("Use %APPDATA%\\ManageBIM\\Scripts")).clicked() {
                         self.settings.scripts_dir.clear();
                         self.settings.save();
                         self.toast("Scripts folder reset to default.");
                     }
-                    if ui.button("➕ New script").clicked() {
+                    if ui.button(crate::i18n::tr("➕ New script")).clicked() {
                         match script::create(&self.settings.scripts_dir) {
                             Ok(p) => self.toast(format!("Script created: {}", crate::file_name(p.to_string_lossy().as_ref()))),
                             Err(e) => self.error(e),
                         }
                     }
-                    if ui.button("📥 Install examples").clicked() {
+                    if ui.button(crate::i18n::tr("📥 Install examples")).clicked() {
                         match script::install_examples(&self.settings.scripts_dir) {
                             Ok(n) => self.toast(format!("Installed {n} example scripts.")),
                             Err(e) => self.error(e),
@@ -36,9 +36,9 @@ impl App {
                     }
                 });
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Folder:").small().strong());
+                    ui.label(RichText::new(crate::i18n::tr("Folder:")).small().strong());
                     ui.label(RichText::new(script::dir(&self.settings.scripts_dir).display().to_string()).small().color(crate::theme::accent()));
-                    if ui.small_button("📋").on_hover_text("Copy folder path").clicked() {
+                    if ui.small_button("📋").on_hover_text(crate::i18n::tr("Copy folder path")).clicked() {
                         ui.ctx().copy_text(script::dir(&self.settings.scripts_dir).to_string_lossy().to_string());
                         self.toast("Scripts folder path copied to clipboard.");
                     }
@@ -47,34 +47,34 @@ impl App {
                 self.script_builder_ui(ui);
                 ui.separator();
                 egui::ScrollArea::vertical().show(ui, |ui| {
-                    ui.label(RichText::new("BUILT-IN SCRIPTS").size(12.0).strong().color(ui.visuals().weak_text_color()));
+                    ui.label(RichText::new(crate::i18n::tr("BUILT-IN SCRIPTS")).size(12.0).strong().color(ui.visuals().weak_text_color()));
                     let mut last_cat = "";
                     for spec in script_catalog::CATALOG {
                         if spec.category != last_cat {
                             ui.add_space(4.0);
-                            ui.label(RichText::new(spec.category).strong().size(13.0));
+                            ui.label(RichText::new(crate::i18n::tr(spec.category)).strong().size(13.0));
                             last_cat = spec.category;
                         }
                         let accent = crate::theme::accent();
                         egui::Frame::new().fill(ui.visuals().faint_bg_color).corner_radius(7.0).inner_margin(egui::Margin::symmetric(9, 6)).show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new(spec.name).strong());
+                                ui.label(RichText::new(crate::i18n::tr(spec.name)).strong());
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.button(RichText::new("▶ Run").color(accent)).clicked() {
+                                    if ui.button(RichText::new(crate::i18n::tr("▶ Run")).color(accent)).clicked() {
                                         let src = script_catalog::source(spec, &self.settings.script_params);
                                         self.run_source(spec.name, &src);
                                     }
                                 });
                             });
-                            ui.label(RichText::new(spec.desc).small().weak());
+                            ui.label(RichText::new(crate::i18n::tr(spec.desc)).small().weak());
                             if !spec.params.is_empty() {
-                                ui.collapsing("Parameters", |ui| {
+                                ui.collapsing(crate::i18n::tr("Parameters"), |ui| {
                                     egui::Grid::new(("script_params", spec.id)).num_columns(2).spacing([8.0, 3.0]).show(ui, |ui| {
                                         for p in spec.params {
                                             let mut changed = false;
                                             {
                                                 let val = self.settings.script_params.entry(p.key.to_string()).or_insert_with(|| p.default.to_string());
-                                                ui.label(p.label);
+                                                ui.label(crate::i18n::tr(p.label));
                                                 if ui.add(egui::TextEdit::singleline(val).desired_width(190.0)).changed() {
                                                     changed = true;
                                                 }
@@ -89,20 +89,20 @@ impl App {
                         ui.add_space(4.0);
                     }
                     ui.separator();
-                    ui.label(RichText::new("MY SCRIPTS (.rhai)").size(12.0).strong().color(ui.visuals().weak_text_color()));
+                    ui.label(RichText::new(crate::i18n::tr("MY SCRIPTS (.rhai)")).size(12.0).strong().color(ui.visuals().weak_text_color()));
                     let scripts = script::list(&self.settings.scripts_dir);
                     if scripts.is_empty() {
-                        ui.label(RichText::new("No .rhai files yet — use New script or Install examples.").weak().small());
+                        ui.label(RichText::new(crate::i18n::tr("No .rhai files yet — use New script or Install examples.")).weak().small());
                     } else {
                         for p in scripts {
                             let name = crate::file_name(p.to_string_lossy().as_ref());
                             ui.horizontal(|ui| {
                                 ui.label("📜");
                                 ui.label(&name);
-                                if ui.button("▶ Run").clicked() {
+                                if ui.button(crate::i18n::tr("▶ Run")).clicked() {
                                     self.run_script(p.to_string_lossy().as_ref());
                                 }
-                                if ui.small_button("🗑").on_hover_text("Delete this script").clicked() {
+                                if ui.small_button("🗑").on_hover_text(crate::i18n::tr("Delete this script")).clicked() {
                                     let _ = std::fs::remove_file(&p);
                                     self.toast(format!("Deleted {name}"));
                                 }

@@ -65,8 +65,8 @@ impl App {
     /// The badge in the status bar when there is a new version.
     pub(super) fn update_badge(&mut self, ui: &mut egui::Ui) {
         let Some(u) = &self.upd.info else { return };
-        let txt = format!("⬆ Update {}", u.version);
-        if ui.add(egui::Button::new(RichText::new(txt).small().strong().color(Color32::WHITE)).fill(accent()).corner_radius(8.0)).on_hover_text("A new version of ManageBIM is available").clicked() {
+        let txt = format!("{} {}", crate::i18n::tr("⬆ Update"), u.version);
+        if ui.add(egui::Button::new(RichText::new(txt).small().strong().color(Color32::WHITE)).fill(accent()).corner_radius(8.0)).on_hover_text(crate::i18n::tr("A new version of ManageBIM is available")).clicked() {
             self.upd.open = true;
         }
     }
@@ -82,7 +82,7 @@ impl App {
         let mut open = true;
         let mut install = false;
         let busy = self.upd.dl_rx.is_some();
-        egui::Window::new(crate::theme::icon_job("⬇", "Update available", 14.0, ctx.global_style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job("⬇", crate::i18n::tr("Update available"), 14.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::unique("update_win"))
             .open(&mut open)
             .collapsible(false)
@@ -90,21 +90,21 @@ impl App {
             .default_width(420.0)
             .anchor(Align2::CENTER_CENTER, EV::ZERO)
             .show(ctx, |ui| {
-                ui.label(RichText::new(format!("ManageBIM {} is available", u.version)).size(17.0).strong());
-                ui.label(RichText::new(format!("You have {}. The installer upgrades in place: your settings, projects, materials and install folder are kept.", env!("CARGO_PKG_VERSION"))).small().weak());
+                ui.label(RichText::new(crate::trf!("ManageBIM {} is available", u.version)).size(17.0).strong());
+                ui.label(RichText::new(crate::trf!("You have {}. The installer upgrades in place: your settings, projects, materials and install folder are kept.", env!("CARGO_PKG_VERSION"))).small().weak());
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if busy {
                         ui.spinner();
-                        ui.label("Downloading the installer…");
+                        ui.label(crate::i18n::tr("Downloading the installer…"));
                         ctx.request_repaint_after(std::time::Duration::from_millis(300));
-                    } else if ui.add_enabled(!u.setup_url.is_empty(), egui::Button::new(RichText::new("⬇ Download and install").strong().color(Color32::WHITE)).fill(accent())).clicked() {
+                    } else if ui.add_enabled(!u.setup_url.is_empty(), egui::Button::new(RichText::new(crate::i18n::tr("⬇ Download and install")).strong().color(Color32::WHITE)).fill(accent())).clicked() {
                         install = true;
                     }
-                    ui.hyperlink_to("What's new ↗", &u.page);
+                    ui.hyperlink_to(crate::i18n::tr("What's new ↗"), &u.page);
                 });
                 ui.add_space(4.0);
-                ui.checkbox(&mut self.settings.check_updates, "Check for updates when ManageBIM starts");
+                ui.checkbox(&mut self.settings.check_updates, crate::i18n::tr("Check for updates when ManageBIM starts"));
             });
         if install {
             self.upd.dl_rx = Some(crate::update::spawn_download_and_run(u));
@@ -144,11 +144,11 @@ impl App {
             egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
                 for (t, e, m) in self.notes.iter().rev() {
                     let s = t.elapsed().as_secs();
-                    let ago = if s < 60 { "now".to_string() } else if s < 3600 { format!("{} min", s / 60) } else { format!("{} h", s / 3600) };
+                    let ago = if s < 60 { "now".to_string() } else if s < 3600 { crate::trf!("{} min", s / 60) } else { format!("{} h", s / 3600) };
                     ui.horizontal_top(|ui| {
                         let (ic, c) = if *e { (P::WARNING_CIRCLE, Color32::from_rgb(230, 85, 70)) } else { (P::CHECK_CIRCLE, Color32::from_rgb(80, 185, 110)) };
                         ui.label(RichText::new(ic).font(crate::theme::icon_font(14.0)).color(c));
-                        ui.add_sized([340.0, 0.0], egui::Label::new(RichText::new(m).size(12.5)).wrap());
+                        ui.add_sized([340.0, 0.0], egui::Label::new(RichText::new(crate::i18n::tr_msg(m)).size(12.5)).wrap());
                         ui.label(RichText::new(ago).small().weak());
                     });
                     ui.add_space(2.0);
@@ -159,6 +159,6 @@ impl App {
                 ui.ctx().copy_text(all.join("\n"));
             }
         });
-        r.response.on_hover_text(if unseen > 0 { format!("{unseen} new message(s) - click to read") } else { "Messages and errors".into() });
+        r.response.on_hover_text(if unseen > 0 { crate::trf!("{unseen} new message(s) - click to read") } else { crate::i18n::tr("Messages and errors").into() });
     }
 }

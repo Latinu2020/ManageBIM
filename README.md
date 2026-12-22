@@ -251,6 +251,14 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ## What's new
 
+**0.35.0-rc5** (December 2026, release candidate)
+
+| Area | Changes |
+|---|---|
+| **Start** | A friendlier start page: large buttons, the recent files with a picture of the model, a shorter welcome |
+| **Romanian** | The whole interface follows the language setting: ribbon, bars, Settings, panels, dialogs, command palette, workflow |
+| **Panels** | They fit in a narrow place at the sides; Properties shortens long texts; search in Settings works while typing |
+
 **0.35.0-rc4** (December 2026, release candidate)
 
 | Area | Changes |

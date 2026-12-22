@@ -279,6 +279,15 @@ impl MatTarget {
             MatTarget::Type(t) => format!("Type: *{t}*"),
         }
     }
+
+    /// `label` in the language of the interface.
+    pub fn shown(&self) -> String {
+        match self {
+            MatTarget::Set(s) => crate::trf!("Set: {s}"),
+            MatTarget::Items(v) => crate::trf!("{} selected items", v.len()),
+            MatTarget::Type(t) => crate::trf!("Type: *{t}*"),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -43,6 +43,7 @@ mod search_types;
 mod clash_types;
 mod project_types;
 mod raytrace;
+pub mod recent_thumbs;
 mod cad_export;
 mod states;
 mod view_types;
@@ -754,6 +755,9 @@ pub struct App {
     pub still_path: Option<String>,
     /// (width, height, capture the live Ray Trace view instead of rendering again)
     pub pending_capture: Option<(u32, u32, bool)>,
+    /// the recent files whose picture is being taken, and the pictures read so far (start page)
+    pub thumb_wait: Vec<String>,
+    pub recent_thumbs: HashMap<String, Option<eframe::egui::TextureHandle>>,
     /// the image (Render Image): the previous view (style, materials, selection), restored after the capture
     pub still_restore: Option<(crate::render::VisualStyle, bool, BTreeSet<ElemId>)>,
     /// frames to wait before the capture (the new colors / materials reach the GPU)
@@ -1198,6 +1202,8 @@ impl App {
             show_text: true,
             still_path: None,
             pending_capture: None,
+            thumb_wait: Vec::new(),
+            recent_thumbs: HashMap::new(),
             still_restore: None,
             still_wait: 0,
             ffmpeg: None,

@@ -32,7 +32,7 @@ impl App {
                             }
                             let col = if !enabled { text_col.gamma_multiply(0.35) } else if on { Color32::WHITE } else { text_col };
                             p.text(r.center(), Align2::CENTER_CENTER, crate::theme::ph(icon), crate::theme::icon_font(16.0), col);
-                            let resp = resp.on_hover_text(format!("{label}: {tip}"));
+                            let resp = resp.on_hover_text(format!("{}: {}", crate::i18n::tr(label), crate::i18n::tr(tip)));
                             enabled && resp.clicked()
                         };
                         let sep = |ui: &mut egui::Ui| {
@@ -66,7 +66,7 @@ impl App {
                         if big(ui, "◎", "Isolate", "Show only the selection - hide the rest (I)", false, !sel.is_empty()) {
                             self.apply(Action::Isolate(sel.clone()));
                         }
-                        if big(ui, "👁", "Unhide", &format!("Unhide all ({} hidden)", self.hidden.len()), false, !self.hidden.is_empty()) {
+                        if big(ui, "👁", "Unhide", &crate::i18n::tr("Unhide all ({n} hidden)").replace("{n}", &self.hidden.len().to_string()), false, !self.hidden.is_empty()) {
                             self.apply(Action::ShowAll);
                             self.clash.focus = None;
                         }
@@ -159,7 +159,7 @@ impl App {
                             self.walk_path_play();
                         }
                         let mut v = self.settings.walk_speed;
-                        let r = ui.add_sized([62.0, 22.0], egui::DragValue::new(&mut v).range(0.2..=20.0).speed(0.05).max_decimals(1).suffix(" m/s")).on_hover_text("Walk speed (drag or type)");
+                        let r = ui.add_sized([62.0, 22.0], egui::DragValue::new(&mut v).range(0.2..=20.0).speed(0.05).max_decimals(1).suffix(" m/s")).on_hover_text(crate::i18n::tr("Walk speed (drag or type)"));
                         if r.changed() {
                             self.settings.walk_speed = v;
                         }

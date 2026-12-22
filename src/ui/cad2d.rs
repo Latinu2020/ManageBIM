@@ -15,24 +15,24 @@ impl App {
         let mut open = true;
         let mut pick = false;
         let mut bring = false;
-        egui::Window::new("📐 Draft preview (DWG / DXF)").id(egui::Id::unique("cad2d_win")).open(&mut open).default_size([900.0, 600.0]).min_width(320.0).min_height(240.0).resizable(true).collapsible(false).show(ctx, |ui| {
+        egui::Window::new(crate::i18n::tr("📐 Draft preview (DWG / DXF)")).id(egui::Id::unique("cad2d_win")).open(&mut open).default_size([900.0, 600.0]).min_width(320.0).min_height(240.0).resizable(true).collapsible(false).show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
-                if ui.button("📂 Open DWG / DXF…").on_hover_text("Look at a drawing before bringing it in").clicked() {
+                if ui.button(crate::i18n::tr("📂 Open DWG / DXF…")).on_hover_text(crate::i18n::tr("Look at a drawing before bringing it in")).clicked() {
                     pick = true;
                 }
                 let has = self.cad2d.drawing.is_some();
                 // the drawing itself belongs in the 3D view (lines, texts and properties on the plane Z = 0)
-                if ui.add_enabled(has && !self.cad2d.path.is_empty(), egui::Button::new(RichText::new("➕ Bring into the 3D view").strong())).on_hover_text("Adds this drawing to the 3D scene: its lines and texts on the plane Z = 0, with their properties (Display › Lines / Text turn them off)").clicked() {
+                if ui.add_enabled(has && !self.cad2d.path.is_empty(), egui::Button::new(RichText::new(crate::i18n::tr("➕ Bring into the 3D view")).strong())).on_hover_text(crate::i18n::tr("Adds this drawing to the 3D scene: its lines and texts on the plane Z = 0, with their properties (Display › Lines / Text turn them off)")).clicked() {
                     bring = true;
                 }
-                if ui.add_enabled(has, egui::Button::new("⛶ Fit")).on_hover_text("Zoom to the whole drawing (double-click the drawing does the same)").clicked() {
+                if ui.add_enabled(has, egui::Button::new(crate::i18n::tr("⛶ Fit"))).on_hover_text(crate::i18n::tr("Zoom to the whole drawing (double-click the drawing does the same)")).clicked() {
                     self.cad2d.fit = true;
                 }
-                ui.checkbox(&mut self.cad2d.show_text, "Text");
-                ui.checkbox(&mut self.cad2d.light, "Light background");
+                ui.checkbox(&mut self.cad2d.show_text, crate::i18n::tr("Text"));
+                ui.checkbox(&mut self.cad2d.light, crate::i18n::tr("Light background"));
                 if !self.cad2d.loading.is_empty() {
                     ui.spinner();
-                    ui.label(format!("Reading {}…", self.cad2d.loading));
+                    ui.label(crate::trf!("Reading {}…", self.cad2d.loading));
                 }
             });
             if !self.cad2d.error.is_empty() {
@@ -42,7 +42,7 @@ impl App {
                 if self.cad2d.loading.is_empty() {
                     ui.add_space(30.0);
                     ui.vertical_centered(|ui| {
-                        ui.label(RichText::new("A quick look at a DWG or DXF drawing before it goes into the 3D view. Open a drawing, check it, then press Bring into the 3D view.").weak());
+                        ui.label(RichText::new(crate::i18n::tr("A quick look at a DWG or DXF drawing before it goes into the 3D view. Open a drawing, check it, then press Bring into the 3D view.")).weak());
                     });
                 }
                 return;
@@ -65,13 +65,13 @@ impl App {
                 egui::vec2(layers_w, row_h),
             );
             ui.scope_builder(egui::UiBuilder::new().max_rect(layers_rect), |ui| {
-                ui.strong(format!("Layers ({})", d.layers.len()));
+                ui.strong(crate::trf!("Layers ({})", d.layers.len()));
                 ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.cad2d.filter).hint_text("Filter…").desired_width(80.0));
-                    if ui.small_button("All").clicked() {
+                    ui.add(egui::TextEdit::singleline(&mut self.cad2d.filter).hint_text(crate::i18n::tr("Filter…")).desired_width(80.0));
+                    if ui.small_button(crate::i18n::tr("All")).clicked() {
                         self.cad2d.layer_on.iter_mut().for_each(|b| *b = true);
                     }
-                    if ui.small_button("None").clicked() {
+                    if ui.small_button(crate::i18n::tr("None")).clicked() {
                         self.cad2d.layer_on.iter_mut().for_each(|b| *b = false);
                     }
                 });
@@ -112,7 +112,7 @@ impl App {
             )).text(
                 egui::pos2(draw_rect.min.x, draw_rect.max.y + 4.0),
                 egui::Align2::LEFT_TOP,
-                format!("{} segments · {} texts · drawn {} in {:.1} ms{}", d.segs.len(), d.texts.len(), st.drawn, st.ms, if d.warnings.is_empty() { String::new() } else { format!(" · ⚠ {}", d.warnings[0]) }),
+                crate::trf!("{} segments · {} texts · drawn {} in {:.1} ms{}", d.segs.len(), d.texts.len(), st.drawn, st.ms, if d.warnings.is_empty() { String::new() } else { format!(" · ⚠ {}", d.warnings[0]) }),
                 egui::FontId::proportional(11.0),
                 ui.visuals().weak_text_color(),
             );

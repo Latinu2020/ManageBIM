@@ -102,7 +102,7 @@ impl App {
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         // one-click start / stop server, right in the header
-                        let label = if self.settings.mcp.enabled { "⏹ Stop server" } else { "▶ Start server" };
+                        let label = if self.settings.mcp.enabled { crate::i18n::tr("⏹ Stop server") } else { crate::i18n::tr("▶ Start server") };
                         if ui.add(egui::Button::new(RichText::new(label).strong()).fill(if self.settings.mcp.enabled { RED.gamma_multiply(0.75) } else { GREEN.gamma_multiply(0.85) }).corner_radius(8.0)).clicked() {
                             self.settings.mcp.enabled = !self.settings.mcp.enabled;
                             self.settings.save();
@@ -137,9 +137,9 @@ impl App {
                                     self.settings.save();
                                 }
                                 let t = if self.settings.mcp.allow_edit {
-                                    "Assistants may select, hide, set properties, run clash tests and scripts"
+                                    crate::i18n::tr("Assistants may select, hide, set properties, run clash tests and scripts")
                                 } else {
-                                    "Read-only: model info, search and properties"
+                                    crate::i18n::tr("Read-only: model info, search and properties")
                                 };
                                 ui.label(RichText::new(crate::i18n::tr(t)).small().weak());
                             });

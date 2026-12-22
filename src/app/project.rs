@@ -422,7 +422,7 @@ impl App {
             closed += 1;
         }
         if closed > 0 {
-            self.toast(format!("{closed} issue{} resolved: the elements changed in the new version of {}", if closed == 1 { "" } else { "s" }, new.name));
+            self.toast(format!("{closed} issue(s) resolved: the elements changed in the new version of {}", new.name));
             self.outbox_sig = 0; // the add-ins get the new statuses
         }
         closed
@@ -600,6 +600,8 @@ impl App {
         self.editing_set = None;
         self.still_path = None;
         self.pending_capture = None;
+        self.thumb_wait.clear();
+        self.settings.thumb_due.clear();
         self.still_wait = 0;
         self.still_restore = None;
     }

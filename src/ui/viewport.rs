@@ -52,7 +52,7 @@ impl App {
         }
         let n = ids.len();
         self.apply(Action::Select(ids, add));
-        self.toast(format!("{n} items {} the window", if crossing { "touching" } else { "inside" }));
+        self.toast(if crossing { format!("{n} items touching the window") } else { format!("{n} items inside the window") });
     }
 
     // ================================================================== viewport
@@ -110,7 +110,7 @@ impl App {
             let (bg_top, bg_bottom) = self.render_bg();
             let cp = self.frame_params(w as f32 / h.max(1) as f32);
             // Dashboard / AI: the image shows what is seen in the viewport (hidden items and clash dimming included)
-            let lists = (self.dash_job.is_some() || self.mcp.capture.is_some()).then(|| std::sync::Arc::new(self.draw_lists(&cp, h as f32)));
+            let lists = (self.dash_job.is_some() || self.mcp.capture.is_some() || !self.thumb_wait.is_empty()).then(|| std::sync::Arc::new(self.draw_lists(&cp, h as f32)));
             // Ray Trace view on: the image is path traced too (64 samples, or the view's own count if lower)
             let pt = if self.rt.on && !live { self.rt.scene.clone().map(|sc| (self.rt_capture_frame(sc), self.settings.rt_samples.clamp(16, 64))) } else { None };
             let require_pt = pt.is_some();
@@ -150,7 +150,7 @@ impl App {
             // no OpenGL 3.3 on this graphics card: offer the software renderer (Mesa) right here
             if !crate::softgl::active() && crate::softgl::available() {
                 let b = Rect::from_center_size(rect.center() + EV::new(0.0, 46.0), EV::new(280.0, 30.0));
-                if ui.put(b, egui::Button::new("Restart with software rendering")).on_hover_text("Draws with the processor (Mesa llvmpipe): slower, but everything works. The project is saved first.").clicked() {
+                if ui.put(b, egui::Button::new(crate::i18n::tr("Restart with software rendering"))).on_hover_text(crate::i18n::tr("Draws with the processor (Mesa llvmpipe): slower, but everything works. The project is saved first.")).clicked() {
                     self.settings.software_gl = true;
                     self.settings.save();
                     self.restart_for_graphics(ui.ctx(), true);
@@ -733,7 +733,7 @@ impl App {
             if let Some((ax, max)) = face_hover {
                 let name = match (ax, max) { (0, false) => "Left", (0, true) => "Right", (1, false) => "Front", (1, true) => "Back", (2, false) => "Bottom", _ => "Top" };
                 if let Some(h) = hover {
-                    let g = painter.layout_no_wrap(format!("{name} face · click for the 2D drawing"), FontId::proportional(13.0), Color32::WHITE);
+                    let g = painter.layout_no_wrap(crate::trf!("{name} face · click for the 2D drawing"), FontId::proportional(13.0), Color32::WHITE);
                     let pos = h + EV::new(18.0, 18.0);
                     painter.rect_filled(Rect::from_min_size(pos - EV::splat(5.0), g.size() + EV::splat(10.0)), 5.0, Color32::from_rgba_unmultiplied(20, 70, 35, 230));
                     painter.galley(pos, g, Color32::WHITE);
@@ -972,7 +972,7 @@ impl App {
             let selected = self.light_sel == Some(li);
             if !lamp.enabled {
                 painter.circle_stroke(sp, 6.0, Stroke::new(1.5_f32, Color32::from_gray(140)));
-                painter.text(sp + EV::new(10.0, -18.0), Align2::LEFT_TOP, format!("{} (off)", lamp.name), FontId::proportional(12.0), Color32::from_gray(150));
+                painter.text(sp + EV::new(10.0, -18.0), Align2::LEFT_TOP, crate::trf!("{} (off)", lamp.name), FontId::proportional(12.0), Color32::from_gray(150));
                 continue;
             }
             let lc = Color32::from_rgb(lamp.color[0], lamp.color[1], lamp.color[2]);
@@ -1070,10 +1070,10 @@ impl App {
             if let Some(sp) = to_screen(&params.view_proj, rect, lp) {
                 let lamp = &self.lights[li];
                 let msg = if lamp.kind == crate::lights::LightKind::Point {
-                    "Point light: drag a circle to turn it into a Spot light and aim it".to_string()
+                    crate::i18n::tr("Point light: drag a circle to turn it into a Spot light and aim it").to_string()
                 } else {
                     let (az, tilt) = lamp.aim_angles();
-                    format!("Azimuth {az:.0}° · Tilt {tilt:.0}°  (drag a circle)")
+                    crate::trf!("Azimuth {az:.0}° · Tilt {tilt:.0}°  (drag a circle)")
                 };
                 let g = painter.layout_no_wrap(msg, FontId::proportional(12.5), Color32::WHITE);
                 let pos = sp + EV::new(-g.size().x * 0.5, 34.0);
@@ -1203,54 +1203,54 @@ impl App {
         resp.context_menu(|ui| {
             let sel: Vec<ElemId> = self.selected.iter().copied().collect();
             ui.add_enabled_ui(!sel.is_empty(), |ui| {
-                if ui.button("⧉ Select Same Type  (Ctrl+Shift+A)").on_hover_text("Every visible item of the same type (Revit Family and Type / IFC type), in all models").clicked() {
+                if ui.button(crate::i18n::tr("🗐 Select Same Type  (Ctrl+Shift+A)")).on_hover_text(crate::i18n::tr("Every visible item of the same type (Revit Family and Type / IFC type), in all models")).clicked() {
                     self.select_similar(true);
                     ui.close();
                 }
-                if ui.button("⧉ Select Same Category").on_hover_text("Every visible item of the same category / IFC class (all walls, all doors...)").clicked() {
+                if ui.button(crate::i18n::tr("🗐 Select Same Category")).on_hover_text(crate::i18n::tr("Every visible item of the same category / IFC class (all walls, all doors...)")).clicked() {
                     self.select_similar(false);
                     ui.close();
                 }
                 ui.separator();
-                if ui.button("Hide (H)").clicked() {
+                if ui.button(crate::i18n::tr("Hide (H)")).clicked() {
                     self.apply(Action::Hide(sel.clone()));
                     ui.close();
                 }
-                if ui.button("Hide Unselected (I)").clicked() {
+                if ui.button(crate::i18n::tr("Hide Unselected (I)")).clicked() {
                     self.apply(Action::Isolate(sel.clone()));
                     ui.close();
                 }
-                if ui.button("Focus (F)").clicked() {
+                if ui.button(crate::i18n::tr("Focus (F)")).clicked() {
                     self.apply(Action::Focus(sel.clone()));
                     ui.close();
                 }
-                if ui.button("Section box around selection").clicked() {
+                if ui.button(crate::i18n::tr("Section box around selection")).clicked() {
                     self.section_to_selection();
                     ui.close();
                 }
-                if ui.button("Save selection as set").clicked() {
+                if ui.button(crate::i18n::tr("Save selection as set")).clicked() {
                     let n = self.sets.len() + 1;
                     self.sets.push(SelSet { name: format!("Set {n}"), kind: SetKind::Explicit(sel.clone()) });
                     self.open_panel(Panel::Sets);
                     ui.close();
                 }
-                if ui.button("🏗 Export selection to IFC…").clicked() {
+                if ui.button(crate::i18n::tr("🏢 Export selection to IFC…")).clicked() {
                     self.ifc_selection = true;
                     self.request_path(Purpose::ExportIfc);
                     ui.close();
                 }
-                if ui.button("Attach to current TimeLiner task").clicked() {
+                if ui.button(crate::i18n::tr("Attach to current TimeLiner task")).clicked() {
                     self.attach_selection();
                     ui.close();
                 }
             });
             ui.separator();
-            if ui.button("Unhide All").clicked() {
+            if ui.button(crate::i18n::tr("Unhide All")).clicked() {
                 self.apply(Action::ShowAll);
                 self.clash.focus = None;
                 ui.close();
             }
-            if ui.button("Clear selection (Esc)").clicked() {
+            if ui.button(crate::i18n::tr("Clear selection (Esc)")).clicked() {
                 self.clear_selection();
                 ui.close();
             }
@@ -1587,7 +1587,7 @@ impl App {
                 }
             }
             if self.grid_pick > 0 {
-                painter.text(rect.center_top() + EV::new(0.0, 14.0), Align2::CENTER_TOP, if self.grid_pick == 1 { "Grid: click the origin (snaps to corners) · Esc to cancel" } else { "Grid: click a point along the first axis direction · Esc to keep the angle" }, FontId::proportional(14.0), pal.overlay_text);
+                painter.text(rect.center_top() + EV::new(0.0, 14.0), Align2::CENTER_TOP, if self.grid_pick == 1 { crate::i18n::tr("Grid: click the origin (snaps to corners) · Esc to cancel") } else { crate::i18n::tr("Grid: click a point along the first axis direction · Esc to keep the angle") }, FontId::proportional(14.0), pal.overlay_text);
             }
             if self.level.show_lines && bb.is_valid() && g.levels.len() < 60 {
                 let oz = self.origin_f64().z;
@@ -1652,8 +1652,8 @@ impl App {
             if let (Some(q), Some(sp)) = (prev, snap.and_then(|s| to_screen(&vp, rect, s))) {
                 painter.add(egui::Shape::dashed_line(&[q, sp], Stroke::new(1.5_f32, col), 8.0, 4.0));
             }
-            let target = if x.selection { "selected items" } else { "model" };
-            painter.text(rect.center_top() + EV::new(0.0, 14.0), Align2::CENTER_TOP, format!("{} ({target}) · Esc to cancel", x.mode.hint(x.pts.len())), FontId::proportional(14.0), pal.overlay_text);
+            let target = if x.selection { crate::i18n::tr("selected items") } else { "model" };
+            painter.text(rect.center_top() + EV::new(0.0, 14.0), Align2::CENTER_TOP, crate::trf!("{} ({target}) · Esc to cancel", crate::i18n::tr(x.mode.hint(x.pts.len()))), FontId::proportional(14.0), pal.overlay_text);
         }
         let mcol = Color32::from_rgb(255, 220, 70);
         for m in &self.measures {
@@ -1708,15 +1708,15 @@ impl App {
                 }
                 let lbl = ["", "Vertex", "Midpoint", "Edge", "Surface"].get(snap_kind as usize).copied().unwrap_or("");
                 if !lbl.is_empty() {
-                    painter.text(sp + EV::splat(7.0 * z + 4.0), Align2::LEFT_TOP, lbl, FontId::proportional(10.5 + z), Color32::from_rgb(120, 230, 255));
+                    painter.text(sp + EV::splat(7.0 * z + 4.0), Align2::LEFT_TOP, crate::i18n::tr(lbl), FontId::proportional(10.5 + z), Color32::from_rgb(120, 230, 255));
                 }
             }
             let hint = match k {
-                MeasureKind::PointToPoint => "Click two points",
-                MeasureKind::Angle => "Click: point, vertex, point",
-                _ => "Click to add points · double-click / Esc to finish",
+                MeasureKind::PointToPoint => crate::i18n::tr("Click two points"),
+                MeasureKind::Angle => crate::i18n::tr("Click: point, vertex, point"),
+                _ => crate::i18n::tr("Click to add points · double-click / Esc to finish"),
             };
-            painter.text(rect.center_top() + EV::new(0.0, 14.0), Align2::CENTER_TOP, format!("Measure: {} — {hint}", k.label()), FontId::proportional(14.0), pal.overlay_text);
+            painter.text(rect.center_top() + EV::new(0.0, 14.0), Align2::CENTER_TOP, crate::trf!("Measure: {} — {hint}", crate::i18n::tr(k.label())), FontId::proportional(14.0), pal.overlay_text);
         }
         // walk path: smoothed line + numbered points
         if !self.walk_path.is_empty() && (self.tool == Tool::WalkPath || self.nav == NavMode::Walk || self.path_run.is_some()) && self.report_job.is_none() {
@@ -1791,19 +1791,19 @@ impl App {
                     let r = if self.wp_drag == Some(i) { 9.0 } else { 7.5 };
                     painter.circle_filled(sp, r + 1.5, Color32::WHITE);
                     painter.circle_filled(sp, r, col);
-                    painter.text(sp, Align2::CENTER_CENTER, txt, FontId::proportional(10.0), Color32::BLACK);
+                    painter.text(sp, Align2::CENTER_CENTER, crate::i18n::tr(&txt), FontId::proportional(10.0), Color32::BLACK);
                 }
             }
             if let Some(r) = &self.path_run {
                 let len = r.length();
-                let t = format!("{} Walk path  {:.0} / {:.0} m  ·  {:.1} m/s  ·  Space: {}  ·  Esc: stop", if r.paused { "⏸" } else { "▶" }, r.dist, len, self.settings.walk_speed, if r.paused { "play" } else { "pause" });
+                let t = crate::trf!("{} Walk path  {:.0} / {:.0} m  ·  {:.1} m/s  ·  Space: {}  ·  Esc: stop", if r.paused { "⏸" } else { "▶" }, r.dist, len, self.settings.walk_speed, crate::i18n::tr(if r.paused { "play" } else { "pause" }));
                 label_bg(painter, rect.center_top() + EV::new(0.0, 22.0), &t, pc);
             }
         }
         if self.tool == Tool::WalkPath {
             let n = self.walk_path.len();
             let len = crate::app::walk::PathRun::new(&self.walk_path).map(|r| r.length()).unwrap_or(0.0);
-            label_bg_center(painter, rect.center_top() + EV::new(0.0, 30.0), &format!("Walk path · {n} points · {len:.1} m  —  click the floor: add · drag a point: move · click the line: insert · right-click a point: delete · Shift: 45° · Enter: done"), Color32::from_rgb(60, 200, 255));
+            label_bg_center(painter, rect.center_top() + EV::new(0.0, 30.0), &crate::trf!("Walk path · {n} points · {len:.1} m  —  click the floor: add · drag a point: move · click the line: insert · right-click a point: delete · Shift: 45° · Enter: done"), Color32::from_rgb(60, 200, 255));
         }
         if let Some(f) = self.clash_focus_active() {
             let big = f.points.len() == 1;
@@ -1829,7 +1829,7 @@ impl App {
         if let Some((d, p)) = self.min_dist_result {
             if let Some(sp) = to_screen(&vp, rect, p) {
                 painter.circle_filled(sp, 4.0, Color32::from_rgb(255, 0, 200));
-                label_bg(painter, sp, &format!("dist. min. {}", crate::app::fmt_len(d as f64)), Color32::from_rgb(255, 0, 200));
+                label_bg(painter, sp, &crate::trf!("dist. min. {}", crate::app::fmt_len(d as f64)), Color32::from_rgb(255, 0, 200));
             }
         }
         // the render frame (Render tab)
@@ -1843,7 +1843,7 @@ impl App {
                 painter.text(fr.left_bottom() + EV::new(6.0, -4.0), Align2::LEFT_BOTTOM, format!("{}×{}", self.render.width, self.render.height), FontId::proportional(11.0), Color32::from_rgb(255, 190, 60));
             }
             if let Some(j) = &self.render_job {
-                painter.text(rect.center_bottom() - EV::new(0.0, 16.0), Align2::CENTER_BOTTOM, format!("🎞 Rendering frame {} / {}", j.frame.min(j.frames), j.frames), FontId::proportional(16.0), pal.overlay_text);
+                painter.text(rect.center_bottom() - EV::new(0.0, 16.0), Align2::CENTER_BOTTOM, crate::trf!("🎞 Rendering frame {} / {}", j.frame.min(j.frames), j.frames), FontId::proportional(16.0), pal.overlay_text);
             }
         }
         // axes gizmo
@@ -1871,7 +1871,7 @@ impl App {
         draw_redlines(painter, rect, &reds);
         if let Some(i) = self.active_vp.filter(|_| self.report_job.is_none()) {
             if let Some(v) = self.viewpoints.get(i) {
-                let mut t = format!("Viewpoint: {}  ·  {}  ·  {} markups", v.name, v.issue.status, v.redlines.len());
+                let mut t = crate::trf!("Viewpoint: {}  ·  {}  ·  {} markups", v.name, v.issue.status, v.redlines.len());
                 let note = v.comment.trim();
                 if !note.is_empty() {
                     t.push_str(&format!("  ·  {}", note.lines().next().unwrap_or("")));
@@ -1885,7 +1885,7 @@ impl App {
             let mut ok = false;
             egui::Area::new(egui::Id::unique("red_text")).fixed_pos(sp).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    let r = ui.add(egui::TextEdit::singleline(&mut txt).hint_text("markup text, Enter").desired_width(220.0));
+                    let r = ui.add(egui::TextEdit::singleline(&mut txt).hint_text(crate::i18n::tr("markup text, Enter")).desired_width(220.0));
                     if !r.has_focus() && !r.lost_focus() {
                         r.request_focus();
                     }
@@ -1912,7 +1912,7 @@ impl App {
             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| self.start_page(ui));
         } else if self.loaded_models().next().is_none() && self.loads.is_empty() {
             // new / empty project: empty scene, with a discreet hint
-            painter.text(rect.center(), Align2::CENTER_CENTER, "Empty project - Home › Open / Append to add models (Ctrl+O), Save to keep it (Ctrl+S)", FontId::proportional(14.0), pal.overlay_weak);
+            painter.text(rect.center(), Align2::CENTER_CENTER, crate::i18n::tr("Empty project - Home › Open / Append to add models (Ctrl+O), Save to keep it (Ctrl+S)"), FontId::proportional(14.0), pal.overlay_weak);
         }
         let mut yy = rect.center().y - 34.0 * self.loads.len() as f32 / 2.0;
         let mut cancel = None;
@@ -1936,21 +1936,21 @@ impl App {
             }
         }
         if let Tool::Redline(k) = self.tool {
-            painter.text(rect.center_top() + EV::new(0.0, 14.0), Align2::CENTER_TOP, format!("Redline {}: {} · middle-drag pans, right-drag looks · Esc ends", k.label(), if k == crate::markup::RedKind::Text { "click to place text" } else { "drag to draw" }), FontId::proportional(14.0), pal.overlay_text);
+            painter.text(rect.center_top() + EV::new(0.0, 14.0), Align2::CENTER_TOP, crate::trf!("Redline {}: {} · middle-drag pans, right-drag looks · Esc ends", crate::i18n::tr(k.label()), if k == crate::markup::RedKind::Text { crate::i18n::tr("click to place text") } else { crate::i18n::tr("drag to draw") }), FontId::proportional(14.0), pal.overlay_text);
         }
         if self.tool == Tool::RedErase {
-            painter.text(rect.center_top() + EV::new(0.0, 14.0), Align2::CENTER_TOP, "Erase redline: click a markup", FontId::proportional(14.0), pal.overlay_text);
+            painter.text(rect.center_top() + EV::new(0.0, 14.0), Align2::CENTER_TOP, crate::i18n::tr("Erase redline: click a markup"), FontId::proportional(14.0), pal.overlay_text);
         }
         if self.tool == Tool::Select && resp.hovered() && self.loaded_models().next().is_some() && self.report_job.is_none() {
             painter.text(
                 rect.left_top() + EV::new(10.0, 8.0),
                 Align2::LEFT_TOP,
                 if self.nav == NavMode::Walk {
-                    "Walk · drag up / down: forward / back · sideways: turn · right-drag: look · W A S D".to_string()
+                    crate::i18n::tr("Walk · drag up / down: forward / back · sideways: turn · right-drag: look · W A S D").to_string()
                 } else if self.nav == NavMode::Pan {
-                    "Pan · drag: move the model · wheel: zoom · right-drag: look · click: select".to_string()
+                    crate::i18n::tr("Pan · drag: move the model · wheel: zoom · right-drag: look · click: select").to_string()
                 } else {
-                    "Click: select · drag: orbit · middle-drag: pan · wheel: zoom · double-click: focus".to_string()
+                    crate::i18n::tr("Click: select · drag: orbit · middle-drag: pan · wheel: zoom · double-click: focus").to_string()
                 },
                 FontId::proportional(12.0),
                 // on a light background (Hidden line, white background / sky) the text is dark, otherwise it is not visible
@@ -2013,7 +2013,7 @@ fn draw_move_hint(&self, painter: &egui::Painter, vp: &Mat4, rect: Rect) {
     // origin marker
     painter.circle_stroke(from, 5.0, Stroke::new(2.0_f32, yellow));
     // label with distance, direction and clearance
-    let label = format!("{} mută {:.2} m · clearance {:.2} m", hint.dir_label, hint.distance, hint.clearance);
+    let label = crate::trf!("{} moves {:.2} m · clearance {:.2} m", crate::i18n::tr(hint.dir_label), hint.distance, hint.clearance);
     label_bg(painter, to + EV::new(0.0, -14.0), &label, yellow);
 }
 
