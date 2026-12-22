@@ -135,6 +135,69 @@ pub(crate) fn site_photo_in(ui: &mut egui::Ui, b64: &str, max: egui::Vec2) -> eg
 pub use prop_editor::PropEditor;
 
 /// accent color of the current theme (Dark / Light / Nord)
+/// `ui.columns` which puts the columns one under another when one would be narrower than `min_w`
+/// (a wide panel docked at a side). The columns are filled together, so the heights come from the previous pass.
+fn columns_or_stack<R>(ui: &mut egui::Ui, n: usize, min_w: f32, add: impl FnOnce(&mut [egui::Ui]) -> R) -> R {
+    let (w, gap) = (ui.available_width(), 10.0);
+    if w >= min_w * n as f32 {
+        return ui.columns(n, |c| add(c));
+    }
+    let id = ui.scope_id().with(("columns_or_stack", n));
+    let known: Vec<f32> = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| vec![0.0; n]);
+    let top = ui.cursor().min;
+    let mut y = top.y;
+    let mut cols: Vec<egui::Ui> = known
+        .iter()
+        .enumerate()
+        .map(|(i, h)| {
+            // a list which fills its column gets a readable height, longer content still grows
+            let r = Rect::from_min_size(Pos2::new(top.x, y), EV::new(w, 220.0));
+            y += h + gap;
+            let mut c = ui.new_child(egui::UiBuilder::new().id_salt(("stack", i)).max_rect(r).layout(egui::Layout::top_down_justified(egui::Align::Min)));
+            c.set_width(w);
+            c
+        })
+        .collect();
+    let out = add(&mut cols);
+    let now: Vec<f32> = cols.iter().map(|c| c.min_rect().height()).collect();
+    let size = EV::new(cols.iter().map(|c| c.min_rect().width()).fold(w, f32::max), now.iter().sum::<f32>() + gap * n as f32);
+    ui.allocate_rect(Rect::from_min_size(top, size), egui::Sense::hover());
+    if now.iter().zip(&known).any(|(a, b)| (a - b).abs() > 0.5) {
+        ui.data_mut(|d| d.insert_temp(id, now));
+        ui.ctx().request_discard("the heights of the stacked columns");
+    }
+    out
+}
+
+#[cfg(test)]
+mod stack_tests {
+    use super::*;
+
+    #[test]
+    fn narrow_columns_are_stacked_without_overlap() {
+        let ctx = egui::Context::default();
+        let mut rects = Vec::new();
+        for width in [900.0, 250.0] {
+            for _ in 0..3 {
+                let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, EV::new(width, 700.0))), ..Default::default() };
+                let mut out = ctx.run_ui(input, |ui| {
+                    columns_or_stack(ui, 2, 200.0, |c| {
+                        for c in c.iter_mut() {
+                            for _ in 0..5 {
+                                c.label("text");
+                            }
+                        }
+                        rects = c.iter().map(|c| c.min_rect()).collect();
+                    });
+                });
+                out.textures_delta.clear();
+            }
+            assert_eq!(rects[0].top() == rects[1].top(), width > 400.0, "{width}: {rects:?}");
+            assert!(!rects[0].shrink(1.0).intersects(rects[1].shrink(1.0)), "{width}: {rects:?}");
+        }
+    }
+}
+
 fn accent() -> Color32 {
     crate::theme::accent()
 }
@@ -507,6 +570,11 @@ impl eframe::App for App {
                         _ => {}
                     }
                     self.wf_open = true;
+                }
+                "properties" if !self.loads.is_empty() || self.loaded_models().next().is_none() => self.test_window = w,
+                "properties" => {
+                    let id = self.loaded_models().next().map(|(m, _)| ElemId { m: m as _, e: 0 });
+                    self.apply(Action::Select(id.into_iter().collect(), false));
                 }
                 "settings" => self.settings_open = true,
                 _ => {}
@@ -957,9 +1025,9 @@ fn facet_editor(ui: &mut egui::Ui, f: &mut crate::check::Facet, salt: impl std::
     let id = ui.make_persistent_id(salt);
     egui::Frame::new().fill(ui.visuals().faint_bg_color).corner_radius(6.0).inner_margin(egui::Margin::symmetric(6, 4)).show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
-            egui::ComboBox::from_id_salt(id.with("k")).width(96.0).selected_text(f.kind.label()).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt(id.with("k")).width(96.0).selected_text(crate::i18n::tr(f.kind.label())).show_ui(ui, |ui| {
                 for k in Kind::ALL {
-                    if ui.selectable_value(&mut f.kind, k, k.label()).changed() {
+                    if ui.selectable_value(&mut f.kind, k, crate::i18n::tr(k.label())).changed() {
                         ch = true;
                     }
                 }
@@ -988,9 +1056,9 @@ fn facet_editor(ui: &mut egui::Ui, f: &mut crate::check::Facet, salt: impl std::
                     Card::Optional => "optional",
                     Card::Prohibited => "prohibited",
                 };
-                egui::ComboBox::from_id_salt(id.with("c")).width(84.0).selected_text(lbl(f.card)).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt(id.with("c")).width(84.0).selected_text(crate::i18n::tr(lbl(f.card))).show_ui(ui, |ui| {
                     for c in [Card::Required, Card::Optional, Card::Prohibited] {
-                        if ui.selectable_value(&mut f.card, c, lbl(c)).changed() {
+                        if ui.selectable_value(&mut f.card, c, crate::i18n::tr(lbl(c))).changed() {
                             ch = true;
                         }
                     }

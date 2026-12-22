@@ -66,46 +66,32 @@ impl StepKind {
         }
     }
 
-    pub fn ro(self) -> &'static str {
-        match self {
-            StepKind::SelectWhere => "Selectează după proprietate",
-            StepKind::SelectIds => "Selectează după ID",
-            StepKind::FindEmpty => "Găsește date lipsă",
-            StepKind::SetProp => "Scrie proprietate",
-            StepKind::CreateClash => "Creează test clash",
-            StepKind::Zoom => "Zoom la selecție",
-            StepKind::Log => "Scrie mesaj",
-            StepKind::ExportBcf => "Export BCF",
-            StepKind::ExportExcel => "Export Excel",
-        }
-    }
-
     /// Explanation of the step, in plain words.
     pub fn explain(self) -> &'static str {
         match self {
-            StepKind::SelectWhere => "Selectează toate elementele care au proprietatea aleasă egală cu valoarea aleasă (înlocuiește selecția).",
-            StepKind::SelectIds => "Selectează elementele după numărul lor de ordine în model.",
-            StepKind::FindEmpty => "Selectează elementele la care proprietatea lipsește sau e goală.",
-            StepKind::SetProp => "Scrie proprietatea pe elementele selectate în acel moment.",
-            StepKind::CreateClash => "Adaugă un test nou în Clash Detective (apoi apeși Run Test).",
-            StepKind::Zoom => "Mută camera pe elementele selectate.",
-            StepKind::Log => "Afișează un mesaj după rulare.",
-            StepKind::ExportBcf => "Salvează issue-urile curente într-un fișier BCF.",
-            StepKind::ExportExcel => "Salvează raportul într-un fișier Excel.",
+            StepKind::SelectWhere => "Selects every element whose chosen property has the chosen value (replaces the selection).",
+            StepKind::SelectIds => "Selects elements by their order number in the model.",
+            StepKind::FindEmpty => "Selects the elements where the property is missing or empty.",
+            StepKind::SetProp => "Writes the property on the elements selected at that moment.",
+            StepKind::CreateClash => "Adds a new test to Clash Detective (then press Run Test).",
+            StepKind::Zoom => "Moves the camera to the selected elements.",
+            StepKind::Log => "Shows a message after the run.",
+            StepKind::ExportBcf => "Saves the current issues to a BCF file.",
+            StepKind::ExportExcel => "Saves the report to an Excel file.",
         }
     }
 
     /// The editable fields of the step.
     pub fn fields(self) -> &'static [Field] {
         use FieldKind::*;
-        const SELECT_WHERE: &[Field] = &[f("Property", "Category", Prop, "ex. Category, Level, Name"), f("Value", "", Value, "alege din listă")];
-        const SELECT_IDS: &[Field] = &[f("IDs (comma separated)", "1,2,3", Ids, "numere întregi: 1, 2, 3")];
-        const FIND_EMPTY: &[Field] = &[f("Property", "FireRating", Prop, "proprietatea care trebuie completată")];
-        const SET_PROP: &[Field] = &[f("Property", "Review", Prop, "o proprietate existentă sau un nume nou"), f("Value", "yes", Text, "textul de scris")];
-        const CLASH: &[Field] = &[f("Name", "Structure vs MEP", Text, "numele testului"), f("Tolerance (mm)", "10", Number, "ex. 10 sau 25.5")];
+        const SELECT_WHERE: &[Field] = &[f("Property", "Category", Prop, "e.g. Category, Level, Name"), f("Value", "", Value, "choose from the list")];
+        const SELECT_IDS: &[Field] = &[f("IDs (comma separated)", "1,2,3", Ids, "whole numbers: 1, 2, 3")];
+        const FIND_EMPTY: &[Field] = &[f("Property", "FireRating", Prop, "the property that must be filled in")];
+        const SET_PROP: &[Field] = &[f("Property", "Review", Prop, "an existing property or a new name"), f("Value", "yes", Text, "the text to write")];
+        const CLASH: &[Field] = &[f("Name", "Structure vs MEP", Text, "the name of the test"), f("Tolerance (mm)", "10", Number, "e.g. 10 or 25.5")];
         const LOG: &[Field] = &[f("Message", "Done", Text, "")];
-        const BCF: &[Field] = &[f("File path", "", Path("bcf"), "apasă 📁 ca să alegi unde se salvează")];
-        const XLSX: &[Field] = &[f("File path", "", Path("xlsx"), "apasă 📁 ca să alegi unde se salvează")];
+        const BCF: &[Field] = &[f("File path", "", Path("bcf"), "press 📁 to choose where to save")];
+        const XLSX: &[Field] = &[f("File path", "", Path("xlsx"), "press 📁 to choose where to save")];
         match self {
             StepKind::SelectWhere => SELECT_WHERE,
             StepKind::SelectIds => SELECT_IDS,
@@ -148,11 +134,11 @@ impl Step {
         let v = self.v(i);
         let v = v.trim();
         match fl.kind {
-            FieldKind::Prop if v.is_empty() => Some("Alege o proprietate"),
-            FieldKind::Value if v.is_empty() => Some("Alege o valoare"),
-            FieldKind::Number if v.replace(',', ".").parse::<f64>().map(|x| !x.is_finite() || x < 0.0).unwrap_or(true) => Some("Scrie un număr (ex. 10 sau 25.5)"),
-            FieldKind::Ids if v.is_empty() || v.split(',').map(str::trim).filter(|s| !s.is_empty()).any(|s| s.parse::<i64>().is_err()) => Some("Doar numere întregi separate prin virgulă"),
-            FieldKind::Path(_) if v.is_empty() => Some("Alege fișierul cu 📁"),
+            FieldKind::Prop if v.is_empty() => Some("Choose a property"),
+            FieldKind::Value if v.is_empty() => Some("Choose a value"),
+            FieldKind::Number if v.replace(',', ".").parse::<f64>().map(|x| !x.is_finite() || x < 0.0).unwrap_or(true) => Some("Type a number (e.g. 10 or 25.5)"),
+            FieldKind::Ids if v.is_empty() || v.split(',').map(str::trim).filter(|s| !s.is_empty()).any(|s| s.parse::<i64>().is_err()) => Some("Only whole numbers separated by commas"),
+            FieldKind::Path(_) if v.is_empty() => Some("Choose the file with 📁"),
             _ => None,
         }
     }
@@ -172,7 +158,7 @@ impl Step {
                 let ids: Vec<String> = v(0).split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
                 format!("select_ids([{}]);", ids.join(", "))
             }
-            StepKind::FindEmpty => format!("let found = find_where_empty({}); select_ids(found); log(\"Găsite: \" + len(found).to_string());", q(&v(0))),
+            StepKind::FindEmpty => format!("let found = find_where_empty({}); select_ids(found); log(\"Found: \" + len(found).to_string());", q(&v(0))),
             StepKind::SetProp => format!("set_prop({}, {});", q(&v(0)), q(&v(1))),
             StepKind::CreateClash => format!("create_clash_test({}, {});", q(&v(0)), rhai_float(&v(1))),
             StepKind::Zoom => "zoom_to_selection();".to_string(),
@@ -316,22 +302,22 @@ impl Scenario {
         vec![
             (
                 "Find elements without FireRating",
-                "Selectează elementele fără FireRating, le marchează și face zoom.",
+                "Selects the elements without FireRating, marks them and zooms to them.",
                 Scenario { name: "Missing FireRating".into(), steps: vec![st(StepKind::FindEmpty, &["FireRating"]), st(StepKind::SetProp, &["NeedsReview", "yes"]), st(StepKind::Zoom, &[])] },
             ),
             (
                 "Select all walls and zoom",
-                "Selectează toți pereții (IfcWall) și mută camera pe ei.",
+                "Selects all walls (IfcWall) and moves the camera to them.",
                 Scenario { name: "Walls".into(), steps: vec![st(StepKind::SelectWhere, &["Category", "IfcWall"]), st(StepKind::Zoom, &[])] },
             ),
             (
                 "Mark doors for review",
-                "Selectează ușile și le scrie proprietatea Review = yes.",
-                Scenario { name: "Doors review".into(), steps: vec![st(StepKind::SelectWhere, &["Category", "IfcDoor"]), st(StepKind::SetProp, &["Review", "yes"]), st(StepKind::Log, &["Ușile au fost marcate."])] },
+                "Selects the doors and writes the property Review = yes on them.",
+                Scenario { name: "Doors review".into(), steps: vec![st(StepKind::SelectWhere, &["Category", "IfcDoor"]), st(StepKind::SetProp, &["Review", "yes"]), st(StepKind::Log, &["The doors were marked."])] },
             ),
             (
                 "Create standard clash tests",
-                "Adaugă două teste uzuale în Clash Detective.",
+                "Adds two common tests to Clash Detective.",
                 Scenario { name: "Clash tests".into(), steps: vec![st(StepKind::CreateClash, &["Structure vs MEP", "10"]), st(StepKind::CreateClash, &["Architecture vs MEP", "25"])] },
             ),
         ]

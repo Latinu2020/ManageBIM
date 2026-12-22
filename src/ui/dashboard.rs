@@ -67,7 +67,7 @@ fn bar_list(ui: &mut egui::Ui, list: &[(String, usize)], n: usize, active: &str,
         let on = !active.is_empty() && name == active;
         let row = ui.horizontal(|ui| {
             let t = if on { RichText::new(name.as_str()).strong().color(accent()) } else { RichText::new(name.as_str()) };
-            ui.add_sized([label_w, 16.0], egui::Label::new(t).truncate()).on_hover_text(if can { format!("{name} - click to filter") } else { name.clone() });
+            ui.add_sized([label_w, 16.0], egui::Label::new(t).truncate()).on_hover_text(if can { crate::trf!("{name} - click to filter") } else { name.clone() });
             let (r, _) = ui.allocate_exact_size(egui::vec2(bar_w, 10.0), egui::Sense::hover());
             ui.painter().rect_filled(r, 3.0, ui.visuals().extreme_bg_color);
             let w = r.width() * *k as f32 / max as f32;
@@ -87,7 +87,7 @@ fn bar_list(ui: &mut egui::Ui, list: &[(String, usize)], n: usize, active: &str,
     }
     if list.len() > n {
         let rest: usize = list[n..].iter().map(|x| x.1).sum();
-        ui.label(RichText::new(format!("+{} more ({rest})", list.len() - n)).small().weak());
+        ui.label(RichText::new(crate::trf!("+{} more ({rest})", list.len() - n)).small().weak());
     }
     clicked
 }
@@ -468,7 +468,7 @@ impl App {
                                 ui.horizontal(|ui| {
                                     for k in 0..3 {
                                         let col = SEVERITY_RGB[k];
-                                        ui.label(RichText::new(format!("{}", c.by_severity[k])).strong().color(Color32::from_rgb(col[0], col[1], col[2]))).on_hover_text(SEVERITY[k]);
+                                        ui.label(RichText::new(format!("{}", c.by_severity[k])).strong().color(Color32::from_rgb(col[0], col[1], col[2]))).on_hover_text(crate::i18n::tr(SEVERITY[k]));
                                     }
                                 });
                                 ui.end_row();
@@ -525,12 +525,12 @@ impl App {
                                         focus = Some((r.ti, r.ri));
                                     }
                                     let k = SEVERITY.iter().position(|x| *x == r.severity).unwrap_or(2);
-                                    ui.label(RichText::new(&r.severity).strong().color(rgb3(SEVERITY_RGB[k])));
+                                    ui.label(RichText::new(crate::i18n::tr(&r.severity)).strong().color(rgb3(SEVERITY_RGB[k])));
                                     ui.label(format!("{:.0} mm", r.distance_mm));
                                     ui.add_sized([230.0, 18.0], egui::Label::new(r.item_a.as_str()).truncate()).on_hover_text(&r.item_a);
                                     ui.add_sized([230.0, 18.0], egui::Label::new(r.item_b.as_str()).truncate()).on_hover_text(&r.item_b);
                                     ui.label(RichText::new(&r.location).weak());
-                                    ui.label(if r.assigned.is_empty() { RichText::new("Unassigned").weak().italics() } else { RichText::new(&r.assigned) });
+                                    ui.label(if r.assigned.is_empty() { RichText::new(crate::i18n::tr("Unassigned")).weak().italics() } else { RichText::new(&r.assigned) });
                                     ui.end_row();
                                 }
                             });
@@ -587,8 +587,8 @@ impl App {
                     card(ui, "Model Checker", &mut |ui| match s.check {
                         Some((r, c, f)) => {
                             let ok = c.saturating_sub(f);
-                            ui.label(format!("{r} rules · {c} checks · {f} failed"));
-                            stacked_bar(ui, &[("Passed".into(), ok, [60, 175, 90]), ("Failed".into(), f, [230, 70, 60])], ui.available_width().min(600.0));
+                            ui.label(crate::trf!("{r} rules · {c} checks · {f} failed"));
+                            stacked_bar(ui, &[(crate::i18n::tr("Passed").into(), ok, [60, 175, 90]), (crate::i18n::tr("Failed").into(), f, [230, 70, 60])], ui.available_width().min(600.0));
                         }
                         None => {
                             ui.label(RichText::new(crate::i18n::tr("Not run in this session - Analyze › Checker.")).weak());
@@ -630,7 +630,7 @@ impl App {
                             }
                         });
                     });
-                    ui.label(RichText::new(format!("{} sets · {} coordination objects · {} material rules · {} 4D tasks · {} hidden items", s.sets, s.coord_objects, s.materials, s.tasks, s.hidden)).small().weak());
+                    ui.label(RichText::new(crate::trf!("{} sets · {} coordination objects · {} material rules · {} 4D tasks · {} hidden items", s.sets, s.coord_objects, s.materials, s.tasks, s.hidden)).small().weak());
                 });
             });
         self.dash_open = open;
@@ -811,8 +811,8 @@ impl App {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.add(egui::ProgressBar::new(j.idx as f32 / n.max(1) as f32).desired_width(200.0));
-                    ui.label(format!("Images for the report: {} / {n}", j.idx));
-                    if ui.button("Stop").on_hover_text("Writes the report now; the rest of the rows have no image").clicked() {
+                    ui.label(crate::trf!("Images for the report: {} / {n}", j.idx));
+                    if ui.button(crate::i18n::tr("Stop")).on_hover_text(crate::i18n::tr("Writes the report now; the rest of the rows have no image")).clicked() {
                         j.idx = n;
                         j.waiting = false;
                         j.stopped = true;

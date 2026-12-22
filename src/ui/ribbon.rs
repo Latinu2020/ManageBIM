@@ -385,7 +385,7 @@ impl App {
                 }
                 ui.horizontal(|ui| {
                     for (n, x) in [("Slow", 0.7), ("Normal", 1.4), ("Fast", 4.0)] {
-                        if ui.button(n).clicked() {
+                        if ui.button(crate::i18n::tr(n)).clicked() {
                             self.settings.walk_speed = x;
                         }
                     }
@@ -668,7 +668,7 @@ impl App {
                 for v in crate::app::CadView::ALL {
                     let label = crate::i18n::tr(v.label());
                     let mut tmp = v;
-                    if ui.selectable_value(&mut tmp, cur, label).clicked() {
+                    if ui.selectable_value(&mut tmp, cur, crate::i18n::tr(label)).clicked() {
                         self.settings.cad_view = v;
                         // the highlight does not turn on automatically - only the user turns it on
                         if v != crate::app::CadView::Current {
@@ -713,7 +713,7 @@ impl App {
                 ui.label(RichText::new("MVD").small().weak()).on_hover_text(crate::i18n::tr("Model View Definition: which properties are written to the IFC file"));
                 egui::ComboBox::from_id_salt("bim_mvd").width(180.0).selected_text(self.settings.ifc_mvd.code()).show_ui(ui, |ui| {
                     for m in crate::ifc_mvd::Mvd::ALL {
-                        if ui.selectable_value(&mut self.settings.ifc_mvd, m, m.label()).on_hover_text(m.tip()).clicked() {
+                        if ui.selectable_value(&mut self.settings.ifc_mvd, m, crate::i18n::tr(m.label())).on_hover_text(crate::i18n::tr(m.tip())).clicked() {
                             self.settings.save();
                         }
                     }

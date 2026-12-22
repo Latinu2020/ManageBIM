@@ -4,23 +4,23 @@ use super::*;
 impl App {
     pub(super) fn timeliner_ui(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
-            if ui.button("➕ Task").clicked() {
+            if ui.button(crate::i18n::tr("➕ Task")).clicked() {
                 let start = self.sim_range().map(|r| r.1 + 1).unwrap_or_else(timeline::today);
                 let n = self.tasks.len() + 1;
                 self.tasks.push(timeline::Task { name: format!("Task {n}"), start, end: start + 13, kind: TaskKind::Construct, rule: String::new(), elems: Vec::new() });
                 self.cur_task = Some(self.tasks.len() - 1);
                 self.invalidate_sim();
             }
-            if ui.add_enabled(self.cur_task.is_some() && !self.selected.is_empty(), egui::Button::new("Attach selection")).clicked() {
+            if ui.add_enabled(self.cur_task.is_some() && !self.selected.is_empty(), egui::Button::new(crate::i18n::tr("Attach selection"))).clicked() {
                 self.attach_selection();
             }
-            if ui.add_enabled(self.cur_task.is_some(), egui::Button::new("Detach all")).clicked() {
+            if ui.add_enabled(self.cur_task.is_some(), egui::Button::new(crate::i18n::tr("Detach all"))).clicked() {
                 if let Some(t) = self.cur_task.and_then(|t| self.tasks.get_mut(t)) {
                     t.elems.clear();
                 }
                 self.invalidate_sim();
             }
-            if ui.button("Auto-attach using rules").on_hover_text("Rule: “set:SetName”, “Level=Ground Floor; IFC Type=IfcWall” or free text").clicked() {
+            if ui.button(crate::i18n::tr("Auto-attach using rules")).on_hover_text(crate::i18n::tr("Rule: “set:SetName”, “Level=Ground Floor; IFC Type=IfcWall” or free text")).clicked() {
                 let mut tot = 0;
                 for i in 0..self.tasks.len() {
                     let e = self.rule_elems(&self.tasks[i].rule.clone());
@@ -32,7 +32,7 @@ impl App {
                 self.invalidate_sim();
                 self.toast(format!("Auto-attach: {tot} attachments."));
             }
-            if ui.add_enabled(self.cur_task.is_some(), egui::Button::new("🗑 Delete")).clicked() {
+            if ui.add_enabled(self.cur_task.is_some(), egui::Button::new(crate::i18n::tr("🗑 Delete"))).clicked() {
                 if let Some(t) = self.cur_task.take() {
                     if t < self.tasks.len() {
                         self.tasks.remove(t);
@@ -41,11 +41,11 @@ impl App {
                 self.invalidate_sim();
             }
             ui.separator();
-            if ui.button("Import…").on_hover_text("CSV (Name;Start;End;Type;Rule - dates YYYY-MM-DD or DD.MM.YYYY), MS Project XML or Primavera P6 XML.
-In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of its name.").clicked() {
+            if ui.button(crate::i18n::tr("Import…")).on_hover_text(crate::i18n::tr("CSV (Name;Start;End;Type;Rule - dates YYYY-MM-DD or DD.MM.YYYY), MS Project XML or Primavera P6 XML.
+In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of its name.")).clicked() {
                 self.request_path(Purpose::ImportTasksCsv);
             }
-            if ui.button("Export CSV").clicked() {
+            if ui.button(crate::i18n::tr("Export CSV")).clicked() {
                 self.request_path(Purpose::ExportTasksCsv);
             }
         });
@@ -76,7 +76,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                     .header(20.0, |mut h| {
                         for n in ["Name", "Start", "End", "Type", "Rule", "Items"] {
                             h.col(|ui| {
-                                ui.strong(n);
+                                ui.strong(crate::i18n::tr(n));
                             });
                         }
                     })
@@ -98,14 +98,14 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                                 changed |= date_edit(ui, egui::Id::unique(("te", i)), &mut t.end);
                             });
                             row.col(|ui| {
-                                egui::ComboBox::from_id_salt(("tk", i)).width(90.0).selected_text(t.kind.label()).show_ui(ui, |ui| {
+                                egui::ComboBox::from_id_salt(("tk", i)).width(90.0).selected_text(crate::i18n::tr(t.kind.label())).show_ui(ui, |ui| {
                                     for k in [TaskKind::Construct, TaskKind::Demolish, TaskKind::Temporary] {
-                                        changed |= ui.selectable_value(&mut t.kind, k, k.label()).changed();
+                                        changed |= ui.selectable_value(&mut t.kind, k, crate::i18n::tr(k.label())).changed();
                                     }
                                 });
                             });
                             row.col(|ui| {
-                                ui.add(egui::TextEdit::singleline(&mut t.rule).desired_width(f32::INFINITY).hint_text("e.g. Level=Ground Floor"));
+                                ui.add(egui::TextEdit::singleline(&mut t.rule).desired_width(f32::INFINITY).hint_text(crate::i18n::tr("e.g. Level=Ground Floor")));
                             });
                             row.col(|ui| {
                                 ui.label(t.elems.len().to_string());
@@ -144,7 +144,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                     }
                 }
                 if self.tasks.is_empty() {
-                    ui.label(RichText::new("Add tasks or import a CSV schedule, attach elements (selection or rules) and start the simulation.").weak());
+                    ui.label(RichText::new(crate::i18n::tr("Add tasks or import a CSV schedule, attach elements (selection or rules) and start the simulation.")).weak());
                 }
             });
             ui.separator();
@@ -156,7 +156,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
         let range = self.sim_range();
         ui.horizontal_wrapped(|ui| {
             let was = self.sim.active;
-            ui.checkbox(&mut self.sim.active, RichText::new("4D Simulation").strong());
+            ui.checkbox(&mut self.sim.active, RichText::new(crate::i18n::tr("4D Simulation")).strong());
             if self.sim.active && !was {
                 if let Some((s, e)) = range {
                     if self.sim.day < s as f32 - 1.0 || self.sim.day > e as f32 + 1.0 {
@@ -165,7 +165,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                 }
                 self.invalidate_sim();
             }
-            if ui.checkbox(&mut self.sim.only_linked, "Show only scheduled elements").on_hover_text("Hide everything that is not attached to a task - you see only what is being built").clicked() {
+            if ui.checkbox(&mut self.sim.only_linked, crate::i18n::tr("Show only scheduled elements")).on_hover_text(crate::i18n::tr("Hide everything that is not attached to a task - you see only what is being built")).clicked() {
                 self.colors_dirty = true;
             }
             // the buttons are enabled only with a schedule range
@@ -176,7 +176,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                     self.sim.play = false;
                 }
                 let pl = if self.sim.play { "⏸ Pause" } else { "▶ Play" };
-                if ui.button(pl).clicked() {
+                if ui.button(crate::i18n::tr(pl)).clicked() {
                     if !self.sim.play && self.sim.day >= r1 as f32 + 0.99 {
                         self.sim.day = r0 as f32 - 0.5;
                     }
@@ -186,18 +186,18 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                     self.sim.day = r1 as f32 + 1.0;
                     self.sim.play = false;
                 }
-                ui.add(egui::DragValue::new(&mut self.sim.speed).range(0.5..=365.0).speed(0.5).suffix(" days/s"));
+                ui.add(egui::DragValue::new(&mut self.sim.speed).range(0.5..=365.0).speed(0.5).suffix(crate::i18n::tr(" days/s")));
             });
         });
         let Some((s, e)) = range else {
-            ui.label(RichText::new("No tasks.").weak());
+            ui.label(RichText::new(crate::i18n::tr("No tasks.")).weak());
             return;
         };
         ui.add_enabled_ui(self.sim.active, |ui| {
             ui.spacing_mut().slider_width = (ui.available_width() - 120.0).max(100.0);
             ui.add(egui::Slider::new(&mut self.sim.day, (s as f32 - 1.0)..=(e as f32 + 1.0)).show_value(false));
         });
-        ui.label(RichText::new(format!("Date: {}   (range {} – {})", timeline::fmt_date(self.sim.day.floor() as i32), timeline::fmt_date(s), timeline::fmt_date(e))).strong());
+        ui.label(RichText::new(crate::trf!("Date: {}   (range {} – {})", timeline::fmt_date(self.sim.day.floor() as i32), timeline::fmt_date(s), timeline::fmt_date(e))).strong());
         // ---- Gantt
         let h = (self.tasks.len() as f32 * 18.0 + 24.0).max(60.0);
         egui::ScrollArea::vertical().id_salt("gantt").auto_shrink([false, false]).show(ui, |ui| {
@@ -266,9 +266,9 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
         use crate::markup::{PRIORITIES, STATUSES};
         // Professional toolbar: compact, grouped cards, with visible Phosphor glyphs.
         let card = |ui: &mut egui::Ui, ic: &str, label: &str, tip: &str, enabled: bool| -> bool {
-            let txt = crate::theme::icon_job(ic, label, 12.0, ui.visuals().text_color());
+            let txt = crate::theme::icon_job(ic, crate::i18n::tr(label), 12.0, ui.visuals().text_color());
             let btn = egui::Button::new(txt).frame(false).corner_radius(6.0_f32).min_size(egui::vec2(0.0, 24.0));
-            ui.add_enabled(enabled, btn).on_hover_text(tip).clicked()
+            ui.add_enabled(enabled, btn).on_hover_text(crate::i18n::tr(tip)).clicked()
         };
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
@@ -276,7 +276,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
             if card(ui, "📷", "Save view", "Save the current camera, section, hidden items and redlines as a viewpoint", true) {
                 self.save_viewpoint();
             }
-            if card(ui, "📁", "Folder", "A folder for viewpoints / markups. Drag viewpoints onto it; its ⋯ menu exports only its content.", true) {
+            if card(ui, "📁", "Folder", "A folder for viewpoints / markups. Drag viewpoints onto it; its … menu exports only its content.", true) {
                 self.vp_new_folder();
             }
             ui.separator();
@@ -295,7 +295,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
         });
         ui.separator();
         if self.viewpoints.is_empty() {
-            ui.label(RichText::new("No saved viewpoints. Save one, or just draw a redline (Review tab) - a viewpoint is created automatically.").weak());
+            ui.label(RichText::new(crate::i18n::tr("No saved viewpoints. Save one, or just draw a redline (Review tab) - a viewpoint is created automatically.")).weak());
             return;
         }
         if self.vp_sel >= self.viewpoints.len() {
@@ -316,25 +316,25 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                 let v = &mut self.viewpoints[i];
                 ui.horizontal(|ui| {
                     ui.add(egui::TextEdit::singleline(&mut v.name).desired_width(240.0).font(egui::TextStyle::Heading));
-                    let go = egui::Button::new(crate::theme::icon_job("▶", "Go to", 12.0, accent())).frame(false).corner_radius(6.0_f32);
-                    if ui.add(go).on_hover_text("Restore the camera, section and hidden items of this viewpoint").clicked() {
+                    let go = egui::Button::new(crate::theme::icon_job("▶", crate::i18n::tr("Go to"), 12.0, accent())).frame(false).corner_radius(6.0_f32);
+                    if ui.add(go).on_hover_text(crate::i18n::tr("Restore the camera, section and hidden items of this viewpoint")).clicked() {
                         restore = Some(i);
                     }
-                    let upd = egui::Button::new(crate::theme::icon_job("⟳", "Update", 12.0, ui.visuals().text_color())).frame(false).corner_radius(6.0_f32);
-                    if ui.add(upd).on_hover_text("Store the current camera, section, hidden items and selection").clicked() {
+                    let upd = egui::Button::new(crate::theme::icon_job("⟳", crate::i18n::tr("Update"), 12.0, ui.visuals().text_color())).frame(false).corner_radius(6.0_f32);
+                    if ui.add(upd).on_hover_text(crate::i18n::tr("Store the current camera, section, hidden items and selection")).clicked() {
                         update = true;
                     }
-                    let clear = egui::Button::new(crate::theme::icon_job("✖", "Clear", 12.0, ui.visuals().weak_text_color())).frame(false).corner_radius(6.0_f32);
-                    if ui.add_enabled(!v.redlines.is_empty(), clear).on_hover_text("Remove the redlines of this viewpoint").clicked() {
+                    let clear = egui::Button::new(crate::theme::icon_job("✖", crate::i18n::tr("Clear"), 12.0, ui.visuals().weak_text_color())).frame(false).corner_radius(6.0_f32);
+                    if ui.add_enabled(!v.redlines.is_empty(), clear).on_hover_text(crate::i18n::tr("Remove the redlines of this viewpoint")).clicked() {
                         v.redlines.clear();
                     }
                     let trash = egui::Button::new(crate::theme::icon_job("🗑", "", 13.0, Color32::from_rgb(248, 113, 113))).frame(false).corner_radius(6.0_f32);
-                    if ui.add(trash).on_hover_text("Delete viewpoint").clicked() {
+                    if ui.add(trash).on_hover_text(crate::i18n::tr("Delete viewpoint")).clicked() {
                         del = Some(i);
                     }
                 });
                 egui::Grid::new("vp_issue").num_columns(4).spacing([10.0, 6.0]).show(ui, |ui| {
-                    ui.label("Status");
+                    ui.label(crate::i18n::tr("Status"));
                     let scol = match v.issue.status.as_str() {
                         "Open" => Color32::from_rgb(248, 113, 113),
                         "In Progress" => Color32::from_rgb(251, 146, 60),
@@ -344,28 +344,28 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                     ui.horizontal(|ui| {
                         ui.painter().circle_filled(ui.cursor().min + egui::vec2(4.0, 7.0), 3.5, scol);
                         ui.add_space(8.0);
-                        egui::ComboBox::from_id_salt("vp_status").width(110.0).selected_text(v.issue.status.clone()).show_ui(ui, |ui| {
+                        egui::ComboBox::from_id_salt("vp_status").width(110.0).selected_text(crate::i18n::tr(&v.issue.status)).show_ui(ui, |ui| {
                             for st in STATUSES {
-                                ui.selectable_value(&mut v.issue.status, st.to_string(), st);
+                                ui.selectable_value(&mut v.issue.status, st.to_string(), crate::i18n::tr(st));
                             }
                         });
                     });
-                    ui.label("Priority");
-                    egui::ComboBox::from_id_salt("vp_prio").selected_text(v.issue.priority.clone()).show_ui(ui, |ui| {
+                    ui.label(crate::i18n::tr("Priority"));
+                    egui::ComboBox::from_id_salt("vp_prio").selected_text(crate::i18n::tr(&v.issue.priority)).show_ui(ui, |ui| {
                         for p in PRIORITIES {
-                            ui.selectable_value(&mut v.issue.priority, p.to_string(), p);
+                            ui.selectable_value(&mut v.issue.priority, p.to_string(), crate::i18n::tr(p));
                         }
                     });
                     ui.end_row();
-                    ui.label("Assigned to");
+                    ui.label(crate::i18n::tr("Assigned to"));
                     ui.add(egui::TextEdit::singleline(&mut v.issue.assigned).desired_width(160.0));
-                    ui.label("Author");
+                    ui.label(crate::i18n::tr("Author"));
                     ui.label(format!("{} · {}", v.issue.author, crate::markup::pretty_date(&v.issue.created)));
                     ui.end_row();
                 });
-                ui.label("Description");
+                ui.label(crate::i18n::tr("Description"));
                 ui.add(egui::TextEdit::multiline(&mut v.comment).desired_rows(2).desired_width(f32::INFINITY));
-                ui.label(RichText::new(format!("Comments ({})", v.comments.len())).strong());
+                ui.label(RichText::new(crate::trf!("Comments ({})", v.comments.len())).strong());
                 egui::ScrollArea::vertical().id_salt("vp_comments").max_height(if v.comments.iter().any(|c| !c.photo.is_empty()) { 320.0 } else { 110.0 }).show(ui, |ui| {
                     let mut rm = None;
                     for (k, c) in v.comments.iter().enumerate() {
@@ -388,8 +388,8 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                 let id = ui.scope_id().with("new_comment");
                 let mut txt: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
                 ui.horizontal(|ui| {
-                    let r = ui.add(egui::TextEdit::singleline(&mut txt).hint_text("add a comment…").desired_width(320.0));
-                    let send = ui.button("Add").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)));
+                    let r = ui.add(egui::TextEdit::singleline(&mut txt).hint_text(crate::i18n::tr("add a comment…")).desired_width(320.0));
+                    let send = ui.button(crate::i18n::tr("Add")).clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)));
                     if send && !txt.trim().is_empty() {
                         v.comments.push(crate::markup::VpComment { id: String::new(), photo: String::new(), author: who.clone(), date: crate::markup::now_iso(), text: txt.trim().to_string() });
                         txt.clear();
@@ -436,16 +436,16 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
     pub(super) fn anim_sets_ui(&mut self, ui: &mut egui::Ui, ai: usize) {
         use crate::anim::{AnimSet, ObjKey};
         let n_sets = self.animations[ai].sets.len();
-        egui::CollapsingHeader::new(RichText::new(format!("Animation sets - objects ({n_sets})")).strong()).id_salt(("animsets", ai)).default_open(n_sets > 0).show(ui, |ui| {
+        egui::CollapsingHeader::new(RichText::new(crate::trf!("Animation sets - objects ({n_sets})")).strong()).id_salt(("animsets", ai)).default_open(n_sets > 0).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 let sel: Vec<ElemId> = self.selected.iter().copied().collect();
-                if ui.add_enabled(!sel.is_empty(), egui::Button::new(format!("➕ From selection ({})", sel.len()))).on_hover_text("Animate the selected items (Navisworks: Add Animation Set > From current selection)").clicked() {
+                if ui.add_enabled(!sel.is_empty(), egui::Button::new(crate::trf!("➕ From selection ({})", sel.len()))).on_hover_text(crate::i18n::tr("Animate the selected items (Navisworks: Add Animation Set > From current selection)")).clicked() {
                     let n = self.animations[ai].sets.len() + 1;
                     self.animations[ai].sets.push(AnimSet { name: format!("Set {n}"), target: Selector { kind: SelKind::All, value: String::new() }, items: sel, keys: vec![ObjKey { t: self.anim_time, visible: true, color: None, transparency: 0.0 }], enabled: true });
                 }
-                ui.menu_button("➕ From set ⏷", |ui| {
+                ui.menu_button(crate::i18n::tr("➕ From set ⏷"), |ui| {
                     if self.sets.is_empty() {
-                        ui.label(RichText::new("No selection / search sets").weak());
+                        ui.label(RichText::new(crate::i18n::tr("No selection / search sets")).weak());
                     }
                     for st in self.sets.clone() {
                         if ui.button(&st.name).clicked() {
@@ -464,11 +464,11 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                 {
                     let st = &mut self.animations[ai].sets[si];
                     ui.horizontal(|ui| {
-                        changed |= ui.checkbox(&mut st.enabled, "").on_hover_text("Active").changed();
+                        changed |= ui.checkbox(&mut st.enabled, "").on_hover_text(crate::i18n::tr("Active")).changed();
                         ui.add(egui::TextEdit::singleline(&mut st.name).desired_width(120.0));
-                        let what = if st.items.is_empty() { st.target.label() } else { format!("{} items", st.items.len()) };
+                        let what = if st.items.is_empty() { st.target.shown() } else { crate::trf!("{} items", st.items.len()) };
                         ui.label(RichText::new(what).weak().small());
-                        if ui.small_button("📷 Capture keyframe").on_hover_text("Adds a keyframe at the current time, copying the state at this moment - then change colour, transparency or visibility").clicked() {
+                        if ui.small_button(crate::i18n::tr("📷 Capture keyframe")).on_hover_text(crate::i18n::tr("Adds a keyframe at the current time, copying the state at this moment - then change colour, transparency or visibility")).clicked() {
                             let k = st.sample(now).unwrap_or(ObjKey { t: now, visible: true, color: None, transparency: 0.0 });
                             st.keys.retain(|x| (x.t - now).abs() > 1e-3);
                             st.keys.push(ObjKey { t: now, ..k });
@@ -483,9 +483,9 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                     egui::Grid::new(("objkeys", ai, si)).num_columns(6).striped(true).spacing([6.0, 2.0]).show(ui, |ui| {
                         for (k, key) in st.keys.iter_mut().enumerate() {
                             changed |= ui.add(egui::DragValue::new(&mut key.t).range(0.0..=3600.0).speed(0.05).fixed_decimals(2).suffix(" s")).changed();
-                            changed |= ui.checkbox(&mut key.visible, "Visible").changed();
+                            changed |= ui.checkbox(&mut key.visible, crate::i18n::tr("Visible")).changed();
                             let mut has_c = key.color.is_some();
-                            if ui.checkbox(&mut has_c, "Colour").changed() {
+                            if ui.checkbox(&mut has_c, crate::i18n::tr("Colour")).changed() {
                                 key.color = if has_c { Some([230, 60, 50]) } else { None };
                                 changed = true;
                             }
@@ -495,12 +495,12 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                                 ui.label("");
                             }
                             let mut tr = key.transparency * 100.0;
-                            if ui.add(egui::DragValue::new(&mut tr).range(0.0..=100.0).speed(1.0).suffix(" % transp.")).changed() {
+                            if ui.add(egui::DragValue::new(&mut tr).range(0.0..=100.0).speed(1.0).suffix(crate::i18n::tr(" % transp."))).changed() {
                                 key.transparency = tr / 100.0;
                                 changed = true;
                             }
                             ui.horizontal(|ui| {
-                                if ui.small_button("Go to").clicked() {
+                                if ui.small_button(crate::i18n::tr("Go to")).clicked() {
                                     goto = Some(key.t);
                                 }
                                 if ui.small_button("✖").clicked() {
@@ -531,18 +531,23 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                 self.goto_anim_time(t);
             }
             if n_sets == 0 {
-                ui.label(RichText::new("Animate objects like in Navisworks Animator: add a set from the selection, capture keyframes at different times and change colour, transparency or visibility (e.g. a crane appearing, a phase fading in).").weak().small());
+                ui.label(RichText::new(crate::i18n::tr("Animate objects like in Navisworks Animator: add a set from the selection, capture keyframes at different times and change colour, transparency or visibility (e.g. a crane appearing, a phase fading in).")).weak().small());
             }
         });
     }
 
     pub(super) fn render_ui(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.selectable_value(&mut self.render_subtab, 0, "🖼 Image");
-            ui.selectable_value(&mut self.render_subtab, 1, format!("🎨 Materials ({})", self.mats.assign.len()));
-            ui.selectable_value(&mut self.render_subtab, 2, format!("💡 Lighting ({})", self.lights.len()));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("🎞 Animations…").on_hover_text("Camera animations, 4D and video export are in their own window").clicked() {
+        // at a side there is no room for the button at the right end: it wraps under the tabs
+        let side = if ui.available_width() < 480.0 { egui::Layout::left_to_right(egui::Align::Center) } else { egui::Layout::right_to_left(egui::Align::Center) };
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(&mut self.render_subtab, 0, crate::i18n::tr("🖼 Image"));
+            ui.selectable_value(&mut self.render_subtab, 1, crate::trf!("🎨 Materials ({})", self.mats.assign.len()));
+            ui.selectable_value(&mut self.render_subtab, 2, crate::trf!("💡 Lighting ({})", self.lights.len()));
+            if side.main_dir() == egui::Direction::LeftToRight {
+                ui.end_row();
+            }
+            ui.with_layout(side, |ui| {
+                if ui.button(crate::i18n::tr("🎞 Animations…")).on_hover_text(crate::i18n::tr("Camera animations, 4D and video export are in their own window")).clicked() {
                     self.open_panel(Panel::Animation);
                 }
             });
@@ -563,28 +568,28 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
     }
 
     fn render_image_tab(&mut self, ui: &mut egui::Ui) {
-        ui.columns(2, |cols| {
+        columns_or_stack(ui, 2, 300.0, |cols| {
             let ui = &mut cols[0];
-            ui.label(RichText::new("IMAGE SETTINGS").small().strong().color(ui.visuals().weak_text_color()));
+            ui.label(RichText::new(crate::i18n::tr("IMAGE SETTINGS")).small().strong().color(ui.visuals().weak_text_color()));
             self.output_settings_grid(ui, false);
             let ui = &mut cols[1];
-            ui.label(RichText::new("RENDER THE CURRENT VIEW").small().strong().color(ui.visuals().weak_text_color()));
-            let style = if self.render.with_materials { "Realistic with materials".to_string() } else { self.settings.visual_style.label().to_string() };
-            ui.label(format!("{}×{} PNG of what you see in the 3D view ({style}).", self.render.width, self.render.height));
-            ui.checkbox(&mut self.render.with_materials, "🎨 Render with materials")
-                .on_hover_text("The image (and the video) uses the Realistic style with materials, textures, gloss and shadows - the 3D view goes back to how it was afterwards. With no materials assigned yet, they are added automatically by IFC type.");
+            ui.label(RichText::new(crate::i18n::tr("RENDER THE CURRENT VIEW")).small().strong().color(ui.visuals().weak_text_color()));
+            let style = if self.render.with_materials { crate::i18n::tr("Realistic with materials").to_string() } else { crate::i18n::tr(self.settings.visual_style.label()).to_string() };
+            ui.label(crate::trf!("{}×{} PNG of what you see in the 3D view ({style}).", self.render.width, self.render.height));
+            ui.checkbox(&mut self.render.with_materials, crate::i18n::tr("🎨 Render with materials"))
+                .on_hover_text(crate::i18n::tr("The image (and the video) uses the Realistic style with materials, textures, gloss and shadows - the 3D view goes back to how it was afterwards. With no materials assigned yet, they are added automatically by IFC type."));
             ui.add_space(4.0);
-            if ui.add(egui::Button::new(RichText::new("🖼 Render Image…").strong().color(Color32::WHITE)).fill(accent()).min_size(EV::new(180.0, 30.0))).clicked() {
+            if ui.add(egui::Button::new(RichText::new(crate::i18n::tr("🖼 Render Image…")).strong().color(Color32::WHITE)).fill(accent()).min_size(EV::new(180.0, 30.0))).clicked() {
                 self.request_path(Purpose::RenderImage);
             }
-            if ui.button("Path trace image…").on_hover_text("Progressive CPU path tracing with cancel and PNG export").clicked() {
+            if ui.button(crate::i18n::tr("Path trace image…")).on_hover_text(crate::i18n::tr("Progressive CPU path tracing with cancel and PNG export")).clicked() {
                 self.pt.open = true;
             }
-            ui.label(RichText::new("Path trace: preview builds up sample by sample; export any time.").weak().small());
+            ui.label(RichText::new(crate::i18n::tr("Path trace: preview builds up sample by sample; export any time.")).weak().small());
             ui.add_space(4.0);
-            ui.checkbox(&mut self.render.show_frame, "Show the image frame in the 3D view").on_hover_text("Compose the shot: shows the frame of the chosen resolution");
-            ui.checkbox(&mut self.render.overlay_4d, "4D date & legend on images");
-            ui.checkbox(&mut self.render.legend_on_images, "Colour legend (Appearance Profiler) on images");
+            ui.checkbox(&mut self.render.show_frame, crate::i18n::tr("Show the image frame in the 3D view")).on_hover_text(crate::i18n::tr("Compose the shot: shows the frame of the chosen resolution"));
+            ui.checkbox(&mut self.render.overlay_4d, crate::i18n::tr("4D date & legend on images"));
+            ui.checkbox(&mut self.render.legend_on_images, crate::i18n::tr("Colour legend (Appearance Profiler) on images"));
         });
     }
 
@@ -601,10 +606,10 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
         let busy = self.render_job.is_some();
         ui.add_enabled_ui(!busy, |ui| {
                 egui::Grid::new(("outgrid", video)).num_columns(2).spacing([10.0, 5.0]).show(ui, |ui| {
-                    ui.label("Resolution");
+                    ui.label(crate::i18n::tr("Resolution"));
                     ui.horizontal(|ui| {
                         let cur = crate::anim::RESOLUTIONS.iter().find(|r| r.0 == self.render.width && r.1 == self.render.height).map(|r| r.2).unwrap_or("Custom");
-                        egui::ComboBox::from_id_salt("res").width(130.0).selected_text(cur).show_ui(ui, |ui| {
+                        egui::ComboBox::from_id_salt("res").width(130.0).selected_text(crate::i18n::tr(cur)).show_ui(ui, |ui| {
                             for (w, h, n) in crate::anim::RESOLUTIONS {
                                 if ui.selectable_label(cur == n, format!("{n}  ({w}×{h})")).clicked() {
                                     self.render.width = w;
@@ -622,7 +627,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                     });
                     ui.end_row();
                     if video {
-                    ui.label("Frame rate");
+                    ui.label(crate::i18n::tr("Frame rate"));
                     ui.horizontal(|ui| {
                         for f in [24, 25, 30, 60] {
                             ui.selectable_value(&mut self.render.fps, f, format!("{f}"));
@@ -632,33 +637,33 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                     ui.end_row();
                     }
                     if video {
-                    ui.label("Format");
-                    egui::ComboBox::from_id_salt("fmt").width(260.0).selected_text(self.render.format.label()).show_ui(ui, |ui| {
+                    ui.label(crate::i18n::tr("Format"));
+                    egui::ComboBox::from_id_salt("fmt").width(260.0).selected_text(crate::i18n::tr(self.render.format.label())).show_ui(ui, |ui| {
                         for f in VideoFormat::ALL {
                             let en = f != VideoFormat::Mp4 || ff;
                             ui.add_enabled_ui(en, |ui| {
-                                ui.selectable_value(&mut self.render.format, f, f.label());
+                                ui.selectable_value(&mut self.render.format, f, crate::i18n::tr(f.label()));
                             });
                         }
                     });
                     ui.end_row();
                     }
-                    ui.label("Quality");
+                    ui.label(crate::i18n::tr("Quality"));
                     ui.add(egui::Slider::new(&mut self.render.quality, 50..=100));
                     ui.end_row();
-                    ui.label("Background");
-                    egui::ComboBox::from_id_salt("bg").selected_text(self.render.background.label()).show_ui(ui, |ui| {
+                    ui.label(crate::i18n::tr("Background"));
+                    egui::ComboBox::from_id_salt("bg").selected_text(crate::i18n::tr(self.render.background.label())).show_ui(ui, |ui| {
                         for b in [Background::Theme, Background::White, Background::Dark] {
-                            ui.selectable_value(&mut self.render.background, b, b.label());
+                            ui.selectable_value(&mut self.render.background, b, crate::i18n::tr(b.label()));
                         }
                     });
                     ui.end_row();
-                    ui.label("Anti-aliasing");
-                    ui.checkbox(&mut self.render.supersample, "2× supersampling").on_hover_text("Sharper edges, but renders the frame at double size - about 3-4x slower. Off is usually enough at 2K and above.");
+                    ui.label(crate::i18n::tr("Anti-aliasing"));
+                    ui.checkbox(&mut self.render.supersample, crate::i18n::tr("2× supersampling")).on_hover_text(crate::i18n::tr("Sharper edges, but renders the frame at double size - about 3-4x slower. Off is usually enough at 2K and above."));
                     ui.end_row();
                 });
             if video && !ff {
-                ui.label(RichText::new("MP4 needs ffmpeg on the PATH (ffmpeg.org). AVI plays in Windows, PowerPoint and VLC.").weak().small());
+                ui.label(RichText::new(crate::i18n::tr("MP4 needs ffmpeg on the PATH (ffmpeg.org). AVI plays in Windows, PowerPoint and VLC.")).weak().small());
             }
         });
     }
@@ -666,12 +671,12 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
     /// The camera keyframe editor (advanced; hidden by default in the Animations window).
     pub(super) fn anim_keys_ui(&mut self, ui: &mut egui::Ui, ai: usize) {
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button("📷 Capture keyframe").on_hover_text("Adds the current 3D view").clicked() {
+                    if ui.button(crate::i18n::tr("📷 Capture keyframe")).on_hover_text(crate::i18n::tr("Adds the current 3D view")).clicked() {
                         let a = &mut self.animations[ai];
                         let t = if a.keys.is_empty() { 0.0 } else { a.duration() + self.key_step };
                         a.keys.push(crate::anim::Keyframe { t, cam: self.cam });
                     }
-                    ui.menu_button("➕ Viewpoint ⏷", |ui| {
+                    ui.menu_button(crate::i18n::tr("➕ Viewpoint ⏷"), |ui| {
                         for v in self.viewpoints.clone() {
                             if ui.button(&v.name).clicked() {
                                 let a = &mut self.animations[ai];
@@ -681,7 +686,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                             }
                         }
                         if self.viewpoints.is_empty() {
-                            ui.label(RichText::new("No viewpoints").weak());
+                            ui.label(RichText::new(crate::i18n::tr("No viewpoints")).weak());
                         }
                     });
                 });
@@ -697,10 +702,10 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                                 resort = true;
                             }
                             ui.horizontal(|ui| {
-                                if ui.small_button("Go to").clicked() {
+                                if ui.small_button(crate::i18n::tr("Go to")).clicked() {
                                     goto = Some(key.t);
                                 }
-                                if ui.small_button("Update").on_hover_text("Replace with the current view").clicked() {
+                                if ui.small_button(crate::i18n::tr("Update")).on_hover_text(crate::i18n::tr("Replace with the current view")).clicked() {
                                     kupd = Some(k);
                                 }
                             });
@@ -734,40 +739,40 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
         let busy = self.render_job.is_some();
         let weak = ui.visuals().weak_text_color();
         let head = |ui: &mut egui::Ui, t: &str| {
-            ui.label(RichText::new(t).small().strong().color(weak));
+            ui.label(RichText::new(crate::i18n::tr(t)).small().strong().color(weak));
         };
-        ui.columns(3, |cols| {
+        columns_or_stack(ui, 3, 260.0, |cols| {
             // ================= 1. the list of animations
             let ui = &mut cols[0];
             head(ui, "CREATE");
             ui.horizontal_wrapped(|ui| {
                 let rec = self.anim_rec.is_some();
-                let rb = egui::Button::new(RichText::new(if rec { "⏹ Stop recording" } else { "⏺ Record" }).color(if rec { Color32::WHITE } else { Color32::from_rgb(225, 75, 75) })).fill(if rec { Color32::from_rgb(200, 50, 50) } else { ui.visuals().widgets.inactive.weak_bg_fill });
-                if ui.add_enabled(!busy, rb).on_hover_text("Record your navigation in the 3D view (orbit, walk, zoom) as a new animation").clicked() {
+                let rb = egui::Button::new(RichText::new(if rec { crate::i18n::tr("⏹ Stop recording") } else { crate::i18n::tr("⏺ Record") }).color(if rec { Color32::WHITE } else { Color32::from_rgb(225, 75, 75) })).fill(if rec { Color32::from_rgb(200, 50, 50) } else { ui.visuals().widgets.inactive.weak_bg_fill });
+                if ui.add_enabled(!busy, rb).on_hover_text(crate::i18n::tr("Record your navigation in the 3D view (orbit, walk, zoom) as a new animation")).clicked() {
                     self.toggle_record();
                 }
-                if ui.add_enabled(!busy, egui::Button::new("🔄 Orbit 360°")).on_hover_text("A full turn around the model, at the current height and distance").clicked() {
+                if ui.add_enabled(!busy, egui::Button::new(crate::i18n::tr("🔄 Orbit 360°"))).on_hover_text(crate::i18n::tr("A full turn around the model, at the current height and distance")).clicked() {
                     let bb = self.scene_aabb();
                     let a = Animation::orbit(format!("Orbit {}", self.animations.len() + 1), &self.cam, &bb, self.orbit_secs);
                     self.animations.push(a);
                     self.cur_anim = self.animations.len() - 1;
                     self.anim_time = 0.0;
                 }
-                if ui.add_enabled(!busy && !self.viewpoints.is_empty(), egui::Button::new("📷 From viewpoints")).on_hover_text(if self.viewpoints.is_empty() { "Save some viewpoints first (Viewpoint › Save View)" } else { "Fly through all saved viewpoints, in order" }).clicked() {
+                if ui.add_enabled(!busy && !self.viewpoints.is_empty(), egui::Button::new(crate::i18n::tr("📷 From viewpoints"))).on_hover_text(if self.viewpoints.is_empty() { crate::i18n::tr("Save some viewpoints first (Viewpoint › Save View)") } else { crate::i18n::tr("Fly through all saved viewpoints, in order") }).clicked() {
                     self.anim_from_viewpoints();
                 }
                 let has_path = self.walk_path.len() >= 2;
-                if ui.add_enabled(!busy && has_path, egui::Button::new("🚶 Walk path")).on_hover_text(if has_path { "The walk path you drew (Viewpoint › Walk Path › Draw) as an animation" } else { "Draw a walk path first: Viewpoint › Walk Path › Draw" }).clicked() {
+                if ui.add_enabled(!busy && has_path, egui::Button::new(crate::i18n::tr("🚶 Walk path"))).on_hover_text(if has_path { crate::i18n::tr("The walk path you drew (Viewpoint › Walk Path › Draw) as an animation") } else { crate::i18n::tr("Draw a walk path first: Viewpoint › Walk Path › Draw") }).clicked() {
                     self.walk_path_to_animation();
                 }
-                if ui.add_enabled(!busy, egui::Button::new("📅 Import 4D")).on_hover_text("The TimeLiner 4D construction sequence as an animation (imports a schedule first if there is none)").clicked() {
+                if ui.add_enabled(!busy, egui::Button::new(crate::i18n::tr("📅 Import 4D"))).on_hover_text(crate::i18n::tr("The TimeLiner 4D construction sequence as an animation (imports a schedule first if there is none)")).clicked() {
                     self.import_4d_animation();
                 }
             });
             if let Some((start, keys)) = &self.anim_rec {
                 egui::Frame::new().fill(Color32::from_rgb(200, 50, 50)).corner_radius(6.0).inner_margin(6.0).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(RichText::new(format!("⏺ Recording {:.1} s ({} keys) - move around in the 3D view, then press Stop recording.", start.elapsed().as_secs_f32(), keys.len())).color(Color32::WHITE));
+                    ui.label(RichText::new(crate::trf!("⏺ Recording {:.1} s ({} keys) - move around in the 3D view, then press Stop recording.", start.elapsed().as_secs_f32(), keys.len())).color(Color32::WHITE));
                 });
                 ui.ctx().request_repaint();
             }
@@ -777,7 +782,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
             let mut play_row: Option<usize> = None;
             egui::ScrollArea::vertical().id_salt("anim_list").auto_shrink([false, false]).show(ui, |ui| {
                 if self.animations.is_empty() {
-                    ui.label(RichText::new("No animations yet. Create one above: Record your navigation, an Orbit 360°, a walkthrough of your viewpoints, your walk path, or the 4D construction sequence.").color(weak));
+                    ui.label(RichText::new(crate::i18n::tr("No animations yet. Create one above: Record your navigation, an Orbit 360°, a walkthrough of your viewpoints, your walk path, or the 4D construction sequence.")).color(weak));
                 }
                 for i in 0..self.animations.len() {
                     let cur = i == self.cur_anim;
@@ -787,12 +792,12 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
                             let b = egui::Button::new(RichText::new(if playing { "⏸" } else { "▶" }).size(16.0).color(Color32::WHITE)).fill(if playing { Color32::from_rgb(230, 150, 40) } else { accent() }).min_size(EV::new(34.0, 28.0)).corner_radius(14.0);
-                            if ui.add_enabled(!busy && self.animations[i].duration() > 0.0, b).on_hover_text(if playing { "Pause" } else { "Play this animation in the 3D view" }).clicked() {
+                            if ui.add_enabled(!busy && self.animations[i].duration() > 0.0, b).on_hover_text(if playing { crate::i18n::tr("Pause") } else { crate::i18n::tr("Play this animation in the 3D view") }).clicked() {
                                 play_row = Some(i);
                             }
                             let (a_icon, a_name, a_kind, d) = { let a = &self.animations[i]; (a.kind.icon(), a.name.clone(), a.kind.label(), a.duration()) };
                             ui.vertical(|ui| {
-                                let r = ui.add(egui::Label::new(RichText::new(format!("{a_icon} {a_name}")).strong()).sense(Sense::click())).on_hover_text("Select");
+                                let r = ui.add(egui::Label::new(RichText::new(format!("{a_icon} {a_name}")).strong()).sense(Sense::click())).on_hover_text(crate::i18n::tr("Select"));
                                 if r.clicked() && !cur {
                                     self.stop_anim();
                                     self.cur_anim = i;
@@ -802,7 +807,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                                 ui.label(RichText::new(format!("{a_kind} · {:.1} / {:.1} s", t.min(d), d)).small().color(weak));
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.add_enabled(!busy, egui::Button::new("🗑").small()).on_hover_text("Delete this animation").clicked() {
+                                if ui.add_enabled(!busy, egui::Button::new("🗑").small()).on_hover_text(crate::i18n::tr("Delete this animation")).clicked() {
                                     del = Some(i);
                                 }
                             });
@@ -839,7 +844,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
             let ai = self.cur_anim;
             if ai >= self.animations.len() {
                 head(ui, "PLAYER");
-                ui.label(RichText::new("Create or select an animation on the left.").color(weak));
+                ui.label(RichText::new(crate::i18n::tr("Create or select an animation on the left.")).color(weak));
             } else {
                 head(ui, "PLAYER");
                 let dur = self.animations[ai].duration();
@@ -860,54 +865,54 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                     let back = playing && self.anim_dir < 0.0;
                     let base = ui.visuals().widgets.inactive.weak_bg_fill;
                     let tb = |icon: &str, on: bool| egui::Button::new(RichText::new(icon).size(15.0)).min_size(EV::new(34.0, 28.0)).fill(if on { accent().gamma_multiply(0.5) } else { base });
-                    if ui.add_enabled(can, tb("⏮", false)).on_hover_text("Back to the start").clicked() {
+                    if ui.add_enabled(can, tb("⏮", false)).on_hover_text(crate::i18n::tr("Back to the start")).clicked() {
                         self.anim_play = None;
                         self.goto_anim_time(0.0);
                     }
-                    if ui.add_enabled(can, tb("⏪", false)).on_hover_text("Previous keyframe").clicked() {
+                    if ui.add_enabled(can, tb("⏪", false)).on_hover_text(crate::i18n::tr("Previous keyframe")).clicked() {
                         self.step_anim(-1);
                     }
-                    if ui.add_enabled(can, tb("◀", back)).on_hover_text("Play backwards").clicked() {
+                    if ui.add_enabled(can, tb("◀", back)).on_hover_text(crate::i18n::tr("Play backwards")).clicked() {
                         self.play_anim(-1.0);
                     }
-                    if ui.add_enabled(can && playing, tb("⏸", false)).on_hover_text("Pause").clicked() {
+                    if ui.add_enabled(can && playing, tb("⏸", false)).on_hover_text(crate::i18n::tr("Pause")).clicked() {
                         self.anim_play = None;
                     }
-                    if ui.add_enabled(!busy, tb("⏹", false)).on_hover_text("Stop: back to the start").clicked() {
+                    if ui.add_enabled(!busy, tb("⏹", false)).on_hover_text(crate::i18n::tr("Stop: back to the start")).clicked() {
                         self.stop_anim();
                         self.goto_anim_time(0.0);
                         self.stop_anim();
                     }
                     let pb = egui::Button::new(RichText::new("▶").size(17.0).color(Color32::WHITE)).min_size(EV::new(44.0, 28.0)).fill(if fwd { Color32::from_rgb(230, 150, 40) } else { accent() });
-                    if ui.add_enabled(can, pb).on_hover_text("Play").clicked() {
+                    if ui.add_enabled(can, pb).on_hover_text(crate::i18n::tr("Play")).clicked() {
                         self.play_anim(1.0);
                     }
-                    if ui.add_enabled(can, tb("⏩", false)).on_hover_text("Next keyframe").clicked() {
+                    if ui.add_enabled(can, tb("⏩", false)).on_hover_text(crate::i18n::tr("Next keyframe")).clicked() {
                         self.step_anim(1);
                     }
-                    if ui.add_enabled(can, tb("⏭", false)).on_hover_text("Go to the end").clicked() {
+                    if ui.add_enabled(can, tb("⏭", false)).on_hover_text(crate::i18n::tr("Go to the end")).clicked() {
                         self.anim_play = None;
                         self.goto_anim_time(dur);
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
-                    if ui.checkbox(&mut self.anim_loop, "Loop").on_hover_text("Start again at the end").changed() && self.anim_loop {
+                    if ui.checkbox(&mut self.anim_loop, crate::i18n::tr("Loop")).on_hover_text(crate::i18n::tr("Start again at the end")).changed() && self.anim_loop {
                         self.anim_pp = false;
                     }
-                    if ui.checkbox(&mut self.anim_pp, "Ping-pong").on_hover_text("At the end, play backwards, then forwards again").changed() && self.anim_pp {
+                    if ui.checkbox(&mut self.anim_pp, crate::i18n::tr("Ping-pong")).on_hover_text(crate::i18n::tr("At the end, play backwards, then forwards again")).changed() && self.anim_pp {
                         self.anim_loop = false;
                     }
-                    ui.checkbox(&mut self.animations[ai].ease, "Smooth start / end");
+                    ui.checkbox(&mut self.animations[ai].ease, crate::i18n::tr("Smooth start / end"));
                     let has_tasks = !self.tasks.is_empty();
-                    ui.add_enabled(has_tasks, egui::Checkbox::new(&mut self.animations[ai].sim_4d, "Play 4D")).on_hover_text(if has_tasks { "The TimeLiner construction sequence runs from start to end during the animation" } else { "No TimeLiner schedule - use Import 4D" });
+                    ui.add_enabled(has_tasks, egui::Checkbox::new(&mut self.animations[ai].sim_4d, crate::i18n::tr("Play 4D"))).on_hover_text(if has_tasks { crate::i18n::tr("The TimeLiner construction sequence runs from start to end during the animation") } else { crate::i18n::tr("No TimeLiner schedule - use Import 4D") });
                 });
                 ui.add_space(6.0);
-                egui::CollapsingHeader::new(RichText::new("✏ Edit keyframes and object animation (advanced)").color(weak)).id_salt(("anim_adv", ai)).default_open(false).show(ui, |ui| {
+                egui::CollapsingHeader::new(RichText::new(crate::i18n::tr("✏ Edit keyframes and object animation (advanced)")).color(weak)).id_salt(("anim_adv", ai)).default_open(false).show(ui, |ui| {
                     egui::ScrollArea::vertical().id_salt("anim_adv_scroll").max_height(260.0).show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.label("Orbit length");
+                            ui.label(crate::i18n::tr("Orbit length"));
                             ui.add(egui::DragValue::new(&mut self.orbit_secs).range(2.0..=600.0).suffix(" s"));
-                            ui.label("Key step");
+                            ui.label(crate::i18n::tr("Key step"));
                             ui.add(egui::DragValue::new(&mut self.key_step).range(0.5..=60.0).speed(0.1).suffix(" s"));
                         });
                         self.anim_keys_ui(ui, ai);
@@ -921,10 +926,10 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
             head(ui, "EXPORT VIDEO");
             if let Some(j) = &self.render_job {
                 let f = j.frame as f32 / j.frames.max(1) as f32;
-                let txt = if j.frame >= j.frames { "Finishing…".to_string() } else { format!("Frame {} / {}", j.frame, j.frames) };
-                ui.label(RichText::new("Exporting - the 3D view shows each frame.").strong());
+                let txt = if j.frame >= j.frames { crate::i18n::tr("Finishing…").to_string() } else { crate::trf!("Frame {} / {}", j.frame, j.frames) };
+                ui.label(RichText::new(crate::i18n::tr("Exporting - the 3D view shows each frame.")).strong());
                 ui.add(egui::ProgressBar::new(f).text(txt).desired_width(ui.available_width()));
-                if ui.button("Cancel").clicked() {
+                if ui.button(crate::i18n::tr("Cancel")).clicked() {
                     self.cancel_render();
                 }
                 return;
@@ -936,48 +941,48 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                 ui.set_width(ui.available_width());
                 match &info {
                     None => {
-                        ui.label(RichText::new("No animation to export yet.").color(crate::theme::status_warn()));
+                        ui.label(RichText::new(crate::i18n::tr("No animation to export yet.")).color(crate::theme::status_warn()));
                     }
                     Some((name, dur, _nk, ns, sim)) => {
                         let frames = (dur * fps as f32).ceil() as u32 + 1;
                         ui.label(RichText::new(format!("🎬 {name}")).strong().size(14.0));
                         let fmt = match self.render.format {
-                            VideoFormat::PngSequence => "PNG images".to_string(),
+                            VideoFormat::PngSequence => crate::i18n::tr("PNG images").to_string(),
                             f => f.ext().to_uppercase(),
                         };
-                        ui.label(format!("{dur:.1} s · {frames} frames · {}×{} · {fps} fps · {fmt}", self.render.width, self.render.height));
+                        ui.label(crate::trf!("{dur:.1} s · {frames} frames · {}×{} · {fps} fps · {fmt}", self.render.width, self.render.height));
                         let mut extra = Vec::new();
                         if *sim {
-                            extra.push("4D sequence".to_string());
+                            extra.push(crate::i18n::tr("4D sequence").to_string());
                         }
                         if *ns > 0 {
-                            extra.push(format!("{ns} animated object sets"));
+                            extra.push(crate::trf!("{ns} animated object sets"));
                         }
                         if !extra.is_empty() {
-                            ui.label(RichText::new(format!("with {}", extra.join(", "))).small());
+                            ui.label(RichText::new(crate::trf!("with {}", extra.join(", "))).small());
                         }
                     }
                 }
             });
             ui.add_space(4.0);
-            ui.checkbox(&mut self.render.with_materials, "🎨 Render with materials").on_hover_text("Realistic style for the video: materials and textures, reflections, sun shadows.\nThe 3D view goes back to your style after the export.");
+            ui.checkbox(&mut self.render.with_materials, crate::i18n::tr("🎨 Render with materials")).on_hover_text(crate::i18n::tr("Realistic style for the video: materials and textures, reflections, sun shadows.\nThe 3D view goes back to your style after the export."));
             ui.add_space(4.0);
             let label = match &info {
-                Some((name, ..)) => format!("🎞 Export \"{name}\"…"),
-                None => "🎞 Export video…".into(),
+                Some((name, ..)) => crate::trf!("🎞 Export \"{name}\"…"),
+                None => crate::i18n::tr("🎞 Export video…").into(),
             };
-            if ui.add_enabled(can, egui::Button::new(RichText::new(label).strong().color(Color32::WHITE)).fill(accent()).min_size(EV::new(ui.available_width().min(260.0), 32.0))).on_hover_text("Choose where to save the video").clicked() {
+            if ui.add_enabled(can, egui::Button::new(RichText::new(label).strong().color(Color32::WHITE)).fill(accent()).min_size(EV::new(ui.available_width().min(260.0), 32.0))).on_hover_text(crate::i18n::tr("Choose where to save the video")).clicked() {
                 self.stop_anim();
                 self.request_path(Purpose::ExportVideo);
             }
             if self.anim_rec.is_some() {
-                ui.label(RichText::new("Stop the recording first.").color(crate::theme::status_warn()));
+                ui.label(RichText::new(crate::i18n::tr("Stop the recording first.")).color(crate::theme::status_warn()));
             }
             ui.add_space(4.0);
-            egui::CollapsingHeader::new("⚙ Video settings").id_salt("vid_settings").default_open(false).show(ui, |ui| {
+            egui::CollapsingHeader::new(crate::i18n::tr("⚙ Video settings")).id_salt("vid_settings").default_open(false).show(ui, |ui| {
                 self.output_settings_grid(ui, true);
-                ui.checkbox(&mut self.render.overlay_4d, "4D date & legend on the video");
-                ui.checkbox(&mut self.render.legend_on_images, "Colour legend (Appearance Profiler)");
+                ui.checkbox(&mut self.render.overlay_4d, crate::i18n::tr("4D date & legend on the video"));
+                ui.checkbox(&mut self.render.legend_on_images, crate::i18n::tr("Colour legend (Appearance Profiler)"));
             });
         });
     }

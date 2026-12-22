@@ -6,18 +6,18 @@ impl App {
     pub(super) fn panel_menu(&mut self, ui: &mut egui::Ui, p: Panel) {
         let cur = self.settings.layout.get(p).map(|s| s.dock);
         for d in [Dock::Left, Dock::Right, Dock::Bottom, Dock::Float] {
-            if Some(d) != cur && ui.button(d.label()).clicked() {
+            if Some(d) != cur && ui.button(crate::i18n::tr(d.label())).clicked() {
                 self.settings.layout.move_to(p, d);
                 ui.close();
             }
         }
-        if p == Panel::Clash && ui.button("⛶ Focus mode").clicked() {
+        if p == Panel::Clash && ui.button(crate::i18n::tr("⛶ Focus mode")).clicked() {
             self.settings.layout.open(p);
             self.clash.focus_mode = true;
             ui.close();
         }
         ui.separator();
-        if ui.button("✖ Close").clicked() {
+        if ui.button(crate::i18n::tr("✖ Close")).clicked() {
             self.settings.layout.close(p);
             ui.close();
         }
@@ -53,8 +53,8 @@ impl App {
                     }
                     let mut act: Option<Action> = None;
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(format!("{total} found")).weak());
-                        if total > 0 && ui.small_button("Select all").clicked() {
+                        ui.label(RichText::new(crate::trf!("{total} found")).weak());
+                        if total > 0 && ui.small_button(crate::i18n::tr("Select all")).clicked() {
                             let all: Vec<ElemId> = self.loaded_models().flat_map(|(mi, m)| m.elements.iter().enumerate().filter(|(_, e)| e.name.to_lowercase().contains(&ql) || e.ifc_type.to_lowercase().contains(&ql) || e.storey.to_lowercase().contains(&ql) || e.guid.to_lowercase() == ql).map(move |(ei, _)| ElemId { m: mi as u32, e: ei as u32 }).collect::<Vec<_>>()).collect();
                             act = Some(Action::Select(all, false));
                         }
@@ -119,7 +119,7 @@ impl App {
                     show(ui, p, self);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("📌").on_hover_text("Pin the panels (always visible)").clicked() {
+                    if ui.small_button("📌").on_hover_text(crate::i18n::tr("Pin the panels (always visible)")).clicked() {
                         self.settings.layout.autohide[d.idx()] = false;
                         self.flyout = None;
                     }
@@ -127,7 +127,7 @@ impl App {
             });
         } else {
             ui.vertical_centered(|ui| {
-                if ui.small_button("📌").on_hover_text("Pin the panels (always visible)").clicked() {
+                if ui.small_button("📌").on_hover_text(crate::i18n::tr("Pin the panels (always visible)")).clicked() {
                     self.settings.layout.autohide[d.idx()] = false;
                     self.flyout = None;
                 }
@@ -162,10 +162,10 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label(crate::theme::title_job(p.title(), 14.0, ui.visuals().strong_text_color()));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.small_button("✖").on_hover_text("Hide").clicked() {
+                        if ui.small_button("✖").on_hover_text(crate::i18n::tr("Hide")).clicked() {
                             self.flyout = None;
                         }
-                        if ui.small_button("📌").on_hover_text("Pin this area (panels always visible)").clicked() {
+                        if ui.small_button("📌").on_hover_text(crate::i18n::tr("Pin this area (panels always visible)")).clicked() {
                             self.settings.layout.autohide[d.idx()] = false;
                             self.settings.layout.active[d.idx()] = Some(p);
                             self.flyout = None;
@@ -201,26 +201,26 @@ impl App {
                     ui.label(crate::theme::title_job(a.title(), 14.0, ui.visuals().strong_text_color()));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let tall = self.settings.layout.bottom_tall;
-                        let glyph = if tall { "⤡" } else { "⤢" };
-                        if ui.add(egui::Button::new(RichText::new(glyph).size(16.0)).frame(false)).on_hover_text(if tall { "Restore the panel height" } else { "Maximize this panel (more room for clashes and tests)" }).clicked() {
+                        let glyph = if tall { "🗗" } else { "🗖" };
+                        if ui.add(egui::Button::new(RichText::new(glyph).size(16.0)).frame(false)).on_hover_text(if tall { crate::i18n::tr("Restore the panel height") } else { crate::i18n::tr("Maximize this panel (more room for clashes and tests)") }).clicked() {
                             self.settings.layout.bottom_tall = !tall;
                             self.settings.save();
                         }
-                        if a == Panel::Clash && ui.button("⛶ Focus").on_hover_text("Open Clash Detective in a large focus window (Esc to exit)").clicked() {
+                        if a == Panel::Clash && ui.button(crate::i18n::tr("⛶ Focus")).on_hover_text(crate::i18n::tr("Open Clash Detective in a large focus window (Esc to exit)")).clicked() {
                             self.settings.layout.open(Panel::Clash);
                             self.clash.focus_mode = true;
                         }
-                        if ui.button("⧉ Float").on_hover_text("Open this panel in a large resizable floating window").clicked() {
+                        if ui.button(crate::i18n::tr("🗗 Float")).on_hover_text(crate::i18n::tr("Open this panel in a large resizable floating window")).clicked() {
                             self.settings.layout.move_to(a, Dock::Float);
                             ui.close();
                         }
-                        if ui.add(egui::Button::new(RichText::new(egui_phosphor::regular::CARET_DOWN).font(crate::theme::icon_font(15.0))).frame(false)).on_hover_text("Lower the panel (click its tab in the status bar to raise it again)").clicked() {
+                        if ui.add(egui::Button::new(RichText::new(egui_phosphor::regular::CARET_DOWN).font(crate::theme::icon_font(15.0))).frame(false)).on_hover_text(crate::i18n::tr("Lower the panel (click its tab in the status bar to raise it again)")).clicked() {
                             self.settings.layout.bottom_open = false;
                         }
-                        if ui.add(egui::Button::new(RichText::new(egui_phosphor::regular::X).font(crate::theme::icon_font(14.0))).frame(false)).on_hover_text("Close this window").clicked() {
+                        if ui.add(egui::Button::new(RichText::new(egui_phosphor::regular::X).font(crate::theme::icon_font(14.0))).frame(false)).on_hover_text(crate::i18n::tr("Close this window")).clicked() {
                             self.settings.layout.close(a);
                         }
-                        ui.menu_button(RichText::new(egui_phosphor::regular::DOTS_THREE).font(crate::theme::icon_font(15.0)), |ui| self.panel_menu(ui, a)).response.on_hover_text("Move this window (dock left / right, float)");
+                        ui.menu_button(RichText::new(egui_phosphor::regular::DOTS_THREE).font(crate::theme::icon_font(15.0)), |ui| self.panel_menu(ui, a)).response.on_hover_text(crate::i18n::tr("Move this window (dock left / right, float)"));
                     });
                 }
             });
@@ -235,14 +235,20 @@ impl App {
                     });
                 });
                 ui.add_space(4.0);
-                egui::ScrollArea::vertical().id_salt(("side_scroll", d.idx())).auto_shrink([false, false]).show(ui, |ui| self.panel_body(ui, a));
+                // a wide panel (Find Items, TimeLiner, Clash) scrolls sideways, it does not push the zone over the model
+                egui::ScrollArea::both().id_salt(("side_scroll", d.idx())).auto_shrink([false, false]).show(ui, |ui| {
+                    if matches!(a, Panel::Find | Panel::TimeLiner | Panel::Clash) {
+                        ui.set_width(ui.available_width().max(860.0));
+                    }
+                    self.panel_body(ui, a)
+                });
             }
             return;
         } else {
         ui.horizontal_wrapped(|ui| {
             ui.style_mut().spacing.item_spacing.x = 3.0;
             // auto-hide: the zone becomes a thin strip, the panels appear over the model when you touch them
-            if ui.small_button("📌").on_hover_text("Auto-hide this area: panels slide in over the model when you point at their tab").clicked() {
+            if ui.small_button("📌").on_hover_text(crate::i18n::tr("Auto-hide this area: panels slide in over the model when you point at their tab")).clicked() {
                 self.settings.layout.autohide[d.idx()] = true;
             }
             // tabs as a segmented control (a card with "pills"): no outline, active = a lighter surface
@@ -257,7 +263,7 @@ impl App {
                         let txt = if on { RichText::new(t).size(13.0).strong() } else { RichText::new(t).size(13.0).color(ui.visuals().weak_text_color()) };
                         ui.spacing_mut().button_padding = egui::vec2(7.0, 2.0);
                         let b = egui::Button::new(txt).fill(if on { seg_on } else { Color32::TRANSPARENT }).stroke(Stroke::NONE).corner_radius(6.0);
-                        let r = ui.add(b).on_hover_text(format!("{}\nRight-click: dock left / right / bottom, float or close", p.title()));
+                        let r = ui.add(b).on_hover_text(crate::trf!("{}\nRight-click: dock left / right / bottom, float or close", p.title()));
                         if r.clicked() {
                             self.settings.layout.active[d.idx()] = Some(*p);
                         }
@@ -266,8 +272,8 @@ impl App {
                 });
             });
             if d == Dock::Right {
-                ui.menu_button("+ Add tab", |ui| {
-                    ui.label(RichText::new("Bring a panel into the Properties bar as a tab").small().weak());
+                ui.menu_button(crate::i18n::tr("+ Add tab"), |ui| {
+                    ui.label(RichText::new(crate::i18n::tr("Bring a panel into the Properties bar as a tab")).small().weak());
                     ui.separator();
                     for p in crate::layout::ALL_PANELS {
                         if !tabs.contains(&p) && ui.button(p.title()).clicked() {
@@ -275,11 +281,11 @@ impl App {
                             ui.close();
                         }
                     }
-                }).response.on_hover_text("Add any panel here (Blender-style properties tabs)");
+                }).response.on_hover_text(crate::i18n::tr("Add any panel here (Blender-style properties tabs)"));
             }
             if let Some(a) = active {
                 ui.add_space(4.0);
-                ui.menu_button("⏷", |ui| self.panel_menu(ui, a)).response.on_hover_text("Move or close this window");
+                ui.menu_button("⏷", |ui| self.panel_menu(ui, a)).response.on_hover_text(crate::i18n::tr("Move or close this window"));
                 // sides: closing is in the ⏷ menu (the tabs stay on a single row)
             }
         });
@@ -318,7 +324,7 @@ impl App {
         egui::Area::new(egui::Id::unique("immersive_exit"))
             .anchor(Align2::LEFT_TOP, EV::new(10.0, 10.0))
             .show(ctx, |ui| {
-                let b = egui::Button::new(RichText::new("⛶ Exit model focus · Esc").size(12.0))
+                let b = egui::Button::new(RichText::new(crate::i18n::tr("⛶ Exit model focus · Esc")).size(12.0))
                     .fill(accent().gamma_multiply(0.35))
                     .corner_radius(8.0);
                 if ui.add(b).clicked() {
@@ -351,15 +357,15 @@ impl App {
                 .collapsible(true)
                 .show(ctx, |ui| {
                     ui.horizontal(|ui| {
-                        let lbl = if max { "⤡ Restore size" } else { "⤢ Stretch to screen" };
-                        if ui.button(lbl).on_hover_text("Maximize the window; drag any edge or corner to stretch it").clicked() {
+                        let lbl = if max { "🗗 Restore size" } else { "🗖 Stretch to screen" };
+                        if ui.button(crate::i18n::tr(lbl)).on_hover_text(crate::i18n::tr("Maximize the window; drag any edge or corner to stretch it")).clicked() {
                             if max {
                                 self.float_max.remove(&p);
                             } else {
                                 self.float_max.insert(p);
                             }
                         }
-                        ui.menu_button("⏷ Dock…", |ui| self.panel_menu(ui, p));
+                        ui.menu_button(crate::i18n::tr("⏷ Dock…"), |ui| self.panel_menu(ui, p));
                     });
                     // the content may not enlarge the window beyond the screen (long tables, lists):
                     // it stays at the window size, which can be dragged by its edges

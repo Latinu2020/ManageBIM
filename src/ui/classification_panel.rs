@@ -16,7 +16,7 @@ impl App {
             return;
         }
         let mut open = true;
-        egui::Window::new(crate::theme::icon_job("🏷", "Classification · bSDD", 14.0, ctx.global_style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job("🏷", crate::i18n::tr("Classification · bSDD"), 14.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::unique("class_win"))
             .open(&mut open)
             .default_size([760.0, 560.0])
@@ -35,7 +35,7 @@ impl App {
         if let Some(rx) = &self.bsdd.rx {
             match rx.try_recv() {
                 Ok(Ok((classes, total))) => {
-                    self.bsdd.status = if classes.is_empty() { "No classes found in bSDD.".into() } else { format!("{} of {} classes", classes.len(), total) };
+                    self.bsdd.status = if classes.is_empty() { crate::i18n::tr("No classes found in bSDD.").into() } else { crate::trf!("{} of {} classes", classes.len(), total) };
                     self.bsdd.results = classes;
                     self.bsdd.total = total;
                     self.bsdd.rx = None;
@@ -46,7 +46,7 @@ impl App {
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    self.bsdd.status = "bSDD search stopped unexpectedly.".into();
+                    self.bsdd.status = crate::i18n::tr("bSDD search stopped unexpectedly.").into();
                     self.bsdd.rx = None;
                 }
             }
@@ -70,12 +70,12 @@ impl App {
     fn bsdd_search(&mut self) {
         let q = self.bsdd.query.trim().to_string();
         if q.len() < 2 {
-            self.bsdd.status = "Type at least 2 characters.".into();
+            self.bsdd.status = crate::i18n::tr("Type at least 2 characters.").into();
             return;
         }
         let dict = if self.bsdd.dict.is_empty() { None } else { Some(self.bsdd.dict.clone()) };
         self.bsdd.rx = Some(crate::bsdd::spawn_search(q, dict, 200));
-        self.bsdd.status = "Searching bSDD…".into();
+        self.bsdd.status = crate::i18n::tr("Searching bSDD…").into();
     }
 
     /// Writes the classification on the selected elements.
@@ -122,10 +122,10 @@ impl App {
         egui::Frame::new().fill(ui.visuals().faint_bg_color).corner_radius(crate::theme::RADIUS_SM).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                let (txt, col) = if sel_count > 0 { (format!("{sel_count} element(s) selected"), accent()) } else { ("Select elements in the 3D view or the tree to assign a code".to_string(), ui.visuals().weak_text_color()) };
+                let (txt, col) = if sel_count > 0 { (crate::trf!("{sel_count} element(s) selected"), accent()) } else { (crate::i18n::tr("Select elements in the 3D view or the tree to assign a code").to_string(), ui.visuals().weak_text_color()) };
                 ui.label(RichText::new(txt).small().strong().color(col));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add_enabled(sel_count > 0, egui::Button::new(RichText::new("✖ Clear").small())).on_hover_text("Remove the classifications assigned in ManageBIM from the selected elements").clicked() {
+                    if ui.add_enabled(sel_count > 0, egui::Button::new(RichText::new(crate::i18n::tr("✖ Clear")).small())).on_hover_text(crate::i18n::tr("Remove the classifications assigned in ManageBIM from the selected elements")).clicked() {
                         self.clear_classes();
                     }
                 });
@@ -133,7 +133,7 @@ impl App {
             let cur = self.current_classes();
             if !cur.is_empty() {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("Current:").small().weak());
+                    ui.label(RichText::new(crate::i18n::tr("Current:")).small().weak());
                     for (sys, val) in cur.iter().take(6) {
                         ui.label(RichText::new(format!("{sys}: {val}")).small().monospace()).on_hover_text(sys);
                     }
@@ -144,7 +144,7 @@ impl App {
         // ---- tabs
         ui.horizontal(|ui| {
             for (i, (icon, label, tip)) in [("📚", "Local catalogue", "Offline list: built-in Uniclass / OmniClass, or your own CSV / JSON"), ("🌐", "bSDD online", "Search the buildingSMART Data Dictionary (IFC, Uniclass, ETIM, NL-SfB, CCI, …)")].into_iter().enumerate() {
-                if ui.selectable_label(self.class_tab == i, RichText::new(format!("{icon} {label}")).strong()).on_hover_text(tip).clicked() {
+                if ui.selectable_label(self.class_tab == i, RichText::new(format!("{icon} {label}")).strong()).on_hover_text(crate::i18n::tr(tip)).clicked() {
                     self.class_tab = i;
                 }
             }
@@ -159,14 +159,14 @@ impl App {
 
     fn class_local_ui(&mut self, ui: &mut egui::Ui, sel_count: usize) {
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.class_search).hint_text("🔍 Search code, name or system…").desired_width(ui.available_width() - 210.0));
-            if ui.small_button("📥 Import").on_hover_text("Import a classification catalogue (CSV with columns System;Code;Name;Description, or JSON)").clicked() {
+            ui.add(egui::TextEdit::singleline(&mut self.class_search).hint_text(crate::i18n::tr("🔍 Search code, name or system…")).desired_width(ui.available_width() - 210.0));
+            if ui.small_button(crate::i18n::tr("📥 Import")).on_hover_text(crate::i18n::tr("Import a classification catalogue (CSV with columns System;Code;Name;Description, or JSON)")).clicked() {
                 self.request_path(Purpose::ImportClassifications);
             }
-            if ui.small_button("📤 Export").on_hover_text("Export the catalogue to CSV (opens in Excel)").clicked() {
+            if ui.small_button(crate::i18n::tr("📤 Export")).on_hover_text(crate::i18n::tr("Export the catalogue to CSV (opens in Excel)")).clicked() {
                 self.request_path(Purpose::ExportClassifications);
             }
-            if ui.small_button("↺").on_hover_text("Restore the built-in Uniclass 2015 / OmniClass list").clicked() {
+            if ui.small_button("↺").on_hover_text(crate::i18n::tr("Restore the built-in Uniclass 2015 / OmniClass list")).clicked() {
                 self.settings.classifications = crate::classification::builtin();
                 self.settings.save();
             }
@@ -179,7 +179,7 @@ impl App {
             })
             .take(500)
             .collect();
-        ui.label(RichText::new(format!("{} of {} entries", shown.len(), self.settings.classifications.len())).small().weak());
+        ui.label(RichText::new(crate::trf!("{} of {} entries", shown.len(), self.settings.classifications.len())).small().weak());
         let mut assign: Option<(String, String, String, String)> = None;
         let mut remove: Option<usize> = None;
         // fixed table height: the window no longer grows / shrinks with the number of rows
@@ -199,9 +199,9 @@ impl App {
             .column(egui_extras::Column::exact(24.0))
             .header(20.0, |mut h| {
                 h.col(|_| {});
-                h.col(|ui| { ui.label(RichText::new("Code").small().strong()); });
-                h.col(|ui| { ui.label(RichText::new("Name").small().strong()); });
-                h.col(|ui| { ui.label(RichText::new("System").small().strong()); });
+                h.col(|ui| { ui.label(RichText::new(crate::i18n::tr("Code")).small().strong()); });
+                h.col(|ui| { ui.label(RichText::new(crate::i18n::tr("Name")).small().strong()); });
+                h.col(|ui| { ui.label(RichText::new(crate::i18n::tr("System")).small().strong()); });
                 h.col(|_| {});
             })
             .body(|body| {
@@ -209,7 +209,7 @@ impl App {
                     let i = shown[row.index()];
                     let c = self.settings.classifications[i].clone();
                     row.col(|ui| {
-                        if ui.add_enabled(sel_count > 0, egui::Button::new("➕").small()).on_hover_text(format!("Assign {} to the {sel_count} selected element(s)", c.code)).clicked() {
+                        if ui.add_enabled(sel_count > 0, egui::Button::new("➕").small()).on_hover_text(crate::trf!("Assign {} to the {sel_count} selected element(s)", c.code)).clicked() {
                             let uri = if c.description.starts_with("http") { c.description.clone() } else { String::new() };
                             assign = Some((c.system.clone(), c.code.clone(), c.name.clone(), uri));
                         }
@@ -223,7 +223,7 @@ impl App {
                     });
                     row.col(|ui| { ui.label(RichText::new(&c.system).small().weak()); });
                     row.col(|ui| {
-                        if ui.small_button("🗑").on_hover_text("Remove from the catalogue").clicked() {
+                        if ui.small_button("🗑").on_hover_text(crate::i18n::tr("Remove from the catalogue")).clicked() {
                             remove = Some(i);
                         }
                     });
@@ -237,7 +237,7 @@ impl App {
             self.settings.save();
         }
         if self.settings.classifications.is_empty() {
-            ui.label(RichText::new("The catalogue is empty. Import a CSV / JSON, add classes from bSDD online, or restore the default list.").weak().small());
+            ui.label(RichText::new(crate::i18n::tr("The catalogue is empty. Import a CSV / JSON, add classes from bSDD online, or restore the default list.")).weak().small());
         }
     }
 
@@ -247,7 +247,7 @@ impl App {
             self.bsdd.dicts_rx = Some(crate::bsdd::spawn_dictionaries());
         }
         ui.horizontal(|ui| {
-            let r = ui.add(egui::TextEdit::singleline(&mut self.bsdd.query).hint_text("🔍 e.g. wall, door, fire damper, EF_25_10…").desired_width(ui.available_width() - 250.0));
+            let r = ui.add(egui::TextEdit::singleline(&mut self.bsdd.query).hint_text(crate::i18n::tr("🔍 e.g. wall, door, fire damper, EF_25_10…")).desired_width(ui.available_width() - 250.0));
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             let sel_label = if self.bsdd.dict.is_empty() {
                 "All dictionaries".to_string()
@@ -256,15 +256,15 @@ impl App {
             };
             egui::ComboBox::from_id_salt("bsdd_dict").width(150.0).selected_text(RichText::new(sel_label).small()).show_ui(ui, |ui| {
                 ui.set_min_width(260.0);
-                ui.selectable_value(&mut self.bsdd.dict, String::new(), "All dictionaries");
+                ui.selectable_value(&mut self.bsdd.dict, String::new(), crate::i18n::tr("All dictionaries"));
                 if self.bsdd.dicts.is_empty() {
-                    ui.label(RichText::new(if self.bsdd.dicts_rx.is_some() { "Loading dictionaries…" } else { "Dictionaries unavailable" }).small().weak());
+                    ui.label(RichText::new(if self.bsdd.dicts_rx.is_some() { crate::i18n::tr("Loading dictionaries…") } else { crate::i18n::tr("Dictionaries unavailable") }).small().weak());
                 }
                 for d in &self.bsdd.dicts {
                     ui.selectable_value(&mut self.bsdd.dict, d.uri.clone(), d.label()).on_hover_text(&d.uri);
                 }
             });
-            if ui.add_enabled(!busy, egui::Button::new(RichText::new("Search").strong())).clicked() || (enter && !busy) {
+            if ui.add_enabled(!busy, egui::Button::new(RichText::new(crate::i18n::tr("Search")).strong())).clicked() || (enter && !busy) {
                 self.bsdd_search();
             }
         });
@@ -299,21 +299,21 @@ impl App {
             .header(20.0, |mut h| {
                 h.col(|_| {});
                 h.col(|_| {});
-                h.col(|ui| { ui.label(RichText::new("Code").small().strong()); });
-                h.col(|ui| { ui.label(RichText::new("Name").small().strong()); });
-                h.col(|ui| { ui.label(RichText::new("Dictionary").small().strong()); });
+                h.col(|ui| { ui.label(RichText::new(crate::i18n::tr("Code")).small().strong()); });
+                h.col(|ui| { ui.label(RichText::new(crate::i18n::tr("Name")).small().strong()); });
+                h.col(|ui| { ui.label(RichText::new(crate::i18n::tr("Dictionary")).small().strong()); });
             })
             .body(|body| {
                 body.rows(22.0, rows.len(), |mut row| {
                     let c = &rows[row.index()];
                     let code = c.code();
                     row.col(|ui| {
-                        if ui.add_enabled(sel_count > 0, egui::Button::new("➕").small()).on_hover_text(format!("Assign {code} to the {sel_count} selected element(s)")).clicked() {
+                        if ui.add_enabled(sel_count > 0, egui::Button::new("➕").small()).on_hover_text(crate::trf!("Assign {code} to the {sel_count} selected element(s)")).clicked() {
                             assign = Some(c.clone());
                         }
                     });
                     row.col(|ui| {
-                        if ui.small_button("⭐").on_hover_text("Keep in the local catalogue (works offline later)").clicked() {
+                        if ui.small_button("⭐").on_hover_text(crate::i18n::tr("Keep in the local catalogue (works offline later)")).clicked() {
                             keep = Some(c.clone());
                         }
                     });
@@ -335,7 +335,7 @@ impl App {
             });
         if rows.is_empty() && !busy {
             ui.add_space(8.0);
-            ui.label(RichText::new("Search the buildingSMART Data Dictionary and assign a class to the selected elements. The class URI is saved too, and the code is exported to IFC as IfcClassificationReference.").small().weak());
+            ui.label(RichText::new(crate::i18n::tr("Search the buildingSMART Data Dictionary and assign a class to the selected elements. The class URI is saved too, and the code is exported to IFC as IfcClassificationReference.")).small().weak());
         }
         if let Some(c) = assign {
             self.assign_class(&c.dictionary_name, &c.code(), &c.name, &c.uri);

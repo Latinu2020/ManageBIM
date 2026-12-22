@@ -90,12 +90,12 @@ impl App {
                     let common = common_props(&self.models, &ids, &ix);
                     if !common.is_empty() {
                         ui.add_space(4.0);
-                        ui.label(RichText::new(format!("{} ({} selected)", crate::i18n::tr("The selected items share"), self.selected.len())).small().weak());
+                        ui.label(RichText::new(crate::trf!("{} ({} selected)", crate::i18n::tr("The selected items share"), self.selected.len())).small().weak());
                         ui.horizontal_wrapped(|ui| {
                             for (k, v, n) in common.iter().take(10) {
                                 let on = self.smart.has(k, v);
                                 let label = format!("{} = {}  ({n})", k.1, v);
-                                if ui.selectable_label(on, label).on_hover_text(format!("{} › {}\n{n} items in the model have this value", k.0, k.1)).clicked() {
+                                if ui.selectable_label(on, label).on_hover_text(crate::trf!("{} › {}\n{n} items in the model have this value", k.0, k.1)).clicked() {
                                     self.smart.toggle(k, v);
                                     self.smart.cur = Some(k.clone());
                                 }
@@ -124,7 +124,7 @@ impl App {
                             if chosen {
                                 t = t.strong().color(accent());
                             }
-                            let r = ui.selectable_label(self.smart.cur.as_ref() == Some(k), t).on_hover_text(format!("{} › {}\n{n} items, {} values", k.0, k.1, ix.props.get(k).map(|m| m.len()).unwrap_or(0)));
+                            let r = ui.selectable_label(self.smart.cur.as_ref() == Some(k), t).on_hover_text(crate::trf!("{} › {}\n{n} items, {} values", k.0, k.1, ix.props.get(k).map(|m| m.len()).unwrap_or(0)));
                             if r.clicked() {
                                 self.smart.cur = Some(k.clone());
                                 self.smart.val_filter.clear();
@@ -162,7 +162,7 @@ impl App {
                     let mut drop = None;
                     for (i, (k, v)) in self.smart.choices.iter().enumerate() {
                         if i > 0 {
-                            ui.label(RichText::new("AND").small().weak());
+                            ui.label(RichText::new(crate::i18n::tr("AND")).small().weak());
                         }
                         egui::Frame::new().fill(accent().gamma_multiply(0.15)).corner_radius(10.0).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
                             ui.horizontal(|ui| {

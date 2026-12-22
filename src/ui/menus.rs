@@ -103,7 +103,7 @@ impl App {
             self.request_path(Purpose::OpenModel { append: true });
         }
         if Self::menu_row(ui, tr("⟳ Refresh Changed Models  (F5)"))
-            .on_hover_text("Reload the models whose files were modified on disk")
+            .on_hover_text(crate::i18n::tr("Reload the models whose files were modified on disk"))
             .clicked()
         {
             ui.close();
@@ -138,7 +138,7 @@ impl App {
             |ui| {
                 let recent = self.settings.recent.clone();
                 if recent.is_empty() {
-                    ui.label(RichText::new("(empty)").weak());
+                    ui.label(RichText::new(crate::i18n::tr("(empty)")).weak());
                 }
                 for p in recent {
                     let exists = std::path::Path::new(&p).exists();
@@ -167,11 +167,11 @@ impl App {
         ui.add_space(4.0);
         ui.separator();
         Self::menu_title(ui, tr("Share"));
-        if Self::menu_row(ui, tr("📦 Publish .bimd…  (project + models in one file)")).on_hover_text("Like Navisworks NWD: one file with the project and all models - opens on any PC without the source files").clicked() {
+        if Self::menu_row(ui, tr("📦 Publish .bimd…  (project + models in one file)")).on_hover_text(crate::i18n::tr("Like Navisworks NWD: one file with the project and all models - opens on any PC without the source files")).clicked() {
             ui.close();
             self.request_path(Purpose::PublishBimd);
         }
-        if Self::menu_row(ui, tr("📦 Export Model Cache (.bimc)")).on_hover_text("Native compact format with all geometry and properties (like NWC), written next to the sources.").clicked() {
+        if Self::menu_row(ui, tr("📦 Export Model Cache (.bimc)")).on_hover_text(crate::i18n::tr("Native compact format with all geometry and properties (like NWC), written next to the sources.")).clicked() {
             ui.close();
             self.export_all_caches();
         }
@@ -181,7 +181,7 @@ impl App {
         Self::menu_title(ui, tr("Application"));
         if Self::menu_row(ui, tr("🏠 Start Page"))
             .on_hover_text(
-                "Recent files, Open, New - the project stays open until you open something else",
+                crate::i18n::tr("Recent files, Open, New - the project stays open until you open something else"),
             )
             .clicked()
         {
@@ -189,7 +189,7 @@ impl App {
             self.show_start = true;
         }
         if Self::menu_row(ui, tr("⚙ Settings…"))
-            .on_hover_text("Appearance, fonts / DPI, DWG export, navigation, files")
+            .on_hover_text(crate::i18n::tr("Appearance, fonts / DPI, DWG export, navigation, files"))
             .clicked()
         {
             ui.close();

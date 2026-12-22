@@ -33,7 +33,7 @@ pub fn num(width: f32) -> Column {
 /// Right click > Rename: marks row `row` as being renamed.
 /// It is called from inside `row.response().context_menu(...)`.
 pub fn rename_item(ui: &mut egui::Ui, renaming: &mut Option<usize>, row: usize) {
-    if ui.button("✏ Rename").clicked() {
+    if ui.button(crate::i18n::tr("✏ Rename")).clicked() {
         *renaming = Some(row);
         ui.close();
     }

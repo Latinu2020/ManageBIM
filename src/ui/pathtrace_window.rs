@@ -19,7 +19,7 @@ impl App {
                 ui.set_width(360.0);
                 ui.add_enabled_ui(!running, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label("Resolution");
+                        ui.label(crate::i18n::tr("Resolution"));
                         let (mut w, h0) = (self.pt.params.0, self.pt.params.1);
                         // the aspect: square / 16:9 / 4:3 (the height is computed from the width)
                         let mut ratio = if h0 == w { 0 } else if h0 == w * 9 / 16 { 1 } else if h0 == w * 3 / 4 { 2 } else { 0 };
@@ -39,90 +39,90 @@ impl App {
                         ui.label(RichText::new(format!("{w}×{h}")).weak());
                     });
                     ui.horizontal(|ui| {
-                        ui.label("Samples");
+                        ui.label(crate::i18n::tr("Samples"));
                         ui.add(egui::DragValue::new(&mut self.pt.params.2).range(1..=1024).speed(4.0));
-                        ui.label("Time limit (s, 0 = off)");
+                        ui.label(crate::i18n::tr("Time limit (s, 0 = off)"));
                         ui.add(egui::DragValue::new(&mut self.pt.params.3).range(0.0..=600.0).speed(1.0));
                     });
-                    ui.checkbox(&mut self.render.with_materials, "🎨 Render with materials")
-                        .on_hover_text("Uses the assigned materials (colours, image textures, brick / tile / wood patterns, gloss, metal, glass). With no materials assigned yet, they are added automatically by IFC type. Hidden elements and the section are respected.");
+                    ui.checkbox(&mut self.render.with_materials, crate::i18n::tr("🎨 Render with materials"))
+                        .on_hover_text(crate::i18n::tr("Uses the assigned materials (colours, image textures, brick / tile / wood patterns, gloss, metal, glass). With no materials assigned yet, they are added automatically by IFC type. Hidden elements and the section are respected."));
                     // ---- lights
                     ui.separator();
-                    ui.label(RichText::new("LIGHTS").small().strong().color(accent()));
+                    ui.label(RichText::new(crate::i18n::tr("LIGHTS")).small().strong().color(accent()));
                     ui.horizontal(|ui| {
-                        ui.label("Environment");
+                        ui.label(crate::i18n::tr("Environment"));
                         for (m, label, tip) in [(0u8, "Outdoor", "Sky with clouds and the sun - natural light"), (1, "Studio", "Neutral softbox light - good for product shots"), (2, "Sunset", "Warm orange horizon")] {
-                            if ui.selectable_label(self.render.env_mode == m, label).on_hover_text(tip).clicked() {
+                            if ui.selectable_label(self.render.env_mode == m, crate::i18n::tr(label)).on_hover_text(crate::i18n::tr(tip)).clicked() {
                                 self.render.env_mode = m;
                             }
                         }
                     });
                     ui.horizontal(|ui| {
-                        if ui.button("🗺 Load HDRI / photo…").on_hover_text("Radiance .hdr or an equirectangular PNG/JPG photo. This replaces the procedural sky and gives real reflections and light.").clicked() {
+                        if ui.button(crate::i18n::tr("🗺 Load HDRI / photo…")).on_hover_text(crate::i18n::tr("Radiance .hdr or an equirectangular PNG/JPG photo. This replaces the procedural sky and gives real reflections and light.")).clicked() {
                             self.request_path(Purpose::LoadHdri);
                         }
                         if !self.render.hdri_path.is_empty() {
                             ui.label(RichText::new(crate::file_name(&self.render.hdri_path)).small().color(accent()))
                                 .on_hover_text(&self.render.hdri_path);
-                            if ui.small_button("✖").on_hover_text("Back to the procedural sky").clicked() {
+                            if ui.small_button("✖").on_hover_text(crate::i18n::tr("Back to the procedural sky")).clicked() {
                                 self.render.hdri_path.clear();
                             }
                         }
                     });
                     ui.horizontal(|ui| {
-                        ui.label("Environment ×").on_hover_text("How strong the image-based light is");
+                        ui.label(crate::i18n::tr("Environment ×")).on_hover_text(crate::i18n::tr("How strong the image-based light is"));
                         ui.add(egui::Slider::new(&mut self.render.env_intensity, 0.0..=3.0).step_by(0.05));
-                        ui.label("rotate");
+                        ui.label(crate::i18n::tr("rotate"));
                         ui.add(egui::DragValue::new(&mut self.render.env_rotation).range(-360.0..=360.0).speed(1.0).suffix("°"));
                     });
                     ui.horizontal(|ui| {
-                        ui.label("Sun").on_hover_text("Direction and strength of the sun");
+                        ui.label(crate::i18n::tr("Sun")).on_hover_text(crate::i18n::tr("Direction and strength of the sun"));
                         ui.add(egui::DragValue::new(&mut self.render.sun_az).range(-180.0..=180.0).speed(1.0).suffix("°"));
                         ui.add(egui::DragValue::new(&mut self.render.sun_el).range(1.0..=90.0).speed(1.0).suffix("°"));
                         ui.add(egui::Slider::new(&mut self.render.sun_power, 0.0..=3.0).step_by(0.05));
                     });
                     ui.horizontal(|ui| {
-                        ui.label("Exposure").on_hover_text("Overall brightness (ACES tonemap keeps the highlights)");
+                        ui.label(crate::i18n::tr("Exposure")).on_hover_text(crate::i18n::tr("Overall brightness (ACES tonemap keeps the highlights)"));
                         ui.add(egui::Slider::new(&mut self.render.exposure, 0.1..=crate::anim::MAX_BRIGHTNESS).logarithmic(true).fixed_decimals(2));
                     });
                     ui.horizontal(|ui| {
-                        if ui.checkbox(&mut self.settings.pt_gpu, "Render on the graphics card (GPU)").on_hover_text("Many times faster than the processor, same light and materials. Turn off if the graphics card has problems - the render then uses all processor cores.").changed() {
+                        if ui.checkbox(&mut self.settings.pt_gpu, crate::i18n::tr("Render on the graphics card (GPU)")).on_hover_text(crate::i18n::tr("Many times faster than the processor, same light and materials. Turn off if the graphics card has problems - the render then uses all processor cores.")).changed() {
                             self.settings.save();
                         }
                     });
                     ui.horizontal(|ui| {
-                        ui.label("Light bounces").on_hover_text("How many times the sun and lamp light bounce between walls, floors and ceilings (renders and the Ray Trace view). More bounces: brighter, more even interiors and lit corners; each one costs a little more time.");
+                        ui.label(crate::i18n::tr("Light bounces")).on_hover_text(crate::i18n::tr("How many times the sun and lamp light bounce between walls, floors and ceilings (renders and the Ray Trace view). More bounces: brighter, more even interiors and lit corners; each one costs a little more time."));
                         if ui.add(egui::Slider::new(&mut self.settings.light_bounces, 1..=crate::pathtrace::MAX_BOUNCES)).changed() {
                             crate::pathtrace::set_light_bounces(self.settings.light_bounces);
                             self.settings.save();
                         }
                     });
                     ui.horizontal(|ui| {
-                        ui.label("Ray Trace view samples").on_hover_text("Interactive Ray Trace (Render tab): samples per pixel before the view stops refining and is denoised");
+                        ui.label(crate::i18n::tr("Ray Trace view samples")).on_hover_text(crate::i18n::tr("Interactive Ray Trace (Render tab): samples per pixel before the view stops refining and is denoised"));
                         if ui.add(egui::DragValue::new(&mut self.settings.rt_samples).range(16..=4096)).changed() {
                             self.settings.save();
                         }
                     });
                     ui.horizontal(|ui| {
                         let avail = crate::oidn::available();
-                        let r = ui.add_enabled(avail.is_ok(), egui::Checkbox::new(&mut self.settings.render_denoise, "Denoise (Intel Open Image Denoise)"));
+                        let r = ui.add_enabled(avail.is_ok(), egui::Checkbox::new(&mut self.settings.render_denoise, crate::i18n::tr("Denoise (Intel Open Image Denoise)")));
                         if r.changed() {
                             self.settings.save();
                         }
                         match &avail {
                             Ok(_) => {
-                                r.on_hover_text("Removes the render noise at the end with AI (Intel OIDN, on the CPU). A clean image needs far fewer samples - 16-32 are often enough.");
+                                r.on_hover_text(crate::i18n::tr("Removes the render noise at the end with AI (Intel OIDN, on the CPU). A clean image needs far fewer samples - 16-32 are often enough."));
                             }
                             Err(e) => {
                                 r.on_disabled_hover_text(e.clone());
-                                ui.label(RichText::new("not installed").small().weak());
+                                ui.label(RichText::new(crate::i18n::tr("not installed")).small().weak());
                             }
                         }
                     });
                 });
                 ui.horizontal(|ui| {
                     if !running {
-                        if ui.add(egui::Button::new(RichText::new("▶ Start").strong().color(Color32::WHITE)).fill(accent())).clicked() {
+                        if ui.add(egui::Button::new(RichText::new(crate::i18n::tr("▶ Start")).strong().color(Color32::WHITE)).fill(accent())).clicked() {
                             self.start_pathtrace();
                         }
                     } else {
@@ -131,11 +131,11 @@ impl App {
                         let stopping = self.pt.job.as_ref().is_some_and(|j| j.cancel.load(std::sync::atomic::Ordering::Relaxed));
                         if stopping {
                             ui.add_enabled(false, egui::Button::new(crate::i18n::tr("⏸ Stopping…")));
-                        } else if ui.button("⏸ Cancel").clicked() {
+                        } else if ui.button(crate::i18n::tr("⏸ Cancel")).clicked() {
                             self.cancel_pathtrace();
                         }
                     }
-                    if ui.add_enabled(self.pt.tex.is_some(), egui::Button::new("💾 Export PNG…")).clicked() {
+                    if ui.add_enabled(self.pt.tex.is_some(), egui::Button::new(crate::i18n::tr("💾 Export PNG…"))).clicked() {
                         self.request_path(Purpose::ExportPathTrace);
                     }
                 });
@@ -180,11 +180,11 @@ impl App {
                     ui.add(egui::ProgressBar::new(frac).text(txt).animate(dn == crate::pathtrace::DN_RUNNING));
                     match dn {
                         crate::pathtrace::DN_DONE => {
-                            ui.label(RichText::new("✔ Denoised with Intel Open Image Denoise").small().color(crate::theme::status_ok()));
+                            ui.label(RichText::new(crate::i18n::tr("✔ Denoised with Intel Open Image Denoise")).small().color(crate::theme::status_ok()));
                         }
                         crate::pathtrace::DN_FAILED => {
                             let m = job.denoise_msg.lock().map(|m| m.clone()).unwrap_or_default();
-                            ui.label(RichText::new(format!("⚠ Denoise failed - the noisy image is kept. {m}")).small().color(crate::theme::status_warn()));
+                            ui.label(RichText::new(crate::trf!("⚠ Denoise failed - the noisy image is kept. {m}")).small().color(crate::theme::status_warn()));
                         }
                         _ => {}
                     }
@@ -206,10 +206,10 @@ impl App {
                     ui.painter().image(tex.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
                     // the render's own resolution (the preview of a 4K / 8K render is shown downsampled)
                     let (rw, rh) = self.pt.job.as_ref().map(|j| (j.width, j.height)).unwrap_or((ts.x as u32, ts.y as u32));
-                    ui.painter().text(area.left_bottom() + EV::new(10.0, -8.0), Align2::LEFT_BOTTOM, format!("{rw}×{rh} · preview {:.0}%", r.width() / rw.max(1) as f32 * 100.0), FontId::proportional(11.5), Color32::from_gray(170));
+                    ui.painter().text(area.left_bottom() + EV::new(10.0, -8.0), Align2::LEFT_BOTTOM, crate::trf!("{rw}×{rh} · preview {:.0}%", r.width() / rw.max(1) as f32 * 100.0), FontId::proportional(11.5), Color32::from_gray(170));
                 } else {
                     ui.painter().text(area.center() - EV::new(0.0, 12.0), Align2::CENTER_CENTER, crate::theme::ph("🖼"), crate::theme::icon_font(40.0), Color32::from_gray(90));
-                    ui.painter().text(area.center() + EV::new(0.0, 24.0), Align2::CENTER_CENTER, "Press Start - the image builds up here sample by sample", FontId::proportional(13.0), Color32::from_gray(150));
+                    ui.painter().text(area.center() + EV::new(0.0, 24.0), Align2::CENTER_CENTER, crate::i18n::tr("Press Start - the image builds up here sample by sample"), FontId::proportional(13.0), Color32::from_gray(150));
                 }
                 });
             });

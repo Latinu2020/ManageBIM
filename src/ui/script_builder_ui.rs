@@ -33,31 +33,31 @@ impl App {
     }
 
     pub(super) fn script_builder_ui(&mut self, ui: &mut egui::Ui) {
-        ui.collapsing(RichText::new("🧩 Visual script builder — create a script without code").strong(), |ui| {
+        ui.collapsing(RichText::new(crate::i18n::tr("🔧 Visual script builder — create a script without code")).strong(), |ui| {
             let ix = self.scenario_props();
             ui.label(RichText::new(crate::i18n::tr("1. Pick a ready-made scenario or add steps   2. Choose the values from the lists   3. ▶ Run")).small().weak());
             ui.add_space(2.0);
             ui.horizontal(|ui| {
-                ui.label("Name");
+                ui.label(crate::i18n::tr("Name"));
                 ui.add(egui::TextEdit::singleline(&mut self.scenario.name).desired_width(180.0));
                 // ready-made scenarios
                 let tid = ui.make_persistent_id("vb_templates");
-                let tr = ui.button("📋 Templates").on_hover_text("Start from a ready-made scenario");
+                let tr = ui.button(crate::i18n::tr("📋 Templates")).on_hover_text(crate::i18n::tr("Start from a ready-made scenario"));
                 if tr.clicked() {
                     egui::Popup::toggle_id(ui.ctx(), tid);
                 }
                 egui::Popup::from_response(&tr).open_memory(None).id(tid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(tr.rect.width()).show(|ui| {
                     ui.set_min_width(320.0);
                     for (name, desc, sc) in Scenario::templates() {
-                        if ui.button(RichText::new(name).strong()).on_hover_text(desc).clicked() {
+                        if ui.button(RichText::new(crate::i18n::tr(name)).strong()).on_hover_text(crate::i18n::tr(desc)).clicked() {
                             self.scenario = sc;
                             egui::Popup::close_all(ui.ctx());
                         }
-                        ui.label(RichText::new(desc).small().weak());
+                        ui.label(RichText::new(crate::i18n::tr(desc)).small().weak());
                         ui.add_space(4.0);
                     }
                 });
-                if ui.button("📂 Open…").on_hover_text("Open a scenario saved from this editor (.rhai)").clicked() {
+                if ui.button(crate::i18n::tr("📂 Open…")).on_hover_text(crate::i18n::tr("Open a scenario saved from this editor (.rhai)")).clicked() {
                     let dir = super::script::dir(&self.settings.scripts_dir);
                     if let Some(p) = rfd::FileDialog::new().add_filter("ManageBIM script", &["rhai"]).set_directory(&dir).pick_file() {
                         match std::fs::read_to_string(&p).ok().as_deref().and_then(Scenario::from_file) {
@@ -69,7 +69,7 @@ impl App {
                         }
                     }
                 }
-                if ui.small_button("↻").on_hover_text("Refresh the property lists from the loaded models").clicked() {
+                if ui.small_button("↻").on_hover_text(crate::i18n::tr("Refresh the property lists from the loaded models")).clicked() {
                     self.scenario_index = None;
                 }
             });
@@ -78,14 +78,14 @@ impl App {
             }
             // add-step menu
             let add_id = ui.make_persistent_id("vb_add_menu");
-            let add_r = ui.button("➕ Add step");
+            let add_r = ui.button(crate::i18n::tr("➕ Add step"));
             if add_r.clicked() {
                 egui::Popup::toggle_id(ui.ctx(), add_id);
             }
             egui::Popup::from_response(&add_r).open_memory(None).id(add_id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(add_r.rect.width()).show(|ui| {
                 ui.set_min_width(300.0);
                 for k in StepKind::ALL {
-                    if ui.button(RichText::new(format!("{}  — {}", k.label(), k.ro()))).on_hover_text(k.explain()).clicked() {
+                    if ui.button(crate::i18n::tr(k.label())).on_hover_text(crate::i18n::tr(k.explain())).clicked() {
                         self.scenario.steps.push(Step::new(k));
                         egui::Popup::close_all(ui.ctx());
                     }
@@ -98,36 +98,36 @@ impl App {
                 egui::Frame::new().fill(ui.visuals().faint_bg_color).corner_radius(crate::theme::RADIUS_SM).inner_margin(egui::Margin::symmetric(7, 4)).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(format!("{}.", i + 1)).small().weak());
-                        ui.label(RichText::new(st.kind.label()).strong()).on_hover_text(st.kind.explain());
-                        if ui.small_button("↑").on_hover_text("Move up").clicked() {
+                        ui.label(RichText::new(crate::i18n::tr(st.kind.label())).strong()).on_hover_text(crate::i18n::tr(st.kind.explain()));
+                        if ui.small_button("↑").on_hover_text(crate::i18n::tr("Move up")).clicked() {
                             pending = Some(Pending::Up(i));
                         }
-                        if ui.small_button("↓").on_hover_text("Move down").clicked() {
+                        if ui.small_button("↓").on_hover_text(crate::i18n::tr("Move down")).clicked() {
                             pending = Some(Pending::Down(i));
                         }
-                        if ui.small_button("🗑").on_hover_text("Remove step").clicked() {
+                        if ui.small_button("🗑").on_hover_text(crate::i18n::tr("Remove step")).clicked() {
                             pending = Some(Pending::Delete(i));
                         }
                     });
-                    ui.label(RichText::new(st.kind.explain()).small().weak());
+                    ui.label(RichText::new(crate::i18n::tr(st.kind.explain())).small().weak());
                     let fields = st.kind.fields();
                     if !fields.is_empty() {
                         egui::Grid::new(("vb_fields", i)).num_columns(2).spacing([8.0, 3.0]).show(ui, |ui| {
                             for (fi, fl) in fields.iter().enumerate() {
-                                ui.label(RichText::new(fl.label).small());
+                                ui.label(RichText::new(crate::i18n::tr(fl.label)).small());
                                 ui.vertical(|ui| {
                                     let prev = if fi > 0 { st.values.get(fi - 1).cloned().unwrap_or_default() } else { String::new() };
                                     let err = st.field_error(fi);
                                     ui.horizontal(|ui| {
                                         let Some(val) = st.values.get_mut(fi) else { return };
-                                        let r = ui.add(egui::TextEdit::singleline(val).desired_width(190.0).hint_text(fl.hint));
+                                        let r = ui.add(egui::TextEdit::singleline(val).desired_width(190.0).hint_text(crate::i18n::tr(fl.hint)));
                                         if err.is_some() {
                                             ui.painter().rect_stroke(r.rect.expand(1.0), crate::theme::RADIUS_SM, egui::Stroke::new(1.5_f32, red), egui::StrokeKind::Middle);
                                         }
                                         match fl.kind {
                                             FieldKind::Prop | FieldKind::Value if ix.total > 0 => {
                                                 let pid = ui.make_persistent_id(("vb_pick", i, fi));
-                                                let b = ui.small_button("⏷").on_hover_text("Pick from the model");
+                                                let b = ui.small_button("⏷").on_hover_text(crate::i18n::tr("Pick from the model"));
                                                 if b.clicked() {
                                                     egui::Popup::toggle_id(ui.ctx(), pid);
                                                 }
@@ -143,7 +143,7 @@ impl App {
                                                     let any = items.iter().any(|(k, _)| k.to_lowercase().contains(&filter));
                                                     egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
                                                         if items.is_empty() {
-                                                            ui.label(RichText::new("No values for this property.").weak());
+                                                            ui.label(RichText::new(crate::i18n::tr("No values for this property.")).weak());
                                                         }
                                                         for (k, shown) in items.iter().filter(|(k, _)| !any || filter.is_empty() || k.to_lowercase().contains(&filter)).take(400) {
                                                             if ui.selectable_label(false, shown).clicked() {
@@ -155,14 +155,14 @@ impl App {
                                                 });
                                             }
                                             FieldKind::Path(ext)
-                                                if ui.small_button("📁").on_hover_text("Choose where to save").clicked() => {
+                                                if ui.small_button("📁").on_hover_text(crate::i18n::tr("Choose where to save")).clicked() => {
                                                     pending = Some(Pending::Browse(i, fi, ext));
                                                 }
                                             _ => {}
                                         }
                                     });
                                     if let Some(e) = err {
-                                        ui.label(RichText::new(e).small().color(red));
+                                        ui.label(RichText::new(crate::i18n::tr(e)).small().color(red));
                                     }
                                 });
                                 ui.end_row();
@@ -215,26 +215,26 @@ impl App {
             ui.separator();
             ui.horizontal(|ui| {
                 let ok = self.scenario.is_valid();
-                let run = ui.add_enabled(ok, egui::Button::new(RichText::new("▶ Run scenario").color(if ok { crate::theme::accent() } else { ui.visuals().weak_text_color() })));
-                let run = if ok { run } else { run.on_disabled_hover_text("Add at least one step and fix the fields marked in red.") };
+                let run = ui.add_enabled(ok, egui::Button::new(RichText::new(crate::i18n::tr("▶ Run scenario")).color(if ok { crate::theme::accent() } else { ui.visuals().weak_text_color() })));
+                let run = if ok { run } else { run.on_disabled_hover_text(crate::i18n::tr("Add at least one step and fix the fields marked in red.")) };
                 if run.clicked() {
                     let (name, src) = (self.scenario.name.clone(), self.scenario.to_rhai());
                     self.run_source(&name, &src);
                     // set_prop may add new properties: the lists are rebuilt on the next opening
                     self.scenario_index = None;
                 }
-                if ui.add_enabled(!self.scenario.steps.is_empty(), egui::Button::new("💾 Save")).on_hover_text("Save to the scripts folder; you can reopen it here with 📂 Open").clicked() {
+                if ui.add_enabled(!self.scenario.steps.is_empty(), egui::Button::new(crate::i18n::tr("💾 Save"))).on_hover_text(crate::i18n::tr("Save to the scripts folder; you can reopen it here with 📂 Open")).clicked() {
                     let src = self.scenario.to_file();
                     match super::script::save_named(&self.settings.scripts_dir, &self.scenario.name, &src) {
                         Ok(p) => self.toast(format!("Script saved: {}", crate::file_name(&p.to_string_lossy()))),
                         Err(e) => self.error(e),
                     }
                 }
-                if ui.button("🗑 Clear").clicked() {
+                if ui.button(crate::i18n::tr("🗑 Clear")).clicked() {
                     self.scenario.steps.clear();
                 }
             });
-            ui.collapsing("Generated Rhai code", |ui| {
+            ui.collapsing(crate::i18n::tr("Generated Rhai code"), |ui| {
                 let code = self.scenario.to_rhai();
                 egui::TextEdit::multiline(&mut code.as_str()).desired_width(1.0e6).code_editor().show(ui);
             });

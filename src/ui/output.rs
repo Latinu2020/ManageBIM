@@ -20,21 +20,21 @@ impl App {
         }
         let mut open = true;
         let mut export: Option<Purpose> = None;
-        egui::Window::new(crate::theme::icon_job("📄", "Title block & sheet", 14.0, ctx.global_style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job("📄", crate::i18n::tr("Title block & sheet"), 14.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::unique("tb_win"))
             .open(&mut open)
             .default_width(420.0)
             .resizable(false)
             .collapsible(false)
             .show(ctx, |ui| {
-                ui.label(RichText::new("Used by PDF Sheets and Cut to DWG (on sheet). Saved with the project.").small().weak());
+                ui.label(RichText::new(crate::i18n::tr("Used by PDF Sheets and Cut to DWG (on sheet). Saved with the project.")).small().weak());
                 ui.add_space(4.0);
                 let fallback = self.project_path.as_ref().map(|p| model_label(&crate::file_name(p))).unwrap_or_else(|| "ManageBIM".into());
                 let tb = &mut self.title_block;
                 egui::Grid::new("tb_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
                     let field = |ui: &mut egui::Ui, label: &str, v: &mut String, hint: &str| {
-                        ui.label(label);
-                        ui.add(egui::TextEdit::singleline(v).hint_text(hint).desired_width(260.0));
+                        ui.label(crate::i18n::tr(label));
+                        ui.add(egui::TextEdit::singleline(v).hint_text(crate::i18n::tr(hint)).desired_width(260.0));
                         ui.end_row();
                     };
                     field(ui, "Company", &mut tb.company, "your company");
@@ -45,20 +45,20 @@ impl App {
                     field(ui, "Sheet number prefix", &mut tb.number_prefix, "S-  ->  S-01, S-02...");
                     field(ui, "Revision", &mut tb.revision, "A");
                     field(ui, "Notes", &mut tb.notes, "one line in the title block");
-                    ui.label("Sheet format");
+                    ui.label(crate::i18n::tr("Sheet format"));
                     ui.horizontal(|ui| {
                         for p in crate::pdf::PAPERS {
                             let (w, h) = crate::pdf::paper_mm(p);
-                            if ui.selectable_label(tb.paper == p, p).on_hover_text(format!("{w:.0} x {h:.0} mm, landscape")).clicked() {
+                            if ui.selectable_label(tb.paper == p, p).on_hover_text(crate::trf!("{w:.0} x {h:.0} mm, landscape")).clicked() {
                                 tb.paper = p.to_string();
                             }
                         }
                     });
                     ui.end_row();
-                    ui.label("Scale (DWG)");
-                    let cur = if tb.scale == 0 { "Auto (largest that fits)".to_string() } else { format!("1:{}", tb.scale) };
+                    ui.label(crate::i18n::tr("Scale (DWG)"));
+                    let cur = if tb.scale == 0 { crate::i18n::tr("Auto (largest that fits)").to_string() } else { format!("1:{}", tb.scale) };
                     egui::ComboBox::from_id_salt("tb_scale").width(200.0).selected_text(cur).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut tb.scale, 0, "Auto (largest that fits)");
+                        ui.selectable_value(&mut tb.scale, 0, crate::i18n::tr("Auto (largest that fits)"));
                         for n in crate::pdf::SCALES {
                             ui.selectable_value(&mut tb.scale, n, format!("1:{n}"));
                         }
@@ -66,20 +66,20 @@ impl App {
                     ui.end_row();
                 });
                 ui.add_space(4.0);
-                ui.checkbox(&mut self.cad_annotate, "Complete 2D drawing (Cut to DWG)").on_hover_text(
-                    "Hatch on cut walls / columns / slabs, tags (door & window numbers, wall types),\ngrid axes with bubbles and dimension chains on plans, level lines and grids on sections.\nOff = only the cut lines.",
+                ui.checkbox(&mut self.cad_annotate, crate::i18n::tr("Complete 2D drawing (Cut to DWG)")).on_hover_text(
+                    crate::i18n::tr("Hatch on cut walls / columns / slabs, tags (door & window numbers, wall types),\ngrid axes with bubbles and dimension chains on plans, level lines and grids on sections.\nOff = only the cut lines."),
                 );
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     let has_vp = !self.viewpoints.is_empty();
-                    if ui.add_enabled(has_vp, egui::Button::new("📄 PDF sheets…")).on_hover_text("One sheet per saved viewpoint").clicked() {
+                    if ui.add_enabled(has_vp, egui::Button::new(crate::i18n::tr("📄 PDF sheets…"))).on_hover_text(crate::i18n::tr("One sheet per saved viewpoint")).clicked() {
                         export = Some(Purpose::ExportVpPdf);
                     }
-                    if ui.add_enabled(self.section.enabled, egui::Button::new("📐 Cut to DWG on sheet…")).on_hover_text("The cut of the current section, scaled on this sheet").clicked() {
+                    if ui.add_enabled(self.section.enabled, egui::Button::new(crate::i18n::tr("📐 Cut to DWG on sheet…"))).on_hover_text(crate::i18n::tr("The cut of the current section, scaled on this sheet")).clicked() {
                         self.cad_sheet = true;
                         export = Some(Purpose::ExportSectionCad);
                     }
-                    if ui.button("Reset").clicked() {
+                    if ui.button(crate::i18n::tr("Reset")).clicked() {
                         self.title_block = Default::default();
                     }
                 });
@@ -92,7 +92,7 @@ impl App {
         }
     }
 
-    /// The list of viewpoints in folders: drag a viewpoint onto a folder; the folder's ⋯ menu exports only
+    /// The list of viewpoints in folders: drag a viewpoint onto a folder; the folder's … menu exports only
     /// its content (BCF, PDF, Excel, HTML, Navisworks XML with folders).
     pub(super) fn vp_tree_ui(&mut self, ui: &mut egui::Ui, restore: &mut Option<usize>) {
         let folders = self.vp_all_folders();
@@ -183,7 +183,7 @@ impl App {
                         }
                         te
                     } else {
-                        ui.selectable_label(sel, t.clone()).on_hover_text("Click: go to the viewpoint · double-click: rename · drag the dot onto a folder")
+                        ui.selectable_label(sel, t.clone()).on_hover_text(crate::i18n::tr("Click: go to the viewpoint · double-click: rename · drag the dot onto a folder"))
                     };
                     if resp.clicked() && !editing {
                         this.vp_sel = i;
@@ -196,13 +196,13 @@ impl App {
                 });
                 if let Some(resp) = resp_out {
                     resp.context_menu(|ui| {
-                        if ui.button("✏ Rename").clicked() {
+                        if ui.button(crate::i18n::tr("✏ Rename")).clicked() {
                             *rename_vp = Some(i);
                             ui.close();
                         }
                         ui.separator();
-                        ui.label(RichText::new("Move to folder").small().weak());
-                        if ui.button("(no folder)").clicked() {
+                        ui.label(RichText::new(crate::i18n::tr("Move to folder")).small().weak());
+                        if ui.button(crate::i18n::tr("(no folder)")).clicked() {
                             *move_to = Some((i, String::new()));
                             ui.close();
                         }
@@ -223,7 +223,7 @@ impl App {
                 let (_, dropped) = ui.dnd_drop_zone::<usize, ()>(egui::Frame::new(), |ui| {
                     ui.horizontal(|ui| {
                         ui.add_space(depth as f32 * 14.0);
-                        if !f.is_empty() && ui.add(egui::Button::new(if open { "▾" } else { "▸" }).frame(false)).clicked() {
+                        if !f.is_empty() && ui.add(egui::Button::new(if open { "⏷" } else { "⏵" }).frame(false)).clicked() {
                             open = !open;
                         }
                         if let Some((old, buf)) = renaming.as_mut().filter(|(o, _)| o == f) {
@@ -250,14 +250,14 @@ impl App {
                             if r.clicked() {
                                 this.vp.folder_cur = f.to_string();
                             }
-                            r.on_hover_text(if f.is_empty() { "All viewpoints without a folder - drop here to take one out of its folder" } else { "Click: new viewpoints go into this folder · drop viewpoints here" });
+                            r.on_hover_text(if f.is_empty() { crate::i18n::tr("All viewpoints without a folder - drop here to take one out of its folder") } else { crate::i18n::tr("Click: new viewpoints go into this folder · drop viewpoints here") });
                         }
-                        ui.menu_button("⋯", |ui| {
+                        ui.menu_button("…", |ui| {
                             if f.is_empty() {
                                 // virtual root: it has no name to delete, but we can
                                 // create folders and change the displayed label
                                 for (lbl, key) in [("➕ New folder", "sub"), ("✏ Rename label", "rename")] {
-                                    if ui.button(lbl).clicked() {
+                                    if ui.button(crate::i18n::tr(lbl)).clicked() {
                                         *act = Some((f.to_string(), key));
                                         ui.close();
                                     }
@@ -271,9 +271,9 @@ impl App {
                                     ("📄 Export folder: PDF sheets…", "pdf"),
                                     ("📊 Export folder: Excel…", "xlsx"),
                                     ("📄 Export folder: HTML report…", "html"),
-                                    ("🧭 Export folder: Navisworks XML…", "navis"),
+                                    ("🗺 Export folder: Navisworks XML…", "navis"),
                                 ] {
-                                    if ui.button(lbl).clicked() {
+                                    if ui.button(crate::i18n::tr(lbl)).clicked() {
                                         *act = Some((f.to_string(), key));
                                         ui.close();
                                     }
@@ -445,7 +445,7 @@ impl App {
             y += line;
         }
         if more > 0 {
-            painter.text(egui::pos2(r.left() + 28.0, y), Align2::LEFT_TOP, format!("+ {more} more"), font, Color32::from_gray(160));
+            painter.text(egui::pos2(r.left() + 28.0, y), Align2::LEFT_TOP, crate::trf!("+ {more} more"), font, Color32::from_gray(160));
         }
     }
 
@@ -497,7 +497,7 @@ impl App {
         let mut swap: Option<(usize, usize)> = None;
         let mut save = false;
         let n = self.view_templates.len();
-        egui::Window::new(crate::theme::icon_job("◫", "View Templates", 14.0, ctx.global_style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job("◫", crate::i18n::tr("View Templates"), 14.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::unique("view_templates_win"))
             .open(&mut open)
             .default_width(560.0)
@@ -505,16 +505,16 @@ impl App {
             .resizable(true)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    if ui.add(egui::Button::new(RichText::new("➕ Save current view").strong().color(Color32::WHITE)).fill(accent())).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(crate::i18n::tr("➕ Save current view")).strong().color(Color32::WHITE)).fill(accent())).clicked() {
                         save = true;
                     }
-                    ui.label(RichText::new("Ctrl+1…9 applies a template · ◀ ▶ next to the ViewCube cycles").small().weak());
+                    ui.label(RichText::new(crate::i18n::tr("Ctrl+1…9 applies a template · ◀ ▶ next to the ViewCube cycles")).small().weak());
                 });
                 ui.separator();
                 if n == 0 {
                     ui.add_space(8.0);
-                    ui.label(RichText::new("No templates yet").strong());
-                    ui.label(RichText::new("Set up a view (camera, hidden elements, section, style, colours) and press Save current view. Templates are saved in the project.").small().weak());
+                    ui.label(RichText::new(crate::i18n::tr("No templates yet")).strong());
+                    ui.label(RichText::new(crate::i18n::tr("Set up a view (camera, hidden elements, section, style, colours) and press Save current view. Templates are saved in the project.")).small().weak());
                     return;
                 }
                 let cur = self.vt_current;
@@ -533,32 +533,32 @@ impl App {
                                 ui.horizontal(|ui| {
                                     // the number of the Ctrl+1..9 shortcut
                                     let key = if i < 9 { format!("{}", i + 1) } else { "·".into() };
-                                    ui.label(RichText::new(key).monospace().strong().color(accent())).on_hover_text("Ctrl + this number applies the template");
+                                    ui.label(RichText::new(key).monospace().strong().color(accent())).on_hover_text(crate::i18n::tr("Ctrl + this number applies the template"));
                                     if t.is_default {
-                                        ui.label(RichText::new("★").color(accent())).on_hover_text("Default: applied when the project opens");
+                                        ui.label(RichText::new("★").color(accent())).on_hover_text(crate::i18n::tr("Default: applied when the project opens"));
                                     }
                                     let old_name = t.name.clone();
                                     if ui.add(egui::TextEdit::singleline(&mut t.name).desired_width(170.0).font(egui::TextStyle::Body)).changed() {
                                         renamed = Some((old_name, t.name.clone()));
                                     }
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        if ui.small_button("🗑").on_hover_text("Delete").clicked() { del = Some(i); }
-                                        if ui.small_button("⧉").on_hover_text("Duplicate").clicked() { dup = Some(i); }
-                                        if ui.small_button("★").on_hover_text("Set as default (applied when the project opens)").clicked() { set_default = Some(i); }
-                                        if ui.add_enabled(i + 1 < n, egui::Button::new("↓").small()).on_hover_text("Move down").clicked() { swap = Some((i, i + 1)); }
-                                        if ui.add_enabled(i > 0, egui::Button::new("↑").small()).on_hover_text("Move up").clicked() { swap = Some((i, i - 1)); }
-                                        if ui.small_button("⟳ Update").on_hover_text("Overwrite this template with the current view (keeps name, note and what it includes)").clicked() { update = Some(i); }
-                                        if ui.add(egui::Button::new(RichText::new("▶ Apply").strong())).clicked() { apply = Some(i); }
+                                        if ui.small_button("🗑").on_hover_text(crate::i18n::tr("Delete")).clicked() { del = Some(i); }
+                                        if ui.small_button("🗐").on_hover_text(crate::i18n::tr("Duplicate")).clicked() { dup = Some(i); }
+                                        if ui.small_button("★").on_hover_text(crate::i18n::tr("Set as default (applied when the project opens)")).clicked() { set_default = Some(i); }
+                                        if ui.add_enabled(i + 1 < n, egui::Button::new("↓").small()).on_hover_text(crate::i18n::tr("Move down")).clicked() { swap = Some((i, i + 1)); }
+                                        if ui.add_enabled(i > 0, egui::Button::new("↑").small()).on_hover_text(crate::i18n::tr("Move up")).clicked() { swap = Some((i, i - 1)); }
+                                        if ui.small_button(crate::i18n::tr("⟳ Update")).on_hover_text(crate::i18n::tr("Overwrite this template with the current view (keeps name, note and what it includes)")).clicked() { update = Some(i); }
+                                        if ui.add(egui::Button::new(RichText::new(crate::i18n::tr("▶ Apply")).strong())).clicked() { apply = Some(i); }
                                     });
                                 });
                                 // summary: what the template contains
-                                let mut chips: Vec<String> = vec![t.visual_style.label().to_string()];
+                                let mut chips: Vec<String> = vec![crate::i18n::tr(t.visual_style.label()).to_string()];
                                 if t.section.enabled {
-                                    chips.push(if t.section.mode == crate::app::SectionMode::Box { "Section box".into() } else { "Section planes".into() });
+                                    chips.push(if t.section.mode == crate::app::SectionMode::Box { crate::i18n::tr("Section box").into() } else { crate::i18n::tr("Section planes").into() });
                                 }
-                                if !t.hidden.is_empty() { chips.push(format!("{} hidden", t.hidden.len())); }
-                                if !t.overrides.is_empty() { chips.push(format!("{} coloured", t.overrides.len())); }
-                                if !t.selected.is_empty() { chips.push(format!("{} selected", t.selected.len())); }
+                                if !t.hidden.is_empty() { chips.push(crate::trf!("{} hidden", t.hidden.len())); }
+                                if !t.overrides.is_empty() { chips.push(crate::trf!("{} coloured", t.overrides.len())); }
+                                if !t.selected.is_empty() { chips.push(crate::trf!("{} selected", t.selected.len())); }
                                 if t.show_grids { chips.push("Grids".into()); }
                                 if t.show_levels { chips.push("Levels".into()); }
                                 ui.horizontal_wrapped(|ui| {
@@ -570,12 +570,12 @@ impl App {
                                 });
                                 // what it applies (like „Include" in Revit View Templates)
                                 ui.horizontal_wrapped(|ui| {
-                                    ui.label(RichText::new("Applies").small().weak());
+                                    ui.label(RichText::new(crate::i18n::tr("Applies")).small().weak());
                                     for (k, label) in crate::app::VT_INCLUDE.iter().enumerate() {
-                                        ui.checkbox(&mut t.include[k], RichText::new(*label).small());
+                                        ui.checkbox(&mut t.include[k], RichText::new(crate::i18n::tr(label)).small());
                                     }
                                 });
-                                ui.add(egui::TextEdit::singleline(&mut t.note).hint_text("Note: what this view is for").desired_width(f32::INFINITY).font(egui::TextStyle::Small));
+                                ui.add(egui::TextEdit::singleline(&mut t.note).hint_text(crate::i18n::tr("Note: what this view is for")).desired_width(f32::INFINITY).font(egui::TextStyle::Small));
                             });
                         ui.add_space(4.0);
                     }
@@ -634,7 +634,7 @@ impl App {
         let screen = ctx.content_rect();
         let size = egui::vec2(860.0f32.min(screen.width() * 0.6), 600.0f32.min(screen.height() * 0.62));
         let mut export: Option<Purpose> = None;
-        egui::Window::new(crate::theme::icon_job("🗺", "2D Drawing Preview", 13.0, ctx.global_style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job("🗺", crate::i18n::tr("2D Drawing Preview"), 13.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::unique("sec_preview_win2"))
             .open(&mut open)
             .default_size(size)
@@ -649,30 +649,30 @@ impl App {
                 let mut ms: SheetMeasure = ui.data(|d| d.get_temp(mid)).unwrap_or_default();
                 ui.horizontal_wrapped(|ui| {
                     let view = self.settings.cad_view;
-                    ui.label(RichText::new(match view { crate::app::CadView::Current => "Plan / section".to_string(), v => format!("{} view", v.label()) }).strong());
+                    ui.label(RichText::new(match view { crate::app::CadView::Current => crate::i18n::tr("Plan / section").to_string(), v => crate::trf!("{} view", crate::i18n::tr(v.label())) }).strong());
                     ui.separator();
-                    changed |= ui.toggle_value(&mut self.cad_visible_edges, "Visible edges").on_hover_text("Edges of the shapes seen beyond the cut (like an Inventor drawing view)").changed();
-                    changed |= ui.toggle_value(&mut self.cad_hidden_edges, "Hidden lines").on_hover_text("Edges behind other faces, dashed").changed();
-                    changed |= ui.toggle_value(&mut self.cad_hatch, "Hatch").changed();
-                    changed |= ui.toggle_value(&mut self.cad_dims, "↔ Dimensions").changed();
+                    changed |= ui.toggle_value(&mut self.cad_visible_edges, crate::i18n::tr("Visible edges")).on_hover_text(crate::i18n::tr("Edges of the shapes seen beyond the cut (like an Inventor drawing view)")).changed();
+                    changed |= ui.toggle_value(&mut self.cad_hidden_edges, crate::i18n::tr("Hidden lines")).on_hover_text(crate::i18n::tr("Edges behind other faces, dashed")).changed();
+                    changed |= ui.toggle_value(&mut self.cad_hatch, crate::i18n::tr("Hatch")).changed();
+                    changed |= ui.toggle_value(&mut self.cad_dims, crate::i18n::tr("↔ Dimensions")).changed();
                     ui.separator();
-                    ui.toggle_value(&mut ms.on, "📏 Measure").on_hover_text("Click two points of the drawing (it snaps to the ends of the lines): the distance and its horizontal and vertical parts. Esc clears.");
-                    egui::ComboBox::from_id_salt("sec_scale").width(74.0).selected_text(if self.title_block.scale > 0 { format!("1:{}", self.title_block.scale) } else { "Auto scale".into() }).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.title_block.scale, 0, "Auto scale");
+                    ui.toggle_value(&mut ms.on, crate::i18n::tr("📏 Measure")).on_hover_text(crate::i18n::tr("Click two points of the drawing (it snaps to the ends of the lines): the distance and its horizontal and vertical parts. Esc clears."));
+                    egui::ComboBox::from_id_salt("sec_scale").width(74.0).selected_text(if self.title_block.scale > 0 { format!("1:{}", self.title_block.scale) } else { crate::i18n::tr("Auto scale").into() }).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.title_block.scale, 0, crate::i18n::tr("Auto scale"));
                         for n in [5, 10, 20, 25, 50, 100, 200, 500] {
                             ui.selectable_value(&mut self.title_block.scale, n, format!("1:{n}"));
                         }
-                    }).response.on_hover_text("The scale in the PDF and on the DWG sheet (Cut on Sheet). A drawing that does not fit on the PDF page is made smaller.");
-                    if ui.button("⛶ Fit").on_hover_text("Fit the drawing in the window (double-click the sheet does the same)").clicked() {
+                    }).response.on_hover_text(crate::i18n::tr("The scale in the PDF and on the DWG sheet (Cut on Sheet). A drawing that does not fit on the PDF page is made smaller."));
+                    if ui.button(crate::i18n::tr("⛶ Fit")).on_hover_text(crate::i18n::tr("Fit the drawing in the window (double-click the sheet does the same)")).clicked() {
                         self.prev_zoom = 1.0;
                         self.prev_pan = [0.0, 0.0];
                     }
                     ui.separator();
-                    if ui.button("📐 DWG…").on_hover_text("Export this drawing to DWG / DXF in real coordinates (attach it back as an overlay and it lands exactly in place)").clicked() {
+                    if ui.button("📐 DWG…").on_hover_text(crate::i18n::tr("Export this drawing to DWG / DXF in real coordinates (attach it back as an overlay and it lands exactly in place)")).clicked() {
                         self.cad_sheet = false;
                         export = Some(Purpose::ExportSectionCad);
                     }
-                    if ui.button(RichText::new("📄 PDF…").strong()).on_hover_text("Vector PDF sheet with title block").clicked() {
+                    if ui.button(RichText::new("📄 PDF…").strong()).on_hover_text(crate::i18n::tr("Vector PDF sheet with title block")).clicked() {
                         export = Some(Purpose::ExportSectionPdf);
                     }
                 });
@@ -694,7 +694,7 @@ impl App {
                 let frame = sheet.shrink(12.0);
                 painter.rect_stroke(frame, 0.0, Stroke::new(1.4_f32, ink), egui::StrokeKind::Middle);
                 if !self.section.enabled && self.settings.cad_view == crate::app::CadView::Current {
-                    painter.text(frame.center(), Align2::CENTER_CENTER, "Turn on the section box, then pick a face (Annotation › Pick face)", FontId::proportional(13.0), Color32::from_rgb(90, 90, 90));
+                    painter.text(frame.center(), Align2::CENTER_CENTER, crate::i18n::tr("Turn on the section box, then pick a face (Annotation › Pick face)"), FontId::proportional(13.0), Color32::from_rgb(90, 90, 90));
                     return;
                 }
                 let (segs, texts) = self.section_preview_drawing();
@@ -702,7 +702,7 @@ impl App {
                     ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
                 }
                 if segs.is_empty() {
-                    painter.text(frame.center(), Align2::CENTER_CENTER, "Nothing to draw here - move the cube or the cut over the model", FontId::proportional(13.0), Color32::from_rgb(90, 90, 90));
+                    painter.text(frame.center(), Align2::CENTER_CENTER, crate::i18n::tr("Nothing to draw here - move the cube or the cut over the model"), FontId::proportional(13.0), Color32::from_rgb(90, 90, 90));
                     return;
                 }
                 // the title block (bottom-right) - the drawing area is the rest of the frame
@@ -871,7 +871,7 @@ impl App {
                 painter.text(egui::pos2(split + 6.0, tb.top() + 31.0), Align2::LEFT_TOP, format!("SCALE {scale}"), FontId::proportional(9.0), ink);
                 painter.text(egui::pos2(split + 6.0, tb.top() + 44.0), Align2::LEFT_TOP, self.title_block.paper.clone(), FontId::proportional(9.0), ink);
                 // the zoom indicator, subtle
-                painter.text(egui::pos2(frame.left() + 6.0, frame.bottom() - 6.0), Align2::LEFT_BOTTOM, format!("{:.0}%  ·  wheel: zoom  ·  drag: pan  ·  double-click: fit", self.prev_zoom * 100.0), FontId::proportional(10.0), Color32::from_rgb(110, 110, 110));
+                painter.text(egui::pos2(frame.left() + 6.0, frame.bottom() - 6.0), Align2::LEFT_BOTTOM, crate::trf!("{:.0}%  ·  wheel: zoom  ·  drag: pan  ·  double-click: fit", self.prev_zoom * 100.0), FontId::proportional(10.0), Color32::from_rgb(110, 110, 110));
             });
         self.sec.preview_open = open;
         if let Some(p) = export {
@@ -889,7 +889,7 @@ impl App {
         let screen = ctx.content_rect();
         let size = egui::vec2(980.0f32.min(screen.width() * 0.66), 640.0f32.min(screen.height() * 0.66));
         let mut export = false;
-        egui::Window::new(crate::theme::icon_job("◫", "Multi-view drawing", 13.0, ctx.global_style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job("◫", crate::i18n::tr("Multi-view drawing"), 13.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::unique("mv_win"))
             .open(&mut open)
             .default_size(size)
@@ -900,38 +900,38 @@ impl App {
             .show(ctx, |ui| {
                 // ---- the views and the distance
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("Views").strong());
+                    ui.label(RichText::new(crate::i18n::tr("Views")).strong());
                     for (k, name) in ["Front", "Right", "Back", "Left", "Top", "Bottom"].iter().enumerate() {
-                        ui.toggle_value(&mut self.mv_views[k], *name);
+                        ui.toggle_value(&mut self.mv_views[k], crate::i18n::tr(name));
                     }
                     ui.separator();
-                    ui.label(RichText::new("Spacing").strong()).on_hover_text("Distance between the views on the sheet (real metres, 1:1 in DWG)");
+                    ui.label(RichText::new(crate::i18n::tr("Spacing")).strong()).on_hover_text(crate::i18n::tr("Distance between the views on the sheet (real metres, 1:1 in DWG)"));
                     let mut auto = self.mv_gap <= 0.0;
-                    if ui.checkbox(&mut auto, "Auto").on_hover_text("15% of the largest view, at least 2 m").changed() {
+                    if ui.checkbox(&mut auto, crate::i18n::tr("Auto")).on_hover_text(crate::i18n::tr("15% of the largest view, at least 2 m")).changed() {
                         self.mv_gap = if auto { 0.0 } else { self.mv_cache.as_ref().map(|c| c.1.gap as f32).unwrap_or(3.0).max(0.5) };
                     }
                     if !auto {
                         ui.add(egui::DragValue::new(&mut self.mv_gap).range(0.1..=500.0).speed(0.1).max_decimals(2).suffix(" m"));
                     }
                     ui.separator();
-                    ui.checkbox(&mut self.mv_titles, "Titles").on_hover_text("FRONT VIEW, TOP VIEW... under each view");
+                    ui.checkbox(&mut self.mv_titles, crate::i18n::tr("Titles")).on_hover_text(crate::i18n::tr("FRONT VIEW, TOP VIEW... under each view"));
                 });
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("Lines").strong());
+                    ui.label(RichText::new(crate::i18n::tr("Lines")).strong());
                     let mut changed = false;
-                    changed |= ui.toggle_value(&mut self.cad_visible_edges, "Visible edges").changed();
-                    changed |= ui.toggle_value(&mut self.cad_hidden_edges, "Hidden lines").changed();
-                    changed |= ui.toggle_value(&mut self.cad_hatch, "Hatch").changed();
-                    changed |= ui.toggle_value(&mut self.cad_dims, "↔ Dimensions").changed();
+                    changed |= ui.toggle_value(&mut self.cad_visible_edges, crate::i18n::tr("Visible edges")).changed();
+                    changed |= ui.toggle_value(&mut self.cad_hidden_edges, crate::i18n::tr("Hidden lines")).changed();
+                    changed |= ui.toggle_value(&mut self.cad_hatch, crate::i18n::tr("Hatch")).changed();
+                    changed |= ui.toggle_value(&mut self.cad_dims, crate::i18n::tr("↔ Dimensions")).changed();
                     if changed {
                         self.settings.save();
                     }
                     ui.separator();
-                    if ui.button("⛶ Fit").clicked() {
+                    if ui.button(crate::i18n::tr("⛶ Fit")).clicked() {
                         ui.data_mut(|d| d.insert_temp(egui::Id::unique("mv_view"), (1.0f32, egui::Vec2::ZERO)));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(RichText::new("⬇ Export PDF / DWG…").strong()).on_hover_text("DWG / DXF: 1:1 in model space, Front in real coordinates (attach it back as an overlay and it lands in place).\nPDF: the same sheet with title block.").clicked() {
+                        if ui.button(RichText::new(crate::i18n::tr("⬇ Export PDF / DWG…")).strong()).on_hover_text(crate::i18n::tr("DWG / DXF: 1:1 in model space, Front in real coordinates (attach it back as an overlay and it lands in place).\nPDF: the same sheet with title block.")).clicked() {
                             export = true;
                         }
                     });
@@ -1063,7 +1063,7 @@ impl App {
                 painter.text(
                     egui::pos2(frame.left() + 6.0, frame.bottom() - 6.0),
                     Align2::LEFT_BOTTOM,
-                    format!("{} views · spacing {:.2} m · DWG 1:1 in model space · {:.0}%  ·  wheel: zoom  ·  drag: pan  ·  double-click: fit", sheet.frames.len(), sheet.gap, zoom * 100.0),
+                    crate::trf!("{} views · spacing {:.2} m · DWG 1:1 in model space · {:.0}%  ·  wheel: zoom  ·  drag: pan  ·  double-click: fit", sheet.frames.len(), sheet.gap, zoom * 100.0),
                     FontId::proportional(10.0),
                     Color32::from_rgb(110, 110, 110),
                 );
@@ -1093,57 +1093,57 @@ impl App {
         let mut reload = None;
         let mut add = false;
         let mut zoom = None;
-        egui::Window::new(crate::theme::icon_job("📐", "DWG overlay", 14.0, ctx.global_style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job("📐", crate::i18n::tr("DWG overlay"), 14.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::unique("overlay_win"))
             .open(&mut open)
             .default_width(440.0)
             .resizable(true)
             .show(ctx, |ui| {
-                ui.label(RichText::new("2D drawings (DWG / DXF) laid over the model at a level - to compare the plan with the model.").small().weak());
-                add = ui.button("➕ Add DWG / DXF…").clicked();
+                ui.label(RichText::new(crate::i18n::tr("2D drawings (DWG / DXF) laid over the model at a level - to compare the plan with the model.")).small().weak());
+                add = ui.button(crate::i18n::tr("➕ Add DWG / DXF…")).clicked();
                 ui.separator();
                 if self.overlays.is_empty() {
-                    ui.label(RichText::new("No drawings yet.").weak());
+                    ui.label(RichText::new(crate::i18n::tr("No drawings yet.")).weak());
                 }
                 for (i, ov) in self.overlays.iter_mut().enumerate() {
                     egui::Frame::new().fill(card_fill(ui.visuals())).corner_radius(7.0).inner_margin(8.0).show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.checkbox(&mut ov.visible, RichText::new(&ov.name).strong());
-                            ui.label(RichText::new(format!("{} lines", ov.segs.len())).small().weak());
+                            ui.label(RichText::new(crate::trf!("{} lines", ov.segs.len())).small().weak());
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.small_button("🎯").on_hover_text("Zoom to this overlay (if you cannot see it)").clicked() {
+                                if ui.small_button("🎯").on_hover_text(crate::i18n::tr("Zoom to this overlay (if you cannot see it)")).clicked() {
                                     zoom = Some(i);
                                 }
-                                if ui.small_button("🗑").on_hover_text("Remove").clicked() {
+                                if ui.small_button("🗑").on_hover_text(crate::i18n::tr("Remove")).clicked() {
                                     remove = Some(i);
                                 }
-                                if ui.small_button("⟳").on_hover_text("Read the drawing again (after it was changed)").clicked() {
+                                if ui.small_button("⟳").on_hover_text(crate::i18n::tr("Read the drawing again (after it was changed)")).clicked() {
                                     reload = Some(i);
                                 }
                             });
                         });
                         egui::Grid::new(("ov_grid", i)).num_columns(4).spacing([8.0, 4.0]).show(ui, |ui| {
-                            ui.label("Plane");
+                            ui.label(crate::i18n::tr("Plane"));
                             let plane = match ov.vert { Some(0) => "Front / Back (YZ)", Some(1) => "Left / Right (XZ)", _ => "Horizontal (XY)" };
-                            egui::ComboBox::from_id_salt(("ov_plane", i)).width(150.0).selected_text(plane).show_ui(ui, |ui| {
-                                if ui.selectable_label(ov.vert.is_none(), "Horizontal (XY)").clicked() { ov.vert = None; }
-                                if ui.selectable_label(ov.vert == Some(0), "Front / Back (YZ)").clicked() { ov.vert = Some(0); }
-                                if ui.selectable_label(ov.vert == Some(1), "Left / Right (XZ)").clicked() { ov.vert = Some(1); }
+                            egui::ComboBox::from_id_salt(("ov_plane", i)).width(150.0).selected_text(crate::i18n::tr(plane)).show_ui(ui, |ui| {
+                                if ui.selectable_label(ov.vert.is_none(), crate::i18n::tr("Horizontal (XY)")).clicked() { ov.vert = None; }
+                                if ui.selectable_label(ov.vert == Some(0), crate::i18n::tr("Front / Back (YZ)")).clicked() { ov.vert = Some(0); }
+                                if ui.selectable_label(ov.vert == Some(1), crate::i18n::tr("Left / Right (XZ)")).clicked() { ov.vert = Some(1); }
                             });
-                            ui.label(if ov.vert.is_some() { "Cut at" } else { "Z" });
+                            ui.label(if ov.vert.is_some() { crate::i18n::tr("Cut at") } else { "Z" });
                             ui.add(egui::DragValue::new(&mut ov.z).speed(0.01).suffix(" m"));
                             ui.end_row();
-                            ui.label("Move X");
+                            ui.label(crate::i18n::tr("Move X"));
                             ui.add(egui::DragValue::new(&mut ov.dx).speed(0.01).suffix(" m"));
-                            ui.label("Move Y");
+                            ui.label(crate::i18n::tr("Move Y"));
                             ui.add(egui::DragValue::new(&mut ov.dy).speed(0.01).suffix(" m"));
                             ui.end_row();
-                            ui.label("Rotate");
+                            ui.label(crate::i18n::tr("Rotate"));
                             ui.add(egui::DragValue::new(&mut ov.rot_deg).speed(0.1).suffix("°"));
-                            ui.label("Mirror X");
+                            ui.label(crate::i18n::tr("Mirror X"));
                             ui.checkbox(&mut ov.mirror, "");
                             ui.end_row();
-                            ui.label("Colour");
+                            ui.label(crate::i18n::tr("Colour"));
                             ui.horizontal(|ui| {
                                 ui.color_edit_button_srgb(&mut ov.color);
                                 ui.add(egui::Slider::new(&mut ov.opacity, 0.1..=1.0).show_value(false));

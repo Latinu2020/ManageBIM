@@ -16,29 +16,29 @@ impl App {
             .into_iter()
             .collect();
         let available = std::mem::take(&mut self.pending_drawing_available_layers);
-        egui::Window::new("📐 Select layers to import")
+        egui::Window::new(crate::i18n::tr("📐 Select layers to import"))
             .open(&mut open)
             .default_size([400.0, 500.0])
             .resizable(true)
             .show(ctx, |ui| {
                 ui.label(
-                    RichText::new(format!(
+                    RichText::new(crate::trf!(
                         "Drawing: {}",
                         self.pending_drawing_path.as_deref().unwrap_or("")
                     ))
                     .strong(),
                 );
-                ui.label("Choose which layers to import (uncheck to skip).");
+                ui.label(crate::i18n::tr("Choose which layers to import (uncheck to skip)."));
                 ui.separator();
                 egui::ScrollArea::vertical()
                     .max_height(350.0)
                     .show(ui, |ui| {
                         // Select All / None
                         ui.horizontal(|ui| {
-                            if ui.button("All").clicked() {
+                            if ui.button(crate::i18n::tr("All")).clicked() {
                                 selected = available.iter().cloned().collect();
                             }
-                            if ui.button("None").clicked() {
+                            if ui.button(crate::i18n::tr("None")).clicked() {
                                 selected.clear();
                             }
                         });
@@ -56,7 +56,7 @@ impl App {
                     });
                 ui.separator();
                 ui.horizontal(|ui| {
-                    if ui.button("Import").clicked() {
+                    if ui.button(crate::i18n::tr("Import")).clicked() {
                         self.pending_drawing_layers = Some(selected.into_iter().collect());
                         self.show_drawing_layer_dialog = false;
                         // trigger the actual load with the chosen layer filter
@@ -65,7 +65,7 @@ impl App {
                         }
                         self.pending_drawing_available_layers.clear();
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(crate::i18n::tr("Cancel")).clicked() {
                         self.show_drawing_layer_dialog = false;
                         self.pending_drawing_path = None;
                         self.pending_drawing_available_layers.clear();
@@ -186,7 +186,7 @@ impl App {
         );
         let mut open = true;
         egui::Window::new(
-            RichText::new("⚠ Clash Detective — Focus mode")
+            RichText::new(crate::i18n::tr("⚠ Clash Detective — Focus mode"))
                 .strong()
                 .color(accent()),
         )
@@ -200,12 +200,12 @@ impl App {
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(
-                    RichText::new("Focus mode · press Esc to return to the model")
+                    RichText::new(crate::i18n::tr("Focus mode · press Esc to return to the model"))
                         .weak()
                         .small(),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("✖ Exit focus").clicked() {
+                    if ui.button(crate::i18n::tr("✖ Exit focus")).clicked() {
                         self.clash.focus_mode = false;
                     }
                 });
@@ -375,7 +375,7 @@ impl App {
                                 );
                                 if total > 1 {
                                     ui.label(
-                                        RichText::new(format!("+{} more", total - 1))
+                                        RichText::new(crate::trf!("+{} more", total - 1))
                                             .small()
                                             .color(Color32::from_rgb(190, 215, 255)),
                                     );

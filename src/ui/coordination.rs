@@ -7,8 +7,8 @@ use super::*;
 pub(super) fn zone_colors_ui(ui: &mut egui::Ui, p: &mut crate::theme::ClashUiPrefs) {
     for (i, name) in crate::theme::ZONE_NAMES.iter().enumerate() {
         ui.horizontal(|ui| {
-            ui.checkbox(&mut p.zone_on[i], "").on_hover_text("Show them in their colour in the clash view and in the images of the reports");
-            ui.color_edit_button_srgba_unmultiplied(&mut p.zone_col[i]).on_hover_text("Colour and transparency");
+            ui.checkbox(&mut p.zone_on[i], "").on_hover_text(crate::i18n::tr("Show them in their colour in the clash view and in the images of the reports"));
+            ui.color_edit_button_srgba_unmultiplied(&mut p.zone_col[i]).on_hover_text(crate::i18n::tr("Colour and transparency"));
             ui.label(*name);
         });
     }
@@ -36,9 +36,9 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(&t.name).size(15.0).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(format!("Clashes - Total: {}  (Open: {}  Closed: {})", t.results.len(), open, t.results.len() - open));
+                    ui.label(crate::trf!("Clashes - Total: {}  (Open: {}  Closed: {})", t.results.len(), open, t.results.len() - open));
                     ui.add_space(12.0);
-                    ui.label(format!("Last Run: {}", if t.last_run.is_empty() { "<None>" } else { &t.last_run }));
+                    ui.label(crate::trf!("Last Run: {}", if t.last_run.is_empty() { crate::i18n::tr("never") } else { &t.last_run }));
                 });
             });
         }
@@ -61,13 +61,13 @@ impl App {
                 .columns(super::table::num(76.0), 5)
                 .header(20.0, |mut hd| {
                     hd.col(|ui| {
-                        ui.strong("Name");
+                        ui.strong(crate::i18n::tr("Name"));
                     });
                     hd.col(|ui| {
-                        ui.strong("Status");
+                        ui.strong(crate::i18n::tr("Status"));
                     });
                     hd.col(|ui| {
-                        ui.strong("Clashes");
+                        ui.strong(crate::i18n::tr("Clashes"));
                     });
                     for st in ClashStatus::ALL {
                         hd.col(|ui| {
@@ -75,7 +75,7 @@ impl App {
                                 ui.spacing_mut().item_spacing.x = 4.0;
                                 let (r, _) = ui.allocate_exact_size(EV::new(4.0, 14.0), egui::Sense::hover());
                                 ui.painter().rect_filled(r, 0.0, c32(st.color()));
-                                ui.add(egui::Label::new(RichText::new(st.label()).strong()).extend());
+                                ui.add(egui::Label::new(RichText::new(crate::i18n::tr(st.label())).strong()).extend());
                             });
                         });
                     }
@@ -104,10 +104,10 @@ impl App {
                                     TestState::Old => ("Old", crate::theme::status_warn()),
                                 }
                             };
-                            ui.label(RichText::new(txt).color(col)).on_hover_text(match state {
-                                TestState::New => "Not run yet",
-                                TestState::Done => "Up to date",
-                                TestState::Old => "The test changed after the last run (selections, type, tolerance or rules) - Update",
+                            ui.label(RichText::new(crate::i18n::tr(txt)).color(col)).on_hover_text(match state {
+                                TestState::New => crate::i18n::tr("Not run yet"),
+                                TestState::Done => crate::i18n::tr("Up to date"),
+                                TestState::Old => crate::i18n::tr("The test changed after the last run (selections, type, tolerance or rules) - Update"),
                             });
                         });
                         row.col(|ui| {
@@ -124,7 +124,7 @@ impl App {
                         }
                         r.context_menu(|ui| {
                             for (a, l) in [(0u8, "▶ Run"), (1, "Reset (remove results)"), (2, "Compact (remove resolved)"), (3, "Duplicate"), (4, "🗑 Delete")] {
-                                if ui.button(l).clicked() {
+                                if ui.button(crate::i18n::tr(l)).clicked() {
                                     ctx_action = Some((i, a));
                                     ui.close();
                                 }
@@ -207,7 +207,7 @@ impl App {
         // ---- the buttons under the list (Navisworks: Add Test, Reset All, Compact All, Delete All, Update All, Import / Export)
         let idle = self.clash.job.is_none();
         ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(idle, egui::Button::new("➕ Add Test")).clicked() {
+            if ui.add_enabled(idle, egui::Button::new(crate::i18n::tr("➕ Add Test"))).clicked() {
                 let mut n = self.clash.tests.len() + 1;
                 while self.clash.tests.iter().any(|t| t.name == format!("Test {n}")) {
                     n += 1;
@@ -218,10 +218,10 @@ impl App {
                 self.sel_results.clear();
                 self.clash.subtab = 2;
             }
-            ui.menu_button("📋 Templates ⏷", |ui| {
-                ui.label(RichText::new("Add a ready-made test").strong());
+            ui.menu_button(crate::i18n::tr("📋 Templates ⏷"), |ui| {
+                ui.label(RichText::new(crate::i18n::tr("Add a ready-made test")).strong());
                 for (name, about, t) in ClashTest::templates() {
-                    if ui.button(name).on_hover_text(about).clicked() {
+                    if ui.button(crate::i18n::tr(name)).on_hover_text(crate::i18n::tr(about)).clicked() {
                         self.clash.tests.push(t);
                         self.cur_test = self.clash.tests.len() - 1;
                         self.cur_result = None;
@@ -230,7 +230,7 @@ impl App {
                     }
                 }
                 ui.separator();
-                if ui.button("All of the above").clicked() {
+                if ui.button(crate::i18n::tr("All of the above")).clicked() {
                     self.clash.tests.extend(ClashTest::templates().into_iter().map(|t| t.2));
                     self.cur_test = self.clash.tests.len() - 1;
                     self.cur_result = None;
@@ -239,63 +239,63 @@ impl App {
                 }
             })
             .response
-            .on_hover_text("Test templates: Structure vs MEP, clearances, duplicates - disciplines are recognised automatically");
+            .on_hover_text(crate::i18n::tr("Test templates: Structure vs MEP, clearances, duplicates - disciplines are recognised automatically"));
             ui.separator();
             let has_res = self.clash.tests.iter().any(|t| !t.results.is_empty());
-            if ui.add_enabled(idle && has_res, egui::Button::new("Reset All")).on_hover_text("Remove the results of every test (the tests stay, status New)").clicked() {
+            if ui.add_enabled(idle && has_res, egui::Button::new(crate::i18n::tr("Reset All"))).on_hover_text(crate::i18n::tr("Remove the results of every test (the tests stay, status New)")).clicked() {
                 self.clash_reset_all();
             }
-            if ui.add_enabled(idle && self.clash.tests.iter().any(|t| t.results.iter().any(|r| r.status == ClashStatus::Resolved)), egui::Button::new("Compact All")).on_hover_text("Remove the Resolved clashes from every test").clicked() {
+            if ui.add_enabled(idle && self.clash.tests.iter().any(|t| t.results.iter().any(|r| r.status == ClashStatus::Resolved)), egui::Button::new(crate::i18n::tr("Compact All"))).on_hover_text(crate::i18n::tr("Remove the Resolved clashes from every test")).clicked() {
                 self.clash_compact_all();
             }
-            let del = ui.add_enabled(idle, egui::Button::new("Delete All")).on_hover_text("Delete every clash test");
+            let del = ui.add_enabled(idle, egui::Button::new(crate::i18n::tr("Delete All"))).on_hover_text(crate::i18n::tr("Delete every clash test"));
             let pid = ui.make_persistent_id("del_all_confirm");
             if del.clicked() {
                 egui::Popup::toggle_id(ui.ctx(), pid);
             }
             egui::Popup::from_response(&del).open_memory(None).id(pid).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).layout(egui::Layout::top_down_justified(egui::Align::Min)).width(del.rect.width()).show(|ui| {
                 ui.set_min_width(200.0);
-                ui.label(format!("Delete all {} clash tests?", self.clash.tests.len()));
+                ui.label(crate::trf!("Delete all {} clash tests?", self.clash.tests.len()));
                 ui.horizontal(|ui| {
-                    if ui.button(RichText::new("Delete All").color(Color32::from_rgb(230, 80, 70))).clicked() {
+                    if ui.button(RichText::new(crate::i18n::tr("Delete All")).color(Color32::from_rgb(230, 80, 70))).clicked() {
                         self.clash_delete_all();
                         egui::Popup::close_all(ui.ctx());
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(crate::i18n::tr("Cancel")).clicked() {
                         egui::Popup::close_all(ui.ctx());
                     }
                 });
             });
             ui.separator();
             if ui
-                .add_enabled(idle && self.loaded_models().next().is_some(), egui::Button::new(RichText::new("⟳ Update All").strong().color(Color32::WHITE)).fill(accent()))
-                .on_hover_text("Run every test again. Clashes found again stay Active (or keep Reviewed / Approved), new ones are New, the ones gone are Resolved.\nA summary shows what changed.")
+                .add_enabled(idle && self.loaded_models().next().is_some(), egui::Button::new(RichText::new(crate::i18n::tr("⟳ Update All")).strong().color(Color32::WHITE)).fill(accent()))
+                .on_hover_text(crate::i18n::tr("Run every test again. Clashes found again stay Active (or keep Reviewed / Approved), new ones are New, the ones gone are Resolved.\nA summary shows what changed."))
                 .clicked()
             {
                 self.clash_update_all();
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button("Import / Export ⏷", |ui| {
-                    if ui.button("📥 Import Clash Tests…").on_hover_text("Navisworks XML (Clash Detective > Import / Export > Export Clash Tests), CSV or Excel").clicked() {
+                ui.menu_button(crate::i18n::tr("Import / Export ⏷"), |ui| {
+                    if ui.button(crate::i18n::tr("📥 Import Clash Tests…")).on_hover_text(crate::i18n::tr("Navisworks XML (Clash Detective > Import / Export > Export Clash Tests), CSV or Excel")).clicked() {
                         self.request_path(Purpose::ImportClashTests);
                         ui.close();
                     }
                     ui.separator();
-                    if ui.button("📤 Export Clash Tests (Navisworks XML)…").on_hover_text("In Navisworks: Clash Detective > Import / Export > Import Clash Tests. The selection sets used are exported too.").clicked() {
+                    if ui.button(crate::i18n::tr("📤 Export Clash Tests (Navisworks XML)…")).on_hover_text(crate::i18n::tr("In Navisworks: Clash Detective > Import / Export > Import Clash Tests. The selection sets used are exported too.")).clicked() {
                         self.request_path(Purpose::ExportNavisClash);
                         ui.close();
                     }
-                    if ui.button("📤 Export Clash Tests (CSV)…").on_hover_text("One row per test - edit in Excel and import back").clicked() {
+                    if ui.button(crate::i18n::tr("📤 Export Clash Tests (CSV)…")).on_hover_text(crate::i18n::tr("One row per test - edit in Excel and import back")).clicked() {
                         self.request_path(Purpose::ExportClashTestsCsv);
                         ui.close();
                     }
                     ui.separator();
-                    if ui.button("Clash Matrix…").clicked() {
+                    if ui.button(crate::i18n::tr("Clash Matrix…")).clicked() {
                         self.show_clash_matrix = true;
                         ui.close();
                     }
                 });
-                if ui.selectable_label(self.show_clash_matrix, "Matrix").on_hover_text("Clash matrix: Selection A × Selection B, the results of each test").clicked() {
+                if ui.selectable_label(self.show_clash_matrix, crate::i18n::tr("Matrix")).on_hover_text(crate::i18n::tr("Clash matrix: Selection A × Selection B, the results of each test")).clicked() {
                     self.show_clash_matrix = !self.show_clash_matrix;
                 }
                             });
@@ -304,9 +304,9 @@ impl App {
             let left = self.clash.queue.len();
             ui.horizontal(|ui| {
                 let name = self.clash.tests.get(job.test).map(|t| t.name.clone()).unwrap_or_default();
-                ui.label(format!("Running {name}{}", if left > 0 { format!("  ({left} more)") } else { String::new() }));
+                ui.label(crate::trf!("Running {name}{}", if left > 0 { crate::trf!("  ({left} more)") } else { String::new() }));
                 ui.add(egui::ProgressBar::new(job.prog.frac()).desired_width(220.0).show_percentage());
-                if ui.button("Cancel").clicked() {
+                if ui.button(crate::i18n::tr("Cancel")).clicked() {
                     job.prog.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
             });
@@ -316,10 +316,10 @@ impl App {
         ui.horizontal(|ui| {
             let nres = self.clash.tests[ti].results.len();
             let nrules = self.clash.tests[ti].rules.count(self.clash.tests[ti].ignore_same_file);
-            ui.selectable_value(&mut self.clash.subtab, 1, format!("Rules ({nrules})"));
-            ui.selectable_value(&mut self.clash.subtab, 2, "Select");
-            ui.selectable_value(&mut self.clash.subtab, 0, format!("Results ({nres})"));
-            ui.selectable_value(&mut self.clash.subtab, 3, "Report");
+            ui.selectable_value(&mut self.clash.subtab, 1, crate::trf!("Rules ({nrules})"));
+            ui.selectable_value(&mut self.clash.subtab, 2, crate::i18n::tr("Select"));
+            ui.selectable_value(&mut self.clash.subtab, 0, crate::trf!("Results ({nres})"));
+            ui.selectable_value(&mut self.clash.subtab, 3, crate::i18n::tr("Report"));
         });
         ui.separator();
         match self.clash.subtab {
@@ -342,20 +342,20 @@ impl App {
         let mut export = false;
         type NewTest = (Vec<(Selector, Selector)>, ClashType, f32);
         let mut create: Option<NewTest> = None;
-        egui::Window::new("Clash Matrix").open(&mut open).default_width(720.0).default_height(520.0).show(ctx, |ui| {
+        egui::Window::new(crate::i18n::tr("Clash Matrix")).open(&mut open).default_width(720.0).default_height(520.0).show(ctx, |ui| {
             const VIEWS: [&str; 8] = ["Open (New + Active)", "Total", "New", "Active", "Reviewed", "Approved", "Resolved", "Tests"];
             ui.horizontal(|ui| {
-                ui.label("Show");
-                egui::ComboBox::from_id_salt("cm_v").selected_text(VIEWS[view]).show_ui(ui, |ui| {
+                ui.label(crate::i18n::tr("Show"));
+                egui::ComboBox::from_id_salt("cm_v").selected_text(crate::i18n::tr(VIEWS[view])).show_ui(ui, |ui| {
                     for (i, v) in VIEWS.iter().enumerate() {
-                        ui.selectable_value(&mut view, i, *v);
+                        ui.selectable_value(&mut view, i, crate::i18n::tr(v));
                     }
                 });
-                ui.label(RichText::new("Rows = Selection A, columns = Selection B. Click a cell to open its test.").weak().small());
+                ui.label(RichText::new(crate::i18n::tr("Rows = Selection A, columns = Selection B. Click a cell to open its test.")).weak().small());
             });
             ui.add_space(4.0);
             if m.cells.is_empty() {
-                ui.label(RichText::new("No clash tests yet.").weak());
+                ui.label(RichText::new(crate::i18n::tr("No clash tests yet.")).weak());
             } else {
                 let maxv = m.cells.keys().filter_map(|(r, c)| m.counts(&self.clash.tests, *r, *c)).map(|k| k[0] + k[1]).max().unwrap_or(1).max(1) as f32;
                 egui::ScrollArea::both().id_salt("cm_scroll").max_height(300.0).show(ui, |ui| {
@@ -364,7 +364,7 @@ impl App {
                         for c in &m.cols {
                             ui.label(RichText::new(c).strong().small());
                         }
-                        ui.label(RichText::new("Total").strong().small());
+                        ui.label(RichText::new(crate::i18n::tr("Total")).strong().small());
                         ui.end_row();
                         for r in 0..m.rows.len() {
                             ui.label(RichText::new(&m.rows[r]).strong().small());
@@ -403,7 +403,7 @@ impl App {
                                     .show(ui, |ui| {
                                         ui.set_min_width(90.0);
                                         ui.vertical(|ui| {
-                                            let big = if !run { "not run".to_string() } else if view == 7 { format!("{open_n} / {total}") } else { v.to_string() };
+                                            let big = if !run { crate::i18n::tr("not run").to_string() } else if view == 7 { format!("{open_n} / {total}") } else { v.to_string() };
                                             ui.label(RichText::new(big).strong());
                                             for &i in ix {
                                                 ui.label(RichText::new(&self.clash.tests[i].name).small());
@@ -417,7 +417,7 @@ impl App {
                                     .map(|&i| {
                                         let t = &self.clash.tests[i];
                                         let q = status_counts(t);
-                                        format!("{} ({}, {} mm)\nNew {}  Active {}  Reviewed {}  Approved {}  Resolved {}  -  total {}\nLast run: {}", t.name, t.ty.label(), t.tol_mm, q[0], q[1], q[2], q[3], q[4], t.results.len(), if t.last_run.is_empty() { "never" } else { &t.last_run })
+                                        crate::trf!("{} ({}, {} mm)\nNew {}  Active {}  Reviewed {}  Approved {}  Resolved {}  -  total {}\nLast run: {}", t.name, crate::i18n::tr(t.ty.label()), t.tol_mm, q[0], q[1], q[2], q[3], q[4], t.results.len(), if t.last_run.is_empty() { crate::i18n::tr("never") } else { &t.last_run })
                                     })
                                     .collect();
                                 let resp = resp.on_hover_text(format!("{} × {}\n\n{}", m.rows[r], m.cols[c], tip.join("\n\n")));
@@ -432,17 +432,17 @@ impl App {
                 });
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    if ui.button("📊 Export Excel").on_hover_text("The matrix with the tests of each cell, one sheet per status, and the list of tests").clicked() {
+                    if ui.button(crate::i18n::tr("📊 Export Excel")).on_hover_text(crate::i18n::tr("The matrix with the tests of each cell, one sheet per status, and the list of tests")).clicked() {
                         export = true;
                     }
-                    if ui.add_enabled(self.clash.job.is_none() && self.loaded_models().next().is_some(), egui::Button::new("⟳ Update All")).clicked() {
+                    if ui.add_enabled(self.clash.job.is_none() && self.loaded_models().next().is_some(), egui::Button::new(crate::i18n::tr("⟳ Update All"))).clicked() {
                         self.clash_update_all();
                     }
                 });
             }
             ui.separator();
             // ---- the set matrix: you tick the pairs, the tests are created
-            egui::CollapsingHeader::new(RichText::new("Create tests from a sets matrix").strong()).default_open(m.cells.is_empty() || self.clash.tests.iter().all(|t| t.results.is_empty() && t.last_run.is_empty())).show(ui, |ui| {
+            egui::CollapsingHeader::new(RichText::new(crate::i18n::tr("Create tests from a sets matrix")).strong()).default_open(m.cells.is_empty() || self.clash.tests.iter().all(|t| t.results.is_empty() && t.last_run.is_empty())).show(ui, |ui| {
                 let mut cands: Vec<Selector> = self.sets.iter().map(|s| Selector { kind: SelKind::Set, value: s.name.clone() }).collect();
                 for d in ["Structure", "Architecture", "MEP - HVAC", "MEP - Plumbing", "MEP - Electrical"] {
                     cands.push(Selector { kind: SelKind::Discipline, value: d.into() });
@@ -454,16 +454,16 @@ impl App {
                 let mut picked: HashSet<(String, String)> = ui.data(|d| d.get_temp(pid)).unwrap_or_default();
                 let tyid = egui::Id::unique("cm_ty");
                 let (mut ty, mut tol): (ClashType, f32) = ui.data(|d| d.get_temp(tyid)).unwrap_or((ClashType::Hard, 10.0));
-                ui.label(RichText::new("Tick the pairs that must be tested (row = Selection A, column = Selection B). Pairs that already have a test are marked ✔.").weak().small());
+                ui.label(RichText::new(crate::i18n::tr("Tick the pairs that must be tested (row = Selection A, column = Selection B). Pairs that already have a test are marked ✔.")).weak().small());
                 egui::ScrollArea::both().id_salt("cm_sets").max_height(240.0).show(ui, |ui| {
                     egui::Grid::new("cm_sets_grid").spacing([6.0, 2.0]).striped(true).show(ui, |ui| {
                         ui.label("");
                         for b in &cands {
-                            ui.label(RichText::new(b.label()).small()).on_hover_text(b.label());
+                            ui.label(RichText::new(b.shown()).small()).on_hover_text(b.shown());
                         }
                         ui.end_row();
                         for a in &cands {
-                            ui.label(RichText::new(a.label()).small());
+                            ui.label(RichText::new(a.shown()).small());
                             for b in &cands {
                                 let exists = self.clash.tests.iter().any(|t| (&t.a, &t.b) == (a, b));
                                 if exists {
@@ -485,15 +485,15 @@ impl App {
                     });
                 });
                 ui.horizontal(|ui| {
-                    ui.label("Type");
-                    egui::ComboBox::from_id_salt("cm_type").selected_text(ty.label()).show_ui(ui, |ui| {
+                    ui.label(crate::i18n::tr("Type"));
+                    egui::ComboBox::from_id_salt("cm_type").selected_text(crate::i18n::tr(ty.label())).show_ui(ui, |ui| {
                         for t in [ClashType::Hard, ClashType::Clearance, ClashType::Duplicates] {
-                            ui.selectable_value(&mut ty, t, t.label());
+                            ui.selectable_value(&mut ty, t, crate::i18n::tr(t.label()));
                         }
                     });
-                    ui.label("Tolerance");
+                    ui.label(crate::i18n::tr("Tolerance"));
                     ui.add(egui::DragValue::new(&mut tol).range(0.0..=5000.0).speed(1.0).suffix(" mm"));
-                    if ui.add_enabled(!picked.is_empty(), egui::Button::new(format!("➕ Create {} tests", picked.len()))).clicked() {
+                    if ui.add_enabled(!picked.is_empty(), egui::Button::new(crate::trf!("➕ Create {} tests", picked.len()))).clicked() {
                         let pairs = picked.iter().map(|(a, b)| (crate::clash_io::selector_from_label(a), crate::clash_io::selector_from_label(b))).collect();
                         create = Some((pairs, ty, tol));
                         picked.clear();
@@ -529,7 +529,7 @@ impl App {
         let mut open = true;
         let mut close = false;
         let mut goto = None;
-        egui::Window::new("⟳ Update All - what changed").open(&mut open).collapsible(false).default_width(640.0).anchor(Align2::CENTER_CENTER, EV::ZERO).show(ctx, |ui| {
+        egui::Window::new(crate::i18n::tr("⟳ Update All - what changed")).open(&mut open).collapsible(false).default_width(640.0).anchor(Align2::CENTER_CENTER, EV::ZERO).show(ctx, |ui| {
             let (mut new_n, mut act, mut res) = (0usize, 0usize, 0usize);
             for (_, _, a) in &sum {
                 new_n += a[0];
@@ -537,24 +537,24 @@ impl App {
                 res += a[4];
             }
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("{new_n} new")).strong().color(c32(ClashStatus::New.color())));
+                ui.label(RichText::new(crate::trf!("{new_n} new")).strong().color(c32(ClashStatus::New.color())));
                 ui.label("·");
-                ui.label(RichText::new(format!("{act} still active")).strong().color(c32(ClashStatus::Active.color())));
+                ui.label(RichText::new(crate::trf!("{act} still active")).strong().color(c32(ClashStatus::Active.color())));
                 ui.label("·");
-                ui.label(RichText::new(format!("{res} resolved")).strong().color(c32(ClashStatus::Resolved.color())));
-                ui.label(RichText::new(format!("in {} tests", sum.len())).weak());
+                ui.label(RichText::new(crate::trf!("{res} resolved")).strong().color(c32(ClashStatus::Resolved.color())));
+                ui.label(RichText::new(crate::trf!("in {} tests", sum.len())).weak());
             });
             ui.add_space(4.0);
             egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
                 egui::Grid::new("upd_sum").striped(true).spacing([14.0, 4.0]).show(ui, |ui| {
-                    ui.strong("Test");
+                    ui.strong(crate::i18n::tr("Test"));
                     for s in ClashStatus::ALL {
-                        ui.label(RichText::new(s.label()).strong().color(c32(s.color())));
+                        ui.label(RichText::new(crate::i18n::tr(s.label())).strong().color(c32(s.color())));
                     }
-                    ui.strong("Total");
+                    ui.strong(crate::i18n::tr("Total"));
                     ui.end_row();
                     for (i, (name, b, a)) in sum.iter().enumerate() {
-                        if ui.link(name).on_hover_text("Open this test").clicked() {
+                        if ui.link(name).on_hover_text(crate::i18n::tr("Open this test")).clicked() {
                             goto = Some(i);
                         }
                         for j in 0..5 {
@@ -568,8 +568,8 @@ impl App {
                 });
             });
             ui.add_space(4.0);
-            ui.label(RichText::new("New = found for the first time · Active = found again · Resolved = no longer found. Reviewed / Approved keep their status.").weak().small());
-            if ui.button("Close").clicked() {
+            ui.label(RichText::new(crate::i18n::tr("New = found for the first time · Active = found again · Resolved = no longer found. Reviewed / Approved keep their status.")).weak().small());
+            if ui.button(crate::i18n::tr("Close")).clicked() {
                 close = true;
             }
         });
@@ -592,7 +592,7 @@ impl App {
         let mut run = false;
         egui::ScrollArea::vertical().id_salt("csel").auto_shrink([false, false]).show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Name");
+                ui.label(crate::i18n::tr("Name"));
                 ui.add(egui::TextEdit::singleline(&mut test.name).desired_width(220.0));
             });
             ui.add_space(4.0);
@@ -604,37 +604,37 @@ impl App {
                         crate::egress::Check::Headroom => ("Headroom check", "Points on the top of every floor slab (visible items); the first beam, duct, pipe, tray or stair above that is lower than the minimum becomes a result: obstacle × slab, with how much is missing. Walls, columns and furniture standing on the floor are ignored."),
                         crate::egress::Check::Egress => ("Egress distance check", "Per level: walkable floor (walls cut at 1 m, doors pass), exits = exterior doors on the lowest level, stairs / ramps on the other levels. Points farther than the limit (walking distance, around walls) become results: space or slab × nearest exit. A level without any exit gives one result."),
                     };
-                    ui.strong(title);
-                    ui.label(RichText::new(what).small().weak());
+                    ui.strong(crate::i18n::tr(title));
+                    ui.label(RichText::new(crate::i18n::tr(what)).small().weak());
                     ui.add_space(4.0);
                     egui::Grid::new("cspecial").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                         match check {
                             crate::egress::Check::Headroom => {
-                                ui.label("Minimum clear height");
+                                ui.label(crate::i18n::tr("Minimum clear height"));
                                 ui.add(egui::DragValue::new(&mut p.min_headroom).range(1.5..=6.0).speed(0.01).suffix(" m"));
                             }
                             crate::egress::Check::Egress => {
-                                ui.label("Maximum travel distance");
+                                ui.label(crate::i18n::tr("Maximum travel distance"));
                                 ui.add(egui::DragValue::new(&mut p.max_travel).range(5.0..=200.0).speed(0.5).suffix(" m"));
                             }
                         }
                         ui.end_row();
-                        ui.label("Grid step").on_hover_text("Smaller = more precise and slower");
+                        ui.label(crate::i18n::tr("Grid step")).on_hover_text(crate::i18n::tr("Smaller = more precise and slower"));
                         ui.add(egui::DragValue::new(&mut p.step).range(0.1..=1.0).speed(0.01).suffix(" m"));
                         ui.end_row();
-                        ui.label("Severity");
+                        ui.label(crate::i18n::tr("Severity"));
                         ui.horizontal(|ui| {
-                            let u = if *check == crate::egress::Check::Headroom { " mm too low" } else { " mm too far" };
-                            ui.label("Major from");
+                            let u = if *check == crate::egress::Check::Headroom { crate::i18n::tr(" mm too low") } else { crate::i18n::tr(" mm too far") };
+                            ui.label(crate::i18n::tr("Major from"));
                             ui.add(egui::DragValue::new(&mut test.sev_mm[0]).range(0.0..=100000.0).speed(5.0).suffix(u));
-                            ui.label("Critical from");
+                            ui.label(crate::i18n::tr("Critical from"));
                             ui.add(egui::DragValue::new(&mut test.sev_mm[1]).range(0.0..=100000.0).speed(5.0).suffix(u));
                         });
                         ui.end_row();
                     });
-                    ui.label(RichText::new("Hidden items are left out - hide what should not count (e.g. the roof or an external stair).").small().weak());
+                    ui.label(RichText::new(crate::i18n::tr("Hidden items are left out - hide what should not count (e.g. the roof or an external stair).")).small().weak());
                     ui.add_space(6.0);
-                    if ui.add_enabled(self.clash.job.is_none() && self.loaded_models().next().is_some(), egui::Button::new(RichText::new("▶ Run Test").strong().color(Color32::WHITE)).fill(accent())).clicked() {
+                    if ui.add_enabled(self.clash.job.is_none() && self.loaded_models().next().is_some(), egui::Button::new(RichText::new(crate::i18n::tr("▶ Run Test")).strong().color(Color32::WHITE)).fill(accent())).clicked() {
                         run = true;
                     }
                 });
@@ -645,7 +645,7 @@ impl App {
                     let ui = &mut c[k];
                     egui::Frame::group(ui.style()).show(ui, |ui| {
                         ui.set_min_width(ui.available_width());
-                        ui.strong(lbl);
+                        ui.strong(crate::i18n::tr(lbl));
                         self.selector_combo(ui, id, sel);
                         // the element count: computed once per selection (Discipline / All walk the whole model)
                         // for „Current selection" we include the selection size and a fingerprint
@@ -660,31 +660,31 @@ impl App {
                                 n
                             }
                         };
-                        ui.label(RichText::new(format!("{n} items")).weak().small());
+                        ui.label(RichText::new(crate::trf!("{n} items")).weak().small());
                     });
                 }
             });
             ui.add_space(6.0);
             egui::Frame::group(ui.style()).show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                ui.strong("Settings");
+                ui.strong(crate::i18n::tr("Settings"));
                 egui::Grid::new("csettings").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                    ui.label("Type");
-                    egui::ComboBox::from_id_salt("ctype").selected_text(test.ty.label()).show_ui(ui, |ui| {
+                    ui.label(crate::i18n::tr("Type"));
+                    egui::ComboBox::from_id_salt("ctype").selected_text(crate::i18n::tr(test.ty.label())).show_ui(ui, |ui| {
                         for t in [ClashType::Hard, ClashType::Clearance, ClashType::Duplicates] {
-                            ui.selectable_value(&mut test.ty, t, t.label());
+                            ui.selectable_value(&mut test.ty, t, crate::i18n::tr(t.label()));
                         }
                     });
                     ui.end_row();
-                    ui.label("Tolerance");
+                    ui.label(crate::i18n::tr("Tolerance"));
                     ui.add(egui::DragValue::new(&mut test.tol_mm).range(0.0..=5000.0).speed(1.0).suffix(" mm"));
                     ui.end_row();
                     if test.ty == ClashType::Hard {
-                        ui.label("Severity").on_hover_text("By penetration depth: under the first value = Minor, between = Major, over the second = Critical");
+                        ui.label(crate::i18n::tr("Severity")).on_hover_text(crate::i18n::tr("By penetration depth: under the first value = Minor, between = Major, over the second = Critical"));
                         ui.horizontal(|ui| {
-                            ui.label("Major from");
+                            ui.label(crate::i18n::tr("Major from"));
                             ui.add(egui::DragValue::new(&mut test.sev_mm[0]).range(0.0..=1000.0).speed(1.0).suffix(" mm"));
-                            ui.label("Critical from");
+                            ui.label(crate::i18n::tr("Critical from"));
                             ui.add(egui::DragValue::new(&mut test.sev_mm[1]).range(0.0..=5000.0).speed(1.0).suffix(" mm"));
                         });
                         test.sev_mm[1] = test.sev_mm[1].max(test.sev_mm[0]);
@@ -692,7 +692,7 @@ impl App {
                     }
                 });
                 ui.add_space(6.0);
-                if ui.add_enabled(self.clash.job.is_none() && self.loaded_models().next().is_some(), egui::Button::new(RichText::new("▶ Run Test").strong().color(Color32::WHITE)).fill(accent())).clicked() {
+                if ui.add_enabled(self.clash.job.is_none() && self.loaded_models().next().is_some(), egui::Button::new(RichText::new(crate::i18n::tr("▶ Run Test")).strong().color(Color32::WHITE)).fill(accent())).clicked() {
                     run = true;
                 }
             });
@@ -739,7 +739,7 @@ impl App {
         let size = egui::vec2(980.0f32.min(screen.width() * 0.66), 640.0f32.min(screen.height() * 0.66));
         // the export dialog is opened after the window closes (like the 2D Drawing Preview)
         let mut export: Option<Purpose> = None;
-        egui::Window::new(crate::theme::icon_job(egui_phosphor::regular::MAP_TRIFOLD, "Clash Map — top view", 13.0, ctx.global_style().visuals.text_color()))
+        egui::Window::new(crate::theme::icon_job(egui_phosphor::regular::MAP_TRIFOLD, crate::i18n::tr("Clash Map — top view"), 13.0, ctx.global_style().visuals.text_color()))
             .id(egui::Id::unique("clash_map_window"))
             .open(&mut open)
             .default_size(size)
@@ -770,7 +770,7 @@ impl App {
         }
         let n = self.clash.tests.get(ti).map(|t| t.results.len()).unwrap_or(0);
         if n == 0 {
-            ui.label("No clashes in this test yet — run the test first.");
+            ui.label(crate::i18n::tr("No clashes in this test yet — run the test first."));
             return;
         }
         let sel = self.cur_result.or_else(|| self.sel_results.iter().next().copied());
@@ -803,25 +803,25 @@ impl App {
             ui.spacing_mut().item_spacing.x = 4.0;
             use egui_phosphor::regular as P;
             let tc = ui.visuals().text_color();
-            let ib = |icon: &str, text: &str| egui::Button::new(crate::theme::icon_job(icon, text, 12.5, tc)).small();
-            if ui.add(ib(P::CORNERS_OUT, "Fit")).on_hover_text("Reset zoom & pan (fit all clashes) - or double-click the sheet").clicked() {
+            let ib = |icon: &str, text: &str| egui::Button::new(crate::theme::icon_job(icon, crate::i18n::tr(text), 12.5, tc)).small();
+            if ui.add(ib(P::CORNERS_OUT, "Fit")).on_hover_text(crate::i18n::tr("Reset zoom & pan (fit all clashes) - or double-click the sheet")).clicked() {
                 self.clash_map_view = (1.0, 0.0, 0.0);
             }
-            if ui.add(ib(P::MAGNIFYING_GLASS_PLUS, "")).on_hover_text("Zoom in (mouse wheel)").clicked() {
+            if ui.add(ib(P::MAGNIFYING_GLASS_PLUS, "")).on_hover_text(crate::i18n::tr("Zoom in (mouse wheel)")).clicked() {
                 self.clash_map_view.0 = (self.clash_map_view.0 * 1.2).clamp(0.5, 8.0);
             }
-            if ui.add(ib(P::MAGNIFYING_GLASS_MINUS, "")).on_hover_text("Zoom out (mouse wheel)").clicked() {
+            if ui.add(ib(P::MAGNIFYING_GLASS_MINUS, "")).on_hover_text(crate::i18n::tr("Zoom out (mouse wheel)")).clicked() {
                 self.clash_map_view.0 = (self.clash_map_view.0 / 1.2).clamp(0.5, 8.0);
             }
             ui.separator();
-            if ui.add(ib(P::SKIP_FORWARD, "Next")).on_hover_text("Select the next unresolved clash (N)").clicked() {
+            if ui.add(ib(P::SKIP_FORWARD, "Next")).on_hover_text(crate::i18n::tr("Select the next unresolved clash (N)")).clicked() {
                 self.clash_map_next(ti);
             }
             let before = self.clash.level_filter.clone();
             egui::ComboBox::from_id_salt("clash_map_level")
-                .selected_text(self.clash.level_filter.as_deref().unwrap_or("All levels"))
+                .selected_text(self.clash.level_filter.as_deref().unwrap_or(crate::i18n::tr("All levels")))
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.clash.level_filter, None, "All levels");
+                    ui.selectable_value(&mut self.clash.level_filter, None, crate::i18n::tr("All levels"));
                     for lv in &levels {
                         ui.selectable_value(&mut self.clash.level_filter, Some(lv.clone()), lv);
                     }
@@ -838,7 +838,7 @@ impl App {
                 }
             }
             if let Some(i) = sel {
-                if ui.add(ib(P::CROSSHAIR, "Focus + Section")).on_hover_text("Zoom the 3D view to this clash and put a section box around the two elements").clicked() {
+                if ui.add(ib(P::CROSSHAIR, "Focus + Section")).on_hover_text(crate::i18n::tr("Zoom the 3D view to this clash and put a section box around the two elements")).clicked() {
                     self.focus_clash_with_section(ti, i);
                 }
             }
@@ -847,14 +847,13 @@ impl App {
             // with the clashes. Pull the cube's top arrow down in 3D and the plan and the clashes follow;
             // here only the height of the cut is shown.
             if let Some(h) = self.clash_map_top_height() {
-                ui.label(crate::theme::icon_job(egui_phosphor::regular::ARROW_LINE_DOWN, &format!("Cut {h:.2} m"), 12.5, ui.visuals().text_color()))
-                    .on_hover_text("The plan is cut at the green top face of the cube (height above the storey floor) and shows everything seen from it looking down.
-Move it with the top blue arrow of the cube in 3D.");
+                ui.label(crate::theme::icon_job(egui_phosphor::regular::ARROW_LINE_DOWN, &crate::trf!("Cut {h:.2} m"), 12.5, ui.visuals().text_color()))
+                    .on_hover_text(crate::i18n::tr("The plan is cut at the green top face of the cube (height above the storey floor) and shows everything seen from it looking down.\nMove it with the top blue arrow of the cube in 3D."));
             }
-            if ui.add(ib(P::FILE_PDF, "PDF")).on_hover_text("Export this exact sheet as PDF, with coloured clash markers and a legend").clicked() {
+            if ui.add(ib(P::FILE_PDF, "PDF")).on_hover_text(crate::i18n::tr("Export this exact sheet as PDF, with coloured clash markers and a legend")).clicked() {
                 *export = Some(Purpose::ExportClashMapPdf);
             }
-            if ui.add(ib(P::FILE_DASHED, "DWG")).on_hover_text("Export this sheet as DWG / DXF at 1:1 in model space").clicked() {
+            if ui.add(ib(P::FILE_DASHED, "DWG")).on_hover_text(crate::i18n::tr("Export this sheet as DWG / DXF at 1:1 in model space")).clicked() {
                 *export = Some(Purpose::ExportClashMapCad);
             }
         });
@@ -982,7 +981,7 @@ Move it with the top blue arrow of the cube in 3D.");
 
                 if !has_drawing {
                     pnt.text(rect.center(), Align2::CENTER_CENTER,
-                        "No drawing yet - turn on the section box (or load a model) to see the top view",
+                        crate::i18n::tr("No drawing yet - turn on the section box (or load a model) to see the top view"),
                         FontId::proportional(13.0), Color32::from_rgb(90, 90, 90));
                 } else {
                     let clip = pnt.with_clip_rect(draw_area.expand(2.0));
@@ -1096,7 +1095,7 @@ Move it with the top blue arrow of the cube in 3D.");
                         pnt.circle_stroke(tip - EV::new(0.0, 7.0), 12.0, Stroke::new(2.0_f32, Color32::from_rgb(255, 214, 0)));
                     }
                     if hover.is_some_and(|h| (h - (tip - EV::new(0.0, 7.0))).length() < 12.0) {
-                        let txt = format!("{}  ·  {}  ·  {}{}", v.name, v.issue.status, v.issue.priority, if v.redlines.is_empty() { String::new() } else { format!("  ·  {} markups", v.redlines.len()) });
+                        let txt = format!("{}  ·  {}  ·  {}{}", v.name, v.issue.status, v.issue.priority, if v.redlines.is_empty() { String::new() } else { crate::trf!("  ·  {} markups", v.redlines.len()) });
                         pnt.text(tip + EV::new(10.0, -20.0), Align2::LEFT_BOTTOM, txt, FontId::proportional(11.0), Color32::from_rgb(20, 22, 26));
                         // a click shows what is saved in the viewpoint, in 3D: its camera, its markup with the text and
                         // its elements. Read-only: the viewpoint, its section and the Clash Map section stay as they are.
@@ -1118,20 +1117,20 @@ Move it with the top blue arrow of the cube in 3D.");
                     pnt.rect_filled(card, crate::theme::RADIUS_SM, Color32::from_rgba_unmultiplied(252, 250, 242, 235));
                     pnt.rect_stroke(card, crate::theme::RADIUS_SM, Stroke::new(1.0_f32, Color32::from_rgb(150, 150, 140)), egui::StrokeKind::Middle);
                     pnt.text(card.min + EV::new(8.0, 3.0), Align2::LEFT_TOP,
-                        format!("CLASHES  {shown}"), FontId::proportional(10.5), ink);
+                        crate::trf!("CLASHES  {shown}"), FontId::proportional(10.5), ink);
                     let mut y = card.min.y + 18.0;
                     for (k, st) in ClashStatus::ALL.iter().enumerate() {
                         if counts[k] == 0 { continue; }
                         pnt.circle_filled(Pos2::new(card.min.x + 12.0, y + 5.0), 3.5, c32(st.color()));
                         pnt.text(Pos2::new(card.min.x + 21.0, y), Align2::LEFT_TOP,
-                            format!("{}  {}", st.label(), counts[k]), FontId::proportional(9.5), ink);
+                            format!("{}  {}", crate::i18n::tr(st.label()), counts[k]), FontId::proportional(9.5), ink);
                         y += 13.0;
                     }
                     if n_issues > 0 {
                         let f = Pos2::new(card.min.x + 12.0, y + 6.0);
                         pnt.line_segment([f + EV::new(-3.0, 4.0), f + EV::new(-3.0, -5.0)], Stroke::new(1.4_f32, ink));
                         pnt.add(egui::Shape::convex_polygon(vec![f + EV::new(-3.0, -5.0), f + EV::new(4.0, -2.5), f + EV::new(-3.0, 0.0)], Color32::from_rgb(37, 99, 235), Stroke::NONE));
-                        pnt.text(Pos2::new(card.min.x + 21.0, y), Align2::LEFT_TOP, format!("Issues  {n_issues}"), FontId::proportional(9.5), ink);
+                        pnt.text(Pos2::new(card.min.x + 21.0, y), Align2::LEFT_TOP, crate::trf!("Issues  {n_issues}"), FontId::proportional(9.5), ink);
                     }
                 }
 
@@ -1147,7 +1146,7 @@ Move it with the top blue arrow of the cube in 3D.");
                         pnt.line_segment([to, to - u * 12.0 + nn], Stroke::new(3.0_f32, Color32::from_rgb(255, 214, 0)));
                         pnt.line_segment([to, to - u * 12.0 - nn], Stroke::new(3.0_f32, Color32::from_rgb(255, 214, 0)));
                         pnt.rect_stroke(egui::Rect::from_center_size(to, EV::splat(10.0)), 0.0, Stroke::new(2.0_f32, Color32::from_rgb(255, 214, 0)), egui::StrokeKind::Middle);
-                        let lbl = format!("move {:.2}m {}", hint.distance, hint.dir_label);
+                        let lbl = crate::trf!("move {:.2}m {}", hint.distance, crate::i18n::tr(hint.dir_label));
                         pnt.text(to + EV::new(0.0, -16.0), Align2::CENTER_BOTTOM,
                             lbl, FontId::proportional(12.0), Color32::from_rgb(255, 214, 0));
                     }
@@ -1165,7 +1164,7 @@ Move it with the top blue arrow of the cube in 3D.");
                         let r = egui::Rect::from_min_max(a, b);
                         pnt.rect_filled(r, 2.0, Color32::from_rgba_unmultiplied(90, 220, 255, 45));
                         pnt.rect_stroke(r, 2.0, Stroke::new(2.0_f32, cyan), egui::StrokeKind::Middle);
-                        pnt.text(r.center(), Align2::CENTER_CENTER, "penetration", FontId::proportional(10.0), cyan);
+                        pnt.text(r.center(), Align2::CENTER_CENTER, crate::i18n::tr("penetration"), FontId::proportional(10.0), cyan);
                     }
                 }
 
@@ -1220,19 +1219,19 @@ Move it with the top blue arrow of the cube in 3D.");
                     if let Some((i, _)) = near {
                         let r = &t.results[i];
                         let name = |id| self.elem(id).map(|(m, e)| format!("{} · {}", if e.name.is_empty() { &e.ifc_type } else { &e.name }, m.name)).unwrap_or_default();
-                        let (a, b) = (name(r.a), if r.b_is_scan { "Point cloud".to_string() } else { name(r.b) });
+                        let (a, b) = (name(r.a), if r.b_is_scan { crate::i18n::tr("Point cloud").to_string() } else { name(r.b) });
                         let lvl = level_names.get(i).cloned().unwrap_or_default();
-                        let (status, col, dist, rname, sev) = (r.status.label(), c32(r.status.color()), r.dist * 1000.0, r.name.clone(), t.severity(r.dist).label());
+                        let (status, col, dist, rname, sev) = (r.status.label(), c32(r.status.color()), r.dist * 1000.0, r.name.clone(), crate::i18n::tr(t.severity(r.dist).label()));
                         resp.clone().on_hover_ui_at_pointer(|ui| {
                             ui.label(RichText::new(format!("#{}  {rname}", i + 1)).strong());
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new(status).color(col).strong());
+                                ui.label(RichText::new(crate::i18n::tr(status)).color(col).strong());
                                 ui.label(RichText::new(format!("· {sev} · {dist:.0} mm")).weak());
                             });
                             ui.label(format!("A: {a}"));
                             ui.label(format!("B: {b}"));
-                            if !lvl.is_empty() { ui.label(RichText::new(format!("Level: {lvl}")).weak()); }
-                            ui.label(RichText::new("Click to select").small().weak());
+                            if !lvl.is_empty() { ui.label(RichText::new(crate::trf!("Level: {lvl}")).weak()); }
+                            ui.label(RichText::new(crate::i18n::tr("Click to select")).small().weak());
                         });
                     }
                 }
@@ -1240,7 +1239,7 @@ Move it with the top blue arrow of the cube in 3D.");
                 // the zoom indicator is painted INSIDE the sheet (like the 2D preview window):
                 // a label below the sheet would add height and push the window to grow
                 pnt.text(rect.min + EV::new(14.0, rect.height() - 14.0), Align2::LEFT_BOTTOM,
-                    format!("TOP view  ·  {:.0}%  ·  {}/{} clashes  ·  wheel: zoom  ·  drag: pan  ·  double-click: fit",
+                    crate::trf!("TOP view  ·  {:.0}%  ·  {}/{} clashes  ·  wheel: zoom  ·  drag: pan  ·  double-click: fit",
                         self.clash_map_view.0.clamp(0.5, 8.0) * 100.0, shown, n),
                     FontId::proportional(10.0), Color32::from_rgb(110, 110, 110));
             });
@@ -1257,7 +1256,7 @@ Move it with the top blue arrow of the cube in 3D.");
                 egui::ScrollArea::vertical().auto_shrink([false, false]).max_width(detail_w).show(ui, |ui| {
                 ui.set_max_width(detail_w - 4.0);
                 egui::Frame::new().fill(Color32::from_rgb(22, 26, 34)).corner_radius(crate::theme::RADIUS_MD).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
-                    ui.label(RichText::new("Selected clash").size(16.0).strong());
+                    ui.label(RichText::new(crate::i18n::tr("Selected clash")).size(16.0).strong());
                     ui.separator();
                     if let Some(i) = sel {
                         let prov = self.clash_provenance(ti, i);
@@ -1269,7 +1268,7 @@ Move it with the top blue arrow of the cube in 3D.");
                         if let Some((name, dist, a, b, status, mut comment)) = info {
                             ui.label(RichText::new(&name).size(15.0).strong().color(Color32::from_rgb(255, 214, 0)));
                             ui.horizontal_wrapped(|ui| {
-                                ui.label(RichText::new(status.label()).size(14.0).color(c32(status.color())));
+                                ui.label(RichText::new(crate::i18n::tr(status.label())).size(14.0).color(c32(status.color())));
                                 ui.label(RichText::new(format!("· {:.0} mm", dist * 1000.0)).size(14.0).weak());
                             });
                             ui.add_space(4.0);
@@ -1282,8 +1281,8 @@ Move it with the top blue arrow of the cube in 3D.");
                                 let lvl = self.clash.tests.get(ti).and_then(|t| t.results.get(i)).map(|r| self.clash_level_name(r)).unwrap_or_default();
                                 ui.add_space(4.0);
                                 ui.horizontal_wrapped(|ui| {
-                                    ui.label(RichText::new("Location").size(12.5).strong());
-                                    if ui.add(egui::Button::new(RichText::new(egui_phosphor::regular::COPY).font(crate::theme::icon_font(12.0))).small()).on_hover_text("Copy the coordinates").clicked() {
+                                    ui.label(RichText::new(crate::i18n::tr("Location")).size(12.5).strong());
+                                    if ui.add(egui::Button::new(RichText::new(egui_phosphor::regular::COPY).font(crate::theme::icon_font(12.0))).small()).on_hover_text(crate::i18n::tr("Copy the coordinates")).clicked() {
                                         ui.ctx().copy_text(xyz.clone());
                                         self.toast("Clash coordinates copied");
                                     }
@@ -1300,19 +1299,19 @@ Move it with the top blue arrow of the cube in 3D.");
                             // grid and coordinates. Always available, even after a model is closed.
                             if let Some(p) = &prov {
                                 ui.add_space(4.0);
-                                ui.collapsing("Source / provenance", |ui| {
+                                ui.collapsing(crate::i18n::tr("Source / provenance"), |ui| {
                                     ui.label(RichText::new(p.to_string()).size(12.0));
-                                    ui.label(RichText::new(format!("Test: {}", p.test)).size(11.0).weak());
-                                    ui.label(RichText::new(format!("Rule: {}", p.rule)).size(11.0).weak());
+                                    ui.label(RichText::new(crate::trf!("Test: {}", p.test)).size(11.0).weak());
+                                    ui.label(RichText::new(crate::trf!("Rule: {}", p.rule)).size(11.0).weak());
                                     ui.label(RichText::new(format!("A: {} · {} · GUID {}", p.model_a, p.elem_a, p.guid_a)).size(11.0).weak());
                                     ui.label(RichText::new(format!("B: {} · {} · GUID {}", p.model_b, p.elem_b, p.guid_b)).size(11.0).weak());
-                                    ui.label(RichText::new(format!("Levels: {} / {} · Found: {}", p.level_a, p.level_b, p.found)).size(11.0).weak());
+                                    ui.label(RichText::new(crate::trf!("Levels: {} / {} · Found: {}", p.level_a, p.level_b, p.found)).size(11.0).weak());
                                 });
                             }
                             ui.add_space(4.0);
                             // technical recommendation: reroute / offset / penetration, sized from the
                             // two elements (geometry + FireRating / LoadBearing / System properties)
-                            ui.label(RichText::new("How to fix").size(14.0).strong().color(Color32::from_rgb(255, 214, 0)));
+                            ui.label(RichText::new(crate::i18n::tr("How to fix")).size(14.0).strong().color(Color32::from_rgb(255, 214, 0)));
                             match self.clash_advice(ti, i) {
                                 Some(adv) => {
                                     ui.label(RichText::new(&adv.summary).size(13.5).strong());
@@ -1326,7 +1325,7 @@ Move it with the top blue arrow of the cube in 3D.");
                                     }
                                     if !adv.checks.is_empty() {
                                         ui.add_space(4.0);
-                                        ui.label(RichText::new("Check").size(12.0).strong().weak());
+                                        ui.label(RichText::new(crate::i18n::tr("Check")).size(12.0).strong().weak());
                                         for chk in &adv.checks {
                                             ui.label(RichText::new(format!("•  {chk}")).size(11.5).weak());
                                         }
@@ -1336,10 +1335,10 @@ Move it with the top blue arrow of the cube in 3D.");
                                     let changed = c != crate::clash_advice::DEFAULT;
                                     // a short header: a long one does not wrap and widened the whole window
                                     // (which then could not be made narrower than its content)
-                                    egui::CollapsingHeader::new(RichText::new(if changed { "Project clearances" } else { "Project clearances (defaults)" }).size(11.5).weak())
+                                    egui::CollapsingHeader::new(RichText::new(if changed { crate::i18n::tr("Project clearances") } else { crate::i18n::tr("Project clearances (defaults)") }).size(11.5).weak())
                                         .id_salt("clash_clearances")
                                         .show(ui, |ui| {
-                                            ui.add(egui::Label::new(RichText::new(format!(
+                                            ui.add(egui::Label::new(RichText::new(crate::trf!(
                                                 "{:.0} services · {:.0} sleeve gap · {:.0} opening gap · {:.0} above trays (mm)",
                                                 c.service * 1000.0, c.sleeve_gap * 1000.0, c.opening_gap * 1000.0, c.tray_access * 1000.0)).size(10.5).weak()).wrap());
                                             let mut v = self.clash_clearances;
@@ -1347,7 +1346,7 @@ Move it with the top blue arrow of the cube in 3D.");
                                                 let mut mm = *m * 1000.0;
                                                 ui.horizontal(|ui| {
                                                     ui.add(egui::DragValue::new(&mut mm).range(0.0..=1000.0).speed(5.0).suffix(" mm"));
-                                                    ui.label(RichText::new(label).size(12.0)).on_hover_text(tip);
+                                                    ui.label(RichText::new(crate::i18n::tr(label)).size(12.0)).on_hover_text(crate::i18n::tr(tip));
                                                 });
                                                 *m = mm / 1000.0;
                                             };
@@ -1356,10 +1355,10 @@ Move it with the top blue arrow of the cube in 3D.");
                                             edit(ui, "opening gap (each side)", "Gap around a duct or tray in a wall / slab opening", &mut v.opening_gap);
                                             edit(ui, "free above cable trays", "Access space above a cable tray for pulling cables", &mut v.tray_access);
                                             ui.horizontal(|ui| {
-                                                if ui.small_button("Defaults").clicked() {
+                                                if ui.small_button(crate::i18n::tr("Defaults")).clicked() {
                                                     v = crate::clash_advice::DEFAULT;
                                                 }
-                                                ui.label(RichText::new("Saved with the project").size(10.5).weak());
+                                                ui.label(RichText::new(crate::i18n::tr("Saved with the project")).size(10.5).weak());
                                             });
                                             if v != self.clash_clearances {
                                                 self.clash_clearances = v.sane();
@@ -1372,19 +1371,19 @@ Move it with the top blue arrow of the cube in 3D.");
                                 }
                             }
                             ui.add_space(6.0);
-                            ui.label(RichText::new("Status").size(14.0).strong());
+                            ui.label(RichText::new(crate::i18n::tr("Status")).size(14.0).strong());
                             let mut st = status;
-                            egui::ComboBox::from_id_salt("map_status").width(120.0).selected_text(st.label()).show_ui(ui, |ui| {
-                                for s in ClashStatus::ALL { ui.selectable_value(&mut st, s, s.label()); }
+                            egui::ComboBox::from_id_salt("map_status").width(120.0).selected_text(crate::i18n::tr(st.label())).show_ui(ui, |ui| {
+                                for s in ClashStatus::ALL { ui.selectable_value(&mut st, s, crate::i18n::tr(s.label())); }
                             });
                             if st != status {
                                 if let Some(r) = self.clash.tests.get_mut(ti).and_then(|t| t.results.get_mut(i)) { r.status = st; }
                                 self.settings.save();
                             }
                             ui.add_space(6.0);
-                            ui.label(RichText::new("Comment").size(14.0).strong());
+                            ui.label(RichText::new(crate::i18n::tr("Comment")).size(14.0).strong());
                             ui.add(egui::TextEdit::multiline(&mut comment).desired_width(detail_w - 16.0).desired_rows(3));
-                            if ui.button("Save comment").clicked() {
+                            if ui.button(crate::i18n::tr("Save comment")).clicked() {
                                 if let Some(r) = self.clash.tests.get_mut(ti).and_then(|t| t.results.get_mut(i)) { r.comment = comment.clone(); }
                                 self.toast("Comment saved");
                             }
@@ -1392,15 +1391,15 @@ Move it with the top blue arrow of the cube in 3D.");
                             site_photos_strip(ui, &photos, ("map_photos", ti, i));
                         }
                     } else {
-                        ui.label("Click a dot on the map to see its details.");
+                        ui.label(crate::i18n::tr("Click a dot on the map to see its details."));
                     }
                     ui.add_space(6.0);
                     if let Some(i) = sel {
-                        if ui.button(crate::theme::icon_job(egui_phosphor::regular::CROSSHAIR, "Focus + Section box", 13.0, ui.visuals().text_color())).on_hover_text("Zoom the 3D view to this clash and put a section box around the two elements").clicked() {
+                        if ui.button(crate::theme::icon_job(egui_phosphor::regular::CROSSHAIR, crate::i18n::tr("Focus + Section box"), 13.0, ui.visuals().text_color())).on_hover_text(crate::i18n::tr("Zoom the 3D view to this clash and put a section box around the two elements")).clicked() {
                             self.focus_clash_with_section(ti, i);
                         }
                     }
-                    if ui.small_button("Reset view").clicked() { self.clash_map_view = (1.0, 0.0, 0.0); }
+                    if ui.small_button(crate::i18n::tr("Reset view")).clicked() { self.clash_map_view = (1.0, 0.0, 0.0); }
 
                     // Preview of the selected clash in the free space under the controls:
                     // a 2D top drawing (visible / hidden edges) like the "2D view" of the section box.
@@ -1408,7 +1407,7 @@ Move it with the top blue arrow of the cube in 3D.");
                     let preview_h = 170.0_f32;
                     if let Some(i) = sel {
                         ui.add_space(6.0);
-                        ui.label(RichText::new("Clash preview · 2D top drawing").size(14.0).strong());
+                        ui.label(RichText::new(crate::i18n::tr("Clash preview · 2D top drawing")).size(14.0).strong());
                         let sec_on = self.section.enabled && self.section.mode == crate::app::SectionMode::Box;
                         let h = preview_h;
                         let w = (detail_w - 16.0).max(80.0);
@@ -1508,8 +1507,8 @@ Move it with the top blue arrow of the cube in 3D.");
                                     }
                                 }
                                 p.text(pr.min + EV::new(8.0, pr.height() - 6.0), Align2::LEFT_BOTTOM,
-                                    format!("{:.0} mm · z {:+.2} m · {} clash{} {}", r.dist * 1000.0, r.point[2], shown,
-                                        if shown == 1 { "" } else { "es" }, if sec_on { "in box" } else { "in view" }),
+                                    format!("{:.0} mm · z {:+.2} m · {} {} {}", r.dist * 1000.0, r.point[2], shown,
+                                        crate::i18n::tr(if shown == 1 { "clash" } else { "clashes" }), crate::i18n::tr(if sec_on { "in box" } else { "in view" })),
                                     FontId::proportional(11.0), Color32::from_white_alpha(200));
                             }
                         }
@@ -1528,48 +1527,48 @@ Move it with the top blue arrow of the cube in 3D.");
         let open = res.iter().filter(|r| matches!(r.status, ClashStatus::New | ClashStatus::Active | ClashStatus::Reviewed)).count();
         let (sel, all) = (self.sel_results.len(), res.len());
         ui.add_enabled_ui(all > 0 && self.dash_job.is_none(), |ui| {
-            ui.menu_button(RichText::new("📊 Excel with images ⏷").strong(), |ui| {
+            ui.menu_button(RichText::new(crate::i18n::tr("📊 Excel with images ⏷")).strong(), |ui| {
                 for (rows, label, n) in [(ClashRows::Open, "Open clashes", open), (ClashRows::Selected, "Selected rows", sel), (ClashRows::All, "All clashes", all)] {
-                    if ui.add_enabled(n > 0, egui::Button::new(format!("{label} ({n})"))).clicked() {
+                    if ui.add_enabled(n > 0, egui::Button::new(format!("{} ({n})", crate::i18n::tr(label)))).clicked() {
                         self.request_path(Purpose::ExportClashExcel(rows));
                         ui.close();
                     }
                 }
             })
             .response
-            .on_hover_text("One row per clash with its picture, status, severity, elements, level and position, and a summary sheet");
+            .on_hover_text(crate::i18n::tr("One row per clash with its picture, status, severity, elements, level and position, and a summary sheet"));
         });
     }
 
 pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
         let has = !self.clash.tests[ti].results.is_empty();
         egui::Grid::new("creport").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-            ui.strong("Current test");
+            ui.strong(crate::i18n::tr("Current test"));
             ui.horizontal_wrapped(|ui| {
                 self.clash_excel_menu(ui, ti);
-                if ui.add_enabled(has, egui::Button::new("HTML report")).clicked() {
+                if ui.add_enabled(has, egui::Button::new(crate::i18n::tr("HTML report"))).clicked() {
                     self.request_path(Purpose::ExportClashHtml);
                 }
-                if ui.add_enabled(has, egui::Button::new("CSV report")).clicked() {
+                if ui.add_enabled(has, egui::Button::new(crate::i18n::tr("CSV report"))).clicked() {
                     self.request_path(Purpose::ExportClashCsv);
                 }
-                if ui.add_enabled(has, egui::Button::new("📤 BCF")).on_hover_text("Open clashes as BCF topics (camera + the two elements) - Revit, ACC, Solibri, BIMcollab, Navisworks").clicked() {
+                if ui.add_enabled(has, egui::Button::new("📤 BCF")).on_hover_text(crate::i18n::tr("Open clashes as BCF topics (camera + the two elements) - Revit, ACC, Solibri, BIMcollab, Navisworks")).clicked() {
                     self.request_path(Purpose::ExportClashBcf);
                 }
-                if ui.add_enabled(has, egui::Button::new("🧭 Navisworks viewpoints")).on_hover_text("Open clashes as Navisworks viewpoints with a section box around each clash (Saved Viewpoints > Import Viewpoints)").clicked() {
+                if ui.add_enabled(has, egui::Button::new(crate::i18n::tr("🗺 Navisworks viewpoints"))).on_hover_text(crate::i18n::tr("Open clashes as Navisworks viewpoints with a section box around each clash (Saved Viewpoints > Import Viewpoints)")).clicked() {
                     self.request_path(Purpose::ExportClashNavis);
                 }
             });
             ui.end_row();
-            ui.strong("All tests");
+            ui.strong(crate::i18n::tr("All tests"));
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Clash matrix (Excel)").on_hover_text("Selection A × Selection B with the results of each test, one sheet per status").clicked() {
+                if ui.button(crate::i18n::tr("Clash matrix (Excel)")).on_hover_text(crate::i18n::tr("Selection A × Selection B with the results of each test, one sheet per status")).clicked() {
                     self.request_path(Purpose::ExportClashMatrix);
                 }
-                if ui.button("Tests (Navisworks XML)").clicked() {
+                if ui.button(crate::i18n::tr("Tests (Navisworks XML)")).clicked() {
                     self.request_path(Purpose::ExportNavisClash);
                 }
-                if ui.button("Tests (CSV)").clicked() {
+                if ui.button(crate::i18n::tr("Tests (CSV)")).clicked() {
                     self.request_path(Purpose::ExportClashTestsCsv);
                 }
             });
@@ -1581,15 +1580,15 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
         let mut del = None;
         ui.horizontal_wrapped(|ui| {
             for (i, v) in list.iter().enumerate() {
-                if ui.add(egui::Button::new(format!("{v}  ✖")).small()).on_hover_text("Remove").clicked() {
+                if ui.add(egui::Button::new(format!("{v}  ✖")).small()).on_hover_text(crate::i18n::tr("Remove")).clicked() {
                     del = Some(i);
                 }
             }
             let mut pick: Option<String> = None;
-            egui::ComboBox::from_id_salt((salt, "add")).width(150.0).selected_text(RichText::new(add_text).weak()).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt((salt, "add")).width(150.0).selected_text(RichText::new(crate::i18n::tr(add_text)).weak()).show_ui(ui, |ui| {
                 egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
                     if options.is_empty() {
-                        ui.label(RichText::new("(none available)").weak());
+                        ui.label(RichText::new(crate::i18n::tr("(none available)")).weak());
                     }
                     for o in options {
                         if !list.contains(o) && ui.selectable_label(false, o).clicked() {
@@ -1616,42 +1615,42 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
         egui::ScrollArea::vertical().id_salt("crules").auto_shrink([false, false]).show(ui, |ui| {
             ui.columns(2, |c| {
                 let ui = &mut c[0];
-                ui.label(RichText::new("Ignore clashes between items…").strong());
-                ui.checkbox(&mut same_file, "in the same file (model)");
-                ui.checkbox(&mut rules.same_level, "on the same level");
-                ui.checkbox(&mut rules.same_type, "of the same IFC type / category");
+                ui.label(RichText::new(crate::i18n::tr("Ignore clashes between items…")).strong());
+                ui.checkbox(&mut same_file, crate::i18n::tr("in the same file (model)"));
+                ui.checkbox(&mut rules.same_level, crate::i18n::tr("on the same level"));
+                ui.checkbox(&mut rules.same_type, crate::i18n::tr("of the same IFC type / category"));
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut rules.normal_joints, "that are normal connections").on_hover_text("Wall-slab, wall-wall, beam-column, beam-slab, column-footing, door-wall, pipe / duct - fitting, pipe / duct - support or hanger, insulation - pipe / duct, terminal - duct... are joined by design: they count only when they go deeper than the limit");
-                    ui.add_enabled(rules.normal_joints, egui::DragValue::new(&mut rules.joint_mm).range(0.0..=500.0).speed(1.0).prefix("up to ").suffix(" mm")).on_hover_text("Maximum penetration of a normal connection");
+                    ui.checkbox(&mut rules.normal_joints, crate::i18n::tr("that are normal connections")).on_hover_text(crate::i18n::tr("Wall-slab, wall-wall, beam-column, beam-slab, column-footing, door-wall, pipe / duct - fitting, pipe / duct - support or hanger, insulation - pipe / duct, terminal - duct... are joined by design: they count only when they go deeper than the limit"));
+                    ui.add_enabled(rules.normal_joints, egui::DragValue::new(&mut rules.joint_mm).range(0.0..=500.0).speed(1.0).prefix(crate::i18n::tr("up to ")).suffix(" mm")).on_hover_text(crate::i18n::tr("Maximum penetration of a normal connection"));
                 });
-                ui.checkbox(&mut rules.auto_assign, "Assign each new clash to the discipline that moves").on_hover_text("Structure > Architecture > HVAC > Plumbing > Electrical: the lower one is responsible (the Assigned field is filled only when empty)");
+                ui.checkbox(&mut rules.auto_assign, crate::i18n::tr("Assign each new clash to the discipline that moves")).on_hover_text(crate::i18n::tr("Structure > Architecture > HVAC > Plumbing > Electrical: the lower one is responsible (the Assigned field is filled only when empty)"));
                 ui.add_space(4.0);
-                ui.label("with the same value of property (e.g. System):");
+                ui.label(crate::i18n::tr("with the same value of property (e.g. System):"));
                 Self::chips(ui, "sameprop", &mut rules.same_props, &props, "➕ add property");
                 ui.add_space(4.0);
-                ui.label("that are both in the same selection set:");
+                ui.label(crate::i18n::tr("that are both in the same selection set:"));
                 Self::chips(ui, "sameset", &mut rules.same_sets, &set_names, "➕ add set");
 
                 let ui = &mut c[1];
-                ui.label(RichText::new("Exclude items from this test (they never clash)").strong());
-                ui.label("Items in these selection / search sets:");
+                ui.label(RichText::new(crate::i18n::tr("Exclude items from this test (they never clash)")).strong());
+                ui.label(crate::i18n::tr("Items in these selection / search sets:"));
                 Self::chips(ui, "exset", &mut rules.exclude_sets, &set_names, "➕ add set");
                 ui.add_space(4.0);
-                ui.label("Items matching any of these rules:");
+                ui.label(crate::i18n::tr("Items matching any of these rules:"));
                 Self::rule_rows(ui, "exrule", &mut rules.exclude_rules, &idx, false);
                 ui.horizontal(|ui| {
-                    if ui.button("➕ Exclude rule").clicked() {
+                    if ui.button(crate::i18n::tr("➕ Exclude rule")).clicked() {
                         rules.exclude_rules.push(SearchRule::new(ITEM_CAT, "IFC Type", SearchOp::Equals, "", false));
                     }
                 });
                 ui.add_space(6.0);
-                ui.label(RichText::new("Examples: IFC Type = IfcSpace · Name contains Insulation · Phase = Demolition").weak().small());
+                ui.label(RichText::new(crate::i18n::tr("Examples: IFC Type = IfcSpace · Name contains Insulation · Phase = Demolition")).weak().small());
             });
             ui.separator();
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("Rules apply when the test runs. Existing results that a rule now excludes are removed.").weak());
-                if self.clash.job.is_none() && ui.button("▶ Re-run test with these rules").clicked() {
+                ui.label(RichText::new(crate::i18n::tr("Rules apply when the test runs. Existing results that a rule now excludes are removed.")).weak());
+                if self.clash.job.is_none() && ui.button(crate::i18n::tr("▶ Re-run test with these rules")).clicked() {
                     self.clash.tests[ti].rules = rules.clone();
                     self.clash.tests[ti].ignore_same_file = same_file;
                     self.run_clash(ti);
@@ -1669,111 +1668,111 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
         ui.horizontal_wrapped(|ui| {
             let before = self.clash.filter;
             let total = self.clash.tests[ti].results.len();
-            if ui.selectable_label(before.is_none(), RichText::new(format!("All {total}")).strong()).clicked() {
+            if ui.selectable_label(before.is_none(), RichText::new(crate::trf!("All {total}")).strong()).clicked() {
                 self.clash.filter = None;
             }
             for s in ClashStatus::ALL {
                 let n = self.clash.tests[ti].count(s);
-                let text = RichText::new(format!("● {} {n}", s.label())).color(c32(s.color()));
-                if ui.selectable_label(before == Some(s), text).on_hover_text("Show only these (click again: all)").clicked() {
+                let text = RichText::new(format!("● {} {n}", crate::i18n::tr(s.label()))).color(c32(s.color()));
+                if ui.selectable_label(before == Some(s), text).on_hover_text(crate::i18n::tr("Show only these (click again: all)")).clicked() {
                     self.clash.filter = if before == Some(s) { None } else { Some(s) };
                 }
             }
             if before != self.clash.filter {
                 self.colors_dirty = true;
             }
-            if self.clash.filter_sel != 0 && ui.button("Filtered by selection  ×").on_hover_text("Only the clashes of the selected elements - click to show all").clicked() {
+            if self.clash.filter_sel != 0 && ui.button(crate::i18n::tr("Filtered by selection  ×")).on_hover_text(crate::i18n::tr("Only the clashes of the selected elements - click to show all")).clicked() {
                 self.clash.filter_sel = 0;
                 self.colors_dirty = true;
             }
             let lr = &self.clash.tests[ti].last_run;
             let mut find: String = ui.data(|d| d.get_temp(clash_find_id())).unwrap_or_default();
-            if ui.add(egui::TextEdit::singleline(&mut find).hint_text("🔍 Find: element, level, person, comment").desired_width(230.0)).changed() {
+            if ui.add(egui::TextEdit::singleline(&mut find).hint_text(crate::i18n::tr("🔍 Find: element, level, person, comment")).desired_width(230.0)).changed() {
                 ui.data_mut(|d| d.insert_temp(clash_find_id(), find));
             }
             if !lr.is_empty() {
-                ui.label(RichText::new(format!("Last run: {lr}")).weak().small());
+                ui.label(RichText::new(crate::trf!("Last run: {lr}")).weak().small());
             }
         });
         // ---- the actions
         ui.horizontal_wrapped(|ui| {
-            ui.menu_button("📁 Group ⏷", |ui| {
+            ui.menu_button(crate::i18n::tr("📁 Group ⏷"), |ui| {
                 let sel: Vec<usize> = self.sel_results.iter().copied().collect();
-                if ui.add_enabled(!sel.is_empty(), egui::Button::new("📁 New Group")).on_hover_text("Group the selected clashes (Ctrl / Shift + click to select several)").clicked() {
+                if ui.add_enabled(!sel.is_empty(), egui::Button::new(crate::i18n::tr("📁 New Group"))).on_hover_text(crate::i18n::tr("Group the selected clashes (Ctrl / Shift + click to select several)")).clicked() {
                     self.new_group(ti, &sel);
                     ui.close();
                 }
-                if ui.add_enabled(!sel.is_empty(), egui::Button::new("Ungroup")).clicked() {
+                if ui.add_enabled(!sel.is_empty(), egui::Button::new(crate::i18n::tr("Ungroup"))).clicked() {
                     self.ungroup(ti, &sel);
                     ui.close();
                 }
                 ui.separator();
-                ui.label(RichText::new("Auto-group").small().weak());
+                ui.label(RichText::new(crate::i18n::tr("Auto-group")).small().weak());
                 for g in GroupBy::ALL {
                     if g == GroupBy::Proximity {
                         ui.horizontal(|ui| {
-                            if ui.button(g.label()).clicked() {
+                            if ui.button(crate::i18n::tr(g.label())).clicked() {
                                 self.auto_group(ti, g, self.group_cell);
                                 ui.close();
                             }
                             ui.add(egui::DragValue::new(&mut self.group_cell).range(0.5..=100.0).speed(0.5).suffix(" m"));
                         });
-                    } else if ui.button(format!("by {}", g.label())).clicked() {
+                    } else if ui.button(crate::trf!("by {}", crate::i18n::tr(g.label()))).clicked() {
                         self.auto_group(ti, g, self.group_cell);
                         ui.close();
                     }
                 }
                 ui.separator();
-                if ui.button("Remove all groups").clicked() {
+                if ui.button(crate::i18n::tr("Remove all groups")).clicked() {
                     let all: Vec<usize> = (0..self.clash.tests[ti].results.len()).collect();
                     self.ungroup(ti, &all);
                     ui.close();
                 }
                 ui.separator();
-                if ui.button("Expand all").clicked() {
+                if ui.button(crate::i18n::tr("Expand all")).clicked() {
                     self.open_groups = self.group_names(ti).into_iter().collect();
                     ui.close();
                 }
-                if ui.button("Collapse all").clicked() {
+                if ui.button(crate::i18n::tr("Collapse all")).clicked() {
                     self.open_groups.clear();
                     ui.close();
                 }
             });
-            ui.menu_button("👁 View ⏷", |ui| {
-                ui.label(RichText::new("Other elements").small().weak());
+            ui.menu_button(crate::i18n::tr("👁 View ⏷"), |ui| {
+                ui.label(RichText::new(crate::i18n::tr("Other elements")).small().weak());
                 let before = (self.clash.others, self.clash.highlight_all);
                 for o in [Others::Dim, Others::Hide, Others::Normal] {
-                    ui.selectable_value(&mut self.clash.others, o, o.label());
+                    ui.selectable_value(&mut self.clash.others, o, crate::i18n::tr(o.label()));
                 }
-                ui.checkbox(&mut self.clash.highlight_all, "Highlight all clashes").on_hover_text("Colour the items of every open clash (A light red, B light green)");
-                ui.checkbox(&mut self.clash.auto_zoom, "Auto-zoom");
+                ui.checkbox(&mut self.clash.highlight_all, crate::i18n::tr("Highlight all clashes")).on_hover_text(crate::i18n::tr("Colour the items of every open clash (A light red, B light green)"));
+                ui.checkbox(&mut self.clash.auto_zoom, crate::i18n::tr("Auto-zoom"));
                 let mut prefs = self.settings.clash_ui.clone();
-                ui.checkbox(&mut prefs.animate, "Animate").on_hover_text("The camera flies smoothly to each clash (Animate transitions)");
-                ui.checkbox(&mut prefs.items_panel, "Items").on_hover_text("Show Item 1 / Item 2 with their properties under the results");
-                ui.menu_button("🎨 Colours ⏷", |ui| {
-                    ui.label(RichText::new("Highlight colours of the current clash").small().weak());
+                ui.checkbox(&mut prefs.animate, crate::i18n::tr("Animate")).on_hover_text(crate::i18n::tr("The camera flies smoothly to each clash (Animate transitions)"));
+                ui.checkbox(&mut prefs.items_panel, crate::i18n::tr("Items")).on_hover_text(crate::i18n::tr("Show Item 1 / Item 2 with their properties under the results"));
+                ui.menu_button(crate::i18n::tr("🎨 Colours ⏷"), |ui| {
+                    ui.label(RichText::new(crate::i18n::tr("Highlight colours of the current clash")).small().weak());
                     for (lbl, col) in [("Item 1 (A)", &mut prefs.col_a), ("Item 2 (B)", &mut prefs.col_b)] {
                         ui.horizontal(|ui| {
                             let mut c = Color32::from_rgb(col[0], col[1], col[2]);
                             if ui.color_edit_button_srgba(&mut c).changed() {
                                 *col = [c.r(), c.g(), c.b()];
                             }
-                            ui.label(lbl);
+                            ui.label(crate::i18n::tr(lbl));
                         });
                     }
                     ui.separator();
                     ui.horizontal(|ui| {
-                        ui.label("Dim other: opacity");
+                        ui.label(crate::i18n::tr("Dim other: opacity"));
                         let mut pct = (prefs.dim_alpha as f32 / 255.0 * 100.0).round() as i32;
-                        if ui.add(egui::Slider::new(&mut pct, 3..=80).suffix("%")).on_hover_text("How visible the other elements stay when Display = Dim other (lower = more transparent)").changed() {
+                        if ui.add(egui::Slider::new(&mut pct, 3..=80).suffix("%")).on_hover_text(crate::i18n::tr("How visible the other elements stay when Display = Dim other (lower = more transparent)")).changed() {
                             prefs.dim_alpha = (pct as f32 / 100.0 * 255.0).round() as u8;
                         }
                     });
                     ui.separator();
-                    ui.label(RichText::new("Coordination objects and space checks").small().weak());
+                    ui.label(RichText::new(crate::i18n::tr("Coordination objects and space checks")).small().weak());
                     zone_colors_ui(ui, &mut prefs);
                     ui.separator();
-                    if ui.button("↺ Default colours").clicked() {
+                    if ui.button(crate::i18n::tr("↺ Default colours")).clicked() {
                         prefs.zone_col = crate::theme::zone_colors_default();
                         prefs.zone_on = crate::theme::zone_on_default();
                         prefs.col_a = crate::theme::clash_col_a();
@@ -1794,28 +1793,28 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                     self.colors_dirty = true;
                 }
                 ui.separator();
-                ui.label("Filter by selection:").on_hover_text("Show only clashes involving the elements selected in the model / tree");
+                ui.label(crate::i18n::tr("Filter by selection:")).on_hover_text(crate::i18n::tr("Show only clashes involving the elements selected in the model / tree"));
                 for (m, lbl, tip) in [
                     (0, "None", "Show all clashes"),
                     (1, "Inclusive", "Clashes involving at least one selected item"),
                     (2, "Exclusive", "Clashes involving ALL the selected items"),
                 ] {
-                    if ui.selectable_value(&mut self.clash.filter_sel, m, lbl).on_hover_text(tip).clicked() {
+                    if ui.selectable_value(&mut self.clash.filter_sel, m, crate::i18n::tr(lbl)).on_hover_text(crate::i18n::tr(tip)).clicked() {
                         self.colors_dirty = true;
                     }
                 }
             });
             ui.separator();
-            if ui.button("Show all clashes").on_hover_text("Select every open clash in the list and show only them").clicked() {
+            if ui.button(crate::i18n::tr("Show all clashes")).on_hover_text(crate::i18n::tr("Select every open clash in the list and show only them")).clicked() {
                 let idx: Vec<usize> = self.clash.tests[ti].results.iter().enumerate().filter(|(_, r)| r.status != ClashStatus::Resolved && self.clash.filter.is_none_or(|f| r.status == f)).map(|(i, _)| i).collect();
                 self.sel_results = idx.iter().copied().collect();
                 self.clash.others = Others::Hide;
                 self.apply(Action::FocusClashes(ti, idx));
             }
-            if ui.button("⚑ Issue").on_hover_text("Create an issue from this clash (camera + the two elements + position). It appears in Viewpoints and as a flag on the Clash Map").clicked() {
+            if ui.button(crate::i18n::tr("⚑ Issue")).on_hover_text(crate::i18n::tr("Create an issue from this clash (camera + the two elements + position). It appears in Viewpoints and as a flag on the Clash Map")).clicked() {
                 self.clash_issue(false);
             }
-            if ui.button("SwitchBack").on_hover_text("Send this clash back to Revit / Navisworks: camera + the two elements, as a ManageBIM issue viewpoint").clicked() {
+            if ui.button("SwitchBack").on_hover_text(crate::i18n::tr("Send this clash back to Revit / Navisworks: camera + the two elements, as a ManageBIM issue viewpoint")).clicked() {
                 self.switchback();
             }
             ui.separator();
@@ -1913,7 +1912,7 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
             }
         }
         if rows.is_empty() {
-            ui.label(RichText::new("No results. Choose Selection A / B in the Select tab and press “Run Test” (or Update All). Click a result to view it in 3D; Ctrl / Shift + click selects several.").weak());
+            ui.label(RichText::new(crate::i18n::tr("No results. Choose Selection A / B in the Select tab and press “Run Test” (or Update All). Click a result to view it in 3D; Ctrl / Shift + click selects several.")).weak());
             return;
         }
         let items: Vec<usize> = rows.iter().filter_map(|r| if let Row::Item(i, _) = r { Some(*i) } else { None }).collect();
@@ -1979,8 +1978,8 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                             Some(c) if c as usize == ci => if sort_asc { " ▲" } else { " ▼" },
                             _ => "",
                         };
-                        let r = ui.add(egui::Label::new(RichText::new(format!("{n}{arrow}")).strong()).sense(Sense::click()));
-                        if r.on_hover_text("Click to sort (again = reverse, third time = test order)").clicked() {
+                        let r = ui.add(egui::Label::new(RichText::new(format!("{}{arrow}", crate::i18n::tr(n))).strong()).sense(Sense::click()));
+                        if r.on_hover_text(crate::i18n::tr("Click to sort (again = reverse, third time = test order)")).clicked() {
                             sort_click = Some(ci as u8);
                         }
                     });
@@ -2014,9 +2013,9 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                             row.col(|ui| {
                                 let gs = group_status[&name];
                                 let mut st = gs;
-                                egui::ComboBox::from_id_salt(("gst", ti, name.clone())).width(80.0).selected_text(RichText::new(gs.label()).color(c32(gs.color()))).show_ui(ui, |ui| {
+                                egui::ComboBox::from_id_salt(("gst", ti, name.clone())).width(80.0).selected_text(RichText::new(crate::i18n::tr(gs.label())).color(c32(gs.color()))).show_ui(ui, |ui| {
                                     for s in ClashStatus::ALL {
-                                        ui.selectable_value(&mut st, s, RichText::new(s.label()).color(c32(s.color())));
+                                        ui.selectable_value(&mut st, s, RichText::new(crate::i18n::tr(s.label())).color(c32(s.color())));
                                     }
                                 });
                                 if st != gs {
@@ -2030,13 +2029,13 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                                 ui.label(format!("{d:.3}"));
                             });
                             row.col(|ui| {
-                                ui.label(RichText::new(format!("{} clashes", members.len())).strong());
+                                ui.label(RichText::new(crate::trf!("{} clashes", members.len())).strong());
                             });
                             row.col(|_| {});
                             row.col(|ui| {
                                 let l0 = &labels[members[0]].2;
                                 let same = members.iter().all(|m| &labels[*m].2 == l0);
-                                ui.label(if same { l0.clone() } else { "Mixed".into() });
+                                ui.label(if same { l0.clone() } else { crate::i18n::tr("Mixed").into() });
                             });
                             row.col(|_| {});
                             row.col(|ui| {
@@ -2049,7 +2048,7 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                             });
                             row.col(|ui| {
                                 let mut c = test.results[members[0]].comment.clone();
-                                if ui.add(egui::TextEdit::singleline(&mut c).desired_width(f32::INFINITY).hint_text("comment for the whole group")).changed() {
+                                if ui.add(egui::TextEdit::singleline(&mut c).desired_width(f32::INFINITY).hint_text(crate::i18n::tr("comment for the whole group"))).changed() {
                                     for m in &members {
                                         test.results[*m].comment = c.clone();
                                     }
@@ -2081,13 +2080,13 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                                 let mut st = r.status;
                                 let badge = c32(r.status.color()).gamma_multiply(if dark_clash { 0.20 } else { 0.18 });
                                 egui::Frame::new().fill(badge).corner_radius(4.0).inner_margin(egui::Margin::symmetric(4, 1)).show(ui, |ui| {
-                                let cb = egui::ComboBox::from_id_salt(("st", i)).width(72.0).selected_text(RichText::new(r.status.label()).color(c32(r.status.color())));
+                                let cb = egui::ComboBox::from_id_salt(("st", i)).width(72.0).selected_text(RichText::new(crate::i18n::tr(r.status.label())).color(c32(r.status.color())));
                                 let cb = cb.show_ui(ui, |ui| {
                                     for s in ClashStatus::ALL {
-                                        ui.selectable_value(&mut st, s, RichText::new(s.label()).color(c32(s.color())));
+                                        ui.selectable_value(&mut st, s, RichText::new(crate::i18n::tr(s.label())).color(c32(s.color())));
                                     }
                                 });
-                                cb.response.on_hover_text(format!("Approved: {} {}\nResolved: {} {}", r.approved_by, r.approved_at, r.resolved_by, r.resolved_at));
+                                cb.response.on_hover_text(crate::trf!("Approved: {} {}\nResolved: {} {}", r.approved_by, r.approved_at, r.resolved_by, r.resolved_at));
                                 });
                                 if st != r.status {
                                     crate::app::clash_logic::apply_status(r, st);
@@ -2096,8 +2095,8 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                             row.col(|ui| {
                                 let sv = sev_of(r.dist);
                                 let c = sv.color();
-                                ui.label(RichText::new("●").color(Color32::from_rgb(c[0], c[1], c[2]))).on_hover_text(sv.label());
-                                ui.label(format!("{:.0} mm", r.dist * 1000.0)).on_hover_text(format!("{} - {}", sv.label(), if r.dist < 0.0 { format!("penetration {:.0} mm", -r.dist * 1000.0) } else { format!("gap {:.0} mm", r.dist * 1000.0) }));
+                                ui.label(RichText::new("●").color(Color32::from_rgb(c[0], c[1], c[2]))).on_hover_text(crate::i18n::tr(sv.label()));
+                                ui.label(format!("{:.0} mm", r.dist * 1000.0)).on_hover_text(format!("{} - {}", crate::i18n::tr(sv.label()), if r.dist < 0.0 { crate::trf!("penetration {:.0} mm", -r.dist * 1000.0) } else { crate::trf!("gap {:.0} mm", r.dist * 1000.0) }));
                             });
                             row.col(|ui| {
                                 ui.label(RichText::new(&labels[i].0).color(pal.elem_a));
@@ -2123,9 +2122,9 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                             }
                             rr.context_menu(|ui| {
                                 let n = if sel.contains(&i) { sel.len() } else { 1 };
-                                ui.menu_button(if n > 1 { format!("Status of the {n} selected") } else { "Status".to_string() }, |ui| {
+                                ui.menu_button(if n > 1 { crate::trf!("Status of the {n} selected") } else { crate::i18n::tr("Status").to_string() }, |ui| {
                                     for s in ClashStatus::ALL {
-                                        if ui.button(RichText::new(s.label()).color(c32(s.color()))).clicked() {
+                                        if ui.button(RichText::new(crate::i18n::tr(s.label())).color(c32(s.color()))).clicked() {
                                             set_status = Some((i, s));
                                             ui.close();
                                         }
@@ -2133,7 +2132,7 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                                 });
                                 ui.separator();
                                 for (which, label) in [(0u8, "Ignore everything like Item A…"), (1, "Ignore everything like Item B…"), (2, "Ignore everything like both…")] {
-                                    if ui.button(label).on_hover_text("Opens Smart set with these items selected: tick what they share (type, system, level…) and save it as an exclusion of this test").clicked() {
+                                    if ui.button(crate::i18n::tr(label)).on_hover_text(crate::i18n::tr("Opens Smart set with these items selected: tick what they share (type, system, level…) and save it as an exclusion of this test")).clicked() {
                                         like_this = Some((i, which));
                                         ui.close();
                                     }
@@ -2254,29 +2253,29 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
         let mut act: Option<Action> = None;
         ui.horizontal(|ui| {
             ui.label(RichText::new(&r.name).strong());
-            ui.label(RichText::new(r.status.label()).color(c32(r.status.color())));
-            ui.label(RichText::new(if r.dist < 0.0 { format!("penetration {}", fmt_len(-r.dist as f64)) } else { format!("gap {}", fmt_len(r.dist as f64)) }).weak());
+            ui.label(RichText::new(crate::i18n::tr(r.status.label())).color(c32(r.status.color())));
+            ui.label(RichText::new(if r.dist < 0.0 { crate::trf!("penetration {}", fmt_len(-r.dist as f64)) } else { crate::trf!("gap {}", fmt_len(r.dist as f64)) }).weak());
             ui.separator();
             let cam = self.cam_anim.map(|(_, to, _)| to).unwrap_or(self.cam);
-            if ui.button(if r.view.is_some() { "📷 Update viewpoint" } else { "📷 Save viewpoint" }).on_hover_text("Save the current camera on this clash: selecting it again (and the BCF / Navisworks export) uses this view").clicked() {
+            if ui.button(if r.view.is_some() { crate::i18n::tr("📷 Update viewpoint") } else { crate::i18n::tr("📷 Save viewpoint") }).on_hover_text(crate::i18n::tr("Save the current camera on this clash: selecting it again (and the BCF / Navisworks export) uses this view")).clicked() {
                 if let Some(x) = self.clash.tests.get_mut(ti).and_then(|t| t.results.get_mut(i)) {
                     x.view = Some(cam);
                 }
                 self.toast(format!("Viewpoint saved on {}.", r.name));
             }
             if r.view.is_some() {
-                ui.label(RichText::new("● saved view").small().color(crate::theme::status_ok()));
-                if ui.small_button("✖").on_hover_text("Forget the saved viewpoint (use auto-zoom again)").clicked() {
+                ui.label(RichText::new(crate::i18n::tr("● saved view")).small().color(crate::theme::status_ok()));
+                if ui.small_button("✖").on_hover_text(crate::i18n::tr("Forget the saved viewpoint (use auto-zoom again)")).clicked() {
                     if let Some(x) = self.clash.tests.get_mut(ti).and_then(|t| t.results.get_mut(i)) {
                         x.view = None;
                     }
                 }
             }
             if !r.approved_by.is_empty() {
-                ui.label(RichText::new(format!("Approved: {} {}", r.approved_by, r.approved_at)).small().weak());
+                ui.label(RichText::new(crate::trf!("Approved: {} {}", r.approved_by, r.approved_at)).small().weak());
             }
             if !r.resolved_by.is_empty() {
-                ui.label(RichText::new(format!("Resolved: {} {}", r.resolved_by, r.resolved_at)).small().weak());
+                ui.label(RichText::new(crate::trf!("Resolved: {} {}", r.resolved_by, r.resolved_at)).small().weak());
             }
         });
         if let Some(p) = self.clash_provenance(ti, i) {
@@ -2291,32 +2290,32 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                 let ui = &mut cols[k];
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("■").color(Color32::from_rgb(col[0], col[1], col[2])));
-                    ui.label(RichText::new(title).strong());
+                    ui.label(RichText::new(crate::i18n::tr(title)).strong());
                     if scan {
                         return;
                     }
-                    if ui.small_button("Select").on_hover_text("Select only this item").clicked() {
+                    if ui.small_button(crate::i18n::tr("Select")).on_hover_text(crate::i18n::tr("Select only this item")).clicked() {
                         act = Some(Action::Select(vec![id], false));
                     }
-                    if ui.small_button("Zoom").on_hover_text("Zoom to this item").clicked() {
+                    if ui.small_button(crate::i18n::tr("Zoom")).on_hover_text(crate::i18n::tr("Zoom to this item")).clicked() {
                         act = Some(Action::Focus(vec![id]));
                     }
-                    if ui.small_button("Hide").on_hover_text("Hide this item (to see what is behind it)").clicked() {
+                    if ui.small_button(crate::i18n::tr("Hide")).on_hover_text(crate::i18n::tr("Hide this item (to see what is behind it)")).clicked() {
                         act = Some(Action::Hide(vec![id]));
                     }
                 });
                 if scan {
-                    ui.label(RichText::new("Point cloud (scan)").weak());
+                    ui.label(RichText::new(crate::i18n::tr("Point cloud (scan)")).weak());
                     continue;
                 }
                 let Some((m, e)) = self.elem(id) else {
-                    ui.label(RichText::new("Element not loaded").weak());
+                    ui.label(RichText::new(crate::i18n::tr("Element not loaded")).weak());
                     continue;
                 };
                 egui::ScrollArea::vertical().id_salt(("clash_item", k)).max_height(ui.available_height().max(80.0)).auto_shrink([false, false]).show(ui, |ui| {
                     egui::Grid::new(("clash_item_grid", k)).num_columns(2).striped(true).spacing([10.0, 2.0]).show(ui, |ui| {
                         for (n, v) in [("Name", e.name.as_str()), ("Model", m.name.as_str()), ("Type", e.ifc_type.as_str()), ("Level", e.storey.as_str()), ("GUID", e.guid.as_str())] {
-                            ui.label(RichText::new(n).small().weak());
+                            ui.label(RichText::new(crate::i18n::tr(n)).small().weak());
                             ui.label(RichText::new(v).small());
                             ui.end_row();
                         }
@@ -2369,7 +2368,7 @@ fn site_photos_strip(ui: &mut egui::Ui, photos: &[String], id: impl std::hash::H
         return;
     }
     ui.add_space(4.0);
-    ui.label(crate::theme::icon_job(egui_phosphor::regular::CAMERA, &format!("Site photos ({})", photos.len()), 13.0, ui.visuals().text_color()));
+    ui.label(crate::theme::icon_job(egui_phosphor::regular::CAMERA, &crate::trf!("Site photos ({})", photos.len()), 13.0, ui.visuals().text_color()));
     egui::ScrollArea::horizontal().id_salt(id).max_height(132.0).auto_shrink([false, true]).show(ui, |ui| {
         ui.horizontal(|ui| {
             for p in photos {
