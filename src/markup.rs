@@ -246,7 +246,7 @@ pub fn xlsx_report(project: &str, items: &[ReportItem], thumbs: &[(Vec<u8>, u32,
         let r = k + 3;
         let th = thumbs.get(k).map(|t| t.2).unwrap_or(0);
         let ht = if th > 0 { (th as f64 + 8.0) * 0.75 } else { 18.0 };
-        let comments: Vec<String> = it.comments.iter().map(|c| format!("{} ({}): {}", c.author, pretty_date(&c.date), c.text)).collect();
+        let comments: Vec<String> = it.comments.iter().filter(|c| !c.text.trim().is_empty()).map(|c| format!("{} ({}): {}", c.author, pretty_date(&c.date), c.text)).collect();
         sheet.push_str(&format!("<row r=\"{r}\" ht=\"{ht:.1}\" customHeight=\"1\">"));
         sheet.push_str(&cell_n(r, 0, it.index as f64, 2));
         sheet.push_str(&cell_s(r, 1, "", 2));
@@ -320,7 +320,7 @@ fn bcf_component(g: &str) -> String {
     if g.len() == 22 && !g.contains(':') {
         format!("<Component IfcGuid=\"{}\"/>", esc(g))
     } else {
-        format!("<Component AuthoringToolId=\"{}\"/>", esc(g))
+        format!("<Component><AuthoringToolId>{}</AuthoringToolId></Component>", esc(g))
     }
 }
 
@@ -328,38 +328,59 @@ pub fn bcf_zip(project: &str, items: &[ReportItem]) -> Vec<u8> {
     bcf_zip_version(project, items, 2)
 }
 
-/// BCF 2.1 or 3.0 export. In 3.0 the comments live inside `<Topic>`.
+/// BCF 2.1 or 3.0 export, as in the schemas of buildingSMART. In 3.0 the comments and the viewpoints live inside
+/// `<Topic>`, `extensions.xml` lists the values in use, the cameras have an aspect ratio and no text may be empty.
 pub fn bcf_zip_version(project: &str, items: &[ReportItem], version: u8) -> Vec<u8> {
     let ver = if version == 3 { "3.0" } else { "2.1" };
     let mut z = crate::zip::Writer::default();
+    // a text which may not be empty, a date which must be an xs:dateTime
+    let or = |s: &str, d: &str| esc(if s.trim().is_empty() { d } else { s });
+    let date = |s: &str| if s.len() >= 19 && s.as_bytes()[10] == b'T' { esc(s) } else { now_iso() };
+    if version == 3 {
+        let list = |outer: &str, tag: &str, v: Vec<String>| {
+            let v: std::collections::BTreeSet<String> = v.into_iter().filter(|s| !s.trim().is_empty()).collect();
+            format!("<{outer}>{}</{outer}>", v.iter().map(|s| format!("<{tag}>{s}</{tag}>")).collect::<String>())
+        };
+        let users = items.iter().flat_map(|i| [i.issue.author.as_str(), &i.issue.assigned].into_iter().chain(i.comments.iter().map(|c| c.author.as_str())));
+        z.add("bcf.version", b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Version VersionId=\"3.0\"/>");
+        z.add("project.bcfp", format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ProjectInfo><Project ProjectId=\"{}\"><Name>{}</Name></Project></ProjectInfo>", new_guid(), or(project, "ManageBIM")).as_bytes());
+        z.add("extensions.xml", format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Extensions><TopicTypes><TopicType>Issue</TopicType></TopicTypes>{}{}{}</Extensions>",
+            list("TopicStatuses", "TopicStatus", items.iter().map(|i| or(&i.issue.status, "Open")).collect()),
+            list("Priorities", "Priority", items.iter().map(|i| or(&i.issue.priority, "Normal")).collect()),
+            list("Users", "User", users.map(esc).collect()),
+        ).as_bytes());
+    } else {
     z.add("bcf.version", format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Version VersionId=\"{ver}\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><DetailedVersion>{ver}</DetailedVersion></Version>").as_bytes());
     z.add("project.bcfp", format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ProjectExtension xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><Project ProjectId=\"{}\"><Name>{}</Name></Project><ExtensionSchema></ExtensionSchema></ProjectExtension>", new_guid(), esc(project)).as_bytes());
+    }
     for it in items {
         let tg = if it.issue.guid.len() == 36 { it.issue.guid.clone() } else { new_guid() };
         let vg = new_guid();
         let mut m = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Markup xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">");
-        m.push_str(&format!("<Topic Guid=\"{tg}\" TopicType=\"Issue\" TopicStatus=\"{}\">", esc(&it.issue.status)));
-        m.push_str(&format!("<Title>{}</Title><Priority>{}</Priority><Index>{}</Index>", esc(&it.name), esc(&it.issue.priority), it.index));
-        m.push_str(&format!("<CreationDate>{}</CreationDate><CreationAuthor>{}</CreationAuthor>", esc(&it.issue.created), esc(&it.issue.author)));
-        if !it.issue.assigned.is_empty() {
+        m.push_str(&format!("<Topic Guid=\"{tg}\" TopicType=\"Issue\" TopicStatus=\"{}\">", or(&it.issue.status, "Open")));
+        m.push_str(&format!("<Title>{}</Title><Priority>{}</Priority><Index>{}</Index>", or(&it.name, "Issue"), or(&it.issue.priority, "Normal"), it.index));
+        m.push_str(&format!("<CreationDate>{}</CreationDate><CreationAuthor>{}</CreationAuthor>", date(&it.issue.created), or(&it.issue.author, "ManageBIM")));
+        if !it.issue.assigned.trim().is_empty() {
             m.push_str(&format!("<AssignedTo>{}</AssignedTo>", esc(&it.issue.assigned)));
         }
-        if !it.description.is_empty() {
+        if !it.description.trim().is_empty() {
             m.push_str(&format!("<Description>{}</Description>", esc(&it.description)));
         }
         let comments: String = it.comments.iter().map(|c| format!(
             "<Comment Guid=\"{}\"><Date>{}</Date><Author>{}</Author><Comment>{}</Comment><Viewpoint Guid=\"{vg}\"/></Comment>",
-            new_guid(), esc(&c.date), esc(&c.author), esc(&c.text)
+            new_guid(), date(&c.date), or(&c.author, "ManageBIM"), esc(&c.text)
         )).collect();
         if version == 3 && !comments.is_empty() {
             m.push_str(&format!("<Comments>{comments}</Comments>"));
         }
-        m.push_str("</Topic>");
-        if version != 3 {
-            m.push_str(&comments);
-        }
         let snap = if it.image.is_empty() { "" } else { "<Snapshot>snapshot.png</Snapshot>" };
-        m.push_str(&format!("<Viewpoints Guid=\"{vg}\"><Viewpoint>viewpoint.bcfv</Viewpoint>{snap}</Viewpoints></Markup>"));
+        m.push_str(&if version == 3 {
+            format!("<Viewpoints><ViewPoint Guid=\"{vg}\"><Viewpoint>viewpoint.bcfv</Viewpoint>{snap}</ViewPoint></Viewpoints></Topic></Markup>")
+        } else {
+            format!("</Topic>{comments}<Viewpoints Guid=\"{vg}\"><Viewpoint>viewpoint.bcfv</Viewpoint>{snap}</Viewpoints></Markup>")
+        });
+        let aspect = if version == 3 { format!("<AspectRatio>{:.6}</AspectRatio>", if it.image_w > 0 && it.image_h > 0 { it.image_w as f64 / it.image_h as f64 } else { 16.0 / 9.0 }) } else { String::new() };
         let mut v = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<VisualizationInfo Guid=\"{vg}\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><Components>");
         if !it.selected_guids.is_empty() {
             v.push_str("<Selection>");
@@ -379,14 +400,14 @@ pub fn bcf_zip_version(project: &str, items: &[ReportItem], version: u8) -> Vec<
         v.push_str("</Visibility></Components>");
         match it.ortho_height {
             Some(hgt) => v.push_str(&format!(
-                "<OrthogonalCamera>{}{}{}<ViewToWorldScale>{:.6}</ViewToWorldScale></OrthogonalCamera>",
+                "<OrthogonalCamera>{}{}{}<ViewToWorldScale>{:.6}</ViewToWorldScale>{aspect}</OrthogonalCamera>",
                 xyz("CameraViewPoint", it.eye),
                 xyz("CameraDirection", it.dir),
                 xyz("CameraUpVector", it.up),
                 hgt
             )),
             None => v.push_str(&format!(
-                "<PerspectiveCamera>{}{}{}<FieldOfView>{:.3}</FieldOfView></PerspectiveCamera>",
+                "<PerspectiveCamera>{}{}{}<FieldOfView>{:.3}</FieldOfView>{aspect}</PerspectiveCamera>",
                 xyz("CameraViewPoint", it.eye),
                 xyz("CameraDirection", it.dir),
                 xyz("CameraUpVector", it.up),
@@ -1025,7 +1046,7 @@ pub fn parse_bcf(data: Vec<u8>) -> Result<Vec<BcfTopic>, String> {
             }
         }
         // the first viewpoint of the topic
-        let vp_name = xml_elem(&m, "Viewpoint").map(|(_, b)| b.trim().to_string()).filter(|s| s.ends_with(".bcfv"));
+        let vp_name = xml_all(&m, "Viewpoint").into_iter().map(|(_, b)| unesc(b.trim())).find(|s| s.ends_with(".bcfv"));
         let vp_path = vp_name
             .map(|n| if dir.is_empty() { n } else { format!("{dir}/{n}") })
             .filter(|p| names.contains(p))
@@ -1043,8 +1064,10 @@ pub fn parse_bcf(data: Vec<u8>) -> Result<Vec<BcfTopic>, String> {
                 }
             }
             if let Some((_, sel)) = xml_elem(&v, "Selection") {
-                for (c, _) in xml_all(sel, "Component") {
-                    if let Some(g) = xml_attr(c, "IfcGuid").or_else(|| xml_attr(c, "AuthoringToolId")) {
+                for (c, body) in xml_all(sel, "Component") {
+                    // AuthoringToolId is an element; the versions before 0.35.0 wrote it as an attribute
+                    let tool = || Some(xml_text(body, "AuthoringToolId")).filter(|s| !s.is_empty()).or_else(|| xml_attr(c, "AuthoringToolId"));
+                    if let Some(g) = xml_attr(c, "IfcGuid").filter(|s| !s.is_empty()).or_else(tool) {
                         t.selected.push(g);
                     }
                 }
