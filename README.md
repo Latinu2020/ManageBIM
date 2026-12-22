@@ -251,6 +251,12 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ## What's new
 
+**0.35.0-rc3** (December 2026, release candidate)
+
+| Area | Changes |
+|---|---|
+| **Point clouds** | A damaged LAZ file is reported as an error instead of stopping the application |
+
 **0.35.0-rc2** (December 2026, release candidate)
 
 | Area | Changes |
