@@ -778,10 +778,10 @@ impl App {
         self.viewport_overlays(ui, &painter, rect, &resp, &params, overlays, &pal, hover, snap, snap_kind);
     }
 
-    /// The edges of the visible coordination objects, drawn over the model: a zone inside closed walls would
-    /// otherwise not be seen at all. The eye in the tree hides them, as any element.
+    /// The visible coordination objects as see-through boxes drawn over the model: a zone inside closed walls would
+    /// otherwise not be seen at all. The eye in the tree hides one, the button in the bar under the view all of them.
     fn vp_coord_outlines(&self, painter: &egui::Painter, rect: Rect, vp: &glam::Mat4) {
-        let Some(slot) = self.coord_slot else { return };
+        let Some(slot) = self.coord_slot.filter(|_| !self.coord_off) else { return };
         for (k, o) in self.coord_objects.iter().enumerate() {
             if self.hidden.contains(&ElemId { m: slot as u32, e: k as u32 }) {
                 continue;
@@ -794,6 +794,15 @@ impl App {
                 let p = Vec3::new(if i & 1 == 0 { a.x } else { z.x }, if i & 2 == 0 { a.y } else { z.y }, if i & 4 == 0 { a.z } else { z.z });
                 to_screen(vp, rect, c + turn * (p - c))
             }).collect();
+            // the 6 faces, tinted: the corners with the same value of one bit, in order around the face
+            for (bit, u, v) in [(1, 2, 4), (2, 1, 4), (4, 1, 2)] {
+                for side in [0, bit] {
+                    let face: Vec<Pos2> = [side, side | u, side | u | v, side | v].iter().filter_map(|&i| pts[i]).collect();
+                    if face.len() == 4 {
+                        painter.add(egui::Shape::convex_polygon(face, egui::Color32::from_rgba_unmultiplied(r, g, b, 28), egui::Stroke::NONE));
+                    }
+                }
+            }
             // the 12 edges: the corners which differ in one bit
             for i in 0..8usize {
                 for bit in [1, 2, 4] {
@@ -814,7 +823,7 @@ impl App {
         let uv = |p: Pos2| Vec2::new((p.x - rect.left()) / rect.width(), (p.y - rect.top()) / rect.height());
         let aspect = rect.width() / rect.height().max(1.0);
         let mut coord_hover: Option<usize> = None;
-        let coord_edit = if self.coord_open { self.coord_sel.filter(|&i| i < self.coord_objects.len()) } else { None };
+        let coord_edit = if self.coord_open && !self.coord_off { self.coord_sel.filter(|&i| i < self.coord_objects.len()) } else { None };
         if let Some(ci) = coord_edit {
             let vpm = params.view_proj;
             let (a, b) = (Vec3::from(self.coord_objects[ci].min), Vec3::from(self.coord_objects[ci].max));

@@ -263,6 +263,11 @@ fn notes_text(file: &str) -> &str {
     rest.split("</script>").next().unwrap_or(rest)
 }
 
+/// When the page or notes file was written ("" = it does not say): the same name written again is a new file.
+pub fn notes_exported(text: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(notes_text(text)).ok().and_then(|v| v.get("exported")?.as_str().map(str::to_string)).unwrap_or_default()
+}
+
 /// The clash notes of a notes file (the entries with "clash": {"test", "result"}).
 pub fn parse_clash_notes(text: &str) -> Vec<ClashNote> {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(notes_text(text)) else { return Vec::new() };

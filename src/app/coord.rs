@@ -97,6 +97,7 @@ impl App {
             }
         }
         self.coord_objects.push(o);
+        self.coord_off = false;
         self.coord_sel = Some(self.coord_objects.len() - 1);
         self.coord_open = true;
         self.rebuild_coord_model();

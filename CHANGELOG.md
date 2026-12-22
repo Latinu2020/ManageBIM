@@ -5,6 +5,14 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
+## 0.35.0-rc8 - 2026-12-22
+
+Eighth release candidate: one page for the site, see-through coordination objects, the AutoCAD / Plant 3D 2025+ add-in.
+
+- **AutoCAD / Plant 3D 2025+**: the setup from GitHub did not carry the add-in for these versions (only the one for 2021-2024); it is built now.
+- **Coordination objects** are see-through boxes in 3D, also behind walls; a button in the bar under the view switches all of them on and off.
+- **Site updates**: the files from site are listed with a preview and imported on a click; what you edit or delete stays so. *Update page* writes the page for site again, *Open folder* shows the shared folder.
+- **Web viewer**: *Save HTML*, *Send notes* and auto-save write one .html file with the model, issues, clashes, notes and photos (no .json beside it).
 ## 0.35.0-rc7 - 2026-12-22
 
 Seventh release candidate: site notes, drawing labels and the interface.

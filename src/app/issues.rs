@@ -8,6 +8,31 @@ pub enum SiteItem {
     Issue(usize),
 }
 
+/// A page or notes file sent from site, as listed in Site updates.
+pub struct SiteFile {
+    pub name: String,
+    pub path: String,
+    /// "name@written at": what the project remembers once it is imported
+    pub key: String,
+    pub issues: Vec<IssueUpdate>,
+    pub clashes: Vec<crate::web::ClashNote>,
+    stamp: (std::time::SystemTime, u64),
+}
+
+impl SiteFile {
+    /// When the file arrived, local time "YYYY-MM-DD HH:MM".
+    pub fn when(&self) -> String {
+        let s = self.stamp.0.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64) + crate::ui::local_offset_secs();
+        let (y, m, d) = crate::timeline::civil_from_days(s.div_euclid(86_400) as i32);
+        format!("{y}-{m:02}-{d:02} {:02}:{:02}", s.rem_euclid(86_400) / 3600, s.rem_euclid(3600) / 60)
+    }
+}
+
+/// What the project keeps about a photo removed here, so that a file from site does not bring it back.
+fn photo_key(b64: &str) -> String {
+    format!("photo:{}:{}", b64.len(), &b64[b64.len().saturating_sub(48)..])
+}
+
 /// The EXIF orientation of a JPEG (1 = as stored): a phone keeps the sensor's picture and says here how to turn it.
 fn jpeg_orientation(data: &[u8]) -> u16 {
     let mut dec = jpeg_decoder::Decoder::new(std::io::Cursor::new(data));
@@ -52,6 +77,67 @@ fn note_lines(comment: &str) -> Vec<String> {
 }
 
 impl App {
+    /// The files from site in the shared folder, in Downloads and those chosen by hand, newest first. A file that did
+    /// not change since the last look is not read again.
+    pub fn refresh_site_files(&mut self) {
+        let downloads = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(|h| std::path::PathBuf::from(h).join("Downloads"));
+        let mut paths: Vec<std::path::PathBuf> = self.site_picked.iter().map(Into::into).collect();
+        for dir in self.shared_dir.iter().map(std::path::PathBuf::from).chain(downloads) {
+            let Ok(rd) = std::fs::read_dir(dir) else { continue };
+            paths.extend(rd.flatten().map(|e| e.path()).filter(|p| {
+                let n = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+                n.starts_with("site-notes") && (n.ends_with(".html") || n.ends_with(".json"))
+            }));
+        }
+        paths.sort();
+        paths.dedup();
+        let mut old = std::mem::take(&mut self.site_files);
+        for p in paths {
+            let Some(stamp) = std::fs::metadata(&p).ok().and_then(|m| Some((m.modified().ok()?, m.len()))) else { continue };
+            let path = p.to_string_lossy().to_string();
+            if let Some(i) = old.iter().position(|f| f.path == path && f.stamp == stamp) {
+                self.site_files.push(old.swap_remove(i));
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&p) else { continue };
+            let Some(issues) = crate::web::parse_notes(&text) else { continue };
+            let name = crate::file_name(&path);
+            let key = format!("{name}@{}", crate::web::notes_exported(&text));
+            self.site_files.push(SiteFile { name, path, key, issues, clashes: crate::web::parse_clash_notes(&text), stamp });
+        }
+        self.site_files.sort_by_key(|f| std::cmp::Reverse(f.stamp));
+    }
+
+    /// Imported before (a project of an older version keeps only the file name).
+    pub fn site_done(&self, f: &SiteFile) -> bool {
+        self.site_notes_done.iter().any(|d| *d == f.key || *d == f.name)
+    }
+
+    /// Puts the notes, photos and statuses of a file from site into the issues and clashes.
+    pub fn site_import(&mut self, path: &str) {
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        let Some(ups) = crate::web::parse_notes(&text) else {
+            return self.error(format!("{} has no notes from the web viewer (use Save HTML on the page).", crate::file_name(path)));
+        };
+        let n = ups.iter().filter(|u| self.apply_issue_update(u)).count();
+        let cn = crate::web::parse_clash_notes(&text);
+        let m = cn.iter().filter(|c| self.apply_clash_note(c)).count();
+        let ph = ups.iter().filter(|u| !u.photo.is_empty()).count() + cn.iter().filter(|c| !c.photo.is_empty()).count();
+        let key = format!("{}@{}", crate::file_name(path), crate::web::notes_exported(&text));
+        if !self.site_notes_done.contains(&key) {
+            self.site_notes_done.push(key);
+        }
+        self.toast(format!("Site notes: {n} of {} notes applied to the issues, {m} of {} to the clashes ({ph} photos in the file).", ups.len(), cn.len()));
+    }
+
+    /// A note of the web viewer edited or deleted here: a file from site no longer changes it (a deletion on site still marks it).
+    // shortcut: a later change of the same note made on site is ignored too; compare dates if that is ever needed
+    fn site_keep(&mut self, key: String) {
+        if !key.is_empty() && !self.site_kept.contains(&key) {
+            self.site_kept.push(key);
+        }
+    }
+
     /// A note written here, under the notes of the clash or issue.
     pub fn site_add_note(&mut self, it: SiteItem, text: &str) {
         let text = text.trim();
@@ -81,6 +167,7 @@ impl App {
                 let Some(r) = self.clash.tests.get_mut(t).and_then(|t| t.results.get_mut(r)) else { return };
                 let mut lines = note_lines(&r.comment);
                 let Some(old) = lines.get(k).cloned() else { return };
+                let ids: Vec<String> = r.note_ids.iter().filter(|n| n.1 == old).map(|n| n.0.clone()).collect();
                 if text.is_empty() {
                     lines.remove(k);
                 } else {
@@ -93,14 +180,19 @@ impl App {
                     }
                 }
                 r.comment = lines.join("\n");
+                for id in ids {
+                    self.site_keep(id);
+                }
             }
             SiteItem::Issue(v) => {
                 let Some(v) = self.viewpoints.get_mut(v) else { return };
                 let Some(i) = v.comments.iter().enumerate().filter(|c| !c.1.text.trim().is_empty()).nth(k).map(|c| c.0) else { return };
+                let id = v.comments[i].id.clone();
                 v.comments[i].text = text.to_string();
                 if text.is_empty() && v.comments[i].photo.is_empty() {
                     v.comments.remove(i);
                 }
+                self.site_keep(id);
             }
         }
     }
@@ -112,15 +204,17 @@ impl App {
                 if k < r.photos.len() {
                     let old = r.photos.remove(k);
                     r.note_photos.retain(|n| n.1 != old);
+                    self.site_keep(photo_key(&old));
                 }
             }
             SiteItem::Issue(v) => {
                 let Some(v) = self.viewpoints.get_mut(v) else { return };
                 let Some(i) = v.comments.iter().enumerate().filter(|c| !c.1.photo.is_empty()).nth(k).map(|c| c.0) else { return };
-                v.comments[i].photo.clear();
+                let old = std::mem::take(&mut v.comments[i].photo);
                 if v.comments[i].text.trim().is_empty() {
                     v.comments.remove(i);
                 }
+                self.site_keep(photo_key(&old));
             }
         }
     }
@@ -131,12 +225,20 @@ impl App {
             SiteItem::Clash(t, r) => {
                 let Some(r) = self.clash.tests.get_mut(t).and_then(|t| t.results.get_mut(r)) else { return };
                 r.comment.clear();
-                r.photos.clear();
+                let gone: Vec<String> = r.note_ids.iter().map(|n| n.0.clone()).chain(r.photos.drain(..).map(|p| photo_key(&p))).collect();
                 r.note_photos.clear();
+                for key in gone {
+                    self.site_keep(key);
+                }
             }
             SiteItem::Issue(v) => {
-                if let Some(v) = self.viewpoints.get_mut(v) {
-                    v.comments.clear();
+                let Some(v) = self.viewpoints.get_mut(v) else { return };
+                let gone = std::mem::take(&mut v.comments);
+                for c in gone {
+                    if !c.photo.is_empty() {
+                        self.site_keep(photo_key(&c.photo));
+                    }
+                    self.site_keep(c.id);
                 }
             }
         }
@@ -300,6 +402,8 @@ impl App {
     /// One update from an add-in: the status (when it is one of ours and different) and the comment (when it is new).
     /// True when something changed.
     pub fn apply_issue_update(&mut self, u: &IssueUpdate) -> bool {
+        let kept = !u.id.is_empty() && !u.deleted && self.site_kept.contains(&u.id);
+        let photo = if !u.photo.is_empty() && self.site_kept.contains(&photo_key(&u.photo)) { String::new() } else { u.photo.clone() };
         let Some(v) = self.viewpoints.iter_mut().find(|v| v.issue.guid == u.guid) else { return false };
         let mut changed = false;
         let status = crate::markup::STATUSES.iter().find(|s| s.eq_ignore_ascii_case(u.status.trim())).copied();
@@ -310,6 +414,9 @@ impl App {
                 v.comments.push(crate::markup::VpComment { id: String::new(), photo: String::new(), author: u.author.clone(), date: u.date.clone(), text: format!("Status set to {st} in {}.", if u.source.is_empty() { "the add-in" } else { &u.source }) });
             }
         }
+        if kept {
+            return changed;
+        }
         let t = u.text.trim();
         // a note of the web viewer that is already here (by its id) is edited or marked deleted, never added twice
         if let Some(c) = (!u.id.is_empty()).then(|| v.comments.iter_mut().find(|c| c.id == u.id)).flatten() {
@@ -319,8 +426,8 @@ impl App {
                 return true;
             }
             // the photo was removed or replaced on the page: the old one goes, not kept as history
-            if !u.deleted && !c.text.starts_with(NOTE_DELETED) && c.photo != u.photo {
-                c.photo = u.photo.clone();
+            if !u.deleted && !c.text.starts_with(NOTE_DELETED) && c.photo != photo {
+                c.photo = photo.clone();
                 if !t.is_empty() && c.text != t {
                     c.text = t.to_string();
                 }
@@ -335,8 +442,8 @@ impl App {
         if u.deleted {
             return changed; // deleted on the page before it ever arrived
         }
-        if (!t.is_empty() || !u.photo.is_empty()) && !v.comments.iter().any(|c| c.text.trim() == t && c.author == u.author && c.photo == u.photo) {
-            v.comments.push(crate::markup::VpComment { id: u.id.clone(), author: u.author.clone(), date: u.date.clone(), text: t.to_string(), photo: u.photo.clone() });
+        if (!t.is_empty() || !photo.is_empty()) && !v.comments.iter().any(|c| c.text.trim() == t && c.author == u.author && c.photo == photo) {
+            v.comments.push(crate::markup::VpComment { id: u.id.clone(), author: u.author.clone(), date: u.date.clone(), text: t.to_string(), photo });
             changed = true;
         }
         changed
@@ -345,6 +452,8 @@ impl App {
     /// A note written on a clash in the web viewer: the status (when it is a clash status and different) and the text
     /// (added under the comment, never twice). True when something changed.
     pub fn apply_clash_note(&mut self, c: &crate::web::ClashNote) -> bool {
+        let kept = !c.id.is_empty() && !c.deleted && self.site_kept.contains(&c.id);
+        let photo_gone = !c.photo.is_empty() && self.site_kept.contains(&photo_key(&c.photo));
         let Some(t) = self.clash.tests.iter_mut().find(|t| t.name == c.test) else { return false };
         let Some(r) = t.results.iter_mut().find(|r| r.name == c.result) else { return false };
         let mut changed = false;
@@ -354,8 +463,11 @@ impl App {
                 changed = true;
             }
         }
+        if kept {
+            return changed;
+        }
         // the photo follows its note: a removed, replaced or deleted note takes its old photo out of the gallery
-        let keep = if c.deleted { "" } else { c.photo.as_str() };
+        let keep = if c.deleted || photo_gone { "" } else { c.photo.as_str() };
         if !c.id.is_empty() {
             if let Some(i) = r.note_photos.iter().position(|(id, _)| *id == c.id) {
                 if r.note_photos[i].1 != keep {

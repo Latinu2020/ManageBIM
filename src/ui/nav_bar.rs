@@ -126,6 +126,11 @@ impl App {
                 if big(ui, "#", "Grids", "Show / hide the grid axes in the 3D view", self.show_grids, true) {
                     self.show_grids = !self.show_grids;
                 }
+                let any = !self.coord_objects.is_empty();
+                if big(ui, "🟩", "Coordination", "Show / hide the coordination objects in the 3D view", any && !self.coord_off, any) {
+                    self.coord_off = !self.coord_off;
+                    self.colors_dirty = true;
+                }
                 let red = matches!(self.tool, Tool::Redline(_) | Tool::RedErase);
                         if big(ui, "✏", "Markup", "Markups on the current view (cloud; more in Review › Redline) - saved with a viewpoint", red, true) {
                             self.cur_measure.clear();

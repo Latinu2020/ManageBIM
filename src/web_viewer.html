@@ -64,7 +64,7 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 .iss .acts label{flex:1;text-align:center;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:var(--r);padding:5px 11px;cursor:pointer}
 #bIss{display:none}
 header .grow{flex:1}
-@media (max-width:820px){header{overflow-x:auto;white-space:nowrap}header button{flex:none}#bIss{display:inline-block;order:-1}#bSend,#bDl{order:-1}header .grow{display:none}header .brand{display:none}body.showIss #tree{display:block!important;position:fixed;inset:44px 0 0 0;z-index:5;border-right:0}}
+@media (max-width:820px){header{overflow-x:auto;white-space:nowrap}header button{flex:none}#bIss{display:inline-block;order:-1}#bSend{order:-1}header .grow{display:none}header .brand{display:none}body.showIss #tree{display:block!important;position:fixed;inset:44px 0 0 0;z-index:5;border-right:0}}
 @media (max-width:820px){#app{grid-template-columns:1fr;grid-template-rows:44px 1fr 40%}#tree{display:none}#props{grid-column:1;border-left:0;border-top:1px solid var(--line)}header h1{max-width:40vw}}
 </style>
 </head>
@@ -83,9 +83,8 @@ header .grow{flex:1}
   <button id="bMeasure" title="Measure the distance between two points on the model (M)">Measure</button>
   <span class="grow"></span>
   <button id="bDir" title="Choose the shared folder of the project once: every note is then saved into it by itself, and ManageBIM picks it up" hidden><i class="ic" data-ic="folder"></i>Auto-save to folder</button>
-  <button id="bSend" title="Send the notes and photos (OneDrive, Google Drive, e-mail...) - into the shared folder of the project, ManageBIM picks them up by itself" hidden><i class="ic" data-ic="send"></i>Send notes</button>
-  <button id="bDl" title="Save the notes and photos as a file (site-notes-....json) - ManageBIM › Share › Site updates imports it" hidden><i class="ic" data-ic="down"></i>Download notes <span id="nNotes" class="weak"></span></button>
-  <button id="bHtml" title="Save this page with the notes and photos inside, and the notes file (.json) beside it - ManageBIM › Share › Site updates › Import file reads either of them" hidden><i class="ic" data-ic="down"></i>Save HTML</button>
+  <button id="bSend" title="Send this page with your notes and photos inside (OneDrive, Google Drive, e-mail...) into the shared folder of the project - ManageBIM › Share › Site updates shows it" hidden><i class="ic" data-ic="send"></i>Send notes</button>
+  <button id="bHtml" title="Save this page with the notes and photos inside, as one .html file - ManageBIM › Share › Site updates shows it" hidden><i class="ic" data-ic="down"></i>Save HTML <span id="nNotes" class="weak"></span></button>
 </header>
 <aside class="side" id="tree"><div id="tabs" hidden><button id="tModel" class="on">Model</button><button id="tIssues">Issues <span id="nIss"></span></button><button id="tClash">Clashes <span id="nCl"></span></button></div><div id="pModel"><input type="search" id="q" placeholder="🔍 Search name, type, GUID"><div id="list"></div></div><div id="pIss" hidden></div><div id="pClash" hidden></div></aside>
 <main id="view"><canvas id="c"></canvas><canvas id="ov" style="position:absolute;inset:0;pointer-events:none"></canvas><div id="load">Loading model…</div><div id="status"></div></main>
@@ -343,7 +342,7 @@ function autoSave(){if(dir)saving=saving.then(writeToDir).catch(e=>{console.erro
 async function putFile(f){const w=await(await dir.getFileHandle(f.name,{create:true})).createWritable();await w.write(f);await w.close();}
 async function pickDir(){dir=await showDirectoryPicker({id:"managebim-shared",mode:"readwrite"});await kept("readwrite",s=>s.put(dir,meta.title)).catch(()=>{});}
 async function writeToDir(){let p=await dir.queryPermission(RW);if(p!=="granted")p=await dir.requestPermission(RW).catch(()=>p);
-  if(p==="granted"){const f=notesFile();if(f.count){await putFile(f.file);f.done();}}
+  if(p==="granted"&&notesFile().count){const f=await pageFile();await putFile(f.file);f.done();}
   showDir(p==="granted");}
 async function initDir(){if(!window.showDirectoryPicker||phone())return;$("bDir").hidden=false;
   $("bDir").onclick=async()=>{try{if(dir&&await dir.queryPermission(RW)!=="granted")return void autoSave();
@@ -393,13 +392,12 @@ function initIssues(){
   const V=meta.views||[],C=meta.clashes||[];if(!V.length&&!C.length)return;
   loadNotes();initDir();
   $("tabs").hidden=false;$("bIss").style.display="";
-  $("bDl").hidden=false;$("bDl").onclick=downloadNotes;
   $("bHtml").hidden=false;$("bHtml").onclick=saveHtml;
   // on a phone the share menu (OneDrive, Drive, e-mail); on a PC (Chrome / Edge) the file is saved straight into the shared
   // folder of the project - chosen once, the browser remembers it; a browser without that (Firefox) saves it in Downloads,
   // where ManageBIM › Site updates finds it too
   if(!phone()||canSend()){$("bSend").hidden=false;$("bSend").onclick=sendNotes;
-    if(!phone())$("bSend").title=window.showSaveFilePicker?"Save the notes and photos straight into the shared folder of the project (choose it the first time, the browser remembers it) - ManageBIM picks them up by itself":"Save the notes and photos (in Downloads: ManageBIM › Share › Site updates › Import new)";}
+    if(!phone())$("bSend").title=window.showSaveFilePicker?"Save this page with your notes into the shared folder of the project (choose it the first time, the browser remembers it) - then import it in ManageBIM › Site updates":"Save this page with your notes (in Downloads: ManageBIM › Share › Site updates shows it)";}
   countNotes();
   $("tIssues").hidden=!V.length;$("tClash").hidden=!C.length;
   $("tModel").onclick=()=>tab("tModel");$("tIssues").onclick=()=>tab("tIssues");$("tClash").onclick=()=>tab("tClash");
@@ -548,44 +546,48 @@ function renderClashes(){
 
 }
 // the buttons under a list: send (the phone's share menu: OneDrive, Google Drive, e-mail...) and download
-function canSend(){try{return !!(navigator.canShare&&navigator.canShare({files:[new File(["{}"],"t.json",{type:"application/json"})]}));}catch(e){return false;}}
-function notesActs(){return `<div class="foot">Choose the shared folder once (Auto-save, at the top) and every note is saved into it; without it, notes stay in this browser until you send or download them. Sent ones are marked and are not sent twice. Open an item to edit or delete your notes. In ManageBIM: Share › Site updates.</div>`;}
+function canSend(){try{return !!(navigator.canShare&&navigator.canShare({files:[new File(["x"],"t.html",{type:"text/html"})]}));}catch(e){return false;}}
+function notesActs(){return `<div class="foot">Choose the shared folder once (Auto-save, at the top) and the page with your notes is kept there, one .html file; without it, notes stay in this browser until you send or save it. Open an item to edit or delete your notes. In ManageBIM: Share › Site updates.</div>`;}
 function phone(){return matchMedia("(pointer:coarse)").matches;}
-// only what was not sent yet; marked as sent once the file is out (a cancelled share marks nothing)
-function toSend(){let f=notesFile();if(!f.count){const all=notesFile(true);if(!all.count){alert("No notes to send yet.");return null;}
-    if(!confirm("Everything was already sent. Send all the notes again?"))return null;f=all;}return f;}
-async function sendNotes(){const f=toSend();if(!f)return;
+// the one file that goes back to the office: this page (model, issues, clashes) with every note and photo inside.
+// The same device writes the same file again, so a folder holds one file per person and per exported page.
+async function pageFile(){
+  const every=notesFile(true,true);
+  let dev=localStorage.getItem("managebim-device")||"";
+  if(!dev){dev=Math.random().toString(36).slice(2,6);localStorage.setItem("managebim-device",dev);}
+  const page=PAGE.cloneNode(true);page.querySelector("#siteNotes").textContent=(await every.file.text()).replace(/</g,"\\u003c");
+  const tag=(localStorage.getItem("managebim-author")||"site").replace(/[^\w-]+/g,"_").slice(0,30),at=String(meta.date||"").replace(/\D+/g,"").slice(0,12);
+  return {file:new File(["<!DOCTYPE html>\n",page.outerHTML],`site-notes-${tag}-${dev}-${at}.html`,{type:"text/html"}),done:every.done};
+}
+function anyNotes(){return Object.values(notes).some(n=>(n.list||[]).length||n.status);}
+async function sendNotes(){
+  if(!anyNotes())return void alert("No notes to send yet.");
+  if(!notesFile().count&&!confirm("Everything was already sent. Send it again?"))return;
+  const f=await pageFile();
   try{
     if(!phone()&&window.showSaveFilePicker){
-      const h=await showSaveFilePicker({id:"managebim-shared",suggestedName:f.file.name,types:[{description:"ManageBIM site notes",accept:{"application/json":[".json"]}}]});
+      const h=await showSaveFilePicker({id:"managebim-shared",suggestedName:f.file.name,types:[{description:"ManageBIM site page",accept:{"text/html":[".html"]}}]});
       const w=await h.createWritable();await w.write(f.file);await w.close();
-    }else if(phone())await navigator.share({files:[f.file],title:f.file.name});
+    }else if(phone()&&navigator.canShare({files:[f.file]}))await navigator.share({files:[f.file],title:f.file.name});
     else saveAs(f.file);
     f.done();
     const b=$("bSend"),t=b.innerHTML;b.innerHTML=ICO("check")+(!phone()&&!window.showSaveFilePicker?"In Downloads":"Sent");setTimeout(()=>b.innerHTML=t,2500);
   }catch(e){if(e&&e.name!=="AbortError"){saveAs(f.file);f.done();}}}
 function saveAs(f){const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();}
-function downloadNotes(){const f=toSend();if(f){saveAs(f.file);f.done();}}
-// the page with every note inside and the notes file beside it, under the same name: into the shared folder (asked for
-// once) or, in a browser without folders, in Downloads
+// into the shared folder (asked for once) or, in a browser without folders, in Downloads
 async function saveHtml(){
-  if(!Object.values(notes).some(n=>(n.list||[]).length||n.status))return void alert("No notes to save yet.");
+  if(!anyNotes())return void alert("No notes to save yet.");
   const b=$("bHtml"),t=b.innerHTML;b.disabled=true;
   try{
     if(!dir&&window.showDirectoryPicker&&!phone())await pickDir();
     if(dir&&await dir.queryPermission(RW)!=="granted"&&await dir.requestPermission(RW)!=="granted")throw new Error("no permission to write in "+dir.name);
-    const job=saving.then(async()=>{
-      const every=notesFile(true,true),fresh=notesFile(),json=fresh.count?fresh:every;
-      const page=PAGE.cloneNode(true);page.querySelector("#siteNotes").textContent=(await every.file.text()).replace(/</g,"\\u003c");
-      const html=new File(["<!DOCTYPE html>\n",page.outerHTML],json.file.name.replace(/json$/,"html"),{type:"text/html"});
-      for(const f of [json.file,html])if(dir)await putFile(f);else saveAs(f);
-      json.done();});
+    const job=saving.then(async()=>{const f=await pageFile();if(dir)await putFile(f.file);else saveAs(f.file);f.done();});
     saving=job.catch(()=>{});await job;
     if(dir)showDir(true);
-    b.innerHTML=ICO("check")+(dir?"Saved in "+esc(dir.name):"In Downloads");setTimeout(()=>b.innerHTML=t,2500);
+    b.innerHTML=ICO("check")+(dir?"Saved in "+esc(dir.name):"In Downloads");setTimeout(()=>{b.innerHTML=t;countNotes();},2500);
   }catch(e){if(e.name!=="AbortError")alert("Cannot save the page: "+e.message);}
-  b.disabled=false;}
-// all: the sent ones too; allStates: every status set here, not only the unsent ones
+  finally{b.disabled=false;}
+}
 function notesFile(all,allStates){
   let who=localStorage.getItem("managebim-author")||"";
   if(!who){who=prompt("Your name (for the notes):","")||"";try{localStorage.setItem("managebim-author",who);}catch(e){}}

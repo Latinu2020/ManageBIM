@@ -196,21 +196,15 @@ impl App {
                     self.site_add_photo(it, &path);
                 }
             }
+            // a file chosen by hand is shown first, like the others: Import is in the window
             Purpose::ImportSiteNotes => {
                 let text = std::fs::read_to_string(&path).unwrap_or_default();
-                match crate::web::parse_notes(&text) {
-                    Some(ups) => {
-                        let n = ups.iter().filter(|u| self.apply_issue_update(u)).count();
-                        let cn = crate::web::parse_clash_notes(&text);
-                        let m = cn.iter().filter(|c| self.apply_clash_note(c)).count();
-                        let ph = ups.iter().filter(|u| !u.photo.is_empty()).count() + cn.iter().filter(|c| !c.photo.is_empty()).count();
-                        let name = crate::file_name(&path);
-                        if !self.site_notes_done.contains(&name) {
-                            self.site_notes_done.push(name);
-                        }
-                        self.toast(format!("Site notes: {n} of {} notes applied to the issues, {m} of {} to the clashes ({ph} photos in the file).", ups.len(), cn.len()));
-                    }
-                    None => self.error(format!("{} has no notes from the web viewer (use Save HTML or Download notes on the page).", crate::file_name(&path))),
+                if crate::web::parse_notes(&text).is_none() {
+                    self.error(format!("{} has no notes from the web viewer (use Save HTML on the page).", crate::file_name(&path)));
+                } else {
+                    self.site_picked.push(path.clone());
+                    self.site_open = true;
+                    self.refresh_site_files();
                 }
             }
             Purpose::ExportAsBuilt => self.export_asbuilt_xlsx(&path),

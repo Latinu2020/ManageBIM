@@ -161,10 +161,10 @@ impl App {
             }));
         }
         if self.shared_dir.is_some() {
-            let read = |n: &String| self.site_notes_done.contains(n);
-            let waiting = std::fs::read_dir(self.shared_dir.as_deref().unwrap_or("")).map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.to_lowercase().starts_with("site-notes") && n.to_lowercase().ends_with(".json") && !read(n)).count()).unwrap_or(0);
+            self.refresh_site_files();
+            let waiting = self.site_files.iter().filter(|f| !self.site_done(f)).count();
             if waiting > 0 {
-                steps.push(json!({ "title": format!("{waiting} notes files from site not read yet"), "why": "In the shared folder of the project: Share › Site updates › Sync now." }));
+                steps.push(json!({ "title": format!("{waiting} notes files from site not read yet"), "why": "Share › Site updates: look at each file and import it." }));
             }
         }
         let n = steps.iter().take(MAX_STEPS).filter(|s| self.review.propose(s).is_ok()).count();

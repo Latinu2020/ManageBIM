@@ -251,6 +251,14 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ## What's new
 
+**0.35.0-rc8** (December 2026, release candidate)
+
+| Area | Changes |
+|---|---|
+| **Site** | One .html file with the model, issues, clashes, notes and photos; *Site updates* previews a file before importing it and can write the page again |
+| **Coordination** | The objects are see-through in 3D, with a button to switch them off |
+| **Add-ins** | The setup carries the add-in for AutoCAD / Plant 3D 2025 again |
+
 **0.35.0-rc7** (December 2026, release candidate)
 
 | Area | Changes |

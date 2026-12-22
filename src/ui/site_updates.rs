@@ -56,33 +56,29 @@ struct Row {
     notes: usize,
 }
 
-/// The notes files of the web viewer in the Downloads folder (name, path), newest first.
-fn downloaded_notes() -> Vec<(String, String)> {
-    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"));
-    let Some(dir) = home.map(|h| std::path::PathBuf::from(h).join("Downloads")) else {
-        return Vec::new();
-    };
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    let mut v: Vec<(std::time::SystemTime, String, String)> = rd
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().to_string();
-            let low = name.to_lowercase();
-            (low.starts_with("site-notes") && low.ends_with(".json")).then(|| {
-                (
-                    e.metadata()
-                        .and_then(|m| m.modified())
-                        .unwrap_or(std::time::UNIX_EPOCH),
-                    name,
-                    e.path().to_string_lossy().to_string(),
-                )
-            })
-        })
-        .collect();
-    v.sort_by_key(|a| std::cmp::Reverse(a.0));
-    v.into_iter().take(20).map(|(_, n, p)| (n, p)).collect()
+/// One note of a file from site, as it is shown before the import. `about`: author, date, status, text.
+fn preview_note(ui: &mut egui::Ui, on: &str, about: [&String; 4], photo: &str, deleted: bool, here: bool) {
+    let [author, date, status, text] = about;
+    ui.horizontal(|ui| {
+        if !photo.is_empty() {
+            super::site_photo(ui, photo, 48.0);
+        }
+        ui.vertical(|ui| {
+            let mut head = format!("{on} · {author} · {}", crate::markup::pretty_date(date));
+            if here {
+                head = format!("{head} · {}", tr("already in the project"));
+            }
+            ui.label(RichText::new(head).small().weak());
+            if deleted {
+                ui.label(RichText::new(tr("deleted on site")).weak());
+            } else if !text.is_empty() {
+                ui.label(text);
+            }
+            if !status.is_empty() {
+                ui.label(RichText::new(format!("{}: {status}", tr("Status"))).small());
+            }
+        });
+    });
 }
 
 /// A clash comment line written by the web viewer import, "<author> <YYYY-MM-DD HH:MM>: <text>", as (header, text);
@@ -129,21 +125,15 @@ fn card(ui: &egui::Ui) -> egui::Frame {
 impl App {
     pub(super) fn site_window(&mut self, ctx: &egui::Context) {
         if !self.site_open {
-            ctx.data_mut(|d| d.remove::<egui::Id>(armed_id()));
+            ctx.data_mut(|d| {
+                d.remove::<egui::Id>(armed_id());
+                d.remove::<bool>(egui::Id::unique("site_updates").with("listed"));
+            });
             return;
         }
         let mut open = true;
         let id = egui::Id::unique("site_updates");
         // the Downloads folder is read when the window opens and on Refresh, not on every frame
-        let files: Vec<(String, String)> =
-            match ctx.data(|d| d.get_temp::<Vec<(String, String)>>(id.with("files"))) {
-                Some(f) => f,
-                None => {
-                    let f = downloaded_notes();
-                    ctx.data_mut(|d| d.insert_temp(id.with("files"), f.clone()));
-                    f
-                }
-            };
         let mut tab: u8 = ctx.data(|d| d.get_temp(id.with("tab")).unwrap_or(0));
         let mut sel: Option<Item> = ctx.data(|d| d.get_temp(id.with("sel")));
         let mut find: String = ctx.data(|d| d.get_temp(id.with("find")).unwrap_or_default());
@@ -154,6 +144,12 @@ impl App {
         let mut sync = false;
         let mut refresh = false;
         let mut change: Option<Change> = None;
+        let mut update_page: Option<String> = None;
+        // the list of files is made when the window opens; the sync of the shared folder renews it every few seconds
+        if !ctx.data(|d| d.get_temp::<bool>(id.with("listed")).unwrap_or(false)) {
+            self.refresh_site_files();
+            ctx.data_mut(|d| d.insert_temp(id.with("listed"), true));
+        }
 
         // ---- everything that came from site, as rows
         let mut rows: Vec<Row> = Vec::new();
@@ -261,27 +257,82 @@ impl App {
                     ui.label(RichText::new(line).small().color(if dot == crate::theme::status_warn() { dot } else { ui.visuals().weak_text_color() }));
                     ui.add_space(6.0);
                     ui.separator();
-                    // the notes files downloaded on this PC
-                    let new: Vec<&(String, String)> = files.iter().filter(|f| !self.site_notes_done.contains(&f.0)).collect();
+                    // the files from site: looked at first, imported on a click
+                    let waiting = self.site_files.iter().filter(|f| !self.site_done(f)).count();
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(tr("Downloads")).strong());
-                        let txt = if files.is_empty() { tr("no notes files").to_string() } else { format!("{} {} · {} {}", files.len(), tr("notes files"), new.len(), tr("not imported")) };
+                        ui.label(RichText::new(tr("Files from site")).strong());
+                        let txt = if self.site_files.is_empty() { tr("no notes files").to_string() } else { format!("{} · {} {}", self.site_files.len(), waiting, tr("not imported")) };
                         ui.label(RichText::new(txt).small().weak());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button(tr("Import file…")).on_hover_text(tr("A notes file or a page saved with Save HTML (site-notes-....json / .html)")).clicked() {
+                            if ui.button(tr("Import file…")).on_hover_text(tr("A page saved with Save HTML, or an older notes file (site-notes-....html / .json)")).clicked() {
                                 import.push(String::new());
                             }
                             if ui.button(tr("Refresh")).clicked() {
                                 refresh = true;
                             }
-                            if !new.is_empty() && ui.button(RichText::new(format!("{} ({})", tr("Import new"), new.len())).color(accent())).clicked() {
-                                import.extend(new.iter().rev().map(|f| f.1.clone()));
+                            if let Some(dir) = &self.shared_dir {
+                                if ui.button(tr("Update page")).on_hover_text(format!("{} {}", tr("Writes the page for site again, with what is in ManageBIM now:"), std::path::Path::new(dir).join("model.html").display())).clicked() {
+                                    update_page = Some(std::path::Path::new(dir).join("model.html").to_string_lossy().to_string());
+                                }
+                                if ui.button(tr("Open folder")).on_hover_text(dir.as_str()).clicked() {
+                                    crate::formats::open_with_system(std::path::Path::new(dir));
+                                }
                             }
                         });
                     });
-                    if files.is_empty() && self.shared_dir.is_none() {
-                        ui.label(RichText::new(tr("In the web viewer use Send notes (straight into the shared folder) or Download notes.")).small().weak());
+                    if self.site_files.is_empty() && self.shared_dir.is_none() {
+                        ui.label(RichText::new(tr("In the web viewer use Send notes (straight into the shared folder) or Save HTML.")).small().weak());
                     }
+                    let preview_id = id.with("preview");
+                    let mut preview: String = ui.ctx().data(|d| d.get_temp(preview_id)).unwrap_or_default();
+                    ui.add_space(4.0);
+                    egui::ScrollArea::vertical().id_salt(id.with("site files")).max_height(if preview.is_empty() { 120.0 } else { 280.0 }).auto_shrink([false, true]).show(ui, |ui| {
+                        for f in &self.site_files {
+                            let done = self.site_done(f);
+                            let open = preview == f.path;
+                            card(ui).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.horizontal(|ui| {
+                                    let (chip, color) = if done { (tr("Imported"), ui.visuals().weak_text_color()) } else { (tr("New"), accent()) };
+                                    egui::Frame::new().stroke(egui::Stroke::new(1.0, color)).corner_radius(8).inner_margin(egui::Margin::symmetric(8, 1)).show(ui, |ui| {
+                                        ui.label(RichText::new(chip).small().color(color));
+                                    });
+                                    let who = f.issues.iter().map(|u| &u.author).chain(f.clashes.iter().map(|c| &c.author)).find(|a| !a.is_empty()).map_or(f.name.as_str(), String::as_str);
+                                    ui.label(RichText::new(format!("{who} · {}", f.when())).strong()).on_hover_text(&f.path);
+                                    let notes = f.issues.iter().filter(|u| !u.text.is_empty()).count() + f.clashes.iter().filter(|c| !c.text.is_empty()).count();
+                                    let photos = f.issues.iter().filter(|u| !u.photo.is_empty()).count() + f.clashes.iter().filter(|c| !c.photo.is_empty()).count();
+                                    ui.label(RichText::new(format!("{notes} {} · {photos} {}", tr("notes"), tr("photos"))).small().weak());
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        let button = if done { egui::Button::new(tr("Import again")) } else { egui::Button::new(RichText::new(tr("Import")).color(Color32::WHITE)).fill(accent()) };
+                                        if ui.add(button).clicked() {
+                                            import.push(f.path.clone());
+                                        }
+                                        if ui.selectable_label(open, tr("Preview")).clicked() {
+                                            preview = if open { String::new() } else { f.path.clone() };
+                                        }
+                                    });
+                                });
+                                if open {
+                                    ui.label(RichText::new(&f.path).small().weak());
+                                    ui.separator();
+                                    for u in &f.issues {
+                                        let on = self.viewpoints.iter().find(|v| v.issue.guid == u.guid);
+                                        let here = self.site_kept.contains(&u.id) || on.is_some_and(|v| v.comments.iter().any(|c| !u.id.is_empty() && c.id == u.id));
+                                        let name = on.map_or(tr("not in this project"), |v| v.name.as_str());
+                                        preview_note(ui, name, [&u.author, &u.date, &u.status, &u.text], &u.photo, u.deleted, here);
+                                    }
+                                    for c in &f.clashes {
+                                        let on = self.clash.tests.iter().find(|t| t.name == c.test).and_then(|t| t.results.iter().find(|r| r.name == c.result));
+                                        let here = self.site_kept.contains(&c.id) || on.is_some_and(|r| r.note_ids.iter().any(|n| n.0 == c.id));
+                                        let name = if on.is_some() { c.result.as_str() } else { tr("not in this project") };
+                                        preview_note(ui, name, [&c.author, &c.date, &c.status, &c.text], &c.photo, c.deleted, here);
+                                    }
+                                }
+                            });
+                            ui.add_space(4.0);
+                        }
+                    });
+                    ui.ctx().data_mut(|d| d.insert_temp(preview_id, preview));
                 });
                 ui.add_space(8.0);
 
@@ -528,8 +579,11 @@ impl App {
                 }
             }
         });
-        if refresh || !open || !import.is_empty() {
-            ctx.data_mut(|d| d.remove::<Vec<(String, String)>>(id.with("files")));
+        if refresh {
+            self.refresh_site_files();
+        }
+        if let Some(path) = update_page {
+            self.export_web(&path);
         }
         match change {
             Some(Change::AddNote(it, text)) => self.site_add_note(it, &text),
@@ -558,7 +612,7 @@ impl App {
             if p.is_empty() {
                 self.request_path(Purpose::ImportSiteNotes);
             } else {
-                self.handle_path(Purpose::ImportSiteNotes, p);
+                self.site_import(&p);
             }
         }
         if !open {
