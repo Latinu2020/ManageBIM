@@ -5,6 +5,8 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
+- **BCF export follows the official layout**: a BCF 3.0 file was missing `extensions.xml`, had the viewpoints outside the topic and no camera aspect ratio; in 2.1 and 3.0 the ids of non-IFC elements (Revit, Navisworks, DWG) were written in a form other programs ignore.
+
 ## 0.35.0-rc4 - 2026-12-22
 
 Fourth release candidate: one fix.

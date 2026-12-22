@@ -320,7 +320,7 @@ fn bcf_component(g: &str) -> String {
     if g.len() == 22 && !g.contains(':') {
         format!("<Component IfcGuid=\"{}\"/>", esc(g))
     } else {
-        format!("<Component AuthoringToolId=\"{}\"/>", esc(g))
+        format!("<Component><AuthoringToolId>{}</AuthoringToolId></Component>", esc(g))
     }
 }
 
@@ -328,19 +328,39 @@ pub fn bcf_zip(project: &str, items: &[ReportItem]) -> Vec<u8> {
     bcf_zip_version(project, items, 2)
 }
 
-/// BCF 2.1 or 3.0 export. In 3.0 the comments live inside `<Topic>`.
+/// BCF 2.1 or 3.0 export. In 3.0 the comments and the viewpoints live inside `<Topic>`, the list of the values used is
+/// in `extensions.xml`, a camera has an `AspectRatio` and the required texts and dates must not be empty.
 pub fn bcf_zip_version(project: &str, items: &[ReportItem], version: u8) -> Vec<u8> {
     let ver = if version == 3 { "3.0" } else { "2.1" };
     let mut z = crate::zip::Writer::default();
     z.add("bcf.version", format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Version VersionId=\"{ver}\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><DetailedVersion>{ver}</DetailedVersion></Version>").as_bytes());
-    z.add("project.bcfp", format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ProjectExtension xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><Project ProjectId=\"{}\"><Name>{}</Name></Project><ExtensionSchema></ExtensionSchema></ProjectExtension>", new_guid(), esc(project)).as_bytes());
+    let (root, tail) = if version == 3 { ("ProjectInfo", "") } else { ("ProjectExtension", "<ExtensionSchema></ExtensionSchema>") };
+    z.add("project.bcfp", format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<{root} xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><Project ProjectId=\"{}\"><Name>{}</Name></Project>{tail}</{root}>", new_guid(), esc(project)).as_bytes());
+    // a required value that is empty (an old or hand-made issue) gets a default instead of an invalid file
+    let or = |v: &str, d: &str| esc(if v.trim().is_empty() { d } else { v });
+    let now = now_iso();
+    let date = |v: &str| esc(if v.contains('T') { v } else { &now });
+    if version == 3 {
+        let list = |tag: &str, item: &str, values: std::collections::BTreeSet<String>| {
+            let inner: String = values.iter().map(|v| format!("<{item}>{v}</{item}>")).collect();
+            format!("<{tag}>{inner}</{tag}>")
+        };
+        let types = list("TopicTypes", "TopicType", ["Issue".to_string()].into());
+        let statuses = list("TopicStatuses", "TopicStatus", items.iter().map(|i| or(&i.issue.status, "Open")).collect());
+        let priorities = list("Priorities", "Priority", items.iter().filter(|i| !i.issue.priority.trim().is_empty()).map(|i| esc(&i.issue.priority)).collect());
+        z.add("extensions.xml", format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Extensions>{types}{statuses}{priorities}</Extensions>").as_bytes());
+    }
     for it in items {
         let tg = if it.issue.guid.len() == 36 { it.issue.guid.clone() } else { new_guid() };
         let vg = new_guid();
         let mut m = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Markup xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">");
-        m.push_str(&format!("<Topic Guid=\"{tg}\" TopicType=\"Issue\" TopicStatus=\"{}\">", esc(&it.issue.status)));
-        m.push_str(&format!("<Title>{}</Title><Priority>{}</Priority><Index>{}</Index>", esc(&it.name), esc(&it.issue.priority), it.index));
-        m.push_str(&format!("<CreationDate>{}</CreationDate><CreationAuthor>{}</CreationAuthor>", esc(&it.issue.created), esc(&it.issue.author)));
+        m.push_str(&format!("<Topic Guid=\"{tg}\" TopicType=\"Issue\" TopicStatus=\"{}\">", or(&it.issue.status, "Open")));
+        m.push_str(&format!("<Title>{}</Title>", or(&it.name, "Issue")));
+        if !it.issue.priority.trim().is_empty() {
+            m.push_str(&format!("<Priority>{}</Priority>", esc(&it.issue.priority)));
+        }
+        m.push_str(&format!("<Index>{}</Index>", it.index));
+        m.push_str(&format!("<CreationDate>{}</CreationDate><CreationAuthor>{}</CreationAuthor>", date(&it.issue.created), or(&it.issue.author, "ManageBIM")));
         if !it.issue.assigned.is_empty() {
             m.push_str(&format!("<AssignedTo>{}</AssignedTo>", esc(&it.issue.assigned)));
         }
@@ -349,17 +369,18 @@ pub fn bcf_zip_version(project: &str, items: &[ReportItem], version: u8) -> Vec<
         }
         let comments: String = it.comments.iter().map(|c| format!(
             "<Comment Guid=\"{}\"><Date>{}</Date><Author>{}</Author><Comment>{}</Comment><Viewpoint Guid=\"{vg}\"/></Comment>",
-            new_guid(), esc(&c.date), esc(&c.author), esc(&c.text)
+            new_guid(), date(&c.date), or(&c.author, "ManageBIM"), esc(&c.text)
         )).collect();
         if version == 3 && !comments.is_empty() {
             m.push_str(&format!("<Comments>{comments}</Comments>"));
         }
-        m.push_str("</Topic>");
-        if version != 3 {
-            m.push_str(&comments);
-        }
         let snap = if it.image.is_empty() { "" } else { "<Snapshot>snapshot.png</Snapshot>" };
-        m.push_str(&format!("<Viewpoints Guid=\"{vg}\"><Viewpoint>viewpoint.bcfv</Viewpoint>{snap}</Viewpoints></Markup>"));
+        let view = format!("<Viewpoint>viewpoint.bcfv</Viewpoint>{snap}");
+        if version == 3 {
+            m.push_str(&format!("<Viewpoints><ViewPoint Guid=\"{vg}\">{view}</ViewPoint></Viewpoints></Topic></Markup>"));
+        } else {
+            m.push_str(&format!("</Topic>{comments}<Viewpoints Guid=\"{vg}\">{view}</Viewpoints></Markup>"));
+        }
         let mut v = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<VisualizationInfo Guid=\"{vg}\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><Components>");
         if !it.selected_guids.is_empty() {
             v.push_str("<Selection>");
@@ -369,6 +390,12 @@ pub fn bcf_zip_version(project: &str, items: &[ReportItem], version: u8) -> Vec<
             v.push_str("</Selection>");
         }
         v.push_str("<Visibility DefaultVisibility=\"true\">");
+        // only 3.0 has (and requires) the aspect ratio of the camera
+        let aspect = match (version, it.image_w, it.image_h) {
+            (3, w, h) if w > 0 && h > 0 => format!("<AspectRatio>{:.6}</AspectRatio>", w as f64 / h as f64),
+            (3, ..) => "<AspectRatio>1.777778</AspectRatio>".into(),
+            _ => String::new(),
+        };
         if !it.hidden_guids.is_empty() {
             v.push_str("<Exceptions>");
             for g in &it.hidden_guids {
@@ -379,14 +406,14 @@ pub fn bcf_zip_version(project: &str, items: &[ReportItem], version: u8) -> Vec<
         v.push_str("</Visibility></Components>");
         match it.ortho_height {
             Some(hgt) => v.push_str(&format!(
-                "<OrthogonalCamera>{}{}{}<ViewToWorldScale>{:.6}</ViewToWorldScale></OrthogonalCamera>",
+                "<OrthogonalCamera>{}{}{}<ViewToWorldScale>{:.6}</ViewToWorldScale>{aspect}</OrthogonalCamera>",
                 xyz("CameraViewPoint", it.eye),
                 xyz("CameraDirection", it.dir),
                 xyz("CameraUpVector", it.up),
                 hgt
             )),
             None => v.push_str(&format!(
-                "<PerspectiveCamera>{}{}{}<FieldOfView>{:.3}</FieldOfView></PerspectiveCamera>",
+                "<PerspectiveCamera>{}{}{}<FieldOfView>{:.3}</FieldOfView>{aspect}</PerspectiveCamera>",
                 xyz("CameraViewPoint", it.eye),
                 xyz("CameraDirection", it.dir),
                 xyz("CameraUpVector", it.up),
@@ -1043,8 +1070,10 @@ pub fn parse_bcf(data: Vec<u8>) -> Result<Vec<BcfTopic>, String> {
                 }
             }
             if let Some((_, sel)) = xml_elem(&v, "Selection") {
-                for (c, _) in xml_all(sel, "Component") {
-                    if let Some(g) = xml_attr(c, "IfcGuid").or_else(|| xml_attr(c, "AuthoringToolId")) {
+                for (c, body) in xml_all(sel, "Component") {
+                    // AuthoringToolId is an element; older ManageBIM files wrote it as an attribute
+                    let tool = || Some(xml_text(body, "AuthoringToolId")).filter(|s| !s.is_empty()).or_else(|| xml_attr(c, "AuthoringToolId"));
+                    if let Some(g) = xml_attr(c, "IfcGuid").or_else(tool) {
                         t.selected.push(g);
                     }
                 }
