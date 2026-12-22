@@ -10,7 +10,15 @@ pub(super) const MANUAL: [(&str, &str, &str); 14] = [
 - Start page: New project, Open (a model or a .bimr project) or a recent file.
 - Append (Home › Append) adds more models to the same project: architecture, structure, MEP, point clouds.
 - Save (Ctrl+S) writes a .bimr project: models, viewpoints, sets, clash tests, rules, materials. Publish (.bimd) packs everything into one file to send.
-- Help › Open demo project loads Block A (architecture + structure, MEP and a 4D schedule) to try everything.
+- Help › Demo loads Block A (architecture + structure, MEP and a 4D schedule) to try everything.
+# Ten minutes with the demo
+- Help › Demo. Orbit with the left drag, pan with the middle drag, double-click an element to zoom to it.
+- Click a wall or a duct and read its properties. Hide it with H, bring everything back with Unhide All.
+- Status bar › Level: cut the model at a level, then All levels.
+- Ctrl+K, type clash: add a test, architecture against MEP, run it, click a result to see the two elements.
+- Ctrl+K, type viewpoint: save what you see, with a note; this is what goes into a BCF report.
+- Ctrl+K, type timeliner: play the 4D schedule of the demo.
+- Save (Ctrl+S) keeps your tests, viewpoints and sets in a .bimr project.
 > Ctrl+K opens the command palette: type what you want (\"clash\", \"section\", \"pdf\") or the name of an element and press Enter."),
     ("🔄", "Navigation", "# Mouse
 - Left drag: orbit around the point under the cursor.
