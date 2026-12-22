@@ -5,6 +5,7 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
+- **Site updates**: notes and photos can be added, edited and deleted there.
 - **Web viewer › Save HTML**: the page is saved with the notes and photos inside, with the notes file (.json) beside it. Site updates › Import file reads both.
 - **2D drawings**: element labels stand outside the elements, on free paper, with a short arrow, in line with their neighbours.
 - **Interface**: titles and the active tab use Inter SemiBold; active buttons have filled icons. The bar under the 3D view has a button for the grids.

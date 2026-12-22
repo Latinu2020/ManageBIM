@@ -232,17 +232,22 @@ fn note_photo(n: &serde_json::Value) -> String {
     }
 }
 
-/// The last note of a clash comment (the notes from the site are added one under another, each line starting with
-/// "author YYYY-MM-DD HH:MM: "); a comment written by hand, without such lines, is returned whole.
-pub fn last_note(comment: &str) -> &str {
-    let starts_note = |line: &str| line.match_indices(": ").any(|(i, _)| {
+/// Where the text of a note starts in a comment line written "author YYYY-MM-DD HH:MM: text" (None: no such head).
+pub fn note_head(line: &str) -> Option<usize> {
+    line.match_indices(": ").find_map(|(i, _)| {
         let head = &line.as_bytes()[..i];
-        head.len() >= 16 && head[head.len() - 16..].iter().zip(b"0000-00-00 00:00").all(|(c, p)| if *p == b'0' { c.is_ascii_digit() } else { c == p })
-    });
+        let dated = head.len() >= 16 && head[head.len() - 16..].iter().zip(b"0000-00-00 00:00").all(|(c, p)| if *p == b'0' { c.is_ascii_digit() } else { c == p });
+        dated.then_some(i + 2)
+    })
+}
+
+/// The last note of a clash comment (the notes from the site are added one under another, each with its head); a
+/// comment written by hand, without such lines, is returned whole.
+pub fn last_note(comment: &str) -> &str {
     let mut at = 0;
     let mut last = 0;
     for line in comment.split_inclusive('\n') {
-        if starts_note(line) {
+        if note_head(line).is_some() {
             last = at;
         }
         at += line.len();

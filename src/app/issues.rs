@@ -1,7 +1,137 @@
 //! Section of `impl App` (see the parent file for the rest).
 use super::*;
 
+/// A clash or an issue which has notes and photos in the Site updates window.
+#[derive(Clone, Copy, PartialEq, Debug, Hash)]
+pub enum SiteItem {
+    Clash(usize, usize),
+    Issue(usize),
+}
+
+/// The note lines of a clash comment (one note per line).
+fn note_lines(comment: &str) -> Vec<String> {
+    comment.lines().filter(|l| !l.trim().is_empty()).map(str::to_string).collect()
+}
+
 impl App {
+    /// A note written here, under the notes of the clash or issue.
+    pub fn site_add_note(&mut self, it: SiteItem, text: &str) {
+        let text = text.trim();
+        if text.is_empty() {
+            return;
+        }
+        let (author, date) = (crate::markup::user_name(), now_string()[..16].to_string());
+        match it {
+            SiteItem::Clash(t, r) => {
+                let Some(r) = self.clash.tests.get_mut(t).and_then(|t| t.results.get_mut(r)) else { return };
+                let mut lines = note_lines(&r.comment);
+                lines.push(format!("{author} {date}: {}", text.replace('\n', " ")));
+                r.comment = lines.join("\n");
+            }
+            SiteItem::Issue(v) => {
+                let Some(v) = self.viewpoints.get_mut(v) else { return };
+                v.comments.push(crate::markup::VpComment { id: String::new(), author, date, text: text.to_string(), photo: String::new() });
+            }
+        }
+    }
+
+    /// Changes the text of note `k` (as listed in the window), who and when stay; an empty text deletes the note.
+    pub fn site_set_note(&mut self, it: SiteItem, k: usize, text: &str) {
+        let text = text.trim();
+        match it {
+            SiteItem::Clash(t, r) => {
+                let Some(r) = self.clash.tests.get_mut(t).and_then(|t| t.results.get_mut(r)) else { return };
+                let mut lines = note_lines(&r.comment);
+                let Some(old) = lines.get(k).cloned() else { return };
+                if text.is_empty() {
+                    lines.remove(k);
+                } else {
+                    // "author date: " is kept, a comment typed by hand has none
+                    let head = &old[..crate::web::note_head(&old).unwrap_or(0)];
+                    lines[k] = format!("{head}{}", text.replace('\n', " "));
+                    // the web page note keeps finding its line
+                    for n in r.note_ids.iter_mut().filter(|n| n.1 == old) {
+                        n.1 = lines[k].clone();
+                    }
+                }
+                r.comment = lines.join("\n");
+            }
+            SiteItem::Issue(v) => {
+                let Some(v) = self.viewpoints.get_mut(v) else { return };
+                let Some(i) = v.comments.iter().enumerate().filter(|c| !c.1.text.trim().is_empty()).nth(k).map(|c| c.0) else { return };
+                v.comments[i].text = text.to_string();
+                if text.is_empty() && v.comments[i].photo.is_empty() {
+                    v.comments.remove(i);
+                }
+            }
+        }
+    }
+
+    pub fn site_delete_photo(&mut self, it: SiteItem, k: usize) {
+        match it {
+            SiteItem::Clash(t, r) => {
+                let Some(r) = self.clash.tests.get_mut(t).and_then(|t| t.results.get_mut(r)) else { return };
+                if k < r.photos.len() {
+                    let old = r.photos.remove(k);
+                    r.note_photos.retain(|n| n.1 != old);
+                }
+            }
+            SiteItem::Issue(v) => {
+                let Some(v) = self.viewpoints.get_mut(v) else { return };
+                let Some(i) = v.comments.iter().enumerate().filter(|c| !c.1.photo.is_empty()).nth(k).map(|c| c.0) else { return };
+                v.comments[i].photo.clear();
+                if v.comments[i].text.trim().is_empty() {
+                    v.comments.remove(i);
+                }
+            }
+        }
+    }
+
+    /// Every note and photo of the clash or issue; the clash and the issue themselves stay.
+    pub fn site_clear(&mut self, it: SiteItem) {
+        match it {
+            SiteItem::Clash(t, r) => {
+                let Some(r) = self.clash.tests.get_mut(t).and_then(|t| t.results.get_mut(r)) else { return };
+                r.comment.clear();
+                r.photos.clear();
+                r.note_photos.clear();
+            }
+            SiteItem::Issue(v) => {
+                if let Some(v) = self.viewpoints.get_mut(v) {
+                    v.comments.clear();
+                }
+            }
+        }
+    }
+
+    /// A photo from a file of this PC (JPEG / PNG), made as small as those of the web page (at most 1280 px wide).
+    pub fn site_add_photo(&mut self, it: SiteItem, path: &str) {
+        let photo = std::fs::read(path).map_err(|e| e.to_string()).and_then(|b| crate::materials::decode_bytes(&b)).and_then(|(w, h, px)| {
+            let rgb: Vec<u8> = px.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
+            let (rgb, w, h) = crate::markup::downscale_rgb(&rgb, w, h, 1280);
+            let mut jpg = Vec::new();
+            jpeg_encoder::Encoder::new(&mut jpg, 80).encode(&rgb, w as u16, h as u16, jpeg_encoder::ColorType::Rgb).map_err(|e| e.to_string())?;
+            use base64::Engine;
+            Ok(base64::engine::general_purpose::STANDARD.encode(&jpg))
+        });
+        let photo = match photo {
+            Ok(p) => p,
+            Err(e) => return self.error(format!("Cannot read the photo {}: {e}", crate::file_name(path))),
+        };
+        match it {
+            SiteItem::Clash(t, r) => {
+                let Some(r) = self.clash.tests.get_mut(t).and_then(|t| t.results.get_mut(r)) else { return };
+                if !r.photos.contains(&photo) {
+                    r.photos.push(photo);
+                }
+            }
+            SiteItem::Issue(v) => {
+                let Some(v) = self.viewpoints.get_mut(v) else { return };
+                v.comments.push(crate::markup::VpComment { id: String::new(), author: crate::markup::user_name(), date: now_string()[..16].to_string(), text: String::new(), photo });
+            }
+        }
+    }
+
     /// The issues (viewpoints) for the Revit / Navisworks add-ins ("ManageBIM Issues"), in
     /// %LOCALAPPDATA%\ManageBIM\Outbox\issues.txt - plain text, WORLD coordinates in meters:
     ///   MBISSUES 1

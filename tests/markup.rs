@@ -104,3 +104,40 @@ fn labels_do_not_sit_on_the_drawing_or_on_each_other() {
         boxes.push(b);
     }
 }
+
+/// Site updates: the notes and photos of an issue are added, edited and deleted in ManageBIM.
+#[test]
+fn site_notes_are_added_edited_and_deleted() {
+    use bimrust::app::{App, SiteItem};
+    let mut app = App::new(vec![]);
+    app.save_viewpoint();
+    let it = SiteItem::Issue(0);
+    app.site_add_note(it, "first");
+    app.site_add_note(it, "second");
+    app.site_set_note(it, 0, "changed");
+    app.site_set_note(it, 1, "");
+    let texts: Vec<&str> = app.viewpoints[0].comments.iter().map(|c| c.text.as_str()).collect();
+    assert_eq!(texts, ["changed"]);
+    let dir = std::env::temp_dir().join(format!("mb_site_photo_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("p.jpg");
+    let mut jpg = Vec::new();
+    jpeg_encoder::Encoder::new(&mut jpg, 90).encode(&[120u8; 8 * 8 * 3], 8, 8, jpeg_encoder::ColorType::Rgb).unwrap();
+    std::fs::write(&file, jpg).unwrap();
+    app.site_add_photo(it, &file.to_string_lossy());
+    assert_eq!(app.viewpoints[0].comments.iter().filter(|c| !c.photo.is_empty()).count(), 1);
+    app.site_delete_photo(it, 0);
+    assert_eq!(app.viewpoints[0].comments.len(), 1);
+    app.site_clear(it);
+    assert!(app.viewpoints[0].comments.is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Only "author date: " is the head of a note: an hour in a comment typed by hand is not.
+#[test]
+fn a_note_head_needs_a_date() {
+    use bimrust::web::note_head;
+    assert_eq!(note_head("Ion Pop 2026-12-17 15:27: too low"), Some("Ion Pop 2026-12-17 15:27: ".len()));
+    assert_eq!(note_head("check the wall at 12:30: moved"), None);
+    assert_eq!(note_head("plain: text"), None);
+}

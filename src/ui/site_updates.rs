@@ -6,11 +6,43 @@ use super::*;
 use crate::i18n::tr;
 use egui_phosphor::regular as P;
 
-/// One clash or issue that has something from site.
-#[derive(Clone, Copy, PartialEq)]
-enum Item {
-    Clash(usize, usize),
-    Issue(usize),
+use crate::app::SiteItem as Item;
+
+/// A change asked for in the window, done after it is drawn.
+enum Change {
+    AddNote(Item, String),
+    SetNote(Item, usize, String),
+    DeletePhoto(Item, usize),
+    AddPhoto(Item),
+    Clear(Item),
+}
+
+/// A delete button: the first click arms it ("Delete?"), the second one deletes.
+fn delete_button(ui: &mut egui::Ui, key: egui::Id, label: &str) -> bool {
+    let armed_id = armed_id();
+    let armed = ui.ctx().data(|d| d.get_temp::<egui::Id>(armed_id)) == Some(key);
+    let red = Color32::from_rgb(230, 80, 70);
+    let text = if armed {
+        crate::theme::icon_job(P::TRASH, tr("Delete?"), 13.0, red)
+    } else {
+        crate::theme::icon_job(P::TRASH, label, 13.0, ui.visuals().text_color())
+    };
+    let r = ui.button(text).on_hover_text(tr("Delete"));
+    if r.clicked() {
+        if armed {
+            ui.ctx().data_mut(|d| d.remove::<egui::Id>(armed_id));
+            return true;
+        }
+        ui.ctx().data_mut(|d| d.insert_temp(armed_id, key));
+    } else if armed && r.clicked_elsewhere() {
+        ui.ctx().data_mut(|d| d.remove::<egui::Id>(armed_id));
+    }
+    false
+}
+
+/// Where the armed delete button is remembered.
+fn armed_id() -> egui::Id {
+    egui::Id::unique("site_armed")
 }
 
 /// A row of the list: what it is, its name, the test / "Issue", the status and its colour, photos, notes.
@@ -56,25 +88,15 @@ fn downloaded_notes() -> Vec<(String, String)> {
 /// A clash comment line written by the web viewer import, "<author> <YYYY-MM-DD HH:MM>: <text>", as (header, text);
 /// any other line is all text.
 fn split_note(line: &str) -> (String, String) {
-    if let Some(i) = line.find(": ") {
-        let head = &line[..i];
-        let date = head.get(head.len().saturating_sub(16)..).unwrap_or("");
-        let b = date.as_bytes();
-        if b.len() == 16 && b[4] == b'-' && b[7] == b'-' && b[10] == b' ' && b[13] == b':' {
-            let who = head[..head.len() - 16].trim();
-            let when = crate::markup::pretty_date(date);
-            let hdr = if who.is_empty() {
-                when
-            } else {
-                format!("{who} · {when}")
-            };
-            return (hdr, line[i + 2..].to_string());
-        }
-    }
-    (String::new(), line.to_string())
+    let Some(n) = crate::web::note_head(line) else { return (String::new(), line.to_string()) };
+    // the 16 bytes of the date are ASCII (checked by note_head)
+    let head = &line[..n - 2];
+    let (who, date) = head.split_at(head.len() - 16);
+    let (who, when) = (who.trim(), crate::markup::pretty_date(date));
+    let hdr = if who.is_empty() { when } else { format!("{who} · {when}") };
+    (hdr, line[n..].to_string())
 }
 
-/// The colour of an issue status (Open / In progress / Closed ...).
 fn issue_color(s: &str) -> Color32 {
     match s.to_lowercase().as_str() {
         "closed" | "resolved" | "done" => crate::theme::status_ok(),
@@ -107,6 +129,7 @@ fn card(ui: &egui::Ui) -> egui::Frame {
 impl App {
     pub(super) fn site_window(&mut self, ctx: &egui::Context) {
         if !self.site_open {
+            ctx.data_mut(|d| d.remove::<egui::Id>(armed_id()));
             return;
         }
         let mut open = true;
@@ -130,6 +153,7 @@ impl App {
         let mut pick = false;
         let mut sync = false;
         let mut refresh = false;
+        let mut change: Option<Change> = None;
 
         // ---- everything that came from site, as rows
         let mut rows: Vec<Row> = Vec::new();
@@ -195,7 +219,7 @@ impl App {
         let strong = ctx.global_style().visuals.strong_text_color();
         egui::Window::new(crate::theme::icon_job(P::DOWNLOAD_SIMPLE, tr("Site updates"), 15.0, strong))
             .open(&mut open)
-            .default_size([900.0, 600.0])
+            .default_size([900.0, 760.0])
             .min_size([640.0, 420.0])
             .resizable(true)
             .collapsible(false)
@@ -356,6 +380,9 @@ impl App {
                                         Item::Issue(vi) => go_vp = Some(vi),
                                     }
                                 }
+                                if delete_button(ui, id.with(("all", it)), tr("Delete all")) {
+                                    change = Some(Change::Clear(it));
+                                }
                             });
                         });
                         ui.horizontal(|ui| {
@@ -367,7 +394,7 @@ impl App {
                         // the photo, large, with the thumbnails of the others under it
                         let pid = id.with(("photo", match it { Item::Clash(a, b) => (0, a, b), Item::Issue(v) => (1, v, 0) }));
                         let mut k: usize = ui.ctx().data(|d| d.get_temp(pid).unwrap_or(0)).min(photos.len().saturating_sub(1));
-                        let ph = (h * 0.5).clamp(160.0, 340.0);
+                        let ph = (h * 0.38).clamp(130.0, 300.0);
                         let w = ui.available_width();
                         egui::Frame::new()
                             .fill(ui.visuals().extreme_bg_color)
@@ -404,25 +431,84 @@ impl App {
                             });
                         }
                         ui.ctx().data_mut(|d| d.insert_temp(pid, k));
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            if ui.button(crate::theme::icon_job(P::CAMERA_PLUS, tr("Add photo"), 13.0, ui.visuals().text_color())).clicked() {
+                                change = Some(Change::AddPhoto(it));
+                            }
+                            if !photos.is_empty() && delete_button(ui, pid.with(("del", &photos[k])), tr("Delete photo")) {
+                                change = Some(Change::DeletePhoto(it, k));
+                            }
+                        });
                         ui.add_space(8.0);
 
                         // the notes, one card each
-                        ui.label(RichText::new(format!("{} ({})", tr("Notes from site"), notes.len())).strong());
+                        ui.label(RichText::new(format!("{} ({})", tr("Notes"), notes.len())).strong());
                         ui.add_space(2.0);
+                        let new_id = pid.with("new");
+                        let mut new: String = ui.ctx().data(|d| d.get_temp(new_id)).unwrap_or_default();
+                        ui.horizontal(|ui| {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                let add = ui.add_enabled(!new.trim().is_empty(), egui::Button::new(tr("Add note"))).clicked();
+                                let r = ui.add(egui::TextEdit::singleline(&mut new).hint_text(tr("Write a note…")).desired_width(f32::INFINITY));
+                                if add || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !new.trim().is_empty()) {
+                                    change = Some(Change::AddNote(it, std::mem::take(&mut new)));
+                                }
+                            });
+                        });
+                        ui.ctx().data_mut(|d| d.insert_temp(new_id, new));
+                        ui.add_space(4.0);
+                        // the note being edited: its number, what it said when Edit was pressed, the text typed so far
+                        let edit_id = pid.with("edit");
+                        let mut edit: Option<(usize, (String, String), String)> = ui.ctx().data(|d| d.get_temp(edit_id));
+                        // a note deleted or moved meanwhile: its place has another one, which must not be overwritten
+                        edit = edit.filter(|e| notes.get(e.0) == Some(&e.1));
                         egui::ScrollArea::vertical().id_salt(pid.with("notes")).auto_shrink([false, false]).show(ui, |ui| {
                             if notes.is_empty() {
                                 ui.label(RichText::new(tr("No notes")).weak());
                             }
-                            for (who, text) in &notes {
+                            for (i, (who, text)) in notes.iter().enumerate() {
                                 card(ui).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
                                     ui.set_width(ui.available_width());
-                                    if !who.trim().is_empty() {
+                                    let editing = edit.as_ref().is_some_and(|e| e.0 == i);
+                                    ui.horizontal(|ui| {
                                         ui.label(RichText::new(who).small().weak());
+                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                            if editing {
+                                                return;
+                                            }
+                                            if delete_button(ui, pid.with(("note", i, who, text)), "") {
+                                                change = Some(Change::SetNote(it, i, String::new()));
+                                            }
+                                            if ui.button(crate::theme::icon_job(P::PENCIL_SIMPLE, "", 13.0, ui.visuals().text_color())).on_hover_text(tr("Edit")).clicked() {
+                                                edit = Some((i, (who.clone(), text.clone()), text.clone()));
+                                            }
+                                        });
+                                    });
+                                    if let Some((_, _, typed)) = edit.as_mut().filter(|e| e.0 == i) {
+                                        ui.add(egui::TextEdit::multiline(typed).desired_rows(2).desired_width(f32::INFINITY));
+                                        let typed = typed.clone();
+                                        ui.horizontal(|ui| {
+                                            if ui.add_enabled(!typed.trim().is_empty(), egui::Button::new(tr("Save"))).clicked() {
+                                                change = Some(Change::SetNote(it, i, typed));
+                                                edit = None;
+                                            }
+                                            if ui.button(tr("Cancel")).clicked() {
+                                                edit = None;
+                                            }
+                                        });
+                                    } else {
+                                        ui.label(text);
                                     }
-                                    ui.label(text);
                                 });
                                 ui.add_space(4.0);
                             }
+                        });
+                        ui.ctx().data_mut(|d| match edit {
+                            Some(e) => {
+                                d.insert_temp(edit_id, e);
+                            }
+                            None => d.remove::<(usize, (String, String), String)>(edit_id),
                         });
                     });
                 });
@@ -430,6 +516,9 @@ impl App {
         ctx.data_mut(|d| {
             d.insert_temp(id.with("tab"), tab);
             d.insert_temp(id.with("find"), find);
+            if !open || d.get_temp::<Item>(id.with("sel")) != sel {
+                d.remove::<egui::Id>(armed_id());
+            }
             match sel {
                 Some(s) => {
                     d.insert_temp(id.with("sel"), s);
@@ -441,6 +530,17 @@ impl App {
         });
         if refresh || !open || !import.is_empty() {
             ctx.data_mut(|d| d.remove::<Vec<(String, String)>>(id.with("files")));
+        }
+        match change {
+            Some(Change::AddNote(it, text)) => self.site_add_note(it, &text),
+            Some(Change::SetNote(it, k, text)) => self.site_set_note(it, k, &text),
+            Some(Change::DeletePhoto(it, k)) => self.site_delete_photo(it, k),
+            Some(Change::Clear(it)) => self.site_clear(it),
+            Some(Change::AddPhoto(it)) => {
+                self.site_target = Some(it);
+                self.request_path(Purpose::SitePhoto);
+            }
+            None => {}
         }
         if let Some(a) = act {
             self.apply(a);

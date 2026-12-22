@@ -48,6 +48,7 @@ mod cad_export;
 mod states;
 mod view_types;
 pub use view_types::*;
+pub use issues::SiteItem;
 pub use transforms::{z_angle, write_mbref, StartAction, XformMode, XformPick};
 pub use userprops::{apply_user_params, apply_user_params_shadow, prop_display_name, user_key, PropImport, UserParam, UserPropKey, UserShadow, USER_GROUP};
 pub use grids::{add_storeys, generate_grid, generate_grid_axes, grid_bubble_default, grid_dxf, grid_ext_default, grid_label, grid_location_in, parse_axes, slide_apart, stagger, transform_grids, GridData, GridGen, UserGrid};
@@ -241,6 +242,8 @@ pub enum Purpose {
     ExportClashTestsCsv,
     ExportWeb,
     ImportSiteNotes,
+    /// a photo for the clash or issue chosen in Site updates (`site_target`)
+    SitePhoto,
     SaveWorkflow,
     OpenWorkflow,
     /// the workflow as a .rhai script (runs from Script › Run, does the same as Run here)
@@ -583,6 +586,7 @@ pub struct App {
     pub cad_sheet: bool,
     /// the 2D drawings in model space: metres per millimetre of label on paper
     pub cad_u: f64,
+    pub site_target: Option<SiteItem>,
     /// Cut to DWG: full plan (hatch, labels, grids with dimensions, levels on sections)
     pub cad_annotate: bool,
     /// Cut to DWG: include the chain dimensions in the exported drawing
@@ -1099,6 +1103,7 @@ impl App {
             manual_q: String::new(),
             cad_sheet: false,
             cad_u: MODEL_U,
+            site_target: None,
             cad_annotate: true,
             cad_dims: true,
             cad_levels: true,
