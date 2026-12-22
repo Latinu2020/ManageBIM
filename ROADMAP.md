@@ -47,7 +47,7 @@ Nothing else comes before this list. 0.35.0 stays a release candidate (now rc5) 
 **Maintenance** (before the stable tag)
 
 - [x] CI is green on every job and `tools\release.ps1` passes from a clean checkout (2026-12-22, 0.35.0-rc3, all checks except the reference models).
-- [ ] `CHANGELOG.md`, `README.md`, `docs\BUILDING.md` and `ROADMAP.md` match the released version; no dead links.
+- [x] `CHANGELOG.md`, `README.md`, `docs\BUILDING.md` and `ROADMAP.md` match the released version; no dead links. (Checked 2026-12-22 on 0.35.0-rc5: local links and anchors in every `.md`, and the 17 external links answer.) Check the versions again at the stable tag.
 - [x] Clippy baseline 0 and rustfmt clean; every ignored test has its reason written next to it (checked 2026-12-10).
 - [x] The way back is written for 0.35.0 (docs/ROLLBACK.md, 2026-12-22): how to go back to 0.33.3 and where the old installers are.
 
