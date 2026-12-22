@@ -3,7 +3,9 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
-## Unreleased
+## 0.35.0-rc5 - 2026-12-22
+
+Fifth release candidate: a friendlier interface, in English and Romanian.
 
 - **A friendlier start**: a greeting, two large buttons (open a model, try the demo) and the recent files with a picture of the model. The pictures are in the application's own folder (`%LOCALAPPDATA%\ManageBIM\thumbs`), never beside your files; none are taken in private mode and they go away with the Recent list.
 - **A shorter welcome**: three steps and the choice of the language, English or Romanian. The start page, the application bar, the whole ribbon (names and tooltips), the 3D navigation bar and the status bar are now in Romanian too.

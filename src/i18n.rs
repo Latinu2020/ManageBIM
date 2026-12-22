@@ -3160,7 +3160,7 @@ mod coverage_tests {
                 if p.extension().is_none_or(|x| x != "rs") || p.ends_with("i18n.rs") {
                     continue;
                 }
-                let text = std::fs::read_to_string(&p).unwrap();
+                let text = std::fs::read_to_string(&p).unwrap().replace("\r\n", "\n");
                 for call in re_call {
                     let mut rest = text.as_str();
                     while let Some(i) = rest.find(call) {
@@ -3199,7 +3199,7 @@ mod coverage_tests {
         let ui = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/ui");
         let (mut missing, mut seen) = (std::collections::BTreeSet::new(), 0);
         for f in ["ribbon.rs", "coord_panel.rs", "nav_bar.rs", "settings.rs", "materials_panel.rs"] {
-            let text = std::fs::read_to_string(ui.join(f)).unwrap();
+            let text = std::fs::read_to_string(ui.join(f)).unwrap().replace("\r\n", "\n");
             for call in ["rbtn(ui,", "rgroup(ui,", "panel_btn(ui,", "big(ui,", "section_title(ui,", " section(ui,"] {
                 for part in text.split(call).skip(1) {
                     let (mut depth, mut lit, mut esc) = (1, None::<String>, false);
@@ -3312,7 +3312,7 @@ mod coverage_tests {
         let ui = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/ui");
         let (mut bad, mut seen) = (Vec::new(), 0);
         for e in std::fs::read_dir(ui).unwrap().flatten() {
-            let text = std::fs::read_to_string(e.path()).unwrap();
+            let text = std::fs::read_to_string(e.path()).unwrap().replace("\r\n", "\n");
             let code = text.split("#[cfg(test)]").next().unwrap();
             for call in CALLS {
                 for part in code.split(call).skip(1) {
