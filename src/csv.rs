@@ -46,15 +46,16 @@ pub fn parse_line(line: &str, sep: char) -> Vec<String> {
     }
 }
 
-/// The rows of a CSV whose separator is detected from the first line (`;`, tab or `,`): Excel saves with `;` in
+/// The rows of a CSV whose separator is detected from the first line that has one (`;`, tab or `,`): Excel saves with `;` in
 /// European locales, `,` in US; XLSX exports use tab. A column header without a separator falls back to `;`.
 pub fn parse_auto(text: &str) -> Vec<Vec<String>> {
     let first = text
         .trim_start_matches('\u{feff}')
         .lines()
-        .next()
+        .find(|l| l.contains([';', '\t', ',']))
         .unwrap_or("");
-    let sep = [';', '\t', ',']
+    // on a tie the last one wins
+    let sep = [',', '\t', ';']
         .into_iter()
         .max_by_key(|c| first.matches(*c).count())
         .unwrap_or(';');
@@ -83,6 +84,15 @@ pub fn guess_sep(line: &str) -> char {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_title_without_separator_does_not_hide_it() {
+        assert_eq!(
+            parse_auto("Matrix\na;b"),
+            vec![vec!["Matrix"], vec!["a", "b"]]
+        );
+        assert_eq!(parse_auto("a,b"), vec![vec!["a", "b"]]);
+    }
 
     #[test]
     fn diacritics_and_quotes_survive() {

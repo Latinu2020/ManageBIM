@@ -146,7 +146,7 @@ Functionality:
 
 ## After 0.35.0-rc1 (chosen 2026-12-21)
 
-Features to improve: **Clash matrix**, **IFC mapping**, **bSDD**, and a **polish pass** over the interface. For stability, in this order:
+Features to improve: **IFC mapping**, **bSDD**, and a **polish pass** over the interface. For stability, in this order:
 
 - [x] **A friendlier interface, in English and Romanian** - done 2026-12-22 (0.35.0-rc5): start page, ribbon, Settings, all the panels; narrow panels stack their columns. The corner messages: done on 2026-12-22. **The manual and the clash advice: done 2026-12-23**; the reports, the clash comments and the tools of the assistant keep the advice in English.
 - [x] **Visual regression test of the interface** - done 2026-12-21: `tests/ui_visual.rs` starts the application (`MANAGEBIM_SCREENSHOT`) on 8 screens (welcome, start, Settings in English and Romanian, the Coordination tab, Dashboard, Clash Map, Assistant review) and compares each with `tests/ui_reference/*.png` (a pixel counts when a channel differs by more than 24; it fails above 0.5 % of the pixels; the differences go to `target/ui-visual/`). Run on demand: `cargo test --test ui_visual -- --ignored --nocapture`; `MB_UI_UPDATE=1` writes the references (they belong to one machine: fonts, display scale). It found that the Settings window was not drawn on the start page (fixed in `ui.rs`). Left: screens with a model open (the docked panels, the 3D view).

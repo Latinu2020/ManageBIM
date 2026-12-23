@@ -618,6 +618,7 @@ impl App {
         }
         self.clash.queue.clear();
         self.update_all_before = None;
+        self.update_all_cur = None;
         self.report_job = None;
         self.batch_queue.clear();
         if let Some(j) = &self.pt.job {
@@ -788,6 +789,8 @@ impl App {
             if let Err(std::sync::mpsc::TryRecvError::Disconnected) = msg {
                 self.clash.job = None;
                 self.clash.queue.clear();
+                self.update_all_before = None;
+                self.update_all_cur = None;
                 self.error("Internal error while running the clash test; the test was stopped.".to_string());
                 return;
             }
@@ -799,6 +802,7 @@ impl App {
                 if cancelled {
                     self.clash.queue.clear();
                     self.update_all_before = None;
+                    self.clash_queue_next();
                     self.toast("Clash test cancelled.");
                 } else {
                     self.merge_clash(t, found, secs);

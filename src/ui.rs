@@ -17,6 +17,7 @@ use std::time::Instant;
 
 mod analysis;
 mod tree_props;
+mod clash_matrix_ui;
 mod coordination;
 mod time;
 mod tools;
@@ -442,6 +443,24 @@ impl eframe::App for App {
                     self.mv_open = w == "multi-view";
                 }
                 "clash-map" if !self.loads.is_empty() => self.test_window = w,
+                "clash-matrix" if !self.loads.is_empty() => self.test_window = w,
+                "clash-matrix" => {
+                    // two rules for a pair, written in both orders, and pairs left without a test
+                    use crate::clash::ClashType::{Clearance, Hard};
+                    let d = |v: &str| Selector { kind: SelKind::Discipline, value: v.into() };
+                    let (s, a, h, p) = (d("Structure"), d("Architecture"), d("MEP - HVAC"), d("MEP - Plumbing"));
+                    self.apply_matrix_rules(&[
+                        (s.clone(), a.clone(), vec![(Hard, 50.0)]),
+                        (s.clone(), h.clone(), vec![(Hard, 10.0)]),
+                        (h.clone(), s, vec![(Clearance, 50.0)]),
+                        (a, h, vec![(Hard, 25.0)]),
+                        (p.clone(), p, vec![(Hard, 5.0)]),
+                    ]);
+                    for i in 0..self.clash.tests.len() {
+                        self.run_clash_blocking(i);
+                    }
+                    self.show_clash_matrix = true;
+                }
                 "clash-map" => {
                     self.show_clash_map = true;
                     if self.clash.tests.first().is_some_and(|t| t.results.is_empty()) {
