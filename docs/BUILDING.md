@@ -92,7 +92,7 @@ powershell -ExecutionPolicy Bypass -File tools\release.ps1
 powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Publish
 ```
 
-GitHub then builds the Windows setup, the portable zip, the Linux AppImage and the FreeBSD package, writes the checksum and publishes them on [Releases](https://github.com/Latinu2020/ManageBIM/releases) (about an hour). Versions with `-rc` or `-beta` are published as *Pre-release*; the *Latest* release stays the last stable one.
+GitHub then builds the Windows setup, the portable zip, the Linux AppImage and the FreeBSD package, writes the checksum and publishes them on [Releases](https://github.com/Latinu2020/ManageBIM/releases) (about an hour). Versions with `-rc` or `-beta` are published as *Pre-release*; the *Latest* release stays the last stable one. If the Windows, setup, `quality` or `occt` (OpenCascade) job fails, the release stays a draft: re-run the failed jobs, and it is published once they pass.
 
 ## Repository layout
 
