@@ -688,10 +688,15 @@ impl App {
             })
             .collect();
         // images only for the sheets the report template prints (a template without sheets exports at once)
-        let sections = self.report_template_current().enabled();
-        let queue = if sections.contains(&crate::report_template::Section::ClashSheets) { crate::dashboard::pick_images(&tests, 25, 60) } else { Vec::new() };
+        let template = self.report_template_current();
+        let sections = template.enabled();
+        use crate::report_template::Section;
+        // the usual limits keep an export short; a template may ask for more or for fewer
+        let sheets = template.max(Section::ClashSheets);
+        let per_test = sheets.map_or(25, |n| n.div_ceil(tests.len().max(1)).max(25));
+        let queue = if sections.contains(&crate::report_template::Section::ClashSheets) { crate::dashboard::pick_images(&tests, per_test, sheets.unwrap_or(60)) } else { Vec::new() };
         let views: Vec<usize> = if sections.contains(&crate::report_template::Section::Viewpoints) {
-            (0..self.viewpoints.len()).filter(|i| base.views.get(*i).is_some_and(|v| filter.matches_view(v))).take(60).collect()
+            (0..self.viewpoints.len()).filter(|i| base.views.get(*i).is_some_and(|v| filter.matches_view(v))).take(template.max(Section::Viewpoints).unwrap_or(60)).collect()
         } else {
             Vec::new()
         };
