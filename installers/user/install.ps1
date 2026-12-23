@@ -6,7 +6,7 @@
   Din folderul pachetului (langa acest script trebuie sa fie folderul "ManageBIM"):
     - aplicatia      -> %LOCALAPPDATA%\Programs\ManageBIM
     - scurtaturi     -> Start Menu + Desktop
-    - fisiere        -> .bimc / .bimr se deschid cu ManageBIM; "Open with" pentru .ifc .nwd .nwc
+    - fisiere        -> .bimc / .bimr se deschid cu ManageBIM; "Open with" pentru .ifc .rvt .nwd .nwc
     - Apps & features-> intrare "ManageBIM" cu Uninstall
     - add-in-uri     -> Revit 2023-2027, AutoCAD 2021+, Navisworks Manage / Simulate (doar ce e instalat)
     - setari         -> restaurate din Settings\settings.json (daca nu exista deja setari pe acest PC)
@@ -164,7 +164,7 @@ if ($Uninstall) {
     foreach ($ext in '.bimc', '.bimr', '.bimd') {
         if (-not $TestRoot -and (Get-ItemProperty "HKCU:\Software\Classes\$ext" -ErrorAction SilentlyContinue).'(default)' -like 'ManageBIM.*') { Remove-Reg "Software\Classes\$ext" }
     }
-    foreach ($ext in '.ifc', '.nwd', '.nwc') {
+    foreach ($ext in '.ifc', '.rvt', '.nwd', '.nwc') {
         if (-not $TestRoot) { Remove-ItemProperty "HKCU:\Software\Classes\$ext\OpenWithProgids" -Name 'ManageBIM.Ifc' -ErrorAction SilentlyContinue }
     }
     # scriptul ruleaza chiar din folderul aplicatiei: il stergem dupa iesire
@@ -221,8 +221,8 @@ foreach ($t in @(@('.bimc', 'ManageBIM.Cache', 'ManageBIM model cache'), @('.bim
     Set-Reg "Software\Classes\$($t[1])\DefaultIcon" $null "`"$Exe`",0"
     Set-Reg "Software\Classes\$($t[1])\shell\open\command" $null $open
 }
-foreach ($ext in '.ifc', '.nwd', '.nwc') { Set-Reg "Software\Classes\$ext\OpenWithProgids" 'ManageBIM.Ifc' '' }
-Ok '.bimc / .bimr / .bimd open with ManageBIM; "Open with" for .ifc .nwd .nwc'
+foreach ($ext in '.ifc', '.rvt', '.nwd', '.nwc') { Set-Reg "Software\Classes\$ext\OpenWithProgids" 'ManageBIM.Ifc' '' }
+Ok '.bimc / .bimr / .bimd open with ManageBIM; "Open with" for .ifc .rvt .nwd .nwc'
 
 # 4) Apps & features
 $u = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\ManageBIM'

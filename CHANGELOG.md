@@ -5,6 +5,11 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
+- **Revit files (.rvt) with their real geometry, no conversion.** Doors, windows, furniture, railings and equipment were shown as boxes: the application did not ask the built-in reader (rvt-rs, now 0.30) for the geometry Revit saves in the file. Revit 2015 - 2027; the older caches are read again once. No Revit, Navisworks or intermediate file is needed.
+- **Large Revit projects**: a part of the file over 256 MB was left out without a message; it is read now, and anything the reader leaves out or simplifies is listed in the warnings of the model. A file without elements says so instead of a message about glTF.
+- **Openings as deep as their wall** (IFC and Revit) are always cut: when the opening ended exactly in the faces of the wall, the wall could close the window. The IFC caches are read again once.
+- **Open with** in Windows Explorer offers ManageBIM for .rvt files too.
+
 ## 0.35.0-rc8 - 2026-12-22
 
 Eighth release candidate: one page for the site, see-through coordination objects, the AutoCAD / Plant 3D 2025+ add-in.

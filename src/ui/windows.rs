@@ -185,7 +185,7 @@ impl App {
                     }
                 });
                 ui.separator();
-                ui.label(crate::i18n::tr("Formats: IFC 2x3 / IFC4 (STEP), ManageBIM cache (.bimc) and glTF 2.0. Navisworks (NWD/NWC) and Revit (RVT) files are closed formats — export to IFC from Revit."));
+                ui.label(crate::i18n::tr("Formats: IFC, Revit (RVT), Navisworks (NWD / NWC), DWG / DXF, glTF, point clouds and ManageBIM (.bimc) open directly. For exact Revit geometry send the model from Revit with the ManageBIM add-in."));
             });
         }
         if self.confirm_overwrite {

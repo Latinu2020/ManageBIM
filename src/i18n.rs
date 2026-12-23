@@ -2334,7 +2334,7 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("Erase redline: click a markup", "Șterge adnotări: dă clic pe una"),
     ("File path:", "Calea fișierului:"),
     ("ManageBIM Controls", "Comenzi ManageBIM"),
-    ("Formats: IFC 2x3 / IFC4 (STEP), ManageBIM cache (.bimc) and glTF 2.0. Navisworks (NWD/NWC) and Revit (RVT) files are closed formats — export to IFC from Revit.", "Formate: IFC 2x3 / IFC4 (STEP), cache ManageBIM (.bimc) și glTF 2.0. Fișierele Navisworks (NWD/NWC) și Revit (RVT) sunt formate închise — exportă în IFC din Revit."),
+    ("Formats: IFC, Revit (RVT), Navisworks (NWD / NWC), DWG / DXF, glTF, point clouds and ManageBIM (.bimc) open directly. For exact Revit geometry send the model from Revit with the ManageBIM add-in.", "Formate: IFC, Revit (RVT), Navisworks (NWD / NWC), DWG / DXF, glTF, nori de puncte și ManageBIM (.bimc) se deschid direct. Pentru geometria Revit exactă trimite modelul din Revit cu add-in-ul ManageBIM."),
     ("The project was changed by someone else", "Proiectul a fost schimbat de altcineva"),
     ("{} was saved from another window or computer after you opened it.\nSaving over it loses those changes.", "{} a fost salvat din altă fereastră sau de pe alt calculator după ce l-ai deschis.\nDacă salvezi peste el, acele modificări se pierd."),
     ("💾 Save as…", "💾 Salvează ca…"),

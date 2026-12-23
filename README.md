@@ -149,7 +149,7 @@ Open the **[latest stable release](https://github.com/Latinu2020/ManageBIM/relea
 | Format | Import | Export | Notes |
 |---|:---:|:---:|---|
 | IFC 2x3 / IFC4 (`.ifc`, `.ifczip`, ifcXML, ifcJSON) | ● | ● | Openings, systems, classifications, georeference; export with MVD selection |
-| Revit (`.rvt`) | ● | | Built-in reader (IFC export, no Revit needed); the add-in sends `.bimc` |
+| Revit (`.rvt`) | ● | | Built-in reader, no Revit needed: best for Revit 2023 - 2025, experimental for older and newer versions; the add-in sends `.bimc` with the exact geometry |
 | Navisworks (`.nwd`, `.nwc`) | ● | | Built-in reader: tree, properties, colours and geometry, no Navisworks needed. Files saved by an old Navisworks and `.nwf` open through the installed Navisworks; the add-in sends `.bimc` |
 | DWG / DXF (AutoCAD, Plant 3D) | ● | ● | Plant 3D properties, block attributes, XDATA; 2D drawings and sheets on export |
 | LandXML (`.landxml`, `.xml`) | ● | | Civil 3D / OpenRoads: TIN surfaces, alignments with profiles, parcels, plan features / feature lines, pipe networks (pipes and structures), COGO points |
