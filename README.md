@@ -251,6 +251,16 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ## What's new
 
+**0.35.0-rc9** (December 2026, release candidate)
+
+| Area | Changes |
+|---|---|
+| **Revit** | `.rvt` files open with their real geometry (doors, windows, furniture, equipment), without conversion |
+| **DWG / DXF** | They open from the start page too, and only the ticked layers are imported |
+| **Coordination** | A compact Clash Detective, even dashboard cards, better text contrast; limits and *open only* for each section of a report |
+| **BCF / IDS** | Section planes, colours, hidden elements and several views per issue; `partOf` with every relation |
+| **Romanian** | The messages, the manual and the clash advice; a first project in ten minutes in the manual |
+
 **0.35.0-rc8** (December 2026, release candidate)
 
 | Area | Changes |

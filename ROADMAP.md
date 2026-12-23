@@ -5,7 +5,7 @@ Priorities change with user feedback: bug reports and requests are welcome in [G
 
 ## First: before the stable 0.35.0
 
-Nothing else comes before this list. 0.35.0 stays a release candidate (now rc8) until every box is ticked. The last stable release is 0.33.3. The list was first written for 0.31.0: the checks were cleared again for 0.35.0.
+Nothing else comes before this list. 0.35.0 stays a release candidate (now rc9) until every box is ticked. The last stable release is 0.33.3. The list was first written for 0.31.0: the checks were cleared again for 0.35.0.
 
 **Bugs found in the reviews of 0.31.0-rc4 and rc5** (fixed, kept for history).
 
@@ -17,7 +17,7 @@ Nothing else comes before this list. 0.35.0 stays a release candidate (now rc8) 
 - [x] **6. IFC elements are missing.** One triangle without area drops the whole element, without a warning (about 1500 elements in `FOJAB_Landsarkivet.ifc`, 247 in `NBU_MedicalClinic_Arch.ifc`). Fix: skip only that triangle.
 - [x] **7. An IFC with many openings takes all the memory** (`FOJAB_Landsarkivet.ifc` froze). Fixed and tested; goes into the next installer.
 
-- [x] **8. A DWG / DXF opened from the start page did nothing**, and the layer window imported every layer whatever was chosen (found in 0.35.0-rc8, 2026-12-23). Fixed and tested (`tests/drawing_layers.rs`); goes into the next release candidate.
+- [x] **8. A DWG / DXF opened from the start page did nothing**, and the layer window imported every layer whatever was chosen (found in 0.35.0-rc8, 2026-12-23). Fixed and tested (`tests/drawing_layers.rs`), in 0.35.0-rc9.
 
 **Look** (agreed on the mockup, 2026-12-10; the buttons keep their place and what they do)
 
@@ -25,7 +25,7 @@ Nothing else comes before this list. 0.35.0 stays a release candidate (now rc8) 
 - [x] New view cube: dark faces, bevelled corners, the top face in the accent colour, a plain disc under it.
 - [x] Screenshots on the light and dark themes approved before the installer is built.
 
-**Checks on the installed application** (on 0.35.0-rc8)
+**Checks on the installed application** (on 0.35.0-rc9; what was ticked on rc8 is repeated shortly)
 
 - [ ] Install on a clean user and over 0.33.3; settings and recent files are kept; uninstall works.
 - [x] `.bimd`: publish, open, change, Save, close, reopen; Save and close; opened on a second computer without the source files. (0.35.0-rc8, 2026-12-23.)
