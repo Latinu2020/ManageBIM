@@ -88,7 +88,7 @@ header .grow{flex:1}
 </header>
 <aside class="side" id="tree"><div id="tabs" hidden><button id="tModel" class="on">Model</button><button id="tIssues">Issues <span id="nIss"></span></button><button id="tClash">Clashes <span id="nCl"></span></button></div><div id="pModel"><input type="search" id="q" placeholder="🔍 Search name, type, GUID"><div id="list"></div></div><div id="pIss" hidden></div><div id="pClash" hidden></div></aside>
 <main id="view"><canvas id="c"></canvas><canvas id="ov" style="position:absolute;inset:0;pointer-events:none"></canvas><div id="load">Loading model…</div><div id="status"></div></main>
-<aside class="side" id="props"><div class="weak">Click an item in the model to see its properties.<br><br>Left drag: orbit · Right / middle drag or Shift: pan · Wheel: zoom · Double-click: zoom to item</div></aside>
+<aside class="side" id="props"><div class="weak">Click an item in the model to see its properties.<br><br><span id="help">Left drag: orbit · Right / middle drag or Shift: pan · Wheel: zoom · Double-click: zoom to item</span></div></aside>
 </div>
 <script type="application/json" id="siteNotes"></script>
 <script>
@@ -222,16 +222,26 @@ function pick(x,y){
 function boxOf(list){const b=[1e30,1e30,1e30,-1e30,-1e30,-1e30];for(const e of list){if(flags[e]<20)continue;for(let k=0;k<3;k++){b[k]=Math.min(b[k],ebox[e*6+k]);b[k+3]=Math.max(b[k+3],ebox[e*6+3+k]);}}return b[0]>b[3]?null:b;}
 function frame(b){if(!b)return;cam.t=[(b[0]+b[3])/2,(b[1]+b[4])/2,(b[2]+b[5])/2];const r=Math.max(Math.hypot(b[3]-b[0],b[4]-b[1],b[5]-b[2])/2,0.3);cam.d=r/Math.sin(0.4)*1.1;draw();}
 function fit(){const all=[...Array(meta.elems.length).keys()];const b=boxOf(all);if(b)diag=Math.hypot(b[3]-b[0],b[4]-b[1],b[5]-b[2]);frame(b);}
-const cv=$("c");let drag=null;
+const cv=$("c");let drag=null,two=null;
+const fingers=new Map();
+function pan(dx,dy){const f=nz(sub(cam.t,eye())),r=nz(cr(f,[0,0,1])),u=cr(r,f),k=cam.d*0.0016;for(let i=0;i<3;i++)cam.t[i]+=-r[i]*dx*k+u[i]*dy*k;}
+function zoom(k){cam.d=Math.max(0.05,Math.min(cam.d*k,diag*20+100));}
+// two fingers: they move the model together, and zoom when they go apart
+function twoNow(){const [a,b]=[...fingers.values()];return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(10,Math.hypot(a.x-b.x,a.y-b.y))};}
 cv.addEventListener("contextmenu",e=>e.preventDefault());
-cv.addEventListener("pointerdown",e=>{cv.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,b:e.button,s:e.shiftKey,moved:false};});
-cv.addEventListener("pointermove",e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>2)drag.moved=true;drag.x=e.clientX;drag.y=e.clientY;
+cv.addEventListener("pointerdown",e=>{cv.setPointerCapture(e.pointerId);fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(fingers.size>1){drag=null;two=fingers.size===2?twoNow():null;return;}
+  drag={x:e.clientX,y:e.clientY,b:e.button,s:e.shiftKey,moved:false};});
+cv.addEventListener("pointermove",e=>{if(fingers.has(e.pointerId))fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(two&&fingers.size===2){const n=twoNow();pan(n.x-two.x,n.y-two.y);zoom(two.d/n.d);two=n;draw();return;}
+  if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>2)drag.moved=true;drag.x=e.clientX;drag.y=e.clientY;
   if(drag.b===0&&!drag.s){cam.yaw-=dx*0.006;cam.pitch=Math.max(-1.55,Math.min(1.55,cam.pitch+dy*0.006));}
-  else{const e2=eye(),f=nz(sub(cam.t,e2)),r=nz(cr(f,[0,0,1])),u=cr(r,f),k=cam.d*0.0016;for(let i=0;i<3;i++)cam.t[i]+=-r[i]*dx*k+u[i]*dy*k;}
+  else pan(dx,dy);
   draw();});
-cv.addEventListener("pointerup",e=>{const d=drag;drag=null;if(d&&!d.moved&&d.b===0){const r=cv.getBoundingClientRect();const px=e.clientX-r.left,py=e.clientY-r.top;if(measuring)measureAt(px,py);else select(pick(px,py),true);}});
+cv.addEventListener("pointercancel",e=>{fingers.delete(e.pointerId);two=null;drag=null;});
+cv.addEventListener("pointerup",e=>{fingers.delete(e.pointerId);two=null;const d=drag;drag=null;if(d&&!d.moved&&d.b===0){const r=cv.getBoundingClientRect();const px=e.clientX-r.left,py=e.clientY-r.top;if(measuring)measureAt(px,py);else select(pick(px,py),true);}});
 cv.addEventListener("dblclick",e=>{const r=cv.getBoundingClientRect();const id=pick(e.clientX-r.left,e.clientY-r.top);if(id>=0){select(id,true);frame(boxOf([id]));}});
-cv.addEventListener("wheel",e=>{e.preventDefault();cam.d*=Math.pow(1.0015,e.deltaY);cam.d=Math.max(0.05,Math.min(cam.d,diag*20+100));draw();},{passive:false});
+cv.addEventListener("wheel",e=>{e.preventDefault();zoom(Math.pow(1.0015,e.deltaY));draw();},{passive:false});
 
 // ---------- selectie si vizibilitate
 function select(id,scroll){
@@ -256,7 +266,7 @@ $("bAll").onclick=()=>{leaveClash();for(let i=0;i<meta.elems.length;i++)if(flags
 $("bHide").onclick=()=>{if(sel>=0){setVis([sel],false);select(-1);}};
 $("bIso").onclick=()=>{if(sel<0)return;for(let i=0;i<meta.elems.length;i++)if(i!==sel)flags[i]=0;upFlags();refreshEyes();frame(boxOf([sel]));};
 $("bXray").onclick=()=>{xray=!xray;$("bXray").style.borderColor=xray?"var(--accent)":"";draw();};
-addEventListener("keydown",e=>{if(e.target.tagName==="INPUT")return;const k=e.key.toLowerCase();if(k==="f")fit();else if(k==="h")$("bHide").click();else if(k==="i")$("bIso").click();else if(k==="a")$("bAll").click();else if(k==="x")$("bXray").click();else if(k==="c")$("bCut").click();else if(k==="m")$("bMeasure").click();else if(k==="escape"){if(measuring)$("bMeasure").click();else select(-1);}});
+addEventListener("keydown",e=>{if(e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;const k=e.key.toLowerCase();if(k==="f")fit();else if(k==="h")$("bHide").click();else if(k==="i")$("bIso").click();else if(k==="a")$("bAll").click();else if(k==="x")$("bXray").click();else if(k==="c")$("bCut").click();else if(k==="m")$("bMeasure").click();else if(k==="escape"){if(measuring)$("bMeasure").click();else select(-1);}});
 
 // ---------- arbore: model › tip › elemente
 let groups=[];
@@ -323,12 +333,18 @@ function drawOverlay(){
 
 // ---------- issues and viewpoints (from ManageBIM) with field notes, kept in this browser
 let notes={},issSel=-1,issFilter="";
+// what is typed and not added yet, by text box: the lists are written again when a status, a photo or a save changes them
+const drafts={};
+document.addEventListener("input",e=>{const k=e.target.dataset&&e.target.dataset.d;if(k)drafts[k]=e.target.value;});
+function draft(k,text){return `data-d="${esc(k)}">${esc(drafts[k]??text??"")}</textarea>`;}
+function setList(box,html){const f=document.activeElement,k=f&&f.dataset&&f.dataset.d,at=k&&[f.selectionStart,f.selectionEnd];
+  box.innerHTML=html;const n=k&&[...box.querySelectorAll("textarea[data-d]")].find(x=>x.dataset.d===k);if(n){n.focus();n.setSelectionRange(...at);}}
 function loadNotes(){try{notes=JSON.parse(localStorage.getItem("managebim-notes:"+meta.title+"|"+meta.date)||"{}");}catch(e){notes={};}readSaved();}
 // the notes inside a page saved with "Save HTML"; what this browser already has stays as it is
 function readSaved(){let f=null;try{f=JSON.parse($("siteNotes").textContent||"null");}catch(e){console.error(e);}
   for(const c of f&&f.notes||[]){const cl=c.clash,on=cl?(meta.clashes||[]).find(x=>x.test===cl.test&&x.name===cl.result):(meta.views||[]).find(v=>v.guid===c.guid);if(!on)continue;
     const key=cl?clKey(on):c.guid,n=notes[key]||(notes[key]={list:[]});n.list=n.list||[];
-    if(c.status){if(!n.status){n.status=c.status;n.base=on.status;n.date=c.date;}}
+    if(c.status){if(!n.status){n.status=n.sentSt=c.status;n.base=on.status;n.date=c.date;}}
     else if(!n.list.some(x=>x.id===c.id))n.list.push({id:c.id,text:c.text,photo:c.photo,date:c.date,author:c.author,deleted:c.deleted,sent:true});}}
 function saveNotes(){countNotes();try{localStorage.setItem("managebim-notes:"+meta.title+"|"+meta.date,JSON.stringify(notes));autoSave();return true;}catch(e){return false;}}
 // auto-save (Chrome / Edge on a PC): the folder chosen once is kept in IndexedDB, every change is written into it
@@ -355,7 +371,7 @@ function countNotes(){let n=0;for(const k in notes){const x=notes[k];n+=(x.list|
 function noteId(){return window.crypto&&crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);}
 function addNote(key,text,photo){const n=notes[key]||(notes[key]={list:[]});n.list=n.list||[];
   n.list.push({id:noteId(),text,photo:photo||"",date:new Date().toISOString().slice(0,16).replace("T"," "),author:localStorage.getItem("managebim-author")||""});
-  if(saveNotes())return true;n.list.pop();saveNotes();
+  if(saveNotes()){delete drafts[key];return true;}n.list.pop();saveNotes();
   alert("The storage of this browser is full (photos take room). Send or download the notes first.");return false;}
 // a photo from the camera, made smaller (1280 px, JPEG): it has to fit in the browser and in the notes file
 function shrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();
@@ -376,10 +392,10 @@ function curStatus(v){return stOf(notes[v.guid],v.status);}
 // the notes written here: edit / delete on the open item; a sent one that the page already shows is not repeated
 let editNote="";
 function notesHtml(key,i,open,inPage){return ((notes[key]||{}).list||[]).map((c,j)=>{if(c.deleted||c.sent&&inPage(c))return "";const at=`data-k="${i}" data-j="${j}"`;
-  if(editNote===key+"|"+j)return `<div class="note"><textarea ${at} data-et rows="2">${esc(c.text)}</textarea>${photoOf(c)}${c.sent?`<span class="weak">The new text replaces the first one in ManageBIM when you send it.</span>`:""}<div class="acts"><button ${at} data-es>Save</button>${c.photo?`<button ${at} data-ep>Remove photo</button>`:""}<button ${at} data-ec>Cancel</button></div></div>`;
+  if(editNote===key+"|"+j)return `<div class="note"><textarea ${at} data-et rows="2" ${draft("edit|"+editNote,c.text)}${photoOf(c)}${c.sent?`<span class="weak">The new text replaces the first one in ManageBIM when you send it.</span>`:""}<div class="acts"><button ${at} data-es>Save</button>${c.photo?`<button ${at} data-ep>Remove photo</button>`:""}<button ${at} data-ec>Cancel</button></div></div>`;
   return `<div class="note${c.sent?" sent":""}"><div class="nm"><span>${esc(c.author||"site")} · ${esc(c.date)}</span><span class="ns ${c.sent?"done":"pend"}">${c.sent?ICO("check")+"Sent":"Not sent yet"}</span></div>${esc(c.text)}${photoOf(c)}${open?`<div class="acts"><button ${at} data-ee>Edit</button><button ${at} data-ex>Delete</button></div>`:""}</div>`;}).join("");}
 function wireNotes(box,keyOf,render){const on=(sel,fn)=>box.querySelectorAll(`button[${sel}]`).forEach(b=>b.onclick=()=>{const key=keyOf(+b.dataset.k),j=+b.dataset.j,list=notes[key].list;fn(key,j,list,list[j]);render();});
-  on("data-ee",(key,j)=>{editNote=key+"|"+j;});
+  on("data-ee",(key,j)=>{editNote=key+"|"+j;delete drafts["edit|"+editNote];});
   on("data-ec",()=>{editNote="";});
   on("data-ep",(key,j,list,c)=>{if(!confirm("Remove the photo of this note? ManageBIM drops it from its history when you send again."))return;c.photo="";c.sent=false;saveNotes();});
   on("data-es",(key,j,list,c)=>{const t=box.querySelector(`textarea[data-et]`).value.trim();if(!t&&!c.photo)return;if(t!==c.text){c.text=t;c.sent=false;}editNote="";saveNotes();});
@@ -437,15 +453,15 @@ function renderIssues(){
     for(const c of v.comments)h+=`<div class="note"><span class="weak">${esc(c[0])} ${esc(c[1])}</span><br>${esc(c[2])}</div>`;
     h+=notesHtml(v.guid,i,i===issSel,x=>!!x.text&&v.comments.some(c=>c[0]===x.author&&c[2].trim()===x.text.trim()));
     if(i===issSel){
-      h+=`<select data-st="${i}">${st.map(x=>`<option${x===cs?" selected":""}>${x}</option>`).join("")}</select><textarea data-tx="${i}" rows="2" placeholder="Note from the site…"></textarea><div class="acts"><button data-add="${i}">Add note</button>${photoBtn(`data-ph="${i}"`)}</div>`;
+      h+=`<select data-st="${i}">${st.map(x=>`<option${x===cs?" selected":""}>${x}</option>`).join("")}</select><textarea data-tx="${i}" rows="2" placeholder="Note from the site…" ${draft(v.guid)}<div class="acts"><button data-add="${i}">Add note</button>${photoBtn(`data-ph="${i}"`)}</div>`;
     }
     h+=`</div>`;
   });
   h+=notesActs();
-  box.innerHTML=h;
+  setList(box,h);
   $("fSt").onchange=e=>{issFilter=e.target.value;renderIssues();};
   box.querySelectorAll(".iss").forEach(el=>el.addEventListener("click",ev=>{if(ev.target.closest("select,textarea,button"))return;const i=+el.dataset.i;if(i!==issSel)goView(i);}));
-  box.querySelectorAll("select[data-st]").forEach(el=>el.onchange=()=>{const v=meta.views[+el.dataset.st];const n=notes[v.guid]||(notes[v.guid]={list:[]});n.status=el.value;n.base=v.status;n.date=new Date().toISOString();n.dirty=el.value!==v.status;saveNotes();renderIssues();});
+  box.querySelectorAll("select[data-st]").forEach(el=>el.onchange=()=>{const v=meta.views[+el.dataset.st];const n=notes[v.guid]||(notes[v.guid]={list:[]});n.status=el.value;n.base=v.status;n.date=new Date().toISOString();n.dirty=el.value!==(n.sentSt||v.status);saveNotes();renderIssues();});
   box.querySelectorAll("button[data-add]").forEach(b=>b.onclick=()=>{const i=+b.dataset.add,v=meta.views[i];const t=box.querySelector(`textarea[data-tx="${i}"]`).value.trim();if(!t)return;
     if(addNote(v.guid,t))renderIssues();});
   wireNotes(box,i=>meta.views[i].guid,renderIssues);
@@ -528,17 +544,17 @@ function renderClashes(){
     h+=`<div class="iss${i===clSel?" on":""}" data-c="${i}"><div><span class="chip cs-${esc(cs)}">${esc(cs)}</span><span class="pri-${c.severity==="Critical"?"Critical":c.severity==="Major"?"High":""}">${esc(c.severity)}</span> · ${esc(d)}</div><div class="t">${esc(c.name)} <span class="weak">${esc(c.test)}</span></div><div class="cm">${esc(c.an)}  ↔  ${esc(c.bn)}${c.assigned?"\n→ "+esc(c.assigned):""}</div>`;
     if(c.comment)h+=`<div class="note">${esc(c.comment)}</div>`;
     h+=notesHtml(clKey(c),i,i===clSel,x=>!!x.text&&String(c.comment||"").includes(`${x.author} ${x.date}: ${x.text.trim()}`));
-    if(i===clSel)h+=`<select data-cst="${i}">${CL_ST.map(x=>`<option${x===cs?" selected":""}>${x}</option>`).join("")}</select><textarea data-ctx="${i}" rows="2" placeholder="Note from the site…"></textarea><div class="acts"><button data-cadd="${i}">Add note</button>${photoBtn(`data-cph="${i}"`)}</div>`;
+    if(i===clSel)h+=`<select data-cst="${i}">${CL_ST.map(x=>`<option${x===cs?" selected":""}>${x}</option>`).join("")}</select><textarea data-ctx="${i}" rows="2" placeholder="Note from the site…" ${draft(clKey(c))}<div class="acts"><button data-cadd="${i}">Add note</button>${photoBtn(`data-cph="${i}"`)}</div>`;
     h+=`</div>`;
   });
   if(total>shown)h+=`<div class="foot">Showing ${shown} of ${total} - use the filters to narrow the list.</div>`;
   if(!total)h+=`<div class="foot">No clashes with this filter.</div>`;
   h+=notesActs();
-  box.innerHTML=h;
+  setList(box,h);
   $("fCl").onchange=e=>{clFilter=e.target.value;renderClashes();};
   if($("fClT"))$("fClT").onchange=e=>{clTest=e.target.value;renderClashes();};
   box.querySelectorAll(".iss").forEach(el=>el.addEventListener("click",ev=>{if(ev.target.closest("select,textarea,button"))return;const i=+el.dataset.c;if(i!==clSel)goClash(i);}));
-  box.querySelectorAll("select[data-cst]").forEach(el=>el.onchange=()=>{const c=meta.clashes[+el.dataset.cst];const n=notes[clKey(c)]||(notes[clKey(c)]={list:[]});n.status=el.value;n.base=c.status;n.date=new Date().toISOString();n.dirty=el.value!==c.status;saveNotes();renderClashes();});
+  box.querySelectorAll("select[data-cst]").forEach(el=>el.onchange=()=>{const c=meta.clashes[+el.dataset.cst];const n=notes[clKey(c)]||(notes[clKey(c)]={list:[]});n.status=el.value;n.base=c.status;n.date=new Date().toISOString();n.dirty=el.value!==(n.sentSt||c.status);saveNotes();renderClashes();});
   box.querySelectorAll("button[data-cadd]").forEach(b=>b.onclick=()=>{const i=+b.dataset.cadd,c=meta.clashes[i];const t=box.querySelector(`textarea[data-ctx="${i}"]`).value.trim();if(!t)return;
     if(addNote(clKey(c),t))renderClashes();});
   wireNotes(box,i=>clKey(meta.clashes[i]),renderClashes);
@@ -548,6 +564,7 @@ function renderClashes(){
 // the buttons under a list: send (the phone's share menu: OneDrive, Google Drive, e-mail...) and download
 function canSend(){try{return !!(navigator.canShare&&navigator.canShare({files:[new File(["x"],"t.html",{type:"text/html"})]}));}catch(e){return false;}}
 function notesActs(){return `<div class="foot">Choose the shared folder once (Auto-save, at the top) and the page with your notes is kept there, one .html file; without it, notes stay in this browser until you send or save it. Open an item to edit or delete your notes. In ManageBIM: Share › Site updates.</div>`;}
+if(phone())$("help").textContent="One finger: orbit · Two fingers: pan and zoom · Tap twice: zoom to item";
 function phone(){return matchMedia("(pointer:coarse)").matches;}
 // the one file that goes back to the office: this page (model, issues, clashes) with every note and photo inside.
 // The same device writes the same file again, so a folder holds one file per person and per exported page.
@@ -595,15 +612,15 @@ function notesFile(all,allStates){
   const todo=n=>(n.list||[]).filter(c=>all||!c.sent).map(c=>(c.id=c.id||noteId(),sent.push(c),c));
   for(const v of meta.views){const n=notes[v.guid];if(!n)continue;
     for(const c of todo(n))out.push({guid:v.guid,id:c.id,deleted:!!c.deleted,text:c.text,photo:c.photo||"",date:c.date,author:c.author||who,status:""});
-    if((n.dirty||allStates)&&n.status&&n.status!==v.status)states.push([n,n.status]),out.push({guid:v.guid,text:"",date:(n.date||"").slice(0,16).replace("T"," "),author:who,status:n.status});}
+    if((n.dirty||allStates)&&n.status&&(n.sentSt||n.status!==v.status))states.push([n,n.status]),out.push({guid:v.guid,text:"",date:(n.date||"").slice(0,16).replace("T"," "),author:who,status:n.status});}
   for(const c of (meta.clashes||[])){const n=notes[clKey(c)];if(!n)continue;const cl={test:c.test,result:c.name};
     for(const x of todo(n))out.push({clash:cl,id:x.id,deleted:!!x.deleted,text:x.text,photo:x.photo||"",date:x.date,author:x.author||who,status:""});
-    if((n.dirty||allStates)&&n.status&&n.status!==c.status)states.push([n,n.status]),out.push({clash:cl,text:"",date:(n.date||"").slice(0,16).replace("T"," "),author:who,status:n.status});}
+    if((n.dirty||allStates)&&n.status&&(n.sentSt||n.status!==c.status))states.push([n,n.status]),out.push({clash:cl,text:"",date:(n.date||"").slice(0,16).replace("T"," "),author:who,status:n.status});}
   // one name per person and second: several people can drop their notes in the same folder, and a second send is a
   // new file (ManageBIM applies each file name once)
   const stamp=new Date().toISOString().slice(0,23).replace(/[-:.]/g,"").replace("T","-"),tag=(who||"site").replace(/[^\w-]+/g,"_").slice(0,30);
   const file=new File([JSON.stringify({managebim_notes:1,project:meta.title,exported:new Date().toISOString(),author:who,notes:out},null,1)],`site-notes-${tag}-${stamp}.json`,{type:"application/json"});
-  const done=()=>{for(const c of sent){c.sent=true;c.author=c.author||who;}for(const [n,st] of states)if(n.status===st)n.dirty=false;
+  const done=()=>{for(const c of sent){c.sent=true;c.author=c.author||who;}for(const [n,st] of states){n.sentSt=st;if(n.status===st)n.dirty=false;}
     saveNotes();if(!$("pIss").hidden)renderIssues();if(!$("pClash").hidden)renderClashes();};
   return {file,count:out.length,done};
 }

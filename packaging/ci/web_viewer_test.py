@@ -46,6 +46,19 @@ try{const wait=ms=>new Promise(r=>setTimeout(r,ms));
   const page=new DOMParser().parseFromString(files[1].text,"text/html");
   notes={};document.getElementById("siteNotes").textContent=page.getElementById("siteNotes").textContent;readSaved();
   if(Object.values(notes)[0].list[0].text!=="from the test")throw "the saved page does not show its note";
+  // a status sent, then set back to the one of the page: it is sent too
+  const st=v=>{const e=q("select[data-st]");e.value=v;e.onchange();};
+  const page0=meta.views[0].status,last=()=>inPage(files[files.length-1]).filter(n=>n.status).map(n=>n.status).join();
+  st("Resolved");await autoSave();if(last()!=="Resolved")throw "status sent: "+last();
+  st(page0);await autoSave();if(last()!==page0)throw "a status set back is not sent: "+last();
+  // typing in a note is not a keyboard shortcut, and a list written again keeps the text
+  document.getElementById("tClash").click();const c=s=>document.querySelector("#pClash "+s);c(".iss .t").click();
+  const box=()=>c("textarea[data-ctx]");
+  for(const key of "chimafx")box().dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true}));
+  if(clSel<0||cutOn||measuring)throw "typing a note pressed the shortcuts";
+  box().value="half a note";box().dispatchEvent(new Event("input",{bubbles:true}));renderClashes();
+  if(box().value!=="half a note")throw "the text typed was lost";
+  c("button[data-cadd]").click();if(box().value!==""||!c(".iss.on").innerText.includes("half a note"))throw "the note was not added";
   say("OK");
 }catch(e){say("FAIL "+e);}});
 </script>"""

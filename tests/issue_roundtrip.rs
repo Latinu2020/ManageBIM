@@ -345,3 +345,25 @@ fn a_photo_removed_or_replaced_on_site_leaves_no_history_in_managebim() {
     clash(&mut app, "/9j/CCCC", true);
     assert!(photos(&app).is_empty(), "a deleted note takes its photo with it");
 }
+
+#[test]
+fn a_status_from_site_comes_in_once() {
+    let (v1, _) = versions();
+    let mut app = app_with_issues(&v1);
+    let guid = app.viewpoints[0].issue.guid.clone();
+    let path = std::env::temp_dir().join(format!("mb_site_status_{}.json", std::process::id()));
+    let import = |app: &mut App, exported: &str, date: &str, status: &str| {
+        let note = format!(
+            r#"{{"managebim_notes":1,"exported":"{exported}","author":"Ion","notes":[{{"guid":"{guid}","text":"","date":"{date}","status":"{status}"}}]}}"#
+        );
+        std::fs::write(&path, note).unwrap();
+        app.site_import(&path.to_string_lossy());
+        app.viewpoints[0].issue.status.clone()
+    };
+    assert_eq!(import(&mut app, "1", "2026-12-20 08:00", "Resolved"), "Resolved");
+    // opened again in the office; the page is saved again on site with the same status and another note
+    app.viewpoints[0].issue.status = "Open".into();
+    assert_eq!(import(&mut app, "2", "2026-12-20 08:00", "Resolved"), "Open");
+    assert_eq!(import(&mut app, "3", "2026-12-21 09:00", "Resolved"), "Resolved");
+    let _ = std::fs::remove_file(&path);
+}
