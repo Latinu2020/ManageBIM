@@ -1,0 +1,65 @@
+name: Bug report / Raport de eroare
+description: Something does not work as expected. / Ceva nu funcționează corect.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You can write in English or Romanian. / Poți scrie în engleză sau română.
+        This page is public: do not attach confidential models. / Pagina este publică: nu atașa modele confidențiale.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened? / Ce s-a întâmplat?
+      description: Also say what you expected. / Spune și ce te așteptai să se întâmple.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Pași de reproducere
+      placeholder: |
+        1. Open ...
+        2. Click ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ManageBIM version / Versiunea ManageBIM
+      description: Help › About
+      placeholder: "0.33.3"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system / Sistem de operare
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux
+        - FreeBSD
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where? / Unde?
+      options:
+        - Application / Aplicație
+        - Revit add-in
+        - Navisworks add-in
+        - AutoCAD / Plant 3D add-in
+        - Web viewer (.html)
+        - Installer or update / Instalare sau actualizare
+  - type: input
+    id: format
+    attributes:
+      label: File format or Autodesk version / Formatul fișierului sau versiunea Autodesk
+      placeholder: "IFC4, NWD, Revit 2025"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Diagnostics and pictures / Diagnostic și imagini
+      description: For a crash, the report from Help › Diagnostics or Help › Open crash log. Read it first and remove what is private. / Pentru o închidere neașteptată, raportul din Help › Diagnostics sau Help › Open crash log. Citește-l întâi și scoate ce este privat.

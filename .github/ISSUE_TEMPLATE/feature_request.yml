@@ -1,0 +1,20 @@
+name: Feature request / Propunere
+description: An idea or an improvement. / O idee sau o îmbunătățire.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you need to do? / Ce ai nevoie să faci?
+      description: The task or the problem, in a few words. / Sarcina sau problema, pe scurt.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How should it work? / Cum ar trebui să funcționeze?
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today? / Cum faci acum?
+      description: Another program, a workaround, a manual step. / Alt program, o soluție ocolitoare, un pas manual.
