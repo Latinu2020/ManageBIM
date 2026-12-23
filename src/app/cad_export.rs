@@ -109,7 +109,7 @@ pub fn cut_sheet_dxf(
 /// thick lines come last and stay on top. A layer not listed here is a cut outline.
 pub fn layer_rank(l: &str) -> u8 {
     match l.to_ascii_uppercase().as_str() {
-        "CLOUD" | "HATCH" | "GRIDS" | "LEVELS" | "LEVEL_MARKS" | "DIMS" => 0,
+        "CLOUD" | "HATCH" | "GRIDS" | "LEVELS" | "LEVEL_MARKS" | "DIMS" | "LEADERS" => 0,
         "HIDDEN" | "BEHIND" => 1,
         "VISIBLE" => 2,
         _ => 3,
@@ -380,6 +380,155 @@ pub fn cut_dxf_annot(segs: &[(String, [f64; 4])], texts: &[CadText], u: f64) -> 
         dxf.insert_str(p, &t);
     }
     dxf
+}
+
+/// The labels of a drawing in model space are sized for 1:100 (metres per mm on paper).
+pub const MODEL_U: f64 = 0.1;
+
+/// Places the element labels of a 2D drawing on free paper: not over a line of the drawing, another label or
+/// another arrow. Segments are kept in a grid of cells, so that each try looks only around itself.
+pub struct LabelPlacer {
+    cell: f64,
+    lines: std::collections::HashMap<(i64, i64), Vec<[f64; 4]>>,
+    boxes: Vec<[f64; 4]>,
+}
+
+/// True when the segment touches the rectangle [x0, y0, x1, y1] (Liang-Barsky).
+fn seg_hits(s: [f64; 4], r: [f64; 4]) -> bool {
+    let (dx, dy) = (s[2] - s[0], s[3] - s[1]);
+    let (mut t0, mut t1) = (0.0f64, 1.0f64);
+    for (p, q) in [(-dx, s[0] - r[0]), (dx, r[2] - s[0]), (-dy, s[1] - r[1]), (dy, r[3] - s[1])] {
+        if p == 0.0 {
+            if q < 0.0 {
+                return false;
+            }
+        } else if p < 0.0 {
+            t0 = t0.max(q / p);
+        } else {
+            t1 = t1.min(q / p);
+        }
+    }
+    t0 <= t1
+}
+
+impl LabelPlacer {
+    /// `h` = the height of a label.
+    pub fn new(segs: &[(String, [f64; 4])], h: f64) -> Self {
+        let mut me = LabelPlacer { cell: (h * 4.0).max(1e-6), lines: Default::default(), boxes: Vec::new() };
+        for (_, s) in segs {
+            me.add(*s);
+        }
+        me
+    }
+
+    fn cells(&self, r: [f64; 4]) -> impl Iterator<Item = (i64, i64)> + use<> {
+        let c = |v: f64| (v / self.cell).floor() as i64;
+        let (x0, y0, x1, y1) = (c(r[0]), c(r[1]), c(r[2]), c(r[3]));
+        (x0..=x1).flat_map(move |x| (y0..=y1).map(move |y| (x, y)))
+    }
+
+    fn add(&mut self, s: [f64; 4]) {
+        // cell by cell along the line, so a long diagonal does not fill its whole rectangle
+        let n = ((s[2] - s[0]).hypot(s[3] - s[1]) / self.cell).ceil().clamp(1.0, 2000.0) as usize;
+        for i in 0..n {
+            let p = |k: usize| (s[0] + (s[2] - s[0]) * k as f64 / n as f64, s[1] + (s[3] - s[1]) * k as f64 / n as f64);
+            let (a, b) = (p(i), p(i + 1));
+            for key in self.cells([a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1)]) {
+                let v = self.lines.entry(key).or_default();
+                if v.last() != Some(&s) {
+                    v.push(s);
+                }
+            }
+        }
+    }
+
+    fn free(&self, r: [f64; 4]) -> bool {
+        !self.boxes.iter().any(|o| r[0] < o[2] && o[0] < r[2] && r[1] < o[3] && o[1] < r[3])
+            && !self.cells(r).any(|k| self.lines.get(&k).is_some_and(|v| v.iter().any(|s| seg_hits(*s, r))))
+    }
+
+    fn crossed(&self, l: [f64; 4]) -> usize {
+        let r = [l[0].min(l[2]), l[1].min(l[3]), l[0].max(l[2]), l[1].max(l[3])];
+        let mut hit: Vec<[u64; 4]> = self.cells(r).filter_map(|c| self.lines.get(&c)).flatten().filter(|s| crosses(**s, l)).map(|s| s.map(f64::to_bits)).collect();
+        hit.sort_unstable();
+        hit.dedup();
+        hit.len()
+    }
+
+    /// A label of `w` x `h` for an element (its lines): the lower left corner of the text and the lines of its arrow
+    /// (the leader, the shelf under the text, the two sides of the head). As on a technical drawing: the shortest arrow
+    /// which crosses nothing, and texts in line with their neighbours, one under another or on the same row.
+    pub fn place(&mut self, own: &[[f64; 4]], w: f64, h: f64) -> ([f64; 2], Vec<[f64; 4]>) {
+        // where the arrow may touch the element: on its two longest lines (the two faces of a wall)
+        let mut long: Vec<[f64; 4]> = own.to_vec();
+        long.sort_by(|a, b| (b[2] - b[0]).hypot(b[3] - b[1]).total_cmp(&(a[2] - a[0]).hypot(a[3] - a[1])));
+        let on = |s: &[f64; 4], t: f64| [s[0] + (s[2] - s[0]) * t, s[1] + (s[3] - s[1]) * t];
+        let touch: Vec<[f64; 2]> = long.iter().take(2).flat_map(|s| [on(s, 0.5), on(s, 0.25), on(s, 0.75)]).collect();
+        let gap = h * 0.3;
+        // white paper around the text, so it does not touch a wall
+        let clear = |b: [f64; 4]| [b[0], b[1] - h * 0.4, b[2], b[3] + h * 0.4];
+        // the box kept free and the leader, for a shelf which starts at (x, y) and goes to one `side`
+        let spot = |p: [f64; 2], x: f64, y: f64, side: f64| {
+            let far = x + side * (gap + w);
+            ([x.min(far), y, x.max(far), y + h], [p[0], p[1], x, y], side)
+        };
+        const WAYS: [(f64, f64); 7] = [(1.0, 0.0), (1.0, 1.0), (1.0, -1.0), (0.5, 1.0), (0.5, -1.0), (0.0, 1.0), (0.0, -1.0)];
+        let reach = |k: usize| 1.2 + 0.6 * k as f64;
+        let mut best: Option<(f64, Spot)> = None;
+        for k in 0..24 {
+            // an arrow from the next ring is longer than the best one found, even when it is in line (-1.5)
+            if best.as_ref().is_some_and(|b| b.0 <= reach(k) - 1.5) {
+                break;
+            }
+            for p in &touch {
+                for side in [1.0, -1.0] {
+                    for (dx, dy) in WAYS {
+                        let (x, y) = (p[0] + side * dx * reach(k) * h, p[1] + dy * reach(k) * h);
+                        let own_spot = spot(*p, x, y, side);
+                        let b = own_spot.0;
+                        // moved a little, in line with a label already placed near it
+                        let near = |o: &&[f64; 4]| (o[1] - b[1]).abs() < 10.0 * h && o[0] < b[2] + 6.0 * h && b[0] < o[2] + 6.0 * h;
+                        let col = self.boxes.iter().filter(near).map(|o| if side > 0.0 { o[0] - b[0] } else { o[2] - b[2] }).filter(|d| d.abs() < 2.0 * h).min_by(|a, b| a.abs().total_cmp(&b.abs()));
+                        let row = self.boxes.iter().filter(near).map(|o| o[1] - b[1]).filter(|d| d.abs() < 1.2 * h).min_by(|a, b| a.abs().total_cmp(&b.abs()));
+                        let tries = [Some((own_spot, 0.0)), col.map(|d| (spot(*p, x + d, y, side), 1.0)), row.map(|d| (spot(*p, x, y + d, side), 0.5)), col.zip(row).map(|(c, r)| (spot(*p, x + c, y + r, side), 1.5))];
+                        for (s, bonus) in tries.into_iter().flatten() {
+                            let l = s.1;
+                            let len = (l[2] - l[0]).hypot(l[3] - l[1]) / h;
+                            // room for the arrow head; and nothing better can come from a longer one
+                            if len < 1.0 || best.as_ref().is_some_and(|b| len - bonus >= b.0) || !self.free(clear(s.0)) {
+                                continue;
+                            }
+                            let cost = len - bonus + 5.0 * self.crossed(l) as f64 + 30.0 * self.boxes.iter().filter(|o| seg_hits(l, **o)).count() as f64;
+                            if best.as_ref().is_none_or(|b| cost < b.0) {
+                                best = Some((cost, s));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // no free paper near the element: up and out, over what is there
+        let p = touch.first().copied().unwrap_or_default();
+        let (b, l, side) = best.map(|b| b.1).unwrap_or_else(|| spot(p, p[0] + 2.0 * h, p[1] + 2.0 * h, 1.0));
+        let shelf = [l[2], l[3], if side > 0.0 { b[2] } else { b[0] }, l[3]];
+        let back = (l[3] - l[1]).atan2(l[2] - l[0]);
+        let head = |turn: f64| [l[0], l[1], l[0] + (back + turn).cos() * h * 0.6, l[1] + (back + turn).sin() * h * 0.6];
+        let lines = vec![l, shelf, head(0.3), head(-0.3)];
+        self.boxes.push(b);
+        for s in &lines {
+            self.add(*s);
+        }
+        ([if side > 0.0 { b[0] + gap } else { b[0] }, b[1] + h * 0.15], lines)
+    }
+}
+
+/// A try for a label: the box kept free, the leader and the side of the shelf (1 = to the right).
+type Spot = ([f64; 4], [f64; 4], f64);
+
+/// True when the two segments cross each other (touching ends do not count).
+fn crosses(a: [f64; 4], b: [f64; 4]) -> bool {
+    let side = |s: [f64; 4], x: f64, y: f64| (s[2] - s[0]) * (y - s[1]) - (s[3] - s[1]) * (x - s[0]);
+    side(a, b[0], b[1]) * side(a, b[2], b[3]) < -1e-12 && side(b, a[0], a[1]) * side(b, a[2], a[3]) < -1e-12
 }
 
 /// ANSI31 hatch (lines at 45 degrees, step `spacing`) inside the cut outline of an element.

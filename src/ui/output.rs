@@ -625,7 +625,7 @@ impl App {
     /// The 2D preview of the drawing from the section box, in Inventor style: cream sheet with border and
     /// title block, thick cut outline, visible edges, dashed hidden lines, fine hatch.
     /// Zoom with the wheel, pan with the mouse, toggles and direct export to PDF / DWG.
-    /// The drawing is EXACTLY the exported one (the same `section_drawing` function, the same real coordinates).
+    /// The drawing is the exported one (the same function and real coordinates), with the labels placed as on the PDF sheet.
     pub(super) fn section_preview_window(&mut self, ctx: &egui::Context) {
         if !self.sec.preview_open {
             return;
@@ -735,13 +735,17 @@ impl App {
                     self.prev_pan = [0.0, 0.0];
                 }
                 // the labels count too (level names, bubbles, dimensions): nothing falls outside the sheet frame
-                let text_px = |t: &crate::app::CadText| -> f32 { (t.mm as f32 * 2.2 * self.prev_zoom.sqrt()).clamp(7.0, 18.0) };
+                // an element label has its size on paper (an A3 sheet is 420 mm wide), so it stays inside the room made for it
+                let paper_px = draw_area.width() / 420.0;
+                let zoom = self.prev_zoom.sqrt();
+                let px_at = |t: &crate::app::CadText, zoom: f32| -> f32 { if t.layer == "TAGS" { (t.mm as f32 * paper_px * zoom).clamp(5.5, 18.0) } else { (t.mm as f32 * 2.2 * zoom).clamp(7.0, 18.0) } };
+                let text_px = |t: &crate::app::CadText| px_at(t, zoom);
                 let (dw, dh) = (draw_area.width() as f64, draw_area.height() as f64);
                 let ([x0, y0, x1, y1], fit) = crate::app::fit_with_texts(
                     &segs,
                     &texts,
                     |t| {
-                        let px = (t.mm * 2.2).clamp(7.0, 18.0);
+                        let px = px_at(t, 1.0) as f64;
                         (t.s.chars().count() as f64 * px * 0.55, px)
                     },
                     |w, h| (dw / w).min(dh / h),
@@ -1057,7 +1061,14 @@ impl App {
                 }
                 for t in &sheet.texts {
                     let big = t.layer == "VIEW_TITLES";
-                    let size = if big { (11.0 * zoom.sqrt()).clamp(9.0, 20.0) } else { (t.mm as f32 * 2.0 * zoom.sqrt()).clamp(6.5, 16.0) };
+                    let size = if big { (11.0 * zoom.sqrt()).clamp(9.0, 20.0) } else if t.layer == "TAGS" {
+                        // at its real size: far away it would cover the drawing, so it shows when it can be read
+                        let px = (t.mm * self.cad_u) as f32 * sc;
+                        if px < 4.0 {
+                            continue;
+                        }
+                        px.min(16.0)
+                    } else { (t.mm as f32 * 2.0 * zoom.sqrt()).clamp(6.5, 16.0) };
                     clip.text(pt(t.x, t.y), Align2::LEFT_BOTTOM, &t.s, FontId::proportional(size), if big { ink } else if t.layer == "LEVELS_TEXT" { LEVEL_INK } else { Color32::from_rgb(25, 30, 40) });
                 }
                 painter.text(
@@ -1077,7 +1088,7 @@ impl App {
     /// The segments + texts of the 2D section drawing: cut, hatch, chain dimensions, levels, grids.
     /// The same functions used by the DWG / PDF export (`hatch_lines`, `section_annotations`).
     fn section_preview_drawing(&self) -> (crate::model::CadSegs, Vec<crate::app::CadText>) {
-        // EXACTLY the same source as the DWG / PDF export - there is no discrepancy anymore.
+        // the same source as the DWG / PDF export (the labels are placed as on the PDF sheet)
         match self.section_drawing_live() {
             Some((segs, texts, _, _)) => (segs, texts),
             None => (Vec::new(), Vec::new()),

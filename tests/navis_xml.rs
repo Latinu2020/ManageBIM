@@ -967,6 +967,11 @@ fn site_notes_in_the_shared_folder_are_applied_once() {
     );
     std::fs::write(dir.join("site-notes-Ion-20261216-0900.json"), notes).unwrap();
     a.shared_sync(true);
+    assert!(a.viewpoints[0].comments.is_empty(), "nothing comes in before Import");
+    let file = a.site_files.iter().find(|f| f.name == "site-notes-Ion-20261216-0900.json").expect("the file is listed");
+    assert!(!a.site_done(file));
+    let path = file.path.clone();
+    a.site_import(&path);
     let v = &a.viewpoints[0];
     assert_eq!(v.issue.status, "Resolved");
     let c = v.comments.iter().find(|c| c.text == "crack in the slab").expect("the note is applied");
@@ -979,6 +984,13 @@ fn site_notes_in_the_shared_folder_are_applied_once() {
     a.shared.mtimes.clear();
     a.shared_sync(true);
     assert_eq!(a.viewpoints[0].issue.status, "Open");
+    assert!(a.site_files.iter().filter(|f| f.name == "site-notes-Ion-20261216-0900.json").all(|f| a.site_done(f)), "shown as imported");
+    // edited here, then the same file imported once more: the edit stays
+    a.viewpoints[0].comments.iter_mut().for_each(|c| c.id = "w1".into());
+    let kept = a.viewpoints[0].comments.len();
+    a.site_clear(bimrust::app::SiteItem::Issue(0));
+    a.site_import(&path);
+    assert!(a.viewpoints[0].comments.iter().all(|c| c.photo.is_empty()), "a removed photo does not come back ({kept} notes before)");
     assert_eq!(a.viewpoints[0].comments.iter().filter(|c| c.text == "crack in the slab").count(), 1);
     // the list of applied files is saved with the project
     assert!(pf.contains("site-notes-Ion-20261216-0900.json"));
@@ -1037,9 +1049,14 @@ fn site_notes_round_trip_from_the_exported_web_viewer() {
         {"clash":{"test":c["test"],"result":c["name"]},"text":"pipe moved 10 cm","photo":photo,"date":"2026-12-17 08:00","author":"Ion","status":""},
         {"clash":{"test":c["test"],"result":c["name"]},"text":"","date":"2026-12-17 08:01","author":"Ion","status":"Resolved"},
         {"guid":guid,"text":"see the crack","photo":photo,"date":"2026-12-17 08:02","author":"Ion","status":""}]});
-    let file = dir.join("site-notes-Ion-20261217-0800.json");
-    std::fs::write(&file, serde_json::to_string_pretty(&notes).unwrap()).unwrap();
-    a.handle_path(Purpose::ImportSiteNotes, file.to_string_lossy().to_string());
+    // the page itself, as "Save HTML" writes it: the notes are inside
+    let empty = "id=\"siteNotes\"></script>";
+    let page = std::fs::read_to_string(&html).unwrap();
+    assert!(page.contains(empty) && bimrust::web::parse_notes(&page).is_none(), "a page without notes has none to import");
+    let inside = serde_json::to_string_pretty(&notes).unwrap().replace('<', "\\u003c");
+    let file = dir.join("site-notes-Ion-20261217-0800.html");
+    std::fs::write(&file, page.replacen(empty, &format!("id=\"siteNotes\">{inside}</script>"), 1)).unwrap();
+    a.site_import(&file.to_string_lossy());
     let r = &a.clash.tests.iter().find(|t| &*t.name == "MEP vs Structure").unwrap().results[0];
     assert_eq!(r.photos, vec![b64.clone()], "the clash photo arrives");
     assert!(r.comment.contains("pipe moved 10 cm"));

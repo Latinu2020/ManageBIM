@@ -7,6 +7,31 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 - **Messages in Romanian**: the messages in the corner and in the notification list are translated; the log stays in English.
 - **Ten minutes with the demo**: a short first project on the first page of the manual.
+
+## 0.35.0-rc8 - 2026-12-22
+
+Eighth release candidate: one page for the site, see-through coordination objects, the AutoCAD / Plant 3D 2025+ add-in.
+
+- **AutoCAD / Plant 3D 2025+**: the setup from GitHub did not carry the add-in for these versions (only the one for 2021-2024); it is built now.
+- **Coordination objects** are see-through boxes in 3D, also behind walls; a button in the bar under the view switches all of them on and off.
+- **Site updates**: the files from site are listed with a preview and imported on a click; what you edit or delete stays so. *Update page* writes the page for site again, *Open folder* shows the shared folder.
+- **Web viewer**: *Save HTML*, *Send notes* and auto-save write one .html file with the model, issues, clashes, notes and photos (no .json beside it).
+## 0.35.0-rc7 - 2026-12-22
+
+Seventh release candidate: site notes, drawing labels and the interface.
+
+- **Site updates**: notes and photos can be added, edited and deleted there.
+- **Web viewer › Save HTML**: the page is saved with the notes and photos inside, with the notes file (.json) beside it. Site updates › Import file reads both.
+- **2D drawings**: element labels stand outside the elements, on free paper, with a short arrow, in line with their neighbours.
+- **Interface**: titles and the active tab use Inter SemiBold; active buttons have filled icons. The bar under the 3D view has a button for the grids.
+- **Web viewer**: each clash and issue carries only its last note; the whole history stays in ManageBIM.
+- **The bottom panel** (Clash Detective) keeps the height you give it: its title bar and buttons no longer go under the 3D view.
+- **Coordination objects** are outlined over the model, so a zone inside closed walls is seen; the eye in the tree hides it.
+
+## 0.35.0-rc6 - 2026-12-22
+
+Sixth release candidate: the BCF export is corrected.
+
 - **BCF 3.0 export** follows the buildingSMART schema: `extensions.xml`, the viewpoints inside the topic and the aspect ratio of the camera were missing. **BCF 2.1 and 3.0**: the elements without an IFC GUID (Revit, Navisworks, DWG) are written the way the schema asks, and are found when a BCF from another program is imported.
 
 ## 0.35.0-rc5 - 2026-12-22

@@ -1,6 +1,6 @@
 [package]
 name = "bimrust"
-version = "0.35.0-rc5"
+version = "0.35.0-rc8"
 edition = "2021"
 # as_chunks / as_chunks_mut (used in the mesh and pixel loops) need Rust 1.88; rusqlite 0.41 needs 1.89
 rust-version = "1.89"
@@ -41,7 +41,7 @@ acadrust = "0.6.8"
 # baza de date a proiectului Plant 3D (Piping.dcf = SQLite), doar citire; MIT, SQLite inclus (bundled)
 rusqlite = { version = "0.41", features = ["bundled"] }
 # iconite vectoriale (Phosphor, MIT) in locul emoji-urilor
-egui-phosphor = "0.15.0"
+egui-phosphor = { version = "0.15.0", features = ["fill"] }
 # motorul de scripturi pentru consola Script (Rhai, MIT/Apache-2.0)
 rhai = { version = "1.20", default-features = false, features = ["std", "no_module", "no_custom_syntax"] }
 laz = "0.9"

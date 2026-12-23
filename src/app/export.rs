@@ -571,7 +571,7 @@ impl App {
                 author: v.issue.author.clone(),
                 created: v.issue.created.clone(),
                 comment: v.comment.clone(),
-                comments: v.comments.iter().map(|c| (c.author.clone(), c.date.clone(), c.text.clone())).collect(),
+                comments: v.comments.iter().skip(v.comments.len().saturating_sub(1)).map(|c| (c.author.clone(), c.date.clone(), c.text.clone())).collect(),
                 eye: v.cam.eye().to_array(),
                 target: v.cam.target().to_array(),
                 selected: v.selected.iter().filter_map(|i| index.get(i).copied()).collect(),
@@ -603,7 +603,7 @@ impl App {
                     a_name: nm(r.a),
                     b_name: if r.b_is_scan { "Point cloud".into() } else { nm(r.b) },
                     assigned: r.assigned.clone(),
-                    comment: r.comment.clone(),
+                    comment: crate::web::last_note(&r.comment).to_string(),
                     group: r.group.clone(),
                     zone: zones.iter().position(|z| *z == (ti, ri)).map(|k| first_zone + k),
                 });

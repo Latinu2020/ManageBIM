@@ -1,4 +1,4 @@
-"""The exported web page in a headless browser: it loads, a note is written and saved once.
+"""The exported web page in a headless browser: it loads, a note is written and saved as one page.
 
 A duplicate name in its script once stopped the whole page, and no Rust test could see that.
 Run: python packaging/ci/web_viewer_test.py   (CHROME=<path> to pick the browser)
@@ -32,12 +32,20 @@ try{const wait=ms=>new Promise(r=>setTimeout(r,ms));
   q("textarea[data-tx]").value="from the test";q("button[data-add]").click();
   if(!q(".iss").innerText.includes("Not sent yet"))throw "a new note is not marked as unsent";
   const files=[];
-  dir={name:"t",queryPermission:async()=>"granted",getFileHandle:async()=>({createWritable:async()=>({write:async f=>files.push(await f.text()),close:async()=>{}})})};
+  dir={name:"t",queryPermission:async()=>"granted",getFileHandle:async()=>({createWritable:async()=>({write:async f=>files.push({name:f.name,text:await f.text()}),close:async()=>{}})})};
   await autoSave();
-  const notes=JSON.parse(files[0]||"{}").notes||[];
-  if(notes.length!==1||notes[0].text!=="from the test")throw "saved: "+files[0];
+  const inPage=f=>JSON.parse(new DOMParser().parseFromString(f?f.text:"","text/html").getElementById("siteNotes")?.textContent||"{}").notes||[];
+  if(inPage(files[0]).length!==1||inPage(files[0])[0].text!=="from the test")throw "saved: "+(files[0]&&files[0].name);
   await autoSave();
   if(files.length!==1)throw "the same note was saved twice";
+  // "Save HTML": one file, the same name, with the model and the note inside
+  await saveHtml();
+  if(files.length!==2||files[1].name!==files[0].name||!files[1].name.endsWith(".html"))throw "not one .html file: "+files.map(f=>f.name);
+  if(inPage(files[1]).length!==1)throw "the saved page has no note inside";
+  if(!files[1].text.includes(DATA))throw "the saved page has no model";
+  const page=new DOMParser().parseFromString(files[1].text,"text/html");
+  notes={};document.getElementById("siteNotes").textContent=page.getElementById("siteNotes").textContent;readSaved();
+  if(Object.values(notes)[0].list[0].text!=="from the test")throw "the saved page does not show its note";
   say("OK");
 }catch(e){say("FAIL "+e);}});
 </script>"""

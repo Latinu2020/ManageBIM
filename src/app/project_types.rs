@@ -286,6 +286,8 @@ pub struct ProjectFile {
     pub shared_dir: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub site_notes_done: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub site_kept: Vec<String>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub last_meeting: String,
     #[serde(default)]

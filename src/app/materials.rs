@@ -362,6 +362,7 @@ impl App {
                 }
             }
             let zone = coord.as_ref().filter(|c| c.0 == id.m as usize).and_then(|c| c.1.get(id.e as usize).copied());
+            hidden |= self.coord_off && zone.is_some();
             if let (true, Some((c, true))) = (ghost, zone) {
                 ovr = Some(c);
             } else if ghost {

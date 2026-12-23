@@ -395,8 +395,8 @@ impl eframe::App for App {
                     self.sec.preview_open = true;
                 }
                 // the 2D drawing of a section box over the model
-                "section-2d" if !self.loads.is_empty() || self.loaded_models().next().is_none() => self.test_window = w,
-                "section-2d" => {
+                "section-2d" | "multi-view" if !self.loads.is_empty() || self.loaded_models().next().is_none() => self.test_window = w,
+                "section-2d" | "multi-view" => {
                     let bb = self.scene_aabb();
                     self.section.enabled = true;
                     self.section.mode = crate::app::SectionMode::Box;
@@ -404,7 +404,8 @@ impl eframe::App for App {
                     self.section.bmax = (bb.max + glam::Vec3::splat(1.0)).to_array();
                     self.settings.cad_view = crate::app::CadView::Top;
                     self.settings.cad_view_pos = 0.45;
-                    self.sec.preview_open = true;
+                    self.sec.preview_open = w == "section-2d";
+                    self.mv_open = w == "multi-view";
                 }
                 "clash-map" => {
                     self.show_clash_map = true;
@@ -650,7 +651,9 @@ impl eframe::App for App {
                 } else {
                     // rises / lowers with an animation from the tabs in the status bar
                     let open = self.settings.layout.bottom_open;
-                    let h0 = if self.settings.layout.bottom_tall { maxh } else { 220.0 };
+                    // Clash Detective has the list of tests and the results: it starts taller
+                    let low = if self.settings.layout.active[Dock::Bottom.idx()] == Some(Panel::Clash) { 420.0f32.min(maxh) } else { 220.0 };
+                    let h0 = if self.settings.layout.bottom_tall { maxh } else { low };
                     let r = egui::Panel::bottom("bottom").frame(pf).resizable(true).default_size(h0).min_size(60.0).max_size(maxh).show_collapsible(ui, &mut { open }, |ui| self.dock_area(ui, Dock::Bottom));
                     // resize handle, visible on the top edge (drag up / down)
                     if let Some(r) = r.filter(|_| open) {

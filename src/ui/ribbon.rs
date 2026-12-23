@@ -81,7 +81,7 @@ impl App {
                             let txt_size = if let Some(sz) = tab_font { sz as f32 } else { 12.0 };
                             let mut label = RichText::new(t).size(txt_size);
                             if on {
-                                label = label.color(accent()).strong();
+                                label = label.color(accent()).font(crate::theme::semibold(txt_size));
                             }
                             let b = egui::Button::new(label).fill(if on { accent().gamma_multiply(0.18) } else { Color32::TRANSPARENT }).stroke(Stroke::NONE).corner_radius(crate::theme::RADIUS_LG).min_size(EV::new(tab_min, 28.0));
                     let r = ui.add(b);
@@ -1694,12 +1694,12 @@ pub(super) fn rbtn(ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, on: bo
         // file format icon (IFC / GLB / BCF ...): sheet with a folded corner + colored label
         file_format_icon(p, icon_c, fmt, enabled && !on, col);
     } else if compact {
-        p.text(rect.center(), Align2::CENTER_CENTER, crate::theme::ph(icon), crate::theme::icon_font(17.0), icol);
+        p.text(rect.center(), Align2::CENTER_CENTER, crate::theme::ph(icon), crate::theme::icon_font_on(17.0, on), icol);
     } else {
         // a large flat glyph in the colour of its category (no badge behind it); grey when it is disabled or selected
         let tint = crate::theme::icon_tint(icon, ui.visuals().dark_mode)
             .filter(|_| enabled && !on && crate::theme::COLOR_ICONS.load(std::sync::atomic::Ordering::Relaxed));
-        p.text(icon_c, Align2::CENTER_CENTER, crate::theme::ph(icon), crate::theme::icon_font(22.0), badge_glyph_color(tint, col));
+        p.text(icon_c, Align2::CENTER_CENTER, crate::theme::ph(icon), crate::theme::icon_font_on(22.0, on), badge_glyph_color(tint, col));
     }
     if !compact {
         // full label (0.28): on one row if it fits, otherwise on two (split at the most

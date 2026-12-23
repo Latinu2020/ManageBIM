@@ -327,7 +327,8 @@ impl App {
     /// The cut of the current section (plan / level) as 2D lines in DWG (built-in writer) or DXF:
     /// one layer per element type (Walls, Doors, IfcColumn...), real coordinates in metres.
     /// Builds EXACTLY the 2D drawing of the cut: segments (layer, x1,y1,x2,y2) + texts.
-    /// Used both by the DWG / PDF export and by the preview window, so they are identical.
+    /// Used both by the DWG / PDF export and by the preview window; only the labels depend on the scale (the window
+    /// and the PDF: that of the sheet, model space: 1:100).
     pub fn section_drawing(&self) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
         self.section_drawing_view(self.settings.cad_view, false, None, true)
     }
@@ -680,45 +681,22 @@ impl App {
                 y1 = y1.max(p[1]).max(p[3]);
             }
             let mut extra: CadSegs = Vec::new();
-            let mut tag_boxes: Vec<[f64; 4]> = Vec::new();
+            let mut labels = crate::app::LabelPlacer::new(&segs, 3.2 * u);
             for (a, b, hatch, tag) in &cut_elems {
                 let own: Vec<[f64; 4]> = segs[*a..*b].iter().map(|s| s.1).collect();
                 if *hatch && self.cad_hatch {
                     extra.extend(hatch_lines(&own, 1.5 * u).into_iter().map(|h| ("HATCH".to_string(), h)));
                 }
                 if let Some(tag) = tag {
-                    let (mut ex0, mut ey0, mut ex1, mut ey1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-                    for p in &own {
-                        ex0 = ex0.min(p[0]).min(p[2]);
-                        ey0 = ey0.min(p[1]).min(p[3]);
-                        ex1 = ex1.max(p[0]).max(p[2]);
-                        ey1 = ey1.max(p[1]).max(p[3]);
+                    if own.is_empty() {
+                        continue;
                     }
-                    // along the element (vertical wall on the sheet -> text rotated 90 degrees), above it
-                    let vertical = ey1 - ey0 > (ex1 - ex0) * 1.5;
-                    let (cx, cy) = ((ex0 + ex1) / 2.0, (ey0 + ey1) / 2.0);
-                    let w = tag.chars().count() as f64 * 2.0 * u * 0.8;
-                    let th = 2.6 * u;
-                    // the nearest free spot: only ABOVE the element (with a gap), then further and further sideways / up
-                    // (we never place it under the element - what is underneath must stay visible)
-                    let mut placed = None;
-                    for k in 0..6 {
-                        let gap = 1.0 * u + k as f64 * th;
-                        let b = if vertical {
-                            let x = ex0 - gap - th;
-                            [x, cy - w / 2.0, x + th, cy + w / 2.0]
-                        } else {
-                            let y = ey1 + gap;
-                            [cx - w / 2.0, y, cx + w / 2.0, y + th]
-                        };
-                        if !tag_boxes.iter().any(|o: &[f64; 4]| b[0] < o[2] && o[0] < b[2] && b[1] < o[3] && o[1] < b[3]) {
-                            placed = Some(b);
-                            break;
-                        }
-                    }
-                    let b = placed.unwrap_or_else(|| if vertical { [ex0 - 1.0 * u - th, cy - w / 2.0, ex0 - 1.0 * u, cy + w / 2.0] } else { [cx - w / 2.0, ey1 + 1.0 * u, cx + w / 2.0, ey1 + 1.0 * u + th] });
-                    tag_boxes.push(b);
-                    texts.push(if vertical { CadText::new("TAGS", b[2], b[1], 2.0, 90.0, tag.clone()) } else { CadText::new("TAGS", b[0], b[1], 2.0, 0.0, tag.clone()) });
+                    // outside the element, on free paper, with an arrow to it
+                    // the shelf under the text: a proportional font is narrower than the width kept free by `text_w`
+                    let w = text_w(tag, 2.5, u) * 0.75;
+                    let (at, leader) = labels.place(&own, w, 3.2 * u);
+                    extra.extend(leader.into_iter().map(|l| ("LEADERS".to_string(), l)));
+                    texts.push(CadText::new("TAGS", at[0], at[1], 2.5, 0.0, tag.clone()));
                 }
             }
             let grids = self.grids_world();
@@ -735,7 +713,7 @@ impl App {
             };
             // on a sheet the labels are sized for its scale, and the scale must leave room for the labels: from the
             // scale of the lines alone, then again with the labels until it stops changing (a step or two)
-            let (extra, t) = if self.cad_sheet {
+            let (extra, t) = if self.cad_sheet || (edges.live && !plan) {
                 let mut scale = crate::app::sheet_fit(&segs, &[], &self.title_block).0;
                 let mut r = annotate(scale as f64 / 1000.0);
                 for _ in 0..4 {
@@ -749,7 +727,7 @@ impl App {
                 }
                 r
             } else {
-                annotate(0.1)
+                annotate(self.cad_u)
             };
             segs.extend(extra);
             texts = t;
@@ -964,7 +942,7 @@ impl App {
             return Err("Turn on the section box first (Sections › Model box): the views are made from its faces.".into());
         }
         let key = format!(
-            "{:?}|{:.3}|{:?}|{:?}|{}|{}|{}|{}|{}|{}|{}",
+            "{:?}|{:.3}|{:?}|{:?}|{}|{}|{}|{}|{}|{}|{}|{}",
             self.mv_views,
             self.mv_gap,
             self.section.bmin,
@@ -975,7 +953,8 @@ impl App {
             self.cad_hatch,
             self.cad_dims,
             self.loaded_models().count(),
-            self.mv_titles
+            self.mv_titles,
+            self.cad_u
         );
         if let Some((k, v)) = &self.mv_cache {
             if *k == key {
@@ -1004,7 +983,7 @@ impl App {
         }
         // the bounds of a view: its lines AND texts (the level labels stick out of the drawing;
         // the distance between views is measured from them, so they do not enter the neighbouring view)
-        let u = 0.1f64;
+        let u = self.cad_u;
         let bbox_full = |segs: &[(String, [f64; 4])], texts: &[CadText]| {
             let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
             for (_, s) in segs {
@@ -1077,7 +1056,21 @@ impl App {
 
     /// Export of the multi-view sheet: DWG / DXF 1:1 in model space, or PDF with a title block.
     pub fn export_multiview(&mut self, path: &str) {
-        let sheet = match self.multiview_layout() {
+        let mut sheet = self.multiview_layout();
+        if path.to_lowercase().ends_with(".pdf") {
+            // the labels are placed for the scale the sheet gets on paper (the labels take room, so a few rounds)
+            for _ in 0..3 {
+                let Ok(s) = &sheet else { break };
+                let u = crate::app::sheet_fit(&s.segs, &s.texts, &self.title_block).0 as f64 / 1000.0;
+                if u == self.cad_u {
+                    break;
+                }
+                self.cad_u = u;
+                sheet = self.multiview_layout();
+            }
+            self.cad_u = crate::app::MODEL_U;
+        }
+        let sheet = match sheet {
             Ok(s) => s,
             Err(e) => return self.error(e),
         };
@@ -1108,10 +1101,15 @@ impl App {
         }
     }
 
-    /// DWG / DXF / PDF export of the cut. Uses EXACTLY the same drawing as the preview.
+    /// DWG / DXF / PDF export of the cut. The same drawing as the preview (in model space the labels are for 1:100).
     pub fn export_section_cad(&mut self, path: &str) {
         let view = self.settings.cad_view;
-        let Some((segs, texts, axis, value)) = self.section_drawing() else {
+        // on paper the labels are placed for the scale of the sheet, in model space for 1:100
+        let on_sheet = self.cad_sheet;
+        self.cad_sheet |= path.to_lowercase().ends_with(".pdf");
+        let drawing = self.section_drawing();
+        self.cad_sheet = on_sheet;
+        let Some((segs, texts, axis, value)) = drawing else {
             return self.error("Turn on a section first, or choose Front / Back / Left / Right in Settings › Export.");
         };
         let _ = value;

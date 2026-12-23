@@ -191,21 +191,20 @@ impl App {
             Purpose::SaveWorkflow => self.workflow_save_to(&path),
             Purpose::OpenWorkflow => self.workflow_open(&path),
             Purpose::ExportWorkflowRhai => self.workflow_export_rhai(&path),
+            Purpose::SitePhoto => {
+                if let Some(it) = self.site_target {
+                    self.site_add_photo(it, &path);
+                }
+            }
+            // a file chosen by hand is shown first, like the others: Import is in the window
             Purpose::ImportSiteNotes => {
                 let text = std::fs::read_to_string(&path).unwrap_or_default();
-                match crate::web::parse_notes(&text) {
-                    Some(ups) => {
-                        let n = ups.iter().filter(|u| self.apply_issue_update(u)).count();
-                        let cn = crate::web::parse_clash_notes(&text);
-                        let m = cn.iter().filter(|c| self.apply_clash_note(c)).count();
-                        let ph = ups.iter().filter(|u| !u.photo.is_empty()).count() + cn.iter().filter(|c| !c.photo.is_empty()).count();
-                        let name = crate::file_name(&path);
-                        if !self.site_notes_done.contains(&name) {
-                            self.site_notes_done.push(name);
-                        }
-                        self.toast(format!("Site notes: {n} of {} notes applied to the issues, {m} of {} to the clashes ({ph} photos in the file).", ups.len(), cn.len()));
-                    }
-                    None => self.error(format!("{} is not a notes file from the web viewer (Download notes).", crate::file_name(&path))),
+                if crate::web::parse_notes(&text).is_none() {
+                    self.error(format!("{} has no notes from the web viewer (use Save HTML on the page).", crate::file_name(&path)));
+                } else {
+                    self.site_picked.push(path.clone());
+                    self.site_open = true;
+                    self.refresh_site_files();
                 }
             }
             Purpose::ExportAsBuilt => self.export_asbuilt_xlsx(&path),
@@ -749,7 +748,8 @@ impl App {
                     let _ = std::fs::create_dir_all(&lib);
                     d.set_title("Export the workflow as a .rhai script").set_directory(&lib).add_filter("Rhai script", &["rhai"]).set_file_name(format!("{}.rhai", self.workflow_file_name())).save_file().map(|p| vec![p.to_string_lossy().to_string()])
                 }
-                Purpose::ImportSiteNotes => d.set_title("Import site notes (from the web viewer)").add_filter("Notes", &["json"]).pick_file().map(|p| vec![p.to_string_lossy().to_string()]),
+                Purpose::SitePhoto => d.set_title("Add a photo").add_filter("Photo", &["jpg", "jpeg", "png"]).pick_file().map(|p| vec![p.to_string_lossy().to_string()]),
+                Purpose::ImportSiteNotes => d.set_title("Import site notes (from the web viewer)").add_filter("Notes", &["json", "html", "htm"]).pick_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportWeb => d.set_title("Web viewer (HTML)").add_filter("Web page", &["html"]).set_file_name("model.html").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportAsBuilt => d.set_title("As-built report (Excel)").add_filter("Excel workbook", &["xlsx"]).set_file_name("as_built.xlsx").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ExportSectionCad => d.set_title("Section cut (DWG / DXF)").add_filter("AutoCAD DWG (2018)", &["dwg"]).add_filter("DXF", &["dxf"]).add_filter("PDF sheet", &["pdf"]).set_file_name("section.dwg").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
@@ -890,6 +890,7 @@ Purpose::ExportPathTrace => d.set_title("Export path trace").add_filter("PNG ima
                 Purpose::ExportUserProps => "properties.xlsx".into(),
                 Purpose::ExportClashTestsCsv => "clash_tests.csv".into(),
                 Purpose::ExportWeb => "model.html".into(),
+                Purpose::SitePhoto => String::new(),
                 Purpose::ExportAsBuilt => "as_built.xlsx".into(),
                 Purpose::ExportSectionCad => "section.dwg".into(),
                 Purpose::ExportSectionPdf => "section.pdf".into(),

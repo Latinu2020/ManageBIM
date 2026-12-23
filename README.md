@@ -251,6 +251,29 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ## What's new
 
+**0.35.0-rc8** (December 2026, release candidate)
+
+| Area | Changes |
+|---|---|
+| **Site** | One .html file with the model, issues, clashes, notes and photos; *Site updates* previews a file before importing it and can write the page again |
+| **Coordination** | The objects are see-through in 3D, with a button to switch them off |
+| **Add-ins** | The setup carries the add-in for AutoCAD / Plant 3D 2025 again |
+
+**0.35.0-rc7** (December 2026, release candidate)
+
+| Area | Changes |
+|---|---|
+| **Site updates** | Notes and photos can be added, edited and deleted; the web viewer carries only the last note of each clash and issue |
+| **Web viewer** | *Save HTML* keeps the notes and photos inside the page, and the page can be imported back |
+| **2D drawings** | Element labels stand outside the elements, with short aligned arrows |
+| **Interface** | New title font and filled icons, a button for the grids, a clash panel that keeps its height, coordination objects outlined over the model |
+
+**0.35.0-rc6** (December 2026, release candidate)
+
+| Area | Changes |
+|---|---|
+| **BCF** | The 3.0 export follows the buildingSMART schema; elements without an IFC GUID (Revit, Navisworks, DWG) are found when a BCF is imported |
+
 **0.35.0-rc5** (December 2026, release candidate)
 
 | Area | Changes |

@@ -55,6 +55,7 @@ impl App {
                 Purpose::ExportClashTestsCsv => "Export Clash Tests (CSV)",
                 Purpose::ExportWeb => "Web viewer (HTML)",
                 Purpose::ImportSiteNotes => "Import site notes (web viewer)",
+                Purpose::SitePhoto => "Add a photo",
                 Purpose::SaveWorkflow => "Save the workflow",
                 Purpose::OpenWorkflow => "Open a workflow",
                 Purpose::ExportWorkflowRhai => "Export the workflow as a .rhai script",

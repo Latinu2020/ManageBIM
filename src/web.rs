@@ -232,9 +232,45 @@ fn note_photo(n: &serde_json::Value) -> String {
     }
 }
 
+/// Where the text of a note starts in a comment line written "author YYYY-MM-DD HH:MM: text" (None: no such head).
+pub fn note_head(line: &str) -> Option<usize> {
+    line.match_indices(": ").find_map(|(i, _)| {
+        let head = &line.as_bytes()[..i];
+        let dated = head.len() >= 16 && head[head.len() - 16..].iter().zip(b"0000-00-00 00:00").all(|(c, p)| if *p == b'0' { c.is_ascii_digit() } else { c == p });
+        dated.then_some(i + 2)
+    })
+}
+
+/// The last note of a clash comment (the notes from the site are added one under another, each with its head); a
+/// comment written by hand, without such lines, is returned whole.
+pub fn last_note(comment: &str) -> &str {
+    let mut at = 0;
+    let mut last = 0;
+    for line in comment.split_inclusive('\n') {
+        if note_head(line).is_some() {
+            last = at;
+        }
+        at += line.len();
+    }
+    &comment[last..]
+}
+
+/// The notes of a page saved with "Save HTML" (they are inside it, as JSON); any other text is returned as it is.
+fn notes_text(file: &str) -> &str {
+    let mark = "<script type=\"application/json\" id=\"siteNotes\">";
+    let Some(at) = file.find(mark) else { return file };
+    let rest = &file[at + mark.len()..];
+    rest.split("</script>").next().unwrap_or(rest)
+}
+
+/// When the page or notes file was written ("" = it does not say): the same name written again is a new file.
+pub fn notes_exported(text: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(notes_text(text)).ok().and_then(|v| v.get("exported")?.as_str().map(str::to_string)).unwrap_or_default()
+}
+
 /// The clash notes of a notes file (the entries with "clash": {"test", "result"}).
 pub fn parse_clash_notes(text: &str) -> Vec<ClashNote> {
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else { return Vec::new() };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(notes_text(text)) else { return Vec::new() };
     if v.get("managebim_notes").and_then(|x| x.as_u64()) != Some(1) {
         return Vec::new();
     }
@@ -254,10 +290,10 @@ pub fn parse_clash_notes(text: &str) -> Vec<ClashNote> {
         .unwrap_or_default()
 }
 
-/// The field notes written in the web viewer ("Download notes", a .json file): one update per note, to be applied to
+/// The field notes written in the web viewer ("Download notes", a .json file, or the page itself after "Save HTML"): one update per note, to be applied to
 /// the issues of the project (by the issue guid). Returns `None` when the text is not a notes file.
 pub fn parse_notes(text: &str) -> Option<Vec<crate::app::IssueUpdate>> {
-    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    let v: serde_json::Value = serde_json::from_str(notes_text(text)).ok()?;
     if v.get("managebim_notes")?.as_u64()? != 1 {
         return None;
     }

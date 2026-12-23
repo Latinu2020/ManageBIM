@@ -1320,7 +1320,19 @@ pub fn install_fonts_with(ctx: &egui::Context, family: &str) {
     if let Some(p) = f.families.get(&egui::FontFamily::Proportional) {
         icons.extend(p.iter().filter(|n| n.as_str() != "Inter").cloned());
     }
+    // the same icons, filled: for the active buttons
+    f.font_data.insert("phosphor-fill".into(), std::sync::Arc::new(egui_phosphor::Variant::Fill.font_data()));
+    let mut filled = icons.clone();
+    filled.insert(0, "phosphor-fill".into());
     f.families.insert(egui::FontFamily::Name("icons".into()), icons);
+    f.families.insert(egui::FontFamily::Name("icons-fill".into()), filled);
+    // titles and active tabs: Inter has its SemiBold, another font keeps its own letters
+    let mut semi = f.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
+    if semi.first().is_some_and(|n| n == "Inter") {
+        f.font_data.insert("Inter-SemiBold".into(), std::sync::Arc::new(egui::FontData::from_static(include_bytes!("../assets/fonts/Inter-SemiBold.ttf"))));
+        semi.insert(0, "Inter-SemiBold".into());
+    }
+    f.families.insert(egui::FontFamily::Name("semibold".into()), semi);
     ctx.set_fonts(f);
 }
 
@@ -1329,24 +1341,38 @@ pub fn icon_font(size: f32) -> egui::FontId {
     egui::FontId::new(size, egui::FontFamily::Name("icons".into()))
 }
 
+/// the icon of a button: filled when the button is active
+pub fn icon_font_on(size: f32, on: bool) -> egui::FontId {
+    if on { egui::FontId::new(size, egui::FontFamily::Name("icons-fill".into())) } else { icon_font(size) }
+}
+
+/// the font of titles and active tabs
+pub fn semibold(size: f32) -> egui::FontId {
+    egui::FontId::new(size, egui::FontFamily::Name("semibold".into()))
+}
+
 /// text with an icon in front ("🌲 Selection Tree" or a Phosphor icon + text), as a LayoutJob
 /// (the icon in the icon font, the text in Inter)
 pub fn icon_job(icon: &str, text: &str, size: f32, color: Color32) -> egui::text::LayoutJob {
+    icon_text_job(icon, text, size, color, egui::FontId::proportional(size))
+}
+
+fn icon_text_job(icon: &str, text: &str, size: f32, color: Color32, font: egui::FontId) -> egui::text::LayoutJob {
     let mut j = egui::text::LayoutJob::default();
     let fmt = |font: egui::FontId| egui::TextFormat { font_id: font, color, valign: egui::Align::Center, ..Default::default() };
     if !icon.is_empty() {
         j.append(ph(icon), 0.0, fmt(icon_font(size)));
         j.append(" ", 0.0, fmt(egui::FontId::proportional(size)));
     }
-    j.append(text, 0.0, fmt(egui::FontId::proportional(size)));
+    j.append(text, 0.0, fmt(font));
     j
 }
 
 /// the title of a panel ("🌲 Selection Tree") with a vector icon
 pub fn title_job(title: &str, size: f32, color: Color32) -> egui::text::LayoutJob {
     match title.split_once(' ') {
-        Some((ic, rest)) if !ic.chars().next().map(|c| c.is_alphanumeric()).unwrap_or(true) => icon_job(ic, rest, size, color),
-        _ => icon_job("", title, size, color),
+        Some((ic, rest)) if !ic.chars().next().map(|c| c.is_alphanumeric()).unwrap_or(true) => icon_text_job(ic, rest, size, color, semibold(size)),
+        _ => icon_text_job("", title, size, color, semibold(size)),
     }
 }
 

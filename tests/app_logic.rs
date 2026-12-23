@@ -670,7 +670,13 @@ fn the_2d_view_computes_the_edges_on_a_thread_and_ends_with_the_exported_drawing
     let live = app.section_drawing_live().expect("a drawing");
     let exported = app.section_drawing().expect("a drawing");
     assert!(live.0.iter().any(|s| s.0 == "VISIBLE"), "the edges arrived");
-    assert_eq!(live.0, exported.0, "the window shows what the export writes");
+    // the labels are placed for the scale: in the window as on the sheet, in model space for 1:100; the elements are the same
+    let elements = |d: &[(String, [f64; 4])]| d.iter().filter(|s| s.0 == "VISIBLE" || s.0.starts_with("Ifc")).cloned().collect::<Vec<_>>();
+    assert_eq!(elements(&live.0), elements(&exported.0), "the window shows the elements of the model space export");
+    app.cad_sheet = true;
+    let sheet = app.section_drawing().expect("a drawing");
+    app.cad_sheet = false;
+    assert_eq!(live.0, sheet.0, "the window shows what the PDF and the sheet get");
     // the box moves: the previous edges stay on screen until the new ones are ready
     app.section.bmax = [30.0, 30.0, 10.0];
     let moved = app.section_drawing_live().expect("a drawing");

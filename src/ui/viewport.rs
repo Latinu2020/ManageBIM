@@ -355,6 +355,7 @@ impl App {
         // ---- the selected coordination object (Coordination objects window open): gizmo with three modes,
         // as for lights - Resize (arrows on faces, in the rotated object's axes), Move (X / Y / Z arrows from the
         // centre), Rotate (circle around the vertical). The virtual model is rebuilt when the mouse is released.
+        self.vp_coord_outlines(&painter, rect, &params.view_proj);
         self.vp_coord_gizmo(ui, &painter, rect, &resp, &params, hover, handle_hover);
         // ---- lights: 3D gizmo. Move = the X/Y/Z arrows, Rotate = the XY / XZ / YZ circles.
         // The hit test and the drag start happen BEFORE navigation: otherwise the orbit moves
@@ -777,6 +778,44 @@ impl App {
         self.viewport_overlays(ui, &painter, rect, &resp, &params, overlays, &pal, hover, snap, snap_kind);
     }
 
+    /// The visible coordination objects as see-through boxes drawn over the model: a zone inside closed walls would
+    /// otherwise not be seen at all. The eye in the tree hides one, the button in the bar under the view all of them.
+    fn vp_coord_outlines(&self, painter: &egui::Painter, rect: Rect, vp: &glam::Mat4) {
+        let Some(slot) = self.coord_slot.filter(|_| !self.coord_off) else { return };
+        for (k, o) in self.coord_objects.iter().enumerate() {
+            if self.hidden.contains(&ElemId { m: slot as u32, e: k as u32 }) {
+                continue;
+            }
+            let [r, g, b, _] = self.coord_color(o.kind);
+            let (a, z) = (Vec3::from(o.min), Vec3::from(o.max));
+            let c = (a + z) * 0.5;
+            let turn = glam::Quat::from_rotation_z(o.rot_deg.to_radians());
+            let pts: Vec<Option<Pos2>> = (0..8).map(|i| {
+                let p = Vec3::new(if i & 1 == 0 { a.x } else { z.x }, if i & 2 == 0 { a.y } else { z.y }, if i & 4 == 0 { a.z } else { z.z });
+                to_screen(vp, rect, c + turn * (p - c))
+            }).collect();
+            // the 6 faces, tinted: the corners with the same value of one bit, in order around the face
+            for (bit, u, v) in [(1, 2, 4), (2, 1, 4), (4, 1, 2)] {
+                for side in [0, bit] {
+                    let face: Vec<Pos2> = [side, side | u, side | u | v, side | v].iter().filter_map(|&i| pts[i]).collect();
+                    if face.len() == 4 {
+                        painter.add(egui::Shape::convex_polygon(face, egui::Color32::from_rgba_unmultiplied(r, g, b, 28), egui::Stroke::NONE));
+                    }
+                }
+            }
+            // the 12 edges: the corners which differ in one bit
+            for i in 0..8usize {
+                for bit in [1, 2, 4] {
+                    if i & bit == 0 {
+                        if let (Some(p), Some(q)) = (pts[i], pts[i | bit]) {
+                            painter.line_segment([p, q], egui::Stroke::new(1.5, egui::Color32::from_rgb(r, g, b)));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// The gizmo of the selected coordination object (Coordination objects window open): Resize arrows on the faces,
     /// Move arrows from the centre, Rotate circle around the vertical.
     #[allow(clippy::too_many_arguments)]
@@ -784,7 +823,7 @@ impl App {
         let uv = |p: Pos2| Vec2::new((p.x - rect.left()) / rect.width(), (p.y - rect.top()) / rect.height());
         let aspect = rect.width() / rect.height().max(1.0);
         let mut coord_hover: Option<usize> = None;
-        let coord_edit = if self.coord_open { self.coord_sel.filter(|&i| i < self.coord_objects.len()) } else { None };
+        let coord_edit = if self.coord_open && !self.coord_off { self.coord_sel.filter(|&i| i < self.coord_objects.len()) } else { None };
         if let Some(ci) = coord_edit {
             let vpm = params.view_proj;
             let (a, b) = (Vec3::from(self.coord_objects[ci].min), Vec3::from(self.coord_objects[ci].max));

@@ -37,38 +37,45 @@ $srcs = Get-ChildItem $here -Filter *.cs | ForEach-Object { "`"$($_.FullName)`""
 $srcs += Get-ChildItem (Join-Path $here 'Icons') -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object { "/resource:`"$($_.FullName)`",ManageBIM.Acad.Icons.$($_.Name)" }
 $common = @('/nologo', '/langversion:latest', '/optimize+', '/platform:x64', '/target:library', '/nowarn:1701,1702,8019,0618')
 
+# the AutoCAD reference DLLs of a series from NuGet (AutoCAD.NET), for a PC or a build machine without that AutoCAD
+function Get-AcadRefs($ver) {
+    $dir = Join-Path $here "refs\r$($ver.Substring(0, 2))"
+    if (-not (Get-ChildItem $dir -Recurse -Filter 'AcDbMgd.dll' -ErrorAction SilentlyContinue)) {
+        New-Item -ItemType Directory -Force $dir | Out-Null
+        [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
+        foreach ($id in 'autocad.net.core', 'autocad.net.model', 'autocad.net') {
+            $z = Join-Path $dir "$id.zip"
+            Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/$id/$ver/$id.$ver.nupkg" -OutFile $z -UseBasicParsing
+            Expand-Archive $z (Join-Path $dir $id) -Force; Remove-Item $z
+        }
+    }
+    @(Get-ChildItem $dir -Recurse -Filter *.dll | Where-Object { $_.Name -in 'AcDbMgd.dll', 'AcCoreMgd.dll', 'AcMgd.dll', 'AdWindows.dll' } | Sort-Object Name -Unique | ForEach-Object { $_.FullName })
+}
+
 # ---------------------------------------------------------------- R25: .NET 8 + AutoCAD 2025+
 $acad = Get-ChildItem (Join-Path $env:ProgramFiles 'Autodesk') -Directory -Filter 'AutoCAD 20*' -ErrorAction SilentlyContinue | Where-Object { [int]($_.Name -replace '\D', '') -ge 2025 -and (Test-Path (Join-Path $_.FullName 'acdbmgd.dll')) } | Sort-Object Name | Select-Object -First 1
 $net8 = Get-ChildItem 'C:\Program Files\dotnet\shared\Microsoft.NETCore.App' -Directory -Filter '8.*' -ErrorAction SilentlyContinue | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
 $wd8 = Get-ChildItem 'C:\Program Files\dotnet\shared\Microsoft.WindowsDesktop.App' -Directory -Filter '8.*' -ErrorAction SilentlyContinue | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
-if ($acad -and $net8 -and $wd8) {
+if ($net8 -and $wd8) {
     $byName = @{}
     foreach ($d in $net8.FullName, $wd8.FullName) {
         foreach ($f in Get-ChildItem $d -Filter *.dll) { try { [void][Reflection.AssemblyName]::GetAssemblyName($f.FullName); $byName[$f.Name.ToLower()] = $f.FullName } catch {} }
     }
-    $refs = @($byName.Values | ForEach-Object { "/r:`"$_`"" }) + @('acdbmgd.dll', 'accoremgd.dll', 'acmgd.dll', 'AdWindows.dll' | ForEach-Object { "/r:`"$(Join-Path $acad.FullName $_)`"" })
+    $api = if ($acad) { 'acdbmgd.dll', 'accoremgd.dll', 'acmgd.dll', 'AdWindows.dll' | ForEach-Object { Join-Path $acad.FullName $_ } } else { Get-AcadRefs '25.0.0' }   # 25.0.2 is built for .NET 10
+    $refs = @(@($byName.Values) + $api | ForEach-Object { "/r:`"$_`"" })
     $rsp = Join-Path $obj 'r25.rsp'
     (@('/nostdlib+') + $common + @("/out:`"$obj\R25.dll`"") + $refs + $srcs) | Set-Content $rsp -Encoding ascii
     & $csc /noconfig "@$rsp"
     if ($LASTEXITCODE -ne 0) { throw 'R25 build failed' }
     Copy-Item "$obj\R25.dll" (Join-Path $payload 'ManageBIM.AcadExporter.R25.dll') -Force
-    Write-Host "Built R25 (.NET 8, $($acad.Name), runtime $($net8.Name))"
-} else { Write-Warning 'R25 skipped: needs AutoCAD 2025+ installed and the .NET 8 desktop runtime.' }
+    Write-Host "Built R25 (.NET 8 $($net8.Name), $(if ($acad) { $acad.Name } else { 'NuGet AutoCAD.NET 25.0.0' }))"
+} elseif ($env:CI) { throw 'R25 build needs the .NET 8 desktop runtime.' }   # a release must never miss AutoCAD 2025+
+else { Write-Warning 'R25 skipped: needs the .NET 8 desktop runtime.' }
 
 # ---------------------------------------------------------------- R24: .NET Framework 4.8 + AutoCAD 2024 (NuGet)
-$refDir = Join-Path $here 'refs\r24'
-if (-not (Get-ChildItem $refDir -Recurse -Filter 'AcDbMgd.dll' -ErrorAction SilentlyContinue)) {
-    New-Item -ItemType Directory -Force $refDir | Out-Null
-    [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
-    foreach ($id in 'autocad.net.core', 'autocad.net.model', 'autocad.net') {
-        $z = Join-Path $refDir "$id.zip"
-        Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/$id/24.0.0/$id.24.0.0.nupkg" -OutFile $z -UseBasicParsing
-        Expand-Archive $z (Join-Path $refDir $id) -Force; Remove-Item $z
-    }
-}
 $fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $refs24 = @("$fw\mscorlib.dll", "$fw\System.dll", "$fw\System.Core.dll", "$fw\System.Drawing.dll", "$fw\System.IO.Compression.dll", "$fw\System.Xaml.dll", "$fw\WPF\PresentationCore.dll", "$fw\WPF\PresentationFramework.dll", "$fw\WPF\WindowsBase.dll") | ForEach-Object { "/r:`"$_`"" }
-$refs24 += Get-ChildItem $refDir -Recurse -Filter *.dll | Where-Object { $_.Name -in 'AcDbMgd.dll', 'AcCoreMgd.dll', 'AcMgd.dll', 'AdWindows.dll' } | Sort-Object Name -Unique | ForEach-Object { "/r:`"$($_.FullName)`"" }
+$refs24 += Get-AcadRefs '24.0.0' | ForEach-Object { "/r:`"$_`"" }
 $rsp = Join-Path $obj 'r24.rsp'
 ($common + @("/out:`"$obj\R24.dll`"") + $refs24 + $srcs) | Set-Content $rsp -Encoding ascii
 & $csc "@$rsp"
