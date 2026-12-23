@@ -700,7 +700,10 @@ fn the_ifc_version_of_the_specification_is_compared_with_the_model() {
 /// Wall in a building (no storey), B1 a beam of the truss T1, itself part of the frame F1, all in a space;
 /// a door in the opening of the wall; B2 nested in B1; B3 in an assembly that is nowhere; the wall in a system and in a group without a name.
 fn assembly_ifc() -> Model {
-    let base = std::fs::read_to_string("tests/data/wall_opening.ifc").unwrap();
+    // Git on Windows may write the file with CRLF
+    let base = std::fs::read_to_string("tests/data/wall_opening.ifc")
+        .unwrap()
+        .replace("\r\n", "\n");
     let more = "\
 #200=IFCBUILDING('b',$,'Building A',$,$,$,$,$,.ELEMENT.,$,$,$);
 #201=IFCSPACE('s',$,'Room 1',$,$,$,$,$,.ELEMENT.,.INTERNAL.,$);
