@@ -7,6 +7,10 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 - **Messages in Romanian**: the messages in the corner and in the notification list are translated; the log stays in English.
 - **Ten minutes with the demo**: a short first project on the first page of the manual.
+- **The manual and the clash advice in Romanian**: both follow the language of the interface; the reports keep the advice in English.
+- **IDS**: `partOf` works with every relation (assembly, group / system, nested, filled opening, spatial container), `totalDigits` / `fractionDigits` and several patterns are checked, and a specification for another IFC version is marked. The IFC caches are rebuilt once, on the first open.
+- **BCF**: section planes, colours, hidden / isolated elements and several views per issue are written and read; an issue has a row of views in the Viewpoints panel.
+- **Report templates**: each section has its own limit of rows and, for the clash sections, *open only*.
 
 ## 0.35.0-rc8 - 2026-12-22
 

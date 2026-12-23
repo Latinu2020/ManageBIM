@@ -53,7 +53,6 @@ mod selftest;
 use selftest::{ask_screenshot, take_screenshot};
 mod manual;
 mod windows;
-use manual::*;
 mod commands;
 use commands::*;
 use ribbon::*;
@@ -380,6 +379,11 @@ impl eframe::App for App {
             let w = std::mem::take(&mut self.test_window);
             match w.as_str() {
                 "file-menu" => self.test_file_menu = true,
+                // the manual, on the chapter MANAGEBIM_TEST_PAGE
+                "manual" => {
+                    self.manual_open = true;
+                    self.manual_page = std::env::var("MANAGEBIM_TEST_PAGE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+                }
                 // a point cloud in the 2D View: the section box around it, the Top view in the middle of the box
                 "cloud-2d" if !self.loads.is_empty() || self.loaded_models().next().is_none() => self.test_window = w,
                 "cloud-2d" => {
@@ -407,6 +411,7 @@ impl eframe::App for App {
                     self.sec.preview_open = w == "section-2d";
                     self.mv_open = w == "multi-view";
                 }
+                "clash-map" if !self.loads.is_empty() => self.test_window = w,
                 "clash-map" => {
                     self.show_clash_map = true;
                     if self.clash.tests.first().is_some_and(|t| t.results.is_empty()) {
