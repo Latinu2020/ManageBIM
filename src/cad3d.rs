@@ -21,6 +21,8 @@ struct Ctx<'a> {
     bases: HashMap<String, DVec3>,
     unsupported: HashMap<String, usize>,
     acis: crate::acis::AcisMeshes,
+    /// only these layers (None = all)
+    only: Option<&'a [String]>,
 }
 
 fn v3(v: &acadrust::types::Vector3) -> DVec3 {
@@ -92,6 +94,10 @@ impl Ctx<'_> {
         let l0 = layer == "0" && depth > 0;
         if l0 {
             layer = inh_layer.to_string();
+        }
+        // a layer that was not chosen; a block goes on: its parts have layers of their own
+        if !matches!(e, EntityType::Insert(_)) && self.only.is_some_and(|f| !f.contains(&layer)) {
+            return;
         }
         let col = self.color(&common.color, &layer, inh_col, l0);
         let mut push = |a: DVec3, b: DVec3, c: DVec3, out: &mut Vec<Tri>| {
@@ -550,7 +556,7 @@ fn entity_props(e: &EntityType, layer: &str, handle: &str) -> Vec<Prop> {
 
 /// The 3D model of a drawing. `acis`: its ACIS solids, already triangulated; `plant`: its Plant 3D objects.
 /// The 3D model of a drawing. `acis`: its ACIS solids, already triangulated; `plant`: its Plant 3D objects.
-/// `layer_filter`: when set, only entities on the listed layers are included in the 2D content.
+/// `layer_filter`: when set, only entities on the listed layers are included.
 pub fn to_model(
     doc: &CadDocument,
     name: &str,
@@ -566,6 +572,7 @@ pub fn to_model(
         bases: HashMap::new(),
         unsupported: HashMap::new(),
         acis,
+        only: layer_filter,
     };
     for l in doc.layers.iter() {
         let c = match &l.color {

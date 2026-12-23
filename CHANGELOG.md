@@ -11,6 +11,8 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 - **IDS**: `partOf` works with every relation (assembly, group / system, nested, filled opening, spatial container), `totalDigits` / `fractionDigits` and several patterns are checked, and a specification for another IFC version is marked. The IFC caches are rebuilt once, on the first open.
 - **BCF**: section planes, colours, hidden / isolated elements and several views per issue are written and read; an issue has a row of views in the Viewpoints panel.
 - **Report templates**: each section has its own limit of rows and, for the clash sections, *open only*.
+- **DWG / DXF opened from the start page**: nothing happened, because the window that asks for the layers was not drawn there. It is shown now.
+- **The layers of a DWG / DXF**: the list went empty at once and every layer was imported whatever was chosen. All layers are ticked at first and only the ticked ones are imported, solids and blocks included. A partial import is not written to the `.bimc` cache, which always holds the whole drawing. *Open* now replaces the open models, as for the other formats.
 
 ## 0.35.0-rc8 - 2026-12-22
 

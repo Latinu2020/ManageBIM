@@ -8,14 +8,7 @@ impl App {
         if !self.show_drawing_layer_dialog {
             return;
         }
-        let mut open = true;
-        let mut selected: std::collections::HashSet<String> = self
-            .pending_drawing_layers
-            .take()
-            .unwrap_or_default()
-            .into_iter()
-            .collect();
-        let available = std::mem::take(&mut self.pending_drawing_available_layers);
+        let (mut open, mut import, mut cancel) = (true, false, false);
         egui::Window::new(crate::i18n::tr("📐 Select layers to import"))
             .open(&mut open)
             .default_size([400.0, 500.0])
@@ -30,20 +23,22 @@ impl App {
                 );
                 ui.label(crate::i18n::tr("Choose which layers to import (uncheck to skip)."));
                 ui.separator();
+                let available = &self.pending_drawing_available_layers;
+                let selected = &mut self.pending_drawing_selected;
                 egui::ScrollArea::vertical()
                     .max_height(350.0)
                     .show(ui, |ui| {
                         // Select All / None
                         ui.horizontal(|ui| {
                             if ui.button(crate::i18n::tr("All")).clicked() {
-                                selected = available.iter().cloned().collect();
+                                *selected = available.iter().cloned().collect();
                             }
                             if ui.button(crate::i18n::tr("None")).clicked() {
                                 selected.clear();
                             }
                         });
                         ui.separator();
-                        for layer in &available {
+                        for layer in available {
                             let mut is_sel = selected.contains(layer);
                             if ui.checkbox(&mut is_sel, layer).changed() {
                                 if is_sel {
@@ -55,27 +50,17 @@ impl App {
                         }
                     });
                 ui.separator();
+                // nothing ticked: nothing to import (a drawing without a layer table is imported whole)
+                let any = !selected.is_empty() || available.is_empty();
                 ui.horizontal(|ui| {
-                    if ui.button(crate::i18n::tr("Import")).clicked() {
-                        self.pending_drawing_layers = Some(selected.into_iter().collect());
-                        self.show_drawing_layer_dialog = false;
-                        // trigger the actual load with the chosen layer filter
-                        if let Some(path) = self.pending_drawing_path.take() {
-                            self.open_path(&path, true);
-                        }
-                        self.pending_drawing_available_layers.clear();
-                    }
-                    if ui.button(crate::i18n::tr("Cancel")).clicked() {
-                        self.show_drawing_layer_dialog = false;
-                        self.pending_drawing_path = None;
-                        self.pending_drawing_available_layers.clear();
-                    }
+                    import = ui.add_enabled(any, egui::Button::new(crate::i18n::tr("Import"))).clicked();
+                    cancel = ui.button(crate::i18n::tr("Cancel")).clicked();
                 });
             });
-        if !open {
-            self.show_drawing_layer_dialog = false;
-            self.pending_drawing_path = None;
-            self.pending_drawing_available_layers.clear();
+        if import {
+            self.import_drawing_layers();
+        } else if cancel || !open {
+            self.cancel_drawing_layers();
         }
     }
 
