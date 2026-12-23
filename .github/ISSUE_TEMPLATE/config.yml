@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem / Problemă de securitate
+    url: https://github.com/Latinu2020/ManageBIM/security/policy
+    about: Please report it privately, not in a public issue. / Raportează privat, nu într-un issue public.

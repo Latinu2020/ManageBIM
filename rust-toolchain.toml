@@ -1,0 +1,5 @@
+# The Rust version used on every computer and in CI (rustup reads this file and installs it when it is missing).
+# The FreeBSD job uses the Rust package of FreeBSD; the oldest version supported is `rust-version` in Cargo.toml.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
