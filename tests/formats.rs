@@ -379,3 +379,29 @@ fn ambientcg_zip_import() {
     assert!(std::path::Path::new(&m.texture).exists());
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// A Revit project without building elements (a synthetic file of rvt-rs, Apache-2.0) says so; it is not opened empty
+/// (an empty model would also be kept in the cache).
+#[test]
+fn revit_without_elements_explains() {
+    let e = match load_any("tests/fixtures/fmt/empty_2024.rvt", &|_, _| {}, None) {
+        Err(e) => e,
+        Ok(m) => panic!("{} elements in an empty project", m.elements.len()),
+    };
+    assert!(e.contains("no building elements"), "{e}");
+}
+
+/// Doors, windows and furniture arrive with the geometry saved by Revit, not as their bounding box (12 triangles).
+/// The model (CC BY 4.0, 37 MB): https://github.com/hemanth1986/rvt-holdout-models, 2025/rvt-holdout-2025.rvt
+#[test]
+#[ignore = "needs MB_REVIT_MODEL=<path of rvt-holdout-2025.rvt>: cargo test -- --ignored"]
+fn revit_elements_have_their_saved_geometry() {
+    let p = std::env::var("MB_REVIT_MODEL").expect("MB_REVIT_MODEL");
+    let m = load_any(&p, &|_, _| {}, None).unwrap();
+    for (ty, n) in [("IfcDoor", 3), ("IfcWindow", 12), ("IfcFurniture", 4)] {
+        let of: Vec<_> = m.elements.iter().filter(|e| e.ifc_type == ty).collect();
+        assert_eq!(of.len(), n, "{ty}");
+        assert!(of.iter().all(|e| e.tris.len() > 12), "{ty}: still a box");
+    }
+    assert!(!m.warnings.iter().any(|w| w.contains("bounding box")), "{:?}", m.warnings);
+}

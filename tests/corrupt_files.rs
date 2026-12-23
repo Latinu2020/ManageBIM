@@ -1,5 +1,5 @@
 //! Robustness: truncated files or files with damaged bytes must never stop the app (panic).
-//! Formats: IFC, DXF, DWG, OBJ, PLY, FBX, STL, .bimc, .bimd, LAS, LAZ, E57, glTF (.glb) and Navisworks NWD (when Navisworks is installed).
+//! Formats: IFC, RVT, DXF, DWG, OBJ, PLY, FBX, STL, .bimc, .bimd, LAS, LAZ, E57, glTF (.glb) and Navisworks NWD (when Navisworks is installed).
 //! For every test file: cuts at several lengths and copies with changed bytes
 //! (deterministic generator, the same variants on every run). Error = ok; panic = bug.
 use bimrust::app::App;
@@ -165,6 +165,7 @@ fn glb_sample() -> Vec<u8> {
 fn corrupt_files_never_panic() {
     let files = [
         "tests/fixtures/demo_arhitectura.ifc",
+        "tests/fixtures/fmt/empty_2024.rvt",
         "tests/fixtures/demo_instalatii.ifc",
         "tests/data/wall_opening.ifc",
         "tests/fixtures/fmt/attribs.dxf",
