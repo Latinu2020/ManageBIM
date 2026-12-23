@@ -28,8 +28,8 @@ Nothing else comes before this list. 0.35.0 stays a release candidate (now rc8) 
 **Checks on the installed application** (on 0.35.0-rc8)
 
 - [ ] Install on a clean user and over 0.33.3; settings and recent files are kept; uninstall works.
-- [ ] `.bimd`: publish, open, change, Save, close, reopen; Save and close; opened on a second computer without the source files.
-- [ ] `.bimr`: save, reopen, autosave recovery after the process is ended.
+- [x] `.bimd`: publish, open, change, Save, close, reopen; Save and close; opened on a second computer without the source files. (0.35.0-rc8, 2026-12-23.)
+- [x] `.bimr`: save, reopen, autosave recovery after the process is ended. (0.35.0-rc8, 2026-12-23.)
 - [ ] Real models, small to very large: IFC, RVT, DWG / DXF, NWD, E57, STEP, FCStd - load time and memory compared with 0.33.3.
 - [ ] Drawings: the new AutoCAD colours in 3D and rotated texts in the 2D window.
 - [ ] Clash detection, Dashboard, PDF / Word / Excel / BCF exports open in their programs.
