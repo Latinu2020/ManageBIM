@@ -298,7 +298,12 @@ impl<'a> Ctx<'a> {
         if let (Some(bl), true) = (block_layer, common.layer == "0") {
             layer = bl;
         }
-        let rgb = rgb_of(&common.color, self.layers[layer as usize].rgb, block_rgb);
+        // a layer that was not chosen (u16::MAX); a block goes on: its parts have layers of their own
+        if layer == u16::MAX && !matches!(e, EntityType::Insert(_)) {
+            return;
+        }
+        let layer_rgb = self.layers.get(layer as usize).map_or([200, 200, 200], |l| l.rgb);
+        let rgb = rgb_of(&common.color, layer_rgb, block_rgb);
         // OCS with the normal pointing straight down: x is mirrored (a tilted normal goes through `ocs` instead)
         let flip = |n: &acadrust::types::Vector3| n.z <= -(1.0 - 1e-9);
         let mx = |x: f64, f: bool| if f { -x } else { x };
