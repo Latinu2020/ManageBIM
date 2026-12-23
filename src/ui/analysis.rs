@@ -413,7 +413,7 @@ impl App {
         let mut acts: Vec<Action> = Vec::new();
         let mut run = false;
         ui.horizontal_wrapped(|ui| {
-            run = ui.add(egui::Button::new(RichText::new(crate::i18n::tr("▶ Run check")).strong().color(Color32::WHITE)).fill(accent())).on_hover_text(crate::i18n::tr("Check every loaded model against the active rules")).clicked();
+            run = ui.add(egui::Button::new(RichText::new(crate::i18n::tr("▶ Run check")).strong().color(crate::theme::on_accent())).fill(accent())).on_hover_text(crate::i18n::tr("Check every loaded model against the active rules")).clicked();
             if ui.button(crate::i18n::tr("➕ New rule")).on_hover_text(crate::i18n::tr("A rule: which elements it applies to + what they must have")).clicked() {
                 let mut r = Rule::new(&format!("Rule {}", self.check_rules.len() + 1));
                 r.requirements.push(Facet::property("", "", Value::Any));

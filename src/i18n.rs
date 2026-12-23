@@ -1399,6 +1399,7 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("⟳ Update All", "⟳ Actualizează tot"),
     ("Run every test again. Clashes found again stay Active (or keep Reviewed / Approved), new ones are New, the ones gone are Resolved.\nA summary shows what changed.", "Rulează din nou toate testele. Coliziunile găsite din nou rămân active (sau revizuite / aprobate), cele noi sunt New, cele dispărute sunt Resolved.\nUn rezumat arată ce s-a schimbat."),
     ("Import / Export ⏷", "Import / Export ⏷"),
+    ("Import / Export", "Import / Export"),
     ("📥 Import Clash Tests…", "📥 Importă teste de coliziuni…"),
     ("Navisworks XML (Clash Detective > Import / Export > Export Clash Tests), CSV or Excel", "XML Navisworks (Clash Detective > Import / Export > Export Clash Tests), CSV sau Excel"),
     ("📤 Export Clash Tests (Navisworks XML)…", "📤 Exportă testele de coliziuni (XML Navisworks)…"),

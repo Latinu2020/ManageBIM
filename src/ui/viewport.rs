@@ -1849,7 +1849,7 @@ impl App {
             // a single clash gets a label with its origin, so you can see what the red
             // ring is: which test, which two elements, where and when it was found
             let prov = if big {
-                self.cur_result.and_then(|i| self.clash_provenance(self.cur_test, i))
+                self.cur_result.and_then(|i| self.clash_provenance(self.cur_test, i)).map(|p| p.to_string())
             } else { None };
             for p in f.points.iter().take(500) {
                 if let Some(sp) = to_screen(&vp, rect, *p) {
@@ -1860,7 +1860,7 @@ impl App {
                     }
                     painter.circle_filled(sp, 3.0, Color32::from_rgb(255, 80, 60));
                     if let Some(pr) = &prov {
-                        label_bg(painter, sp + EV::new(0.0, -22.0), &pr.to_string(), Color32::from_rgb(255, 80, 60));
+                        callout(painter, rect, sp, pr, Color32::from_rgb(255, 80, 60));
                     }
                 }
             }

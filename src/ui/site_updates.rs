@@ -303,7 +303,7 @@ impl App {
                                     let photos = f.issues.iter().filter(|u| !u.photo.is_empty()).count() + f.clashes.iter().filter(|c| !c.photo.is_empty()).count();
                                     ui.label(RichText::new(format!("{notes} {} · {photos} {}", tr("notes"), tr("photos"))).small().weak());
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        let button = if done { egui::Button::new(tr("Import again")) } else { egui::Button::new(RichText::new(tr("Import")).color(Color32::WHITE)).fill(accent()) };
+                                        let button = if done { egui::Button::new(tr("Import again")) } else { egui::Button::new(RichText::new(tr("Import")).color(crate::theme::on_accent())).fill(accent()) };
                                         if ui.add(button).clicked() {
                                             import.push(f.path.clone());
                                         }
