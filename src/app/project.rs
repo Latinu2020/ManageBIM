@@ -1168,7 +1168,7 @@ impl App {
         self.toast("Project opened.");
     }
 
-    /// Registers .bimc / .bimr (and "Open with" for .ifc) for the current user - no admin rights needed.
+    /// Registers .bimc / .bimr (and "Open with" for .ifc / .rvt) for the current user - no admin rights needed.
     #[cfg(windows)]
     pub fn register_file_types(&mut self) {
         use std::os::windows::process::CommandExt;
@@ -1179,7 +1179,7 @@ impl App {
         let open = format!("\"{exe}\" \"%1\"");
         let icon = format!("\"{exe}\",0");
         let mut keys: Vec<(String, Option<String>, String)> = Vec::new();
-        for (ext, prog, desc) in [(".bimc", "ManageBIM.Cache", "ManageBIM model cache"), (".bimr", "ManageBIM.Project", "ManageBIM project"), ("", "ManageBIM.Ifc", "IFC model")] {
+        for (ext, prog, desc) in [(".bimc", "ManageBIM.Cache", "ManageBIM model cache"), (".bimr", "ManageBIM.Project", "ManageBIM project"), ("", "ManageBIM.Ifc", "BIM model")] {
             if !ext.is_empty() {
                 keys.push((format!("HKCU\\Software\\Classes\\{ext}"), None, prog.to_string()));
             }
@@ -1187,7 +1187,9 @@ impl App {
             keys.push((format!("HKCU\\Software\\Classes\\{prog}\\DefaultIcon"), None, icon.clone()));
             keys.push((format!("HKCU\\Software\\Classes\\{prog}\\shell\\open\\command"), None, open.clone()));
         }
-        keys.push(("HKCU\\Software\\Classes\\.ifc\\OpenWithProgids".into(), Some("ManageBIM.Ifc".into()), String::new()));
+        for ext in [".ifc", ".rvt"] {
+            keys.push((format!("HKCU\\Software\\Classes\\{ext}\\OpenWithProgids"), Some("ManageBIM.Ifc".into()), String::new()));
+        }
         let mut failed = 0;
         for (key, name, data) in keys {
             let mut c = std::process::Command::new("reg");

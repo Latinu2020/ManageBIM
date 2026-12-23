@@ -505,7 +505,7 @@ impl App {
             .resizable(true)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    if ui.add(egui::Button::new(RichText::new(crate::i18n::tr("➕ Save current view")).strong().color(Color32::WHITE)).fill(accent())).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(crate::i18n::tr("➕ Save current view")).strong().color(crate::theme::on_accent())).fill(accent())).clicked() {
                         save = true;
                     }
                     ui.label(RichText::new(crate::i18n::tr("Ctrl+1…9 applies a template · ◀ ▶ next to the ViewCube cycles")).small().weak());

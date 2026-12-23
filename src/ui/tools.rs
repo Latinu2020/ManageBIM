@@ -740,7 +740,7 @@ impl App {
                     }
                 });
                 ui.horizontal(|ui| {
-                    run = ui.add_enabled(clouds > 0 && designs > 0, egui::Button::new(RichText::new(crate::i18n::tr("▶ Run check")).strong().color(Color32::WHITE)).fill(accent())).clicked();
+                    run = ui.add_enabled(clouds > 0 && designs > 0, egui::Button::new(RichText::new(crate::i18n::tr("▶ Run check")).strong().color(crate::theme::on_accent())).fill(accent())).clicked();
                     let has = self.asbuilt.is_some();
                     let mut show = self.asbuilt_show;
                     if ui.add_enabled(has, egui::Checkbox::new(&mut show, crate::i18n::tr("Colour the model"))).changed() {

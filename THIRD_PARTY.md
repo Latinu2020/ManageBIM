@@ -82,7 +82,7 @@ SOFTWARE.
 - **acadrust** (citire DWG) - MPL-2.0; sursa: github.com/hakanaktt/acadrust (crates.io/crates/acadrust); nemodificat. Notele sale terțe: `THIRD_PARTY_NOTICES.md` din crate.
 - **smartstring** (used by the Rhai scripting engine) - MPL-2.0; unmodified, source at crates.io/crates/smartstring.
 - **laz-rs** (crate-ul `laz`, decompresia nori LAZ / LASzip) - Apache-2.0 / MIT.
-- **rvt-rs 0.27** (crate-ul `rvt`, citirea fișierelor Revit `.rvt` fără Revit instalat; exportă proiectul ca IFC / glTF) - Apache-2.0, legat static.
+- **rvt-rs 0.30** (crate-ul `rvt`, citirea fișierelor Revit `.rvt` fără Revit instalat; exportă proiectul ca IFC / glTF) - Apache-2.0, legat static.
 - **Schemele IFC EXPRESS** (IFC2X3_TC1, IFC4 ADD2 TC1, IFC4X3) - © buildingSMART International Limited; fișierele oficiale, nemodificate, în `third_party/ifc-schema/` (preluate din github.com/ThatOpen/engine_web-ifc). buildingSMART permite copierea și distribuirea documentației tehnice nemodificate (vezi antetul fiecărui fișier). Folosite pentru ifcXML / ifcJSON -> IFC STEP.
 - **clipboard-win** și **error-code** (copierea în clipboard pe Windows, prin `arboard`) - **BSL-1.0** (Boost Software License 1.0); sursa: github.com/DoumanAsh/clipboard-win, github.com/DoumanAsh/error-code; legate static, nemodificate.
 - **jpeg-encoder** (scrierea JPEG) - **(MIT OR Apache-2.0) AND IJG**; codul FDCT (`src/fdct.rs`) derivă din libjpeg al Independent JPEG Group. Licența IJG cere ca, la distribuirea doar a codului executabil, documentația să conțină această mențiune (deci o reproducem aici): **„this software is based in part on the work of the Independent JPEG Group"**. Sursa: github.com/vstroebel/jpeg-encoder.

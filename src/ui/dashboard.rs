@@ -40,6 +40,13 @@ fn rgb3(c: [u8; 3]) -> Color32 {
     Color32::from_rgb(c[0], c[1], c[2])
 }
 
+/// The number of indicator cards on a row of width `w`: as many as fit, or one less when the last row is fuller.
+fn kpi_columns(w: f32, n: usize) -> usize {
+    let fit = ((w / 165.0) as usize).clamp(3, 9);
+    let gaps = |c: usize| (c - n % c) % c;
+    if fit > 3 && gaps(fit - 1) < gaps(fit) { fit - 1 } else { fit }
+}
+
 /// green from 80 %, amber from 50 %, red below
 fn traffic(pct: f32) -> Color32 {
     if pct >= 80.0 {
@@ -95,7 +102,7 @@ fn bar_list(ui: &mut egui::Ui, list: &[(String, usize)], n: usize, active: &str,
 /// a rounded toggle with a colour (a status or a severity) - filled when it is on
 fn chip(ui: &mut egui::Ui, text: &str, color: Color32, on: bool) -> egui::Response {
     let fill = if on { color } else { Color32::TRANSPARENT };
-    let fg = if on { Color32::WHITE } else { ui.visuals().text_color() };
+    let fg = if on { crate::theme::on_color(color) } else { ui.visuals().text_color() };
     let b = egui::Button::new(RichText::new(text).size(11.5).color(fg)).fill(fill).stroke(Stroke::new(1.0_f32, color.gamma_multiply(if on { 1.0 } else { 0.7 }))).corner_radius(12.0).min_size(egui::vec2(0.0, 22.0));
     ui.add(b).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -329,9 +336,11 @@ impl App {
         let mut goto: Option<Panel> = None;
         let mut focus: Option<(usize, usize)> = None;
         let screen = ctx.content_rect();
+        let size = egui::vec2((screen.width() * 0.7).clamp(720.0, 1300.0), (screen.height() * 0.8).max(500.0));
         egui::Window::new(crate::theme::icon_job(P::CHART_BAR, crate::i18n::tr("Dashboard"), 15.0, ctx.global_style().visuals.strong_text_color()))
             .open(&mut open)
-            .default_size([(screen.width() * 0.7).clamp(720.0, 1300.0), (screen.height() * 0.8).max(500.0)])
+            .default_size(size)
+            .default_pos(screen.center() - size * 0.5)
             .min_width(640.0)
             .resizable(true)
             .collapsible(false)
@@ -361,13 +370,14 @@ impl App {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     // ---- indicators
                     let kpis = s.kpis();
-                    // as many cards per row as fit at ~190 px (3 .. 9): 9 indicators = 1, 2 or 3 rows
+                    // as many cards per row as fit at ~165 px (3 .. 9), or one less when that fills the last row better
                     // the card width is taken from the full row BEFORE the grid: inside it
                     // available_width() is only the first cell, which made the cards narrow
-                    let row_w = ui.available_width();
-                    let cols = ((row_w / 190.0) as usize).clamp(3, 9);
+                    // (a little room is left for the scroll bar)
+                    let row_w = ui.available_width() - 8.0;
+                    let cols = kpi_columns(row_w, kpis.len());
                     let w = (row_w - 10.0 * (cols as f32 - 1.0)) / cols as f32;
-                    egui::Grid::new("dash_kpi").num_columns(cols).spacing([10.0, 10.0]).show(ui, |ui| {
+                    egui::Grid::new("dash_kpi").striped(false).num_columns(cols).spacing([10.0, 10.0]).show(ui, |ui| {
                         for (i, (label, value, detail)) in kpis.iter().enumerate() {
                             let card_resp = egui::Frame::new().fill(ui.visuals().faint_bg_color).stroke(ui.visuals().widgets.noninteractive.bg_stroke).corner_radius(8.0).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
                                 ui.set_width((w - 26.0).max(60.0));
@@ -377,13 +387,19 @@ impl App {
                                 ui.label(RichText::new(crate::i18n::tr(label)).small().weak());
                                 // status colours where the number has a meaning (good / watch / act)
                                 let col = match *label {
-                                    "Project health" => s.health_score().map(|h| traffic(h as f32)).unwrap_or_else(accent),
-                                    "Clashes resolved" => s.resolution_pct().map(traffic).unwrap_or_else(accent),
+                                    "Project health" => s.health_score().map(|h| traffic(h as f32)).unwrap_or(ui.visuals().strong_text_color()),
+                                    "Clashes resolved" => s.resolution_pct().map(traffic).unwrap_or(ui.visuals().strong_text_color()),
                                     "Critical open" if s.clashes_critical() > 0 => rgb3(SEVERITY_RGB[0]),
-                                    _ => accent(),
+                                    _ => ui.visuals().strong_text_color(),
                                 };
+                                let col = crate::theme::ink(ui.visuals(), col);
                                 ui.add(egui::Label::new(RichText::new(value).size(26.0).strong().color(col)).wrap_mode(egui::TextWrapMode::Extend));
-                                ui.add(egui::Label::new(RichText::new(detail).small().weak()).truncate()).on_hover_text(detail);
+                                // two lines on every card, so the rows stay even
+                                let two = 2.0 * ui.text_style_height(&egui::TextStyle::Small);
+                                ui.allocate_ui(egui::vec2(ui.available_width(), two), |ui| {
+                                    ui.set_min_height(two);
+                                    ui.add(egui::Label::new(RichText::new(detail).small().weak()).wrap()).on_hover_text(detail);
+                                });
                                 });
                             });
                             // the clash indicators filter the view: a click selects what they count, a second click clears it
@@ -435,7 +451,7 @@ impl App {
                                 ui.end_row();
                                 for h in &s.health {
                                     ui.label(&h.model);
-                                    ui.label(RichText::new(format!("{} · {}", h.score, h.grade())).strong().color(crate::ui::health_color(h.score)));
+                                    ui.label(RichText::new(format!("{} · {}", h.score, h.grade())).strong().color(crate::theme::ink(ui.visuals(), crate::ui::health_color(h.score))));
                                     ui.label(base.health_delta(&h.model, h.score).map(|d| format!("{d:+}")).unwrap_or_else(|| "-".into()));
                                     ui.label(crate::dashboard::thousands(h.elements));
                                     ui.label(h.worst().map(|w| format!("{}: {} / {}", crate::i18n::tr(&w.name), w.failed, w.checked)).unwrap_or_else(|| crate::i18n::tr("no findings").to_string()));
@@ -468,7 +484,7 @@ impl App {
                                 ui.horizontal(|ui| {
                                     for k in 0..3 {
                                         let col = SEVERITY_RGB[k];
-                                        ui.label(RichText::new(format!("{}", c.by_severity[k])).strong().color(Color32::from_rgb(col[0], col[1], col[2]))).on_hover_text(crate::i18n::tr(SEVERITY[k]));
+                                        ui.label(RichText::new(format!("{}", c.by_severity[k])).strong().color(crate::theme::ink(ui.visuals(), rgb3(col)))).on_hover_text(crate::i18n::tr(SEVERITY[k]));
                                     }
                                 });
                                 ui.end_row();
@@ -1093,5 +1109,20 @@ impl App {
                 _ => {}
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::kpi_columns;
+
+    #[test]
+    fn the_indicator_rows_are_filled() {
+        // 11 indicators: 6 + 5, not 5 + 5 + 1; on a narrower window 4 + 4 + 3
+        assert_eq!(kpi_columns(1035.0, 11), 6);
+        assert_eq!(kpi_columns(860.0, 11), 4);
+        // never fewer than 3 or more than 9 columns
+        assert_eq!(kpi_columns(200.0, 11), 3);
+        assert_eq!(kpi_columns(4000.0, 9), 9);
     }
 }

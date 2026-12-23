@@ -200,11 +200,18 @@ impl App {
                 if let Some(a) = active {
                     ui.label(crate::theme::title_job(a.title(), 14.0, ui.visuals().strong_text_color()));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        // right to left: close, maximize, lower, then the ways to open it elsewhere
+                        if ui.add(egui::Button::new(RichText::new(egui_phosphor::regular::X).font(crate::theme::icon_font(15.0))).frame(false)).on_hover_text(crate::i18n::tr("Close this window")).clicked() {
+                            self.settings.layout.close(a);
+                        }
                         let tall = self.settings.layout.bottom_tall;
-                        let glyph = if tall { "🗗" } else { "🗖" };
-                        if ui.add(egui::Button::new(RichText::new(glyph).size(16.0)).frame(false)).on_hover_text(if tall { crate::i18n::tr("Restore the panel height") } else { crate::i18n::tr("Maximize this panel (more room for clashes and tests)") }).clicked() {
+                        let glyph = if tall { egui_phosphor::regular::CORNERS_IN } else { egui_phosphor::regular::CORNERS_OUT };
+                        if ui.add(egui::Button::new(RichText::new(glyph).font(crate::theme::icon_font(15.0))).frame(false)).on_hover_text(if tall { crate::i18n::tr("Restore the panel height") } else { crate::i18n::tr("Maximize this panel (more room for clashes and tests)") }).clicked() {
                             self.settings.layout.bottom_tall = !tall;
                             self.settings.save();
+                        }
+                        if ui.add(egui::Button::new(RichText::new(egui_phosphor::regular::CARET_DOWN).font(crate::theme::icon_font(15.0))).frame(false)).on_hover_text(crate::i18n::tr("Lower the panel (click its tab in the status bar to raise it again)")).clicked() {
+                            self.settings.layout.bottom_open = false;
                         }
                         if a == Panel::Clash && ui.button(crate::i18n::tr("⛶ Focus")).on_hover_text(crate::i18n::tr("Open Clash Detective in a large focus window (Esc to exit)")).clicked() {
                             self.settings.layout.open(Panel::Clash);
@@ -213,12 +220,6 @@ impl App {
                         if ui.button(crate::i18n::tr("🗗 Float")).on_hover_text(crate::i18n::tr("Open this panel in a large resizable floating window")).clicked() {
                             self.settings.layout.move_to(a, Dock::Float);
                             ui.close();
-                        }
-                        if ui.add(egui::Button::new(RichText::new(egui_phosphor::regular::CARET_DOWN).font(crate::theme::icon_font(15.0))).frame(false)).on_hover_text(crate::i18n::tr("Lower the panel (click its tab in the status bar to raise it again)")).clicked() {
-                            self.settings.layout.bottom_open = false;
-                        }
-                        if ui.add(egui::Button::new(RichText::new(egui_phosphor::regular::X).font(crate::theme::icon_font(14.0))).frame(false)).on_hover_text(crate::i18n::tr("Close this window")).clicked() {
-                            self.settings.layout.close(a);
                         }
                         ui.menu_button(RichText::new(egui_phosphor::regular::DOTS_THREE).font(crate::theme::icon_font(15.0)), |ui| self.panel_menu(ui, a)).response.on_hover_text(crate::i18n::tr("Move this window (dock left / right, float)"));
                     });

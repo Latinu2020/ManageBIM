@@ -195,7 +195,7 @@ impl App {
                             }
                         });
                         ui.add_space(6.0);
-                        if ui.add(egui::Button::new(RichText::new(crate::i18n::tr("Open demo project")).strong().color(Color32::WHITE)).fill(accent()).corner_radius(7.0).min_size(EV::new(200.0, 28.0))).clicked() {
+                        if ui.add(egui::Button::new(RichText::new(crate::i18n::tr("Open demo project")).strong().color(crate::theme::on_accent())).fill(accent()).corner_radius(7.0).min_size(EV::new(200.0, 28.0))).clicked() {
                             demo = true;
                         }
                     });

@@ -125,7 +125,7 @@ impl App {
                     if ui.button(crate::i18n::tr("Preview")).on_hover_text(crate::i18n::tr("Runs the finding and the filtering and says what each action would do - nothing in the model changes")).clicked() {
                         run = Some(false);
                     }
-                    if ui.add(egui::Button::new(RichText::new(crate::i18n::tr("▶ Run")).strong().color(Color32::WHITE)).fill(accent())).on_hover_text(crate::i18n::tr("Runs the workflow: the actions change the model (properties, selection, visibility, issues)")).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(crate::i18n::tr("▶ Run")).strong().color(crate::theme::on_accent())).fill(accent())).on_hover_text(crate::i18n::tr("Runs the workflow: the actions change the model (properties, selection, visibility, issues)")).clicked() {
                         run = Some(true);
                     }
                     ui.separator();

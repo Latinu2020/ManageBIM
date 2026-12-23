@@ -37,15 +37,17 @@ pub const READER_VERSION: u32 = 1;
 /// History:
 /// - IFC, IFCZIP, RVT: v2 in 0.31.0-rc3 (storeys placed at 0 take their Elevation; the files of the built-in Revit
 ///   reader had every level at 0.00 in the cache).
-/// - IFC, IFCZIP, IFCXML: v3 after 0.35.0 (what an element is part of - assembly, nest, group, space - is kept for the
+/// - IFC, IFCZIP, IFCXML: v3 after 0.35.0-rc8 (what an element is part of - assembly, nest, group, space - is kept for the
 ///   IDS checks; an older cache would fail them without a reason).
 /// - DWG, DXF: v2 in 0.31.0-rc3 (the „Cut to DWG” marker is stored in the model info by the reader, so a cached
 ///   drawing is placed on its plane without reading the file a second time; an older cache has no such info).
+/// - IFC, IFCZIP, IFCXML, RVT: v3 after 0.35.0-rc8 (openings as deep as their wall are cut; Revit doors, windows,
+///   furniture... have the geometry saved by Revit, the older caches hold their bounding boxes).
 pub fn reader_version(src: &str) -> u32 {
     let ext = std::path::Path::new(src).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     match ext.as_str() {
-        "ifc" | "ifczip" | "ifcxml" => 3,
-        "rvt" | "dwg" | "dxf" => 2,
+        "ifc" | "ifczip" | "ifcxml" | "rvt" => 3,
+        "dwg" | "dxf" => 2,
         _ => READER_VERSION,
     }
 }
@@ -1904,10 +1906,10 @@ mod reader_version_tests {
 
     #[test]
     fn only_the_formats_whose_reader_changed_get_a_bump() {
-        for f in ["model.ifc", "model.IFC", "project.ifczip"] {
+        for f in ["model.ifc", "model.IFC", "project.ifczip", "building.rvt"] {
             assert_eq!(reader_version(f), 3, "{f}");
         }
-        for f in ["building.rvt", "plan.dwg", "plan.DXF"] {
+        for f in ["plan.dwg", "plan.DXF"] {
             assert_eq!(reader_version(f), 2, "{f}");
         }
         // NWD / NWC conversions take up to an hour; they must NOT rebuild after the IFC bump

@@ -1977,7 +1977,19 @@ pub fn subtract_convex(tris: &mut Vec<[DVec3; 3]>, colors: &mut Vec<[u8; 4]>, op
     if verts.iter().any(|v| planes.iter().any(|(n, d)| n.dot(*v) - d > eps * 100.0 + size * 1e-4)) {
         return false;
     }
-    let (blo, bhi) = (lo - DVec3::splat(eps), hi + DVec3::splat(eps));
+    // the opening only touches the host from outside: there is nothing to cut
+    const TOL: f64 = 1e-5;
+    if planes.iter().any(|(n, d)| tris.iter().flatten().all(|v| n.dot(*v) - d > -TOL)) {
+        return true;
+    }
+    // an opening as deep as its host: the two faces are in the planes of the opening, up to the rounding of the
+    // coordinates in the file. Those planes move out a hundredth of a millimetre, so the faces are cut too.
+    for (n, d) in &mut planes {
+        if tris.iter().any(|t| t.iter().all(|v| (n.dot(*v) - *d).abs() < TOL)) {
+            *d += TOL;
+        }
+    }
+    let (blo, bhi) = (lo - DVec3::splat(eps + TOL), hi + DVec3::splat(eps + TOL));
     let limit = (tris.len() * 16).clamp(10_000, 2_000_000);
     let mut out_t = Vec::with_capacity(tris.len());
     let mut out_c = Vec::with_capacity(colors.len());
@@ -2090,6 +2102,28 @@ mod opening_tests {
         // each opening takes 0.5 x 1 m out of the two faces
         assert!((before - area(&t) - 100.0).abs() < 1e-6, "{}", before - area(&t));
         assert!(t.len() < 100_000, "{} triangles", t.len());
+    }
+
+    /// An opening exactly as deep as its wall, both written with 6 decimals: the wall face can end 0.5 micrometres
+    /// outside the opening. Both faces are cut all the same (the windows of a Revit file were closed by the wall).
+    #[test]
+    fn an_opening_as_deep_as_the_wall_cuts_both_faces() {
+        for off in [-0.6e-6, 0.0, 0.6e-6] {
+            let mut t = cuboid(DVec3::new(0.0, -0.1762125 - off, 0.0), DVec3::new(5.0, 0.1762125 + off, 3.0));
+            let mut c = vec![[0u8; 4]; t.len()];
+            let before = area(&t);
+            assert!(subtract_convex(&mut t, &mut c, &cuboid(DVec3::new(1.0, -0.1762125, 1.0), DVec3::new(2.0, 0.1762125, 2.0))));
+            assert!((before - area(&t) - 2.0).abs() < 1e-3, "{off}: {} m2 cut", before - area(&t));
+        }
+    }
+
+    /// An opening that only touches a face of the wall from outside takes nothing out of it.
+    #[test]
+    fn an_opening_beside_the_wall_leaves_its_face() {
+        let wall = cuboid(DVec3::ZERO, DVec3::new(5.0, 0.3, 3.0));
+        let (mut t, mut c) = (wall.clone(), vec![[0u8; 4]; wall.len()]);
+        assert!(subtract_convex(&mut t, &mut c, &cuboid(DVec3::new(1.0, 0.3, 1.0), DVec3::new(2.0, 0.6, 2.0))));
+        assert_eq!(t, wall);
     }
 
     /// The bounding boxes meet, the shapes do not: the triangle is not split.
