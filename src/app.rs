@@ -797,6 +797,10 @@ pub struct App {
     pub pending_drawing_path: Option<String>,
     /// available layers for the layer selection dialog
     pub pending_drawing_available_layers: Vec<String>,
+    /// the layers ticked in the layer dialog (all of them when it opens)
+    pub pending_drawing_selected: std::collections::HashSet<String>,
+    /// the drawing waiting for the layer dialog is added to the open models (false = it replaces them)
+    pub pending_drawing_append: bool,
     /// show the layer selection dialog for DWG/DXF
     pub show_drawing_layer_dialog: bool,
     /// import a drawing into 3D with all layers (skip the layer dialog) - set when
@@ -1240,6 +1244,8 @@ impl App {
             pending_drawing_layers: None,
             pending_drawing_path: None,
             pending_drawing_available_layers: Vec::new(),
+            pending_drawing_selected: Default::default(),
+            pending_drawing_append: true,
             show_drawing_layer_dialog: false,
             pending_drawing_import_all: false,
             pro_lib_job: None,

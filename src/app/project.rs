@@ -57,7 +57,9 @@ impl App {
                 // read layer names from the file
                 if let Ok(layers) = crate::cad2d::get_layers(path) {
                     self.pending_drawing_path = Some(path.to_string());
+                    self.pending_drawing_selected = layers.iter().cloned().collect();
                     self.pending_drawing_available_layers = layers;
+                    self.pending_drawing_append = append;
                     self.show_drawing_layer_dialog = true;
                     return; // dialog will be shown in the next UI frame
                 }
@@ -72,6 +74,31 @@ impl App {
         // layer filter from the DWG/DXF import dialog (pending_drawing_layers is set when user clicks Import)
         let layer_filter = self.pending_drawing_layers.take();
         self.start_load(slot, path.to_string(), false, layer_filter);
+    }
+
+    /// Import in the layer dialog: loads the drawing with the ticked layers.
+    pub fn import_drawing_layers(&mut self) {
+        let available = std::mem::take(&mut self.pending_drawing_available_layers);
+        let selected = std::mem::take(&mut self.pending_drawing_selected);
+        self.show_drawing_layer_dialog = false;
+        let Some(path) = self.pending_drawing_path.take() else {
+            return;
+        };
+        // every layer = the whole drawing: no filter, so the cache is used as for any other model
+        if available.iter().all(|l| selected.contains(l)) {
+            self.pending_drawing_import_all = true;
+        } else {
+            self.pending_drawing_layers = Some(selected.into_iter().collect());
+        }
+        self.open_path(&path, self.pending_drawing_append);
+    }
+
+    /// Cancel in the layer dialog: nothing is loaded.
+    pub fn cancel_drawing_layers(&mut self) {
+        self.show_drawing_layer_dialog = false;
+        self.pending_drawing_path = None;
+        self.pending_drawing_available_layers.clear();
+        self.pending_drawing_selected.clear();
     }
 
     pub(super) fn start_load(&mut self, slot: usize, path: String, force_cache: bool, layer_filter: Option<Vec<String>>) {
@@ -102,7 +129,9 @@ impl App {
         let (tx, rx): (Sender<LoadMsg>, Receiver<LoadMsg>) = channel();
         let origin = self.origin.clone();
         let p2 = path.clone();
-        let (use_cache, auto_cache) = (self.settings.use_cache, self.settings.auto_cache || force_cache);
+        // only some layers of a drawing: the cache holds the whole file, so it is neither read nor written
+        let part = layer_filter.is_some();
+        let (use_cache, auto_cache) = (self.settings.use_cache && !part, (self.settings.auto_cache || force_cache) && !part);
         // the source's size and date before it is read: the cache is stamped with them, so a file changed while the
         // model was loading does not look like the file the cache was made from
         let src_stamp = crate::bimc::source_stamp(&path);

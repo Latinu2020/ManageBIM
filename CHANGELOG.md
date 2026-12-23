@@ -9,6 +9,8 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 - **Large Revit projects**: a part of the file over 256 MB was left out without a message; it is read now, and anything the reader leaves out or simplifies is listed in the warnings of the model. A file without elements says so instead of a message about glTF.
 - **Openings as deep as their wall** (IFC and Revit) are always cut: when the opening ended exactly in the faces of the wall, the wall could close the window. The IFC caches are read again once.
 - **Open with** in Windows Explorer offers ManageBIM for .rvt files too.
+- **DWG / DXF opened from the start page**: nothing happened, because the window that asks for the layers was not drawn there. It is shown now.
+- **The layers of a DWG / DXF**: the list went empty at once and every layer was imported whatever was chosen. All layers are ticked at first and only the ticked ones are imported, solids and blocks included. A partial import is not written to the `.bimc` cache, which always holds the whole drawing. *Open* now replaces the open models, as for the other formats.
 
 ## 0.35.0-rc8 - 2026-12-22
 
