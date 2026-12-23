@@ -342,8 +342,8 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                         _ => ui.visuals().weak_text_color(),
                     };
                     ui.horizontal(|ui| {
-                        ui.painter().circle_filled(ui.cursor().min + egui::vec2(4.0, 7.0), 3.5, scol);
-                        ui.add_space(8.0);
+                        let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, ui.spacing().interact_size.y), egui::Sense::hover());
+                        ui.painter().circle_filled(dot.center(), 3.5, scol);
                         egui::ComboBox::from_id_salt("vp_status").width(110.0).selected_text(crate::i18n::tr(&v.issue.status)).show_ui(ui, |ui| {
                             for st in STATUSES {
                                 ui.selectable_value(&mut v.issue.status, st.to_string(), crate::i18n::tr(st));
@@ -579,7 +579,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
             ui.checkbox(&mut self.render.with_materials, crate::i18n::tr("🎨 Render with materials"))
                 .on_hover_text(crate::i18n::tr("The image (and the video) uses the Realistic style with materials, textures, gloss and shadows - the 3D view goes back to how it was afterwards. With no materials assigned yet, they are added automatically by IFC type."));
             ui.add_space(4.0);
-            if ui.add(egui::Button::new(RichText::new(crate::i18n::tr("🖼 Render Image…")).strong().color(Color32::WHITE)).fill(accent()).min_size(EV::new(180.0, 30.0))).clicked() {
+            if ui.add(egui::Button::new(RichText::new(crate::i18n::tr("🖼 Render Image…")).strong().color(crate::theme::on_accent())).fill(accent()).min_size(EV::new(180.0, 30.0))).clicked() {
                 self.request_path(Purpose::RenderImage);
             }
             if ui.button(crate::i18n::tr("Path trace image…")).on_hover_text(crate::i18n::tr("Progressive CPU path tracing with cancel and PNG export")).clicked() {
@@ -791,7 +791,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                     egui::Frame::new().fill(fill).corner_radius(6.0).inner_margin(egui::Margin::symmetric(6, 4)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
-                            let b = egui::Button::new(RichText::new(if playing { "⏸" } else { "▶" }).size(16.0).color(Color32::WHITE)).fill(if playing { Color32::from_rgb(230, 150, 40) } else { accent() }).min_size(EV::new(34.0, 28.0)).corner_radius(14.0);
+                            let b = egui::Button::new(RichText::new(if playing { "⏸" } else { "▶" }).size(16.0).color(if playing { Color32::WHITE } else { crate::theme::on_accent() })).fill(if playing { Color32::from_rgb(230, 150, 40) } else { accent() }).min_size(EV::new(34.0, 28.0)).corner_radius(14.0);
                             if ui.add_enabled(!busy && self.animations[i].duration() > 0.0, b).on_hover_text(if playing { crate::i18n::tr("Pause") } else { crate::i18n::tr("Play this animation in the 3D view") }).clicked() {
                                 play_row = Some(i);
                             }
@@ -883,7 +883,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                         self.goto_anim_time(0.0);
                         self.stop_anim();
                     }
-                    let pb = egui::Button::new(RichText::new("▶").size(17.0).color(Color32::WHITE)).min_size(EV::new(44.0, 28.0)).fill(if fwd { Color32::from_rgb(230, 150, 40) } else { accent() });
+                    let pb = egui::Button::new(RichText::new("▶").size(17.0).color(if fwd { Color32::WHITE } else { crate::theme::on_accent() })).min_size(EV::new(44.0, 28.0)).fill(if fwd { Color32::from_rgb(230, 150, 40) } else { accent() });
                     if ui.add_enabled(can, pb).on_hover_text(crate::i18n::tr("Play")).clicked() {
                         self.play_anim(1.0);
                     }
@@ -971,7 +971,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                 Some((name, ..)) => crate::trf!("🎞 Export \"{name}\"…"),
                 None => crate::i18n::tr("🎞 Export video…").into(),
             };
-            if ui.add_enabled(can, egui::Button::new(RichText::new(label).strong().color(Color32::WHITE)).fill(accent()).min_size(EV::new(ui.available_width().min(260.0), 32.0))).on_hover_text(crate::i18n::tr("Choose where to save the video")).clicked() {
+            if ui.add_enabled(can, egui::Button::new(RichText::new(label).strong().color(crate::theme::on_accent())).fill(accent()).min_size(EV::new(ui.available_width().min(260.0), 32.0))).on_hover_text(crate::i18n::tr("Choose where to save the video")).clicked() {
                 self.stop_anim();
                 self.request_path(Purpose::ExportVideo);
             }

@@ -223,6 +223,36 @@ fn label_bg(p: &egui::Painter, pos: Pos2, text: &str, col: Color32) {
     p.galley(r.min + EV::splat(4.0), g, Color32::WHITE);
 }
 
+/// A note next to the point `at` of the 3D view: wrapped, on the side with room (left of the point near the right edge,
+/// where the ViewCube is) and always whole inside `view`.
+fn callout(p: &egui::Painter, view: Rect, at: Pos2, text: &str, col: Color32) {
+    let font = FontId::proportional(crate::theme::annotation_font_size(12.5));
+    let g = p.layout(text.to_string(), font, Color32::WHITE, 300.0_f32.min(view.width() * 0.4));
+    let r = callout_rect(view, at, g.size() + EV::new(18.0, 12.0));
+    let to = Pos2::new(at.x.clamp(r.min.x, r.max.x), at.y.clamp(r.min.y, r.max.y));
+    let d = to - at;
+    if d.length() > 14.0 {
+        p.line_segment([at + d.normalized() * 14.0, to], Stroke::new(1.5_f32, col));
+    }
+    p.rect_filled(r, 6.0, Color32::from_black_alpha(235));
+    // a coloured edge ties the note to its ring
+    p.rect_filled(Rect::from_min_size(r.min, EV::new(3.0, r.height())), egui::CornerRadius { nw: 6, sw: 6, ne: 0, se: 0 }, col);
+    p.galley(r.min + EV::new(11.0, 6.0), g, Color32::WHITE);
+}
+
+/// Where a note of the size `size` goes: above and beside the point, moved back inside the view.
+fn callout_rect(view: Rect, at: Pos2, size: EV) -> Rect {
+    const GAP: f32 = 26.0;
+    // the ViewCube and its buttons take the right side of the view
+    const CUBE: f32 = 150.0;
+    let right = at.x + GAP + size.x <= view.max.x - CUBE;
+    let x = if right { at.x + GAP } else { at.x - GAP - size.x };
+    let room = view.shrink(6.0);
+    let x = x.min(room.max.x - size.x).max(room.min.x);
+    let y = (at.y - GAP - size.y).min(room.max.y - size.y).max(room.min.y);
+    Rect::from_min_size(Pos2::new(x, y), size)
+}
+
 /// like `label_bg`, centered horizontally on `pos` (the text above the point)
 fn label_bg_center(p: &egui::Painter, pos: Pos2, text: &str, col: Color32) {
     let w = p.layout_no_wrap(text.to_string(), FontId::proportional(crate::theme::annotation_font_size(13.0)), Color32::WHITE).size().x;
@@ -1154,4 +1184,20 @@ fn seg_dist_px(a: Pos2, b: Pos2, p: Pos2) -> f32 {
     let ab = b - a;
     let t = ((p - a).dot(ab) / ab.length_sq().max(1e-6)).clamp(0.0, 1.0);
     (a + ab * t).distance(p)
+}
+
+#[cfg(test)]
+mod callout_tests {
+    use super::*;
+
+    #[test]
+    fn the_note_of_a_clash_stays_whole_in_the_view_and_off_the_point() {
+        let view = Rect::from_min_size(Pos2::new(250.0, 150.0), EV::new(980.0, 320.0));
+        let size = EV::new(300.0, 90.0);
+        for (x, y) in [(260.0, 160.0), (740.0, 312.0), (1100.0, 300.0), (1220.0, 460.0), (700.0, 155.0)] {
+            let r = callout_rect(view, Pos2::new(x, y), size);
+            assert!(view.contains_rect(r), "{r:?} leaves the view for the point {x}, {y}");
+            assert!(!r.contains(Pos2::new(x, y)), "{r:?} covers the point {x}, {y}");
+        }
+    }
 }

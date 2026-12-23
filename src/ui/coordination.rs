@@ -14,6 +14,34 @@ pub(super) fn zone_colors_ui(ui: &mut egui::Ui, p: &mut crate::theme::ClashUiPre
     }
 }
 
+/// The colour of a status used as text, readable on every theme (the marks and the 3D keep the plain colour).
+fn status_ink(ui: &egui::Ui, s: ClashStatus) -> Color32 {
+    crate::theme::ink(ui.visuals(), c32(s.color()))
+}
+
+/// The status of a clash or of a group: one tinted pill that opens the list of statuses.
+fn status_combo(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::Debug, st: &mut ClashStatus) -> egui::Response {
+    let now = *st;
+    ui.scope(|ui| {
+        let tint = c32(now.color());
+        let w = &mut ui.visuals_mut().widgets;
+        w.inactive.weak_bg_fill = tint.gamma_multiply(0.18);
+        w.hovered.weak_bg_fill = tint.gamma_multiply(0.32);
+        w.open.weak_bg_fill = tint.gamma_multiply(0.32);
+        let text = RichText::new(crate::i18n::tr(now.label())).color(status_ink(ui, now));
+        egui::ComboBox::from_id_salt(salt)
+            .width(80.0)
+            .selected_text(text)
+            .show_ui(ui, |ui| {
+                for s in ClashStatus::ALL {
+                    ui.selectable_value(st, s, RichText::new(crate::i18n::tr(s.label())).color(status_ink(ui, s)));
+                }
+            })
+            .response
+    })
+    .inner
+}
+
 fn clash_find_id() -> egui::Id {
     egui::Id::unique("clash_find")
 }
@@ -55,6 +83,7 @@ impl App {
                 .id_salt("clash_tests_tbl")
                 .max_scroll_height(h)
                 .min_scrolled_height(h.min(70.0))
+                .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
                 .column(Column::remainder().at_least(150.0).clip(true))
                 .column(super::table::num(52.0))
                 .column(super::table::num(58.0))
@@ -115,7 +144,8 @@ impl App {
                         });
                         for v in k {
                             row.col(|ui| {
-                                ui.label(v.to_string());
+                                // the zeros step back, so the counts that matter are seen first
+                                ui.label(if v == 0 { RichText::new("0").weak() } else { RichText::new(v.to_string()).strong() });
                             });
                         }
                         let r = row.response();
@@ -268,7 +298,7 @@ impl App {
             });
             ui.separator();
             if ui
-                .add_enabled(idle && self.loaded_models().next().is_some(), egui::Button::new(RichText::new(crate::i18n::tr("⟳ Update All")).strong().color(Color32::WHITE)).fill(accent()))
+                .add_enabled(idle && self.loaded_models().next().is_some(), egui::Button::new(RichText::new(crate::i18n::tr("⟳ Update All")).strong().color(crate::theme::on_accent())).fill(accent()))
                 .on_hover_text(crate::i18n::tr("Run every test again. Clashes found again stay Active (or keep Reviewed / Approved), new ones are New, the ones gone are Resolved.\nA summary shows what changed."))
                 .clicked()
             {
@@ -537,11 +567,11 @@ impl App {
                 res += a[4];
             }
             ui.horizontal(|ui| {
-                ui.label(RichText::new(crate::trf!("{new_n} new")).strong().color(c32(ClashStatus::New.color())));
+                ui.label(RichText::new(crate::trf!("{new_n} new")).strong().color(status_ink(ui, ClashStatus::New)));
                 ui.label("·");
-                ui.label(RichText::new(crate::trf!("{act} still active")).strong().color(c32(ClashStatus::Active.color())));
+                ui.label(RichText::new(crate::trf!("{act} still active")).strong().color(status_ink(ui, ClashStatus::Active)));
                 ui.label("·");
-                ui.label(RichText::new(crate::trf!("{res} resolved")).strong().color(c32(ClashStatus::Resolved.color())));
+                ui.label(RichText::new(crate::trf!("{res} resolved")).strong().color(status_ink(ui, ClashStatus::Resolved)));
                 ui.label(RichText::new(crate::trf!("in {} tests", sum.len())).weak());
             });
             ui.add_space(4.0);
@@ -549,7 +579,7 @@ impl App {
                 egui::Grid::new("upd_sum").striped(true).spacing([14.0, 4.0]).show(ui, |ui| {
                     ui.strong(crate::i18n::tr("Test"));
                     for s in ClashStatus::ALL {
-                        ui.label(RichText::new(crate::i18n::tr(s.label())).strong().color(c32(s.color())));
+                        ui.label(RichText::new(crate::i18n::tr(s.label())).strong().color(status_ink(ui, s)));
                     }
                     ui.strong(crate::i18n::tr("Total"));
                     ui.end_row();
@@ -634,7 +664,7 @@ impl App {
                     });
                     ui.label(RichText::new(crate::i18n::tr("Hidden items are left out - hide what should not count (e.g. the roof or an external stair).")).small().weak());
                     ui.add_space(6.0);
-                    if ui.add_enabled(self.clash.job.is_none() && self.loaded_models().next().is_some(), egui::Button::new(RichText::new(crate::i18n::tr("▶ Run Test")).strong().color(Color32::WHITE)).fill(accent())).clicked() {
+                    if ui.add_enabled(self.clash.job.is_none() && self.loaded_models().next().is_some(), egui::Button::new(RichText::new(crate::i18n::tr("▶ Run Test")).strong().color(crate::theme::on_accent())).fill(accent())).clicked() {
                         run = true;
                     }
                 });
@@ -692,7 +722,7 @@ impl App {
                     }
                 });
                 ui.add_space(6.0);
-                if ui.add_enabled(self.clash.job.is_none() && self.loaded_models().next().is_some(), egui::Button::new(RichText::new(crate::i18n::tr("▶ Run Test")).strong().color(Color32::WHITE)).fill(accent())).clicked() {
+                if ui.add_enabled(self.clash.job.is_none() && self.loaded_models().next().is_some(), egui::Button::new(RichText::new(crate::i18n::tr("▶ Run Test")).strong().color(crate::theme::on_accent())).fill(accent())).clicked() {
                     run = true;
                 }
             });
@@ -1268,7 +1298,7 @@ impl App {
                         if let Some((name, dist, a, b, status, mut comment)) = info {
                             ui.label(RichText::new(&name).size(15.0).strong().color(Color32::from_rgb(255, 214, 0)));
                             ui.horizontal_wrapped(|ui| {
-                                ui.label(RichText::new(crate::i18n::tr(status.label())).size(14.0).color(c32(status.color())));
+                                ui.label(RichText::new(crate::i18n::tr(status.label())).size(14.0).color(status_ink(ui, status)));
                                 ui.label(RichText::new(format!("· {:.0} mm", dist * 1000.0)).size(14.0).weak());
                             });
                             ui.add_space(4.0);
@@ -1673,7 +1703,7 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
             }
             for s in ClashStatus::ALL {
                 let n = self.clash.tests[ti].count(s);
-                let text = RichText::new(format!("● {} {n}", crate::i18n::tr(s.label()))).color(c32(s.color()));
+                let text = RichText::new(format!("● {} {n}", crate::i18n::tr(s.label()))).color(status_ink(ui, s));
                 if ui.selectable_label(before == Some(s), text).on_hover_text(crate::i18n::tr("Show only these (click again: all)")).clicked() {
                     self.clash.filter = if before == Some(s) { None } else { Some(s) };
                 }
@@ -1685,13 +1715,9 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                 self.clash.filter_sel = 0;
                 self.colors_dirty = true;
             }
-            let lr = &self.clash.tests[ti].last_run;
             let mut find: String = ui.data(|d| d.get_temp(clash_find_id())).unwrap_or_default();
             if ui.add(egui::TextEdit::singleline(&mut find).hint_text(crate::i18n::tr("🔍 Find: element, level, person, comment")).desired_width(230.0)).changed() {
                 ui.data_mut(|d| d.insert_temp(clash_find_id(), find));
-            }
-            if !lr.is_empty() {
-                ui.label(RichText::new(crate::trf!("Last run: {lr}")).weak().small());
             }
         });
         // ---- the actions
@@ -1825,7 +1851,6 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
     }
 
     pub(super) fn clash_table(&mut self, ui: &mut egui::Ui, ti: usize) {
-        let dark_clash = ui.visuals().dark_mode;
         #[derive(Clone)]
         enum Row {
             Group(String, Vec<usize>),
@@ -1968,7 +1993,7 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
             .column(Column::initial(200.0).clip(true))
             .column(Column::initial(200.0).clip(true))
             .column(Column::initial(90.0).clip(true))
-            .column(Column::initial(118.0).clip(true))
+            .column(Column::initial(132.0).clip(true))
             .column(Column::initial(90.0))
             .column(Column::remainder().at_least(120.0))
             .header(20.0, |mut h| {
@@ -1999,7 +2024,8 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                                 ui.label("📁");
                                 let id = egui::Id::unique(("gname", ti, name.clone()));
                                 let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| name.clone());
-                                let resp = ui.add(egui::TextEdit::singleline(&mut buf).desired_width(f32::INFINITY).font(egui::TextStyle::Body));
+                                let edit = super::table::cell_edit(ui, &mut buf);
+                                let resp = ui.add(edit);
                                 if resp.has_focus() {
                                     ui.data_mut(|d| d.insert_temp(id, buf.clone()));
                                 }
@@ -2013,11 +2039,7 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                             row.col(|ui| {
                                 let gs = group_status[&name];
                                 let mut st = gs;
-                                egui::ComboBox::from_id_salt(("gst", ti, name.clone())).width(80.0).selected_text(RichText::new(crate::i18n::tr(gs.label())).color(c32(gs.color()))).show_ui(ui, |ui| {
-                                    for s in ClashStatus::ALL {
-                                        ui.selectable_value(&mut st, s, RichText::new(crate::i18n::tr(s.label())).color(c32(s.color())));
-                                    }
-                                });
+                                status_combo(ui, ("gst", ti, name.clone()), &mut st);
                                 if st != gs {
                                     for m in &members {
                                         crate::app::clash_logic::apply_status(&mut test.results[*m], st);
@@ -2026,7 +2048,10 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                             });
                             row.col(|ui| {
                                 let d = members.iter().map(|m| test.results[*m].dist).fold(f32::INFINITY, f32::min);
-                                ui.label(format!("{d:.3}"));
+                                // the deepest clash of the group, in mm like the rows below it
+                                let sv = sev_of(d);
+                                ui.label(RichText::new("●").color(c32(sv.color()))).on_hover_text(crate::i18n::tr(sv.label()));
+                                ui.label(format!("{:.0} mm", d * 1000.0));
                             });
                             row.col(|ui| {
                                 ui.label(RichText::new(crate::trf!("{} clashes", members.len())).strong());
@@ -2040,7 +2065,8 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                             row.col(|_| {});
                             row.col(|ui| {
                                 let mut a = test.results[members[0]].assigned.clone();
-                                if ui.add(egui::TextEdit::singleline(&mut a).desired_width(f32::INFINITY)).changed() {
+                                let edit = super::table::cell_edit(ui, &mut a);
+                                if ui.add(edit).changed() {
                                     for m in &members {
                                         test.results[*m].assigned = a.clone();
                                     }
@@ -2048,7 +2074,8 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                             });
                             row.col(|ui| {
                                 let mut c = test.results[members[0]].comment.clone();
-                                if ui.add(egui::TextEdit::singleline(&mut c).desired_width(f32::INFINITY).hint_text(crate::i18n::tr("comment for the whole group"))).changed() {
+                                let edit = super::table::cell_edit(ui, &mut c).hint_text(crate::i18n::tr("comment for the whole group"));
+                                if ui.add(edit).changed() {
                                     for m in &members {
                                         test.results[*m].comment = c.clone();
                                     }
@@ -2078,16 +2105,7 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                             });
                             row.col(|ui| {
                                 let mut st = r.status;
-                                let badge = c32(r.status.color()).gamma_multiply(if dark_clash { 0.20 } else { 0.18 });
-                                egui::Frame::new().fill(badge).corner_radius(4.0).inner_margin(egui::Margin::symmetric(4, 1)).show(ui, |ui| {
-                                let cb = egui::ComboBox::from_id_salt(("st", i)).width(72.0).selected_text(RichText::new(crate::i18n::tr(r.status.label())).color(c32(r.status.color())));
-                                let cb = cb.show_ui(ui, |ui| {
-                                    for s in ClashStatus::ALL {
-                                        ui.selectable_value(&mut st, s, RichText::new(crate::i18n::tr(s.label())).color(c32(s.color())));
-                                    }
-                                });
-                                cb.response.on_hover_text(crate::trf!("Approved: {} {}\nResolved: {} {}", r.approved_by, r.approved_at, r.resolved_by, r.resolved_at));
-                                });
+                                status_combo(ui, ("st", i), &mut st).on_hover_text(crate::trf!("Approved: {} {}\nResolved: {} {}", r.approved_by, r.approved_at, r.resolved_by, r.resolved_at));
                                 if st != r.status {
                                     crate::app::clash_logic::apply_status(r, st);
                                 }
@@ -2111,10 +2129,12 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                                 ui.label(RichText::new(&r.found).small());
                             });
                             row.col(|ui| {
-                                ui.add(egui::TextEdit::singleline(&mut r.assigned).desired_width(f32::INFINITY));
+                                let edit = super::table::cell_edit(ui, &mut r.assigned);
+                                ui.add(edit);
                             });
                             row.col(|ui| {
-                                ui.add(egui::TextEdit::singleline(&mut r.comment).desired_width(f32::INFINITY));
+                                let edit = super::table::cell_edit(ui, &mut r.comment);
+                                ui.add(edit);
                             });
                             let rr = row.response();
                             if rr.clicked() {
@@ -2124,7 +2144,7 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
                                 let n = if sel.contains(&i) { sel.len() } else { 1 };
                                 ui.menu_button(if n > 1 { crate::trf!("Status of the {n} selected") } else { crate::i18n::tr("Status").to_string() }, |ui| {
                                     for s in ClashStatus::ALL {
-                                        if ui.button(RichText::new(crate::i18n::tr(s.label())).color(c32(s.color()))).clicked() {
+                                        if ui.button(RichText::new(crate::i18n::tr(s.label())).color(status_ink(ui, s))).clicked() {
                                             set_status = Some((i, s));
                                             ui.close();
                                         }
@@ -2253,7 +2273,7 @@ pub(super) fn clash_report_ui(&mut self, ui: &mut egui::Ui, ti: usize) {
         let mut act: Option<Action> = None;
         ui.horizontal(|ui| {
             ui.label(RichText::new(&r.name).strong());
-            ui.label(RichText::new(crate::i18n::tr(r.status.label())).color(c32(r.status.color())));
+            ui.label(RichText::new(crate::i18n::tr(r.status.label())).color(status_ink(ui, r.status)));
             ui.label(RichText::new(if r.dist < 0.0 { crate::trf!("penetration {}", fmt_len(-r.dist as f64)) } else { crate::trf!("gap {}", fmt_len(r.dist as f64)) }).weak());
             ui.separator();
             let cam = self.cam_anim.map(|(_, to, _)| to).unwrap_or(self.cam);

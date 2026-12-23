@@ -122,7 +122,7 @@ impl App {
                 });
                 ui.horizontal(|ui| {
                     if !running {
-                        if ui.add(egui::Button::new(RichText::new(crate::i18n::tr("▶ Start")).strong().color(Color32::WHITE)).fill(accent())).clicked() {
+                        if ui.add(egui::Button::new(RichText::new(crate::i18n::tr("▶ Start")).strong().color(crate::theme::on_accent())).fill(accent())).clicked() {
                             self.start_pathtrace();
                         }
                     } else {

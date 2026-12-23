@@ -66,7 +66,7 @@ impl App {
     pub(super) fn update_badge(&mut self, ui: &mut egui::Ui) {
         let Some(u) = &self.upd.info else { return };
         let txt = format!("{} {}", crate::i18n::tr("⬆ Update"), u.version);
-        if ui.add(egui::Button::new(RichText::new(txt).small().strong().color(Color32::WHITE)).fill(accent()).corner_radius(8.0)).on_hover_text(crate::i18n::tr("A new version of ManageBIM is available")).clicked() {
+        if ui.add(egui::Button::new(RichText::new(txt).small().strong().color(crate::theme::on_accent())).fill(accent()).corner_radius(8.0)).on_hover_text(crate::i18n::tr("A new version of ManageBIM is available")).clicked() {
             self.upd.open = true;
         }
     }
@@ -98,7 +98,7 @@ impl App {
                         ui.spinner();
                         ui.label(crate::i18n::tr("Downloading the installer…"));
                         ctx.request_repaint_after(std::time::Duration::from_millis(300));
-                    } else if ui.add_enabled(!u.setup_url.is_empty(), egui::Button::new(RichText::new(crate::i18n::tr("⬇ Download and install")).strong().color(Color32::WHITE)).fill(accent())).clicked() {
+                    } else if ui.add_enabled(!u.setup_url.is_empty(), egui::Button::new(RichText::new(crate::i18n::tr("⬇ Download and install")).strong().color(crate::theme::on_accent())).fill(accent())).clicked() {
                         install = true;
                     }
                     ui.hyperlink_to(crate::i18n::tr("What's new ↗"), &u.page);

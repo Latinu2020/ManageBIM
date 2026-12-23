@@ -170,9 +170,33 @@ pub fn accent() -> Color32 {
 
 /// The text on an accent button: dark on the light accents (Nord, Tokyo Night, High Contrast), white on the others.
 pub fn on_accent() -> Color32 {
-    let a = accent();
-    let light = 0.299 * a.r() as f32 + 0.587 * a.g() as f32 + 0.114 * a.b() as f32;
+    on_color(accent())
+}
+
+/// The text on a filled button or chip of the colour `c`: dark on the light colours, white on the others.
+pub fn on_color(c: Color32) -> Color32 {
+    let light = 0.299 * c.r() as f32 + 0.587 * c.g() as f32 + 0.114 * c.b() as f32;
     if light > 150.0 { Color32::from_rgb(20, 24, 32) } else { Color32::WHITE }
+}
+
+/// The contrast ratio of two opaque colours (WCAG 2: 1 = the same, 21 = black on white).
+fn contrast(a: Color32, b: Color32) -> f32 {
+    let lum = |c: Color32| {
+        let f = |x: u8| {
+            let x = x as f32 / 255.0;
+            if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * f(c.r()) + 0.7152 * f(c.g()) + 0.0722 * f(c.b())
+    };
+    let (x, y) = (lum(a), lum(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
+/// The colour `c` as text on the panels: a status or severity colour that is too pale on the light theme (orange,
+/// yellow) or too dark on a dark one keeps its hue and moves towards the text colour until it reads well (WCAG AA, 4.5:1).
+pub fn ink(v: &egui::Visuals, c: Color32) -> Color32 {
+    let to = if v.dark_mode { Color32::WHITE } else { Color32::BLACK };
+    (0..=20).map(|i| c.lerp_to_gamma(to, i as f32 * 0.05)).find(|x| contrast(*x, v.panel_fill) >= 4.5).unwrap_or(to)
 }
 
 /// The outline of the panels and windows of the current theme - set by `apply`.
@@ -1132,9 +1156,9 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
         style.animation_time = 0.0;
     }
     if FOCUS_RING.load(Ordering::Relaxed) {
-        // visible focus ring for keyboard navigation (WCAG AA)
+        // visible focus ring for keyboard navigation (WCAG AA): egui draws the focused widget as active;
+        // under the mouse only the surface changes
         v.widgets.active.bg_stroke = Stroke::new(2.0_f32, p.accent);
-        v.widgets.hovered.bg_stroke = Stroke::new(2.0_f32, p.accent);
     }
     if SCREEN_READER.load(Ordering::Relaxed) {
         style.interaction.selectable_labels = true;
@@ -1143,7 +1167,9 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
     if SCREEN_READER.load(Ordering::Relaxed) {
         style.interaction.selectable_labels = true;
     }
-    // the text height chosen by the user (0 = the egui default: Body 14 px)
+    // the secondary texts (counters, dates, card labels): the egui default of 9 px is too small to read
+    style.text_styles.insert(egui::TextStyle::Small, egui::FontId::proportional(11.0));
+    // the text height chosen by the user (0 = the egui default: Body 13 px)
     let base = f32::from_bits(FONT_BASE_PX.load(Ordering::Relaxed));
     if base > 0.0 && base.is_finite() {
         use egui::TextStyle::*;
@@ -1481,5 +1507,30 @@ pub fn ph_label(s: &str) -> String {
     match s.split_once(' ') {
         Some((ic, rest)) if !ic.chars().next().map(|c| c.is_alphanumeric()).unwrap_or(true) => format!("{} {rest}", ph(ic)),
         _ => s.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod ink_tests {
+    use super::*;
+
+    #[test]
+    fn status_and_severity_text_reads_well_on_every_theme() {
+        let ctx = egui::Context::default();
+        for t in [Theme::Dark, Theme::Light, Theme::Nord, Theme::TokyoNight, Theme::Studio, Theme::HighContrast] {
+            apply(&ctx, t);
+            let v = ctx.global_style().visuals.clone();
+            let status = crate::clash::ClashStatus::ALL.iter().map(|s| s.color());
+            for c in status.chain(crate::dashboard::SEVERITY_RGB) {
+                let x = ink(&v, Color32::from_rgb(c[0], c[1], c[2]));
+                assert!(contrast(x, v.panel_fill) >= 4.5, "{t:?}: {c:?} -> {x:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_readable_colour_is_left_alone() {
+        let c = Color32::from_rgb(240, 150, 40);
+        assert_eq!(ink(&egui::Visuals::dark(), c), c);
     }
 }
