@@ -3,7 +3,7 @@
 Developer guide for the repository. For the overview, the downloads and the features see the [README](../README.md).
 
 
-Requirements: [Rust](https://rustup.rs) (stable). On Windows also Visual Studio 2022 Build Tools (C++ and .NET) and CMake.
+Requirements: [Rust](https://rustup.rs); `rust-toolchain.toml` sets the version and `rustup` installs it at the first `cargo` command. On Windows also Visual Studio 2022 Build Tools (C++ and .NET) and CMake.
 
 ```bash
 git clone https://github.com/Latinu2020/ManageBIM.git
@@ -70,11 +70,17 @@ cargo build --release --target x86_64-pc-windows-gnu --bin ManageBIM --bin bimc-
 
 **Continuous integration** — every push to `main` and every pull request is built and tested on Windows, Linux and FreeBSD with [GitHub Actions](../.github/workflows/ci.yml), together with clippy, formatting and licence checks.
 
-To catch an unformatted new file before GitHub does, enable the repository's hook once per clone:
+To catch an unformatted new file before GitHub does, run the setup script once per clone; it enables the repository's pre-push hook:
 
 ```powershell
-git config core.hooksPath .githooks
+powershell -ExecutionPolicy Bypass -File tools\setup-dev.ps1     # Windows
 ```
+
+```bash
+sh tools/setup-dev.sh                                            # Linux, FreeBSD
+```
+
+On Windows, `-Runtimes` also downloads Open Image Denoise and Mesa, which `make-setup.ps1` puts in the installer; they are not kept in the repository. The hook can be skipped once with `git push --no-verify`.
 
 ## Publishing a release
 

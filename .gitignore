@@ -25,6 +25,8 @@
 # Intel Open Image Denoise runtime (downloaded by tools/deps/get-oidn.ps1)
 /third_party/oidn/
 /third_party/oidn-*.zip
+/tools/third_party/oidn/
+/tools/third_party/oidn-*.zip
 # OpenCascade source archive (downloaded by tools/build-occt.ps1)
 /third_party/occt-*.tar.gz
 # add-in binaries copied into the installer payload by the build scripts
@@ -35,6 +37,8 @@
 # Mesa software OpenGL (downloaded by tools/deps/get-mesa.ps1)
 /third_party/mesa/
 /third_party/mesa3d-*.7z
+/tools/third_party/mesa/
+/tools/third_party/mesa3d-*.7z
 
 # Navisworks writes a cache next to an IFC it opens (test-addins, manual checks)
 tests/fixtures/*.nwc
