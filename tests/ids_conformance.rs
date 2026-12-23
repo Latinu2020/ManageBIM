@@ -51,7 +51,8 @@ fn element(name: &str, ty: &str, level: &str, x: f64, props: &[(&str, &str, &str
 
 /// W1, W2, W3 walls, D1 a door, S1 a slab, C1..C2 nothing else
 fn model() -> Model {
-    let raw = RawModel { lines: None,
+    let raw = RawModel {
+        lines: None,
         elements: vec![
             element(
                 "W1",
@@ -469,13 +470,14 @@ fn part_of_a_storey_is_checked() {
         vec!["W3".to_string()],
         "W3 has no level: it is not part of a storey"
     );
-    // a relation that cannot be checked is reported, and the requirement does not pass
+    // another relation: the walls are in no assembly
     let nest = r#"<ids:partOf relation="IFCRELNESTS"><ids:entity><ids:name><ids:simpleValue>IFCELEMENTASSEMBLY</ids:simpleValue></ids:name></ids:entity></ids:partOf>"#;
-    let (rules, warns) = check::parse_ids(&ids("", WALLS, nest), "t").unwrap();
+    assert_eq!(fails(&ids("", WALLS, nest)), vec!["W1", "W2", "W3"]);
+    // a relation that cannot be checked is reported, and the requirement does not pass
+    let other = nest.replace("IFCRELNESTS", "IFCRELCONNECTSELEMENTS");
+    let (rules, warns) = check::parse_ids(&ids("", WALLS, &other), "t").unwrap();
     assert!(
-        warns
-            .iter()
-            .any(|w| w.contains("IFCRELNESTS") || w.contains("partOf")),
+        warns.iter().any(|w| w.contains("IFCRELCONNECTSELEMENTS")),
         "{warns:?}"
     );
     assert_eq!(check::run(&rules, &[(0, &model())])[0].failed.len(), 3);
@@ -562,4 +564,267 @@ fn awkward_documents_are_read_or_refused_cleanly() {
     assert!(check::parse_ids("<other/>", "t").is_err());
     assert!(check::parse_ids("", "t").is_err());
     let _ = (Card::Required, Kind::Entity, Value::Any);
+}
+
+// ------------------------------------------------------------------ digits, several restrictions, the IFC version
+
+#[test]
+fn digits_and_several_restrictions_at_once() {
+    let b = |inner: &str| {
+        fails(&ids(
+            "",
+            WALLS,
+            &prop("Dimensions", "Thickness", &restriction(inner), "required"),
+        ))
+    };
+    // W1 0.25, W2 0.10 (= 0.1), W3 none
+    assert_eq!(b(r#"<xs:fractionDigits value="2"/>"#), vec!["W3"]);
+    assert_eq!(b(r#"<xs:fractionDigits value="1"/>"#), vec!["W1", "W3"]);
+    assert_eq!(b(r#"<xs:totalDigits value="1"/>"#), vec!["W1", "W3"]);
+    assert_eq!(b(r#"<xs:totalDigits value="2"/>"#), vec!["W3"]);
+    // every restriction counts, not only the first one
+    assert_eq!(
+        b(r#"<xs:minInclusive value="0.05"/><xs:fractionDigits value="1"/>"#),
+        vec!["W1", "W3"]
+    );
+    assert_eq!(
+        b(r#"<xs:minInclusive value="0.2"/><xs:fractionDigits value="1"/>"#),
+        vec!["W1", "W2", "W3"]
+    );
+    let m = |inner: &str| {
+        fails(&ids(
+            "",
+            WALLS,
+            &prop("Dimensions", "Mark", &restriction(inner), "required"),
+        ))
+    };
+    assert_eq!(
+        m(r#"<xs:pattern value="A.*"/><xs:maxLength value="1"/>"#),
+        vec!["W1", "W2", "W3"],
+        "the length counts beside the pattern"
+    );
+    assert_eq!(
+        m(r#"<xs:pattern value="A1"/><xs:pattern value="B.*"/>"#),
+        vec!["W2", "W3"],
+        "one of several patterns is enough"
+    );
+    for (v, total, fraction) in [
+        ("012.50", 3, 1),
+        ("0.0123", 4, 4),
+        ("-7 m", 1, 0),
+        ("0", 1, 0),
+        ("1200", 4, 0),
+    ] {
+        let d = |t: Option<usize>, f: Option<usize>| {
+            Value::Digits {
+                total: t,
+                fraction: f,
+            }
+            .matches(v)
+        };
+        assert!(d(Some(total), Some(fraction)), "{v}");
+        assert!(!d(Some(total - 1), None), "{v}: total");
+        assert!(fraction == 0 || !d(None, Some(fraction - 1)), "{v}");
+    }
+}
+
+#[test]
+fn a_limit_that_is_not_a_number_never_passes() {
+    let d = ids(
+        "",
+        WALLS,
+        &prop(
+            "Dimensions",
+            "Thickness",
+            &restriction(r#"<xs:minInclusive value="0.05"/><xs:maxInclusive value="2026-01-01"/>"#),
+            "required",
+        ),
+    );
+    let (rules, warns) = check::parse_ids(&d, "t").unwrap();
+    assert!(
+        warns.iter().any(|w| w.contains("maxInclusive")),
+        "{warns:?}"
+    );
+    assert_eq!(check::run(&rules, &[(0, &model())])[0].failed.len(), 3);
+    // a prohibition that cannot be checked does not pass either
+    let d = d.replace(r#"cardinality="required""#, r#"cardinality="prohibited""#);
+    let (rules, _) = check::parse_ids(&d, "t").unwrap();
+    assert_eq!(check::run(&rules, &[(0, &model())])[0].failed.len(), 3);
+}
+
+#[test]
+fn the_ifc_version_of_the_specification_is_compared_with_the_model() {
+    let d = ids("", WALLS, &prop("Dimensions", "Mark", "", "required"));
+    let note = |doc: &str, schema: Option<&str>, path: &str| {
+        let mut m = model();
+        m.path = path.into();
+        if let Some(s) = schema {
+            m.info.push(("Schema".into(), s.into()));
+        }
+        let (_, checked, r) = run(doc, &m);
+        assert_eq!(checked, 3, "checked all the same");
+        assert!(r.note.is_empty());
+        r.version_note
+    };
+    assert_eq!(note(&d, Some("IFC4"), "a.ifc"), "");
+    let n = note(&d, Some("IFC2X3"), "a.ifc");
+    assert!(n.contains("IFC2X3") && n.contains("IFC4"), "{n}");
+    assert!(
+        !note(&d, Some("IFC4X3"), "a.ifc").is_empty(),
+        "IFC4X3 is not IFC4"
+    );
+    let d43 = d.replace(r#"ifcVersion="IFC4""#, r#"ifcVersion="IFC2X3 IFC4X3_ADD2""#);
+    assert_eq!(note(&d43, Some("IFC4X3"), "a.ifc"), "");
+    assert_eq!(note(&d43, Some("IFC2X3_TC1"), "a.ifc"), "");
+    assert_eq!(note(&d, None, "a.dwg"), "", "not an IFC model");
+    assert_eq!(note(&d, Some("IFC2X3"), "a.rvt"), "", "a Revit model");
+    // and it is written back
+    let (rules, _) = check::parse_ids(&d43, "t").unwrap();
+    assert!(
+        check::write_ids(&rules, "T", "2026-12-23").contains(r#"ifcVersion="IFC2X3 IFC4X3_ADD2""#)
+    );
+}
+
+// ------------------------------------------------------------------ partOf, on a real IFC
+
+/// Wall in a building (no storey), B1 a beam of the truss T1, itself part of the frame F1, all in a space;
+/// a door in the opening of the wall; B2 nested in B1; B3 in an assembly that is nowhere; the wall in a system and in a group without a name.
+fn assembly_ifc() -> Model {
+    let base = std::fs::read_to_string("tests/data/wall_opening.ifc").unwrap();
+    let more = "\
+#200=IFCBUILDING('b',$,'Building A',$,$,$,$,$,.ELEMENT.,$,$,$);
+#201=IFCSPACE('s',$,'Room 1',$,$,$,$,$,.ELEMENT.,.INTERNAL.,$);
+#202=IFCELEMENTASSEMBLY('t',$,'T1',$,$,$,$,$,.FACTORY.,.TRUSS.);
+#203=IFCELEMENTASSEMBLY('f',$,'F1',$,'Portal',$,$,$,.SITE.,.USERDEFINED.);
+#204=IFCBEAM('b1',$,'B1',$,$,#30,#46,$,.BEAM.);
+#205=IFCBEAM('b2',$,'B2',$,$,#30,#46,$,.BEAM.);
+#206=IFCDOOR('d1',$,'D1',$,$,#30,#46,$,2.,1.,.DOOR.,$,$);
+#207=IFCGROUP('g',$,$,$,$);
+#208=IFCBEAM('b3',$,'B3',$,$,#30,#46,$,.BEAM.);
+#209=IFCELEMENTASSEMBLY('t2',$,'T2',$,$,$,$,$,.SITE.,.NOTDEFINED.);
+#217=IFCRELAGGREGATES('r8',$,$,$,#209,(#208));
+#210=IFCRELAGGREGATES('r1',$,$,$,#202,(#204));
+#211=IFCRELAGGREGATES('r2',$,$,$,#203,(#202));
+#212=IFCRELNESTS('r3',$,$,$,#204,(#205));
+#213=IFCRELCONTAINEDINSPATIALSTRUCTURE('r4',$,$,$,(#203),#201);
+#214=IFCRELCONTAINEDINSPATIALSTRUCTURE('r5',$,$,$,(#50),#200);
+#215=IFCRELFILLSELEMENT('r6',$,$,$,#70,#206);
+#216=IFCRELASSIGNSTOGROUP('r7',$,$,$,(#50),$,#207);
+ENDSEC;
+END-ISO";
+    let raw = bimrust::ifc::load_ifc_bytes(
+        base.replace("ENDSEC;\nEND-ISO", more).into_bytes(),
+        &|_, _| {},
+    )
+    .unwrap();
+    let o = raw.center();
+    build_model(raw, "assembly.ifc", o)
+}
+
+#[test]
+fn every_part_of_relation_is_checked() {
+    let m = assembly_ifc();
+    let all = r#"<ids:entity><ids:name><xs:restriction base="xs:string"><xs:pattern value="IFC.*"/></xs:restriction></ids:name></ids:entity>"#;
+    let doc = |rel: &str, entity: &str, predefined: &str, card: &str| {
+        let rel = if rel.is_empty() {
+            String::new()
+        } else {
+            format!(r#" relation="{rel}""#)
+        };
+        let pt = if predefined.is_empty() {
+            String::new()
+        } else {
+            format!("<ids:predefinedType><ids:simpleValue>{predefined}</ids:simpleValue></ids:predefinedType>")
+        };
+        ids(
+            "",
+            all,
+            &format!(
+                r#"<ids:partOf{rel} cardinality="{card}"><ids:entity><ids:name><ids:simpleValue>{entity}</ids:simpleValue></ids:name>{pt}</ids:entity></ids:partOf>"#
+            ),
+        )
+    };
+    // the elements that ARE part of it = the ones that fail when it is prohibited
+    let part = |rel: &str, entity: &str, predefined: &str| {
+        let (yes, checked, _) = run(&doc(rel, entity, predefined, "prohibited"), &m);
+        let (no, _, _) = run(&doc(rel, entity, predefined, "required"), &m);
+        assert_eq!(
+            yes.len() + no.len(),
+            checked,
+            "required and prohibited are opposites"
+        );
+        yes
+    };
+    let none: Vec<String> = Vec::new();
+    let agg = "IFCRELAGGREGATES";
+    assert_eq!(part(agg, "IFCELEMENTASSEMBLY", ""), vec!["B1", "B3"]);
+    assert_eq!(part(agg, "IFCELEMENTASSEMBLY", "TRUSS"), vec!["B1"]);
+    assert_eq!(
+        part(agg, "IFCELEMENTASSEMBLY", "Portal"),
+        vec!["B1"],
+        "an ancestor, with a type of the user's own"
+    );
+    assert_eq!(part(agg, "IFCELEMENTASSEMBLY", "GIRDER"), none);
+    assert_eq!(part(agg, "IFCWALL", ""), none);
+    assert_eq!(part("IFCRELNESTS", "IFCBEAM", ""), vec!["B2"]);
+    let cont = "IFCRELCONTAINEDINSPATIALSTRUCTURE";
+    assert_eq!(
+        part(cont, "IFCSPACE", "INTERNAL"),
+        vec!["B1", "B2"],
+        "a part is where its whole is"
+    );
+    assert_eq!(
+        part(cont, "IFCBUILDING", ""),
+        vec!["D1", "Wall 1"],
+        "a door is where its wall is"
+    );
+    assert_eq!(
+        part(cont, "IFCBUILDINGSTOREY", ""),
+        none,
+        "a building is not a storey, nor is the assembly of B3, which is nowhere"
+    );
+    let group = "IFCRELASSIGNSTOGROUP";
+    assert_eq!(
+        part(group, "IFCDISTRIBUTIONSYSTEM", "VENTILATION"),
+        vec!["Wall 1"]
+    );
+    assert_eq!(part(group, "IFCGROUP", ""), vec!["Wall 1"], "no name");
+    assert_eq!(
+        part("IFCRELVOIDSELEMENT IFCRELFILLSELEMENT", "IFCWALL", ""),
+        vec!["D1"]
+    );
+    // no relation: any of them
+    assert_eq!(part("", "IFCSPACE", ""), vec!["B1", "B2"]);
+    assert_eq!(part("", "IFCWALL", ""), vec!["D1"]);
+    // what the reader does not keep is said, and passes neither way
+    for card in ["required", "prohibited"] {
+        let (rules, warns) = check::parse_ids(&doc("", "IFCSITE", "", card), "t").unwrap();
+        assert!(!warns.is_empty());
+        let r = &check::run(&rules, &[(0, &m)])[0];
+        assert_eq!(r.failed.len(), r.checked, "{card}");
+    }
+    // written and read back
+    let (rules, _) =
+        check::parse_ids(&doc(agg, "IFCELEMENTASSEMBLY", "TRUSS", "required"), "t").unwrap();
+    let (back, warns) =
+        check::parse_ids(&check::write_ids(&rules, "T", "2026-12-23"), "t").unwrap();
+    assert!(warns.is_empty(), "{warns:?}");
+    assert_eq!(back[0].requirements, rules[0].requirements);
+}
+
+#[test]
+fn a_rule_saved_before_keeps_its_meaning() {
+    // "Part of" from the editor of an older version: on a level, with that name
+    let f: check::Facet = serde_json::from_str(
+        r#"{"kind":"PartOf","set":"Any","name":"Any","value":{"OneOf":["Level 1"]},"card":"Required","unique":false}"#,
+    )
+    .unwrap();
+    let m = model();
+    let ok: Vec<&str> = m
+        .elements
+        .iter()
+        .filter(|e| f.fails(e).is_none())
+        .map(|e| e.name.as_str())
+        .collect();
+    assert_eq!(ok, vec!["W1", "W2", "D1"]);
 }
