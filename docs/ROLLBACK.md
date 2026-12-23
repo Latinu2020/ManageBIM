@@ -15,7 +15,7 @@ Every installer is kept on the [Releases page](https://github.com/Latinu2020/Man
 
 1. Close ManageBIM. Uninstall 0.35.0 in Windows *Settings > Apps* (your settings and projects stay).
 2. Run `ManageBIM-Setup-0.33.3.exe`. Installing over 0.35.0 also works: the setup removes the old application files first.
-3. The Revit, Navisworks and AutoCAD add-ins did not change between 0.33.3 and 0.35.0; tick them in the setup to install them again.
+3. The Revit, Navisworks and AutoCAD add-ins did not change between 0.33.3 and 0.35.0, except that the setup of 0.33.3 has no add-in for AutoCAD / Plant 3D 2025 and later. Tick them in the setup to install them again.
 
 ## What you keep
 

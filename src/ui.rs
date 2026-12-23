@@ -658,6 +658,7 @@ impl eframe::App for App {
             self.tools_window(ctx);
             self.windows(ctx);
             self.settings_window(ctx); // the Settings button works here too
+            self.drawing_layer_dialog(ctx); // a DWG / DXF opened as the first model
             self.exit_dialog(ctx);
             self.toasts_ui(ctx);
             if !self.toasts.is_empty() {
