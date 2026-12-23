@@ -1595,7 +1595,7 @@ impl App {
                                 }
                                 None => {
                                     let (d, dd) = cached.as_ref().and_then(|(_,_,_,h)| h.as_ref()).map(|h| (h.distance, h.dir_label.to_string())).unwrap_or((0.3, "->".into()));
-                                    ui.label(RichText::new(crate::routing::resolution_advice(&a.0, &b.0, &dd, d)).size(14.0));
+                                    ui.label(RichText::new(crate::routing::resolution_advice_in(&a.0, &b.0, &dd, d, crate::i18n::is_romanian())).size(14.0));
                                 }
                             }
                             ui.add_space(6.0);

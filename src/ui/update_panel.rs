@@ -148,7 +148,7 @@ impl App {
                     ui.horizontal_top(|ui| {
                         let (ic, c) = if *e { (P::WARNING_CIRCLE, Color32::from_rgb(230, 85, 70)) } else { (P::CHECK_CIRCLE, Color32::from_rgb(80, 185, 110)) };
                         ui.label(RichText::new(ic).font(crate::theme::icon_font(14.0)).color(c));
-                        ui.add_sized([340.0, 0.0], egui::Label::new(RichText::new(m).size(12.5)).wrap());
+                        ui.add_sized([340.0, 0.0], egui::Label::new(RichText::new(crate::i18n::tr_msg(m)).size(12.5)).wrap());
                         ui.label(RichText::new(ago).small().weak());
                     });
                     ui.add_space(2.0);

@@ -176,6 +176,7 @@ impl App {
             folder: self.vp.folder_cur.clone(),
             look: Some(self.current_look()),
             at: Some(at),
+            views: Vec::new(),
         });
         let n = self.viewpoints.len() - 1;
         self.active_vp = Some(n);
@@ -770,9 +771,7 @@ impl App {
                 ortho_height: None,
                 selected_guids: guids,
                 hidden_guids: Vec::new(),
-                image: Vec::new(),
-                image_w: 0,
-                image_h: 0,
+                ..Default::default()
             })
             .collect();
         let path = if path.to_lowercase().ends_with(".bcf") || path.to_lowercase().ends_with(".bcfzip") { path.to_string() } else { format!("{path}.bcf") };

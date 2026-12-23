@@ -324,6 +324,7 @@ impl App {
                             "checked": r.checked,
                             "failed": r.failed.len(),
                             "specification": r.note,
+                            "ifc_version": r.version_note,
                             "failures": r.failed.iter().take(limit).map(|(id, why)| json!({
                                 "id": fmt_id(*id),
                                 "element": self.elem(*id).map(|(_, e)| e.name.clone()).unwrap_or_default(),

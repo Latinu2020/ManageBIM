@@ -170,6 +170,7 @@ impl App {
             .resizable(true)
             .collapsible(false)
             .show(ctx, |ui| {
+                let manual = manual::manual();
                 ui.horizontal_top(|ui| {
                     // ---- table of contents
                     ui.vertical(|ui| {
@@ -178,7 +179,7 @@ impl App {
                         ui.add_space(4.0);
                         let q = self.manual_q.trim().to_lowercase();
                         egui::ScrollArea::vertical().id_salt("manual_toc").max_height(ui.available_height() - 40.0).show(ui, |ui| {
-                            for (i, (icon, title, body)) in MANUAL.iter().enumerate() {
+                            for (i, (icon, title, body)) in manual.iter().enumerate() {
                                 if !q.is_empty() && !title.to_lowercase().contains(&q) && !body.to_lowercase().contains(&q) {
                                     continue;
                                 }
@@ -200,7 +201,7 @@ impl App {
                     });
                     // ---- the chapter
                     ui.vertical(|ui| {
-                        let (icon, title, body) = MANUAL[self.manual_page.min(MANUAL.len() - 1)];
+                        let (icon, title, body) = manual[self.manual_page.min(manual.len() - 1)];
                         ui.label(crate::theme::icon_job(icon, title, 20.0, ui.visuals().strong_text_color()));
                         ui.add_space(6.0);
                         let q = self.manual_q.trim().to_lowercase();

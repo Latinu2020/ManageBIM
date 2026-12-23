@@ -67,6 +67,7 @@ impl App {
             folder: self.vp.folder_cur.clone(),
             look: Some(self.current_look()),
             at: None,
+            views: Vec::new(),
         });
         self.active_vp = Some(self.viewpoints.len() - 1);
         self.vp_sel = self.viewpoints.len() - 1;
@@ -100,8 +101,60 @@ impl App {
         }
     }
 
-    pub fn guid_of(&self, id: ElemId) -> Option<String> {
-        self.elem(id).map(|(_, e)| e.guid.clone()).filter(|g| g.len() == 22)
+    /// the id an element has in a BCF file: the IFC GUID, or the one of the program it comes from
+    fn bcf_guid(&self, id: ElemId) -> Option<String> {
+        self.elem(id).map(|(_, e)| e.guid.clone()).filter(|g| !g.is_empty())
+    }
+
+    /// A saved view as a BCF viewpoint, in world coordinates.
+    fn bcf_view(&self, v: &crate::app::VpView) -> crate::markup::BcfView {
+        let c = v.cam;
+        let guids = |ids: &[ElemId], max: usize| ids.iter().filter_map(|id| self.bcf_guid(*id)).take(max).collect::<Vec<_>>();
+        let mut colors: std::collections::BTreeMap<[u8; 4], Vec<String>> = Default::default();
+        for (id, rgba) in v.look.iter().flat_map(|l| &l.overrides) {
+            if let Some(g) = self.bcf_guid(*id) {
+                colors.entry(*rgba).or_default().push(g);
+            }
+        }
+        crate::markup::BcfView {
+            camera: Some((self.world(c.eye()).to_array(), c.fwd().as_dvec3().to_array(), c.up().as_dvec3().to_array(), (!c.ortho).then_some(c.fov_deg), 2.0 * c.ortho_half() as f64)),
+            selected: guids(&v.selected, usize::MAX),
+            hidden: guids(&v.hidden, 5000),
+            isolate: false,
+            // our planes keep n·p <= w, so n points to the side that is cut away, as BCF asks
+            clips: v.section.gpu_planes().iter().map(|p| (self.world(p.truncate() * p.w).to_array(), p.truncate().as_dvec3().to_array())).collect(),
+            colors: colors.into_iter().collect(),
+        }
+    }
+
+    /// What is on screen now, as one more view of the viewpoint `i`.
+    pub fn add_vp_view(&mut self, i: usize) {
+        let mut hidden: Vec<ElemId> = self.hidden.iter().copied().collect();
+        hidden.sort();
+        let mut selected: Vec<ElemId> = self.selected.iter().copied().collect();
+        selected.sort();
+        let view = crate::app::VpView { cam: self.cam, section: self.section.clone(), hidden, selected, look: Some(self.current_look()) };
+        if let Some(v) = self.viewpoints.get_mut(i) {
+            v.views.push(view);
+        }
+    }
+
+    /// Shows the view `k` of the viewpoint `i` (the views after the first one, which `restore_viewpoint` shows).
+    pub fn restore_vp_view(&mut self, i: usize, k: usize) {
+        let Some(v) = self.viewpoints.get(i).and_then(|v| v.views.get(k)).cloned() else { return };
+        self.cam_anim = None;
+        // the redlines belong to the first view: `vp_matches` hides them here
+        self.active_vp = Some(i);
+        self.vp_sel = i;
+        self.cam = v.cam;
+        self.section = v.section;
+        self.hidden = v.hidden.into_iter().collect();
+        self.selected = v.selected.into_iter().collect();
+        if let Some(l) = v.look {
+            self.apply_look(&l);
+        }
+        self.clash.focus = None;
+        self.colors_dirty = true;
     }
 
     /// None = the viewpoint was deleted in the meantime (the report runs over several frames)
@@ -111,6 +164,7 @@ impl App {
         let eye = self.world(c.eye());
         let d = c.fwd();
         let u = c.up();
+        let first = self.bcf_view(&crate::app::VpView { cam: v.cam, section: v.section.clone(), hidden: v.hidden.clone(), selected: v.selected.clone(), look: v.look.clone() });
         Some(crate::markup::ReportItem {
             index: i + 1,
             name: v.name.clone(),
@@ -123,8 +177,11 @@ impl App {
             up: [u.x as f64, u.y as f64, u.z as f64],
             fov_deg: c.fov_deg,
             ortho_height: if c.ortho { Some(2.0 * c.ortho_half() as f64) } else { None },
-            selected_guids: v.selected.iter().filter_map(|id| self.guid_of(*id)).collect(),
-            hidden_guids: v.hidden.iter().filter_map(|id| self.guid_of(*id)).take(5000).collect(),
+            selected_guids: first.selected,
+            hidden_guids: first.hidden,
+            clips: first.clips,
+            colors: first.colors,
+            views: v.views.iter().map(|v| self.bcf_view(v)).collect(),
             image,
             image_w: w,
             image_h: h,

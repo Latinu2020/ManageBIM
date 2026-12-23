@@ -294,29 +294,56 @@ impl App {
             }
         }
         let origin = self.origin_f64();
-        let (mut n, mut found, mut wanted) = (0, 0, 0);
+        let (mut n, mut found, mut wanted, mut oblique) = (0, 0, 0, 0);
         for t in topics {
-            let mut cam = self.cam;
-            if let Some((e, d, _u, fov, h)) = t.camera {
-                let f = DVec3::from_array(d).normalize_or(DVec3::X);
-                cam.eye = (DVec3::from_array(e) - origin).as_vec3().into();
-                cam.yaw = f.y.atan2(f.x) as f32;
-                cam.pitch = (f.z.clamp(-1.0, 1.0).asin() as f32).clamp(-1.55, 1.55);
-                match fov {
-                    Some(fd) => {
-                        cam.ortho = false;
-                        cam.fov_deg = fd.clamp(10.0, 120.0);
-                        cam.focus = 10.0;
-                    }
-                    None => {
-                        cam.ortho = true;
-                        cam.focus = (h as f32 * 0.5 / (cam.fov_deg.to_radians() * 0.5).tan()).max(0.05);
+            let mut views: Vec<crate::app::VpView> = Vec::new();
+            for v in &t.views {
+                let mut cam = self.cam;
+                if let Some((e, d, _u, fov, h)) = v.camera {
+                    let f = DVec3::from_array(d).normalize_or(DVec3::X);
+                    cam.eye = (DVec3::from_array(e) - origin).as_vec3().into();
+                    cam.yaw = f.y.atan2(f.x) as f32;
+                    cam.pitch = (f.z.clamp(-1.0, 1.0).asin() as f32).clamp(-1.55, 1.55);
+                    match fov {
+                        Some(fd) => {
+                            cam.ortho = false;
+                            cam.fov_deg = fd.clamp(10.0, 120.0);
+                            cam.focus = 10.0;
+                        }
+                        None => {
+                            cam.ortho = true;
+                            cam.focus = (h as f32 * 0.5 / (cam.fov_deg.to_radians() * 0.5).tan()).max(0.05);
+                        }
                     }
                 }
+                let ids = |g: &[String]| -> Vec<ElemId> { g.iter().filter_map(|g| by_guid.get(g.as_str()).copied()).collect() };
+                let selected = ids(&v.selected);
+                wanted += v.selected.len();
+                found += selected.len();
+                // "only these are shown" counts only when some of them are in the open models
+                let mut hidden = ids(&v.hidden);
+                if v.isolate {
+                    let shown: HashSet<ElemId> = hidden.drain(..).collect();
+                    if !shown.is_empty() {
+                        hidden = self.all_ids().into_iter().filter(|i| !shown.contains(i)).collect();
+                    }
+                }
+                hidden.sort();
+                let planes: Vec<glam::Vec4> = v
+                    .clips
+                    .iter()
+                    .map(|(p, d)| {
+                        let n = DVec3::from_array(*d).normalize_or_zero();
+                        n.as_vec3().extend(n.dot(DVec3::from_array(*p) - origin) as f32)
+                    })
+                    .collect();
+                let (section, left_out) = Section::from_planes(&planes);
+                oblique += left_out;
+                let overrides: Vec<(ElemId, [u8; 4])> = v.colors.iter().flat_map(|(c, g)| ids(g).into_iter().map(|i| (i, *c))).collect();
+                let look = (!overrides.is_empty()).then(|| crate::app::VpLook { overrides, ..self.current_look() });
+                views.push(crate::app::VpView { cam, section, hidden, selected, look });
             }
-            wanted += t.selected.len();
-            let selected: Vec<ElemId> = t.selected.iter().filter_map(|g| by_guid.get(g).copied()).collect();
-            found += selected.len();
+            let first = if views.is_empty() { crate::app::VpView { cam: self.cam, section: Section::default(), hidden: Vec::new(), selected: Vec::new(), look: None } } else { views.remove(0) };
             let mut issue = crate::markup::Issue {
                 guid: t.guid.clone(),
                 ..Default::default()
@@ -336,27 +363,31 @@ impl App {
             }
             self.viewpoints.push(Viewpoint {
                 name: if t.title.is_empty() { format!("BCF {}", n + 1) } else { t.title },
-                cam,
-                section: Section::default(),
+                cam: first.cam,
+                section: first.section,
                 cad_view: crate::app::CadView::Current,
                 cad_view_pos: 0.0,
-                hidden: Vec::new(),
+                hidden: first.hidden,
                 comment: t.description,
                 redlines: Vec::new(),
                 issue,
                 comments: t.comments,
-                selected,
+                selected: first.selected,
                 template: String::new(),
                 measures: Vec::new(),
                 folder: "BCF".into(),
-                look: None,
+                look: first.look,
                 at: None,
+                views,
             });
             n += 1;
         }
         self.open_panel(crate::layout::Panel::Viewpoints);
         let sel = if wanted > 0 { format!(", {found} of {wanted} referenced elements found in the open models") } else { String::new() };
         self.toast(format!("{n} BCF issues imported from {}{sel}.", crate::file_name(path)));
+        if oblique > 0 {
+            self.toast(format!("{oblique} section plane(s) of the BCF file were left out: only planes across an axis can be shown, at most 6 in a view."));
+        }
     }
 
     /// Viewpoints from a Navisworks XML (Saved Viewpoints > Export Viewpoints, or the ManageBIM export):
@@ -437,7 +468,7 @@ impl App {
                 issue.guid = v.guid.clone();
             }
             nred += v.redlines.len();
-            self.viewpoints.push(Viewpoint { name: v.name, cam, section, cad_view: crate::app::CadView::Current, cad_view_pos: 0.0, hidden: Vec::new(), comment, redlines: v.redlines, issue, comments, selected: Vec::new(), template: String::new(), measures: Vec::new(), folder: v.folder, look: None, at: None });
+            self.viewpoints.push(Viewpoint { name: v.name, cam, section, cad_view: crate::app::CadView::Current, cad_view_pos: 0.0, hidden: Vec::new(), comment, redlines: v.redlines, issue, comments, selected: Vec::new(), template: String::new(), measures: Vec::new(), folder: v.folder, look: None, at: None, views: Vec::new() });
             n += 1;
         }
         self.open_panel(crate::layout::Panel::Viewpoints);

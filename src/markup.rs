@@ -125,6 +125,7 @@ pub fn pretty_date(iso: &str) -> String {
 }
 
 // ---------------------------------------------------------------------------- report data
+#[derive(Default)]
 pub struct ReportItem {
     pub index: usize,
     pub name: String,
@@ -144,6 +145,25 @@ pub struct ReportItem {
     pub image: Vec<u8>,
     pub image_w: u32,
     pub image_h: u32,
+    /// the section planes: (a point on the plane, the direction of the side that is cut away)
+    pub clips: Vec<([f64; 3], [f64; 3])>,
+    /// the colours given to elements: (RGBA, GUIDs)
+    pub colors: Vec<([u8; 4], Vec<String>)>,
+    /// the other views of the same issue (BCF only)
+    pub views: Vec<BcfView>,
+}
+
+/// One viewpoint of a BCF topic, in world coordinates.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BcfView {
+    /// None = the file has no usable camera
+    pub camera: Option<BcfCamera>,
+    pub selected: Vec<String>,
+    /// the elements hidden, or - with `isolate` - the only ones shown
+    pub hidden: Vec<String>,
+    pub isolate: bool,
+    pub clips: Vec<([f64; 3], [f64; 3])>,
+    pub colors: Vec<([u8; 4], Vec<String>)>,
 }
 
 pub fn esc(s: &str) -> String {
@@ -324,6 +344,50 @@ fn bcf_component(g: &str) -> String {
     }
 }
 
+/// A `.bcfv` file; `aspect` only in BCF 3.0 (which also puts the components of a colour in a list of their own).
+fn bcf_view_xml(guid: &str, view: &BcfView, aspect: Option<f64>) -> String {
+    let list = |v: &[String]| v.iter().map(|g| bcf_component(g)).collect::<String>();
+    let mut v = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<VisualizationInfo Guid=\"{guid}\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><Components>");
+    if !view.selected.is_empty() {
+        v.push_str(&format!("<Selection>{}</Selection>", list(&view.selected)));
+    }
+    v.push_str(&format!("<Visibility DefaultVisibility=\"{}\">", !view.isolate));
+    if !view.hidden.is_empty() {
+        v.push_str(&format!("<Exceptions>{}</Exceptions>", list(&view.hidden)));
+    }
+    v.push_str("</Visibility>");
+    let colors: String = view
+        .colors
+        .iter()
+        .filter(|(_, g)| !g.is_empty())
+        .map(|([r, g, b, a], guids)| {
+            // ARGB, the transparency only when there is one
+            let alpha = if *a == 255 { String::new() } else { format!("{a:02X}") };
+            let c = list(guids);
+            let c = if aspect.is_some() { format!("<Components>{c}</Components>") } else { c };
+            format!("<Color Color=\"{alpha}{r:02X}{g:02X}{b:02X}\">{c}</Color>")
+        })
+        .collect();
+    if !colors.is_empty() {
+        v.push_str(&format!("<Coloring>{colors}</Coloring>"));
+    }
+    v.push_str("</Components>");
+    if let Some((eye, dir, up, fov, height)) = view.camera {
+        let at = format!("{}{}{}", xyz("CameraViewPoint", eye), xyz("CameraDirection", dir), xyz("CameraUpVector", up));
+        let aspect = aspect.map(|a| format!("<AspectRatio>{a:.6}</AspectRatio>")).unwrap_or_default();
+        v.push_str(&match fov {
+            Some(f) => format!("<PerspectiveCamera>{at}<FieldOfView>{f:.3}</FieldOfView>{aspect}</PerspectiveCamera>"),
+            None => format!("<OrthogonalCamera>{at}<ViewToWorldScale>{height:.6}</ViewToWorldScale>{aspect}</OrthogonalCamera>"),
+        });
+    }
+    if !view.clips.is_empty() {
+        let planes: String = view.clips.iter().map(|(p, d)| format!("<ClippingPlane>{}{}</ClippingPlane>", xyz("Location", *p), xyz("Direction", *d))).collect();
+        v.push_str(&format!("<ClippingPlanes>{planes}</ClippingPlanes>"));
+    }
+    v.push_str("</VisualizationInfo>");
+    v
+}
+
 pub fn bcf_zip(project: &str, items: &[ReportItem]) -> Vec<u8> {
     bcf_zip_version(project, items, 2)
 }
@@ -357,6 +421,8 @@ pub fn bcf_zip_version(project: &str, items: &[ReportItem], version: u8) -> Vec<
     for it in items {
         let tg = if it.issue.guid.len() == 36 { it.issue.guid.clone() } else { new_guid() };
         let vg = new_guid();
+        // the first view is `viewpoint.bcfv`, as before; the others follow it
+        let more: Vec<(String, &BcfView)> = it.views.iter().map(|v| (new_guid(), v)).collect();
         let mut m = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Markup xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">");
         m.push_str(&format!("<Topic Guid=\"{tg}\" TopicType=\"Issue\" TopicStatus=\"{}\">", or(&it.issue.status, "Open")));
         m.push_str(&format!("<Title>{}</Title><Priority>{}</Priority><Index>{}</Index>", or(&it.name, "Issue"), or(&it.issue.priority, "Normal"), it.index));
@@ -375,48 +441,27 @@ pub fn bcf_zip_version(project: &str, items: &[ReportItem], version: u8) -> Vec<
             m.push_str(&format!("<Comments>{comments}</Comments>"));
         }
         let snap = if it.image.is_empty() { "" } else { "<Snapshot>snapshot.png</Snapshot>" };
-        m.push_str(&if version == 3 {
-            format!("<Viewpoints><ViewPoint Guid=\"{vg}\"><Viewpoint>viewpoint.bcfv</Viewpoint>{snap}</ViewPoint></Viewpoints></Topic></Markup>")
-        } else {
-            format!("</Topic>{comments}<Viewpoints Guid=\"{vg}\"><Viewpoint>viewpoint.bcfv</Viewpoint>{snap}</Viewpoints></Markup>")
-        });
-        let aspect = if version == 3 { format!("<AspectRatio>{:.6}</AspectRatio>", if it.image_w > 0 && it.image_h > 0 { it.image_w as f64 / it.image_h as f64 } else { 16.0 / 9.0 }) } else { String::new() };
-        let mut v = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<VisualizationInfo Guid=\"{vg}\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><Components>");
-        if !it.selected_guids.is_empty() {
-            v.push_str("<Selection>");
-            for g in &it.selected_guids {
-                v.push_str(&bcf_component(g));
-            }
-            v.push_str("</Selection>");
+        // <Viewpoints> is the list in 3.0 and one entry of it in 2.1
+        let entry = if version == 3 { "ViewPoint" } else { "Viewpoints" };
+        let mut views = format!("<{entry} Guid=\"{vg}\"><Viewpoint>viewpoint.bcfv</Viewpoint>{snap}</{entry}>");
+        for (k, (g, _)) in more.iter().enumerate() {
+            views.push_str(&format!("<{entry} Guid=\"{g}\"><Viewpoint>viewpoint_{0}.bcfv</Viewpoint><Index>{0}</Index></{entry}>", k + 2));
         }
-        v.push_str("<Visibility DefaultVisibility=\"true\">");
-        if !it.hidden_guids.is_empty() {
-            v.push_str("<Exceptions>");
-            for g in &it.hidden_guids {
-                v.push_str(&bcf_component(g));
-            }
-            v.push_str("</Exceptions>");
-        }
-        v.push_str("</Visibility></Components>");
-        match it.ortho_height {
-            Some(hgt) => v.push_str(&format!(
-                "<OrthogonalCamera>{}{}{}<ViewToWorldScale>{:.6}</ViewToWorldScale>{aspect}</OrthogonalCamera>",
-                xyz("CameraViewPoint", it.eye),
-                xyz("CameraDirection", it.dir),
-                xyz("CameraUpVector", it.up),
-                hgt
-            )),
-            None => v.push_str(&format!(
-                "<PerspectiveCamera>{}{}{}<FieldOfView>{:.3}</FieldOfView>{aspect}</PerspectiveCamera>",
-                xyz("CameraViewPoint", it.eye),
-                xyz("CameraDirection", it.dir),
-                xyz("CameraUpVector", it.up),
-                it.fov_deg
-            )),
-        }
-        v.push_str("</VisualizationInfo>");
+        m.push_str(&if version == 3 { format!("<Viewpoints>{views}</Viewpoints></Topic></Markup>") } else { format!("</Topic>{comments}{views}</Markup>") });
+        let aspect = (version == 3).then(|| if it.image_w > 0 && it.image_h > 0 { it.image_w as f64 / it.image_h as f64 } else { 16.0 / 9.0 });
+        let first = BcfView {
+            camera: Some((it.eye, it.dir, it.up, it.ortho_height.is_none().then_some(it.fov_deg), it.ortho_height.unwrap_or(0.0))),
+            selected: it.selected_guids.clone(),
+            hidden: it.hidden_guids.clone(),
+            isolate: false,
+            clips: it.clips.clone(),
+            colors: it.colors.clone(),
+        };
         z.add(&format!("{tg}/markup.bcf"), m.as_bytes());
-        z.add(&format!("{tg}/viewpoint.bcfv"), v.as_bytes());
+        z.add(&format!("{tg}/viewpoint.bcfv"), bcf_view_xml(&vg, &first, aspect).as_bytes());
+        for (k, (g, v)) in more.iter().enumerate() {
+            z.add(&format!("{tg}/viewpoint_{}.bcfv", k + 2), bcf_view_xml(g, v, aspect).as_bytes());
+        }
         if !it.image.is_empty() {
             z.add(&format!("{tg}/snapshot.png"), &it.image);
         }
@@ -1004,6 +1049,8 @@ pub struct BcfTopic {
     /// (eye, direction, up, fov in degrees or None for ortho, ortho height)
     pub camera: Option<BcfCamera>,
     pub selected: Vec<String>,
+    /// every viewpoint of the topic, in the order of the file; `camera` and `selected` are those of the first
+    pub views: Vec<BcfView>,
 }
 
 fn xml_text(s: &str, name: &str) -> String {
@@ -1016,7 +1063,62 @@ fn bcf_xyz(s: &str, name: &str) -> Option<[f64; 3]> {
     Some([g("X")?, g("Y")?, g("Z")?])
 }
 
-/// Reads a .bcf / .bcfzip file (BCF 2.1 or 3.0): topics, comments, camera, selected components.
+/// the GUIDs of the <Component> elements inside `s`
+fn bcf_guids(s: &str) -> Vec<String> {
+    xml_all(s, "Component")
+        .into_iter()
+        .filter_map(|(c, body)| {
+            // AuthoringToolId is an element; the versions before 0.35.0 wrote it as an attribute
+            let tool = || Some(xml_text(body, "AuthoringToolId")).filter(|s| !s.is_empty()).or_else(|| xml_attr(c, "AuthoringToolId"));
+            xml_attr(c, "IfcGuid").filter(|s| !s.is_empty()).or_else(tool)
+        })
+        .collect()
+}
+
+/// "RRGGBB" or "AARRGGBB" -> RGBA
+fn bcf_color(s: &str) -> Option<[u8; 4]> {
+    let s = s.trim().trim_start_matches('#');
+    let v = u32::from_str_radix(s, 16).ok()?;
+    let [a, r, g, b] = v.to_be_bytes();
+    match s.len() {
+        6 => Some([r, g, b, 255]),
+        8 => Some([r, g, b, a]),
+        _ => None,
+    }
+}
+
+/// Reads a `.bcfv` file.
+fn parse_bcf_view(v: &str) -> BcfView {
+    let mut out = BcfView::default();
+    let at = |c: &str| Some((bcf_xyz(c, "CameraViewPoint")?, bcf_xyz(c, "CameraDirection")?, bcf_xyz(c, "CameraUpVector")?));
+    if let Some((_, c)) = xml_elem(v, "PerspectiveCamera") {
+        out.camera = at(c).map(|(e, d, u)| (e, d, u, Some(xml_text(c, "FieldOfView").parse().unwrap_or(60.0)), 0.0));
+    } else if let Some((_, c)) = xml_elem(v, "OrthogonalCamera") {
+        out.camera = at(c).map(|(e, d, u)| (e, d, u, None, xml_text(c, "ViewToWorldScale").parse().unwrap_or(10.0)));
+    }
+    if let Some((_, s)) = xml_elem(v, "Selection") {
+        out.selected = bcf_guids(s);
+    }
+    if let Some((open, body)) = xml_elem(v, "Visibility") {
+        // the schema's default is "false": only the exceptions are shown
+        out.isolate = !matches!(xml_attr(open, "DefaultVisibility").as_deref(), Some("true" | "1"));
+        out.hidden = xml_elem(body, "Exceptions").map(|(_, e)| bcf_guids(e)).unwrap_or_default();
+    }
+    if let Some((_, c)) = xml_elem(v, "Coloring") {
+        for (open, body) in xml_all(c, "Color") {
+            if let Some(rgba) = xml_attr(open, "Color").and_then(|s| bcf_color(&s)) {
+                out.colors.push((rgba, bcf_guids(body)));
+            }
+        }
+    }
+    if let Some((_, c)) = xml_elem(v, "ClippingPlanes") {
+        out.clips = xml_all(c, "ClippingPlane").into_iter().filter_map(|(_, p)| Some((bcf_xyz(p, "Location")?, bcf_xyz(p, "Direction")?))).collect();
+    }
+    out
+}
+
+/// Reads a .bcf / .bcfzip file (BCF 2.1 or 3.0): topics, comments and every viewpoint (camera,
+/// selection, visibility, colours, section planes).
 pub fn parse_bcf(data: Vec<u8>) -> Result<Vec<BcfTopic>, String> {
     let zip = crate::zip::Archive::parse(data).map_err(|_| "Not a BCF file (ZIP archive expected).".to_string())?;
     let names: Vec<String> = zip.names().cloned().collect();
@@ -1037,6 +1139,7 @@ pub fn parse_bcf(data: Vec<u8>) -> Result<Vec<BcfTopic>, String> {
             comments: Vec::new(),
             camera: None,
             selected: Vec::new(),
+            views: Vec::new(),
         };
         // the comments: in BCF 2.1 under <Markup>, in 3.0 under <Topic><Comments>
         for (_, c) in xml_all(&m, "Comment").into_iter().filter(|(o, _)| o.contains("Guid=")) {
@@ -1045,33 +1148,22 @@ pub fn parse_bcf(data: Vec<u8>) -> Result<Vec<BcfTopic>, String> {
                 t.comments.push(VpComment { id: String::new(), photo: String::new(), author: xml_text(c, "Author"), date: xml_text(c, "Date"), text });
             }
         }
-        // the first viewpoint of the topic
-        let vp_name = xml_all(&m, "Viewpoint").into_iter().map(|(_, b)| unesc(b.trim())).find(|s| s.ends_with(".bcfv"));
-        let vp_path = vp_name
-            .map(|n| if dir.is_empty() { n } else { format!("{dir}/{n}") })
-            .filter(|p| names.contains(p))
-            .or_else(|| names.iter().find(|n| n.starts_with(&format!("{dir}/")) && n.to_lowercase().ends_with(".bcfv")).cloned());
-        if let Some(v) = vp_path.and_then(|p| zip.text(&p)) {
-            if let Some((_, pc)) = xml_elem(&v, "PerspectiveCamera") {
-                if let (Some(e), Some(d), Some(u)) = (bcf_xyz(pc, "CameraViewPoint"), bcf_xyz(pc, "CameraDirection"), bcf_xyz(pc, "CameraUpVector")) {
-                    let fov = xml_text(pc, "FieldOfView").parse::<f32>().unwrap_or(60.0);
-                    t.camera = Some((e, d, u, Some(fov), 0.0));
-                }
-            } else if let Some((_, oc)) = xml_elem(&v, "OrthogonalCamera") {
-                if let (Some(e), Some(d), Some(u)) = (bcf_xyz(oc, "CameraViewPoint"), bcf_xyz(oc, "CameraDirection"), bcf_xyz(oc, "CameraUpVector")) {
-                    let h = xml_text(oc, "ViewToWorldScale").parse::<f64>().unwrap_or(10.0);
-                    t.camera = Some((e, d, u, None, h));
-                }
+        // the viewpoints of the topic; without a list of them, the first .bcfv in its folder
+        let mut paths: Vec<String> = Vec::new();
+        for (_, b) in xml_all(&m, "Viewpoint") {
+            let n = unesc(b.trim());
+            let p = if dir.is_empty() { n } else { format!("{dir}/{n}") };
+            if p.ends_with(".bcfv") && names.contains(&p) && !paths.contains(&p) {
+                paths.push(p);
             }
-            if let Some((_, sel)) = xml_elem(&v, "Selection") {
-                for (c, body) in xml_all(sel, "Component") {
-                    // AuthoringToolId is an element; the versions before 0.35.0 wrote it as an attribute
-                    let tool = || Some(xml_text(body, "AuthoringToolId")).filter(|s| !s.is_empty()).or_else(|| xml_attr(c, "AuthoringToolId"));
-                    if let Some(g) = xml_attr(c, "IfcGuid").filter(|s| !s.is_empty()).or_else(tool) {
-                        t.selected.push(g);
-                    }
-                }
-            }
+        }
+        if paths.is_empty() {
+            paths.extend(names.iter().find(|n| n.starts_with(&format!("{dir}/")) && n.to_lowercase().ends_with(".bcfv")).cloned());
+        }
+        t.views = paths.iter().filter_map(|p| zip.text(p)).map(|v| parse_bcf_view(&v)).collect();
+        if let Some(v) = t.views.first() {
+            t.camera = v.camera;
+            t.selected = v.selected.clone();
         }
         out.push(t);
     }

@@ -49,6 +49,25 @@ impl Kind {
             Kind::Other => "element",
         }
     }
+    /// the name in Romanian: (without the article, with the article)
+    fn label_ro(self) -> (&'static str, &'static str) {
+        match self {
+            Kind::Duct => ("tubulatură", "tubulatura"),
+            Kind::Pipe { gravity: true } => ("conductă de scurgere", "conducta de scurgere"),
+            Kind::Pipe { gravity: false } => ("conductă", "conducta"),
+            Kind::CableTray => ("jgheab de cabluri", "jgheabul de cabluri"),
+            Kind::Conduit => ("tub de protecție", "tubul de protecție"),
+            Kind::Wall => ("perete", "peretele"),
+            Kind::Slab => ("placă", "placa"),
+            Kind::Beam => ("grindă", "grinda"),
+            Kind::Column => ("stâlp", "stâlpul"),
+            Kind::Other => ("element", "elementul"),
+        }
+    }
+    /// after "the" in English, with the article in Romanian
+    fn the(self, ro: bool) -> &'static str {
+        pick(ro, self.label(), self.label_ro().1)
+    }
     /// who gives way between two MEP services (lower moves first): small / flexible
     /// services move, gravity drainage and large ducts keep their route
     fn mep_priority(self, cross: f32) -> u8 {
@@ -258,6 +277,21 @@ pub struct Advice {
     pub checks: Vec<String>,
 }
 
+fn pick(ro: bool, en: &'static str, romanian: &'static str) -> &'static str {
+    if ro {
+        romanian
+    } else {
+        en
+    }
+}
+
+/// `format!` with the English and the Romanian template side by side: the compiler checks the values of both.
+macro_rules! say {
+    ($ro:expr, $en:literal, $romanian:literal $($a:tt)*) => {
+        if $ro { format!($romanian $($a)*) } else { format!($en $($a)*) }
+    };
+}
+
 fn mm(v: f32) -> String {
     format!("{:.0} mm", (v * 1000.0).round())
 }
@@ -324,13 +358,19 @@ pub fn advise(a: &Facts, b: &Facts) -> Advice {
 }
 
 /// The recommendation for the clash between `a` and `b` (either order), with the project's clearances.
+/// In English: the reports, the clash comments and the tools read this one.
 pub fn advise_with(a: &Facts, b: &Facts, clear: &Clearances) -> Advice {
+    advise_in(a, b, clear, false)
+}
+
+/// The same recommendation in the language of the interface (`ro` = Romanian).
+pub fn advise_in(a: &Facts, b: &Facts, clear: &Clearances, ro: bool) -> Advice {
     let c = &clear.sane();
     match (a.kind.is_mep(), b.kind.is_mep()) {
-        (true, true) => mep_vs_mep(a, b, c),
-        (true, false) => mep_vs_building(a, b, c),
-        (false, true) => mep_vs_building(b, a, c),
-        (false, false) => building_vs_building(a, b),
+        (true, true) => mep_vs_mep(a, b, c, ro),
+        (true, false) => mep_vs_building(a, b, c, ro),
+        (false, true) => mep_vs_building(b, a, c, ro),
+        (false, false) => building_vs_building(a, b, ro),
     }
 }
 
@@ -343,31 +383,31 @@ fn plastic(s: &str) -> bool {
     .any(|k| s.contains(k))
 }
 
-fn fire_stop(m: &Facts, host: &Facts) -> String {
+fn fire_stop(m: &Facts, host: &Facts, ro: bool) -> String {
     let rating = if host.fire_rated() {
-        format!("{} (same rating as the {})", host.fire, host.kind.label())
+        say!(ro, "{} (same rating as the {})", "{} (aceeași clasă ca {})", host.fire, host.kind.the(ro))
     } else {
-        "the host's fire rating".into()
+        pick(ro, "the host's fire rating", "clasa de rezistență la foc a elementului străbătut").into()
     };
     let how = match m.kind {
         Kind::Duct => {
-            "a fire damper in the plane of the wall/slab, with its access panel reachable"
+            pick(ro, "a fire damper in the plane of the wall/slab, with its access panel reachable", "o clapetă antifoc în planul peretelui / plăcii, cu ușa de vizitare accesibilă")
         }
         Kind::Pipe { .. } if plastic(&m.name) || plastic(&m.system) => {
-            "an intumescent pipe collar (plastic pipe)"
+            pick(ro, "an intumescent pipe collar (plastic pipe)", "un colier intumescent (conductă din plastic)")
         }
-        Kind::Pipe { .. } => "mineral wool + fire-rated sealant around the pipe (metal pipe)",
+        Kind::Pipe { .. } => pick(ro, "mineral wool + fire-rated sealant around the pipe (metal pipe)", "vată minerală + mastic rezistent la foc în jurul conductei (conductă metalică)"),
         Kind::CableTray | Kind::Conduit => {
-            "fire-stop pillows or mortar around the tray, cables sealed in the opening"
+            pick(ro, "fire-stop pillows or mortar around the tray, cables sealed in the opening", "perne sau mortar antifoc în jurul jgheabului, cu cablurile etanșate în gol")
         }
-        _ => "a tested fire-stop system",
+        _ => pick(ro, "a tested fire-stop system", "un sistem de etanșare la foc testat"),
     };
-    format!("Fire stopping: {how}, rated {rating}.")
+    say!(ro, "Fire stopping: {how}, rated {rating}.", "Etanșare la foc: {how}, clasa: {rating}.")
 }
 
 /// a service through a wall or slab, or a service against a beam / column
-fn mep_vs_building(m: &Facts, s: &Facts, c: &Clearances) -> Advice {
-    let what = format!("{} {}", m.kind.label(), size_label(m));
+fn mep_vs_building(m: &Facts, s: &Facts, c: &Clearances, ro: bool) -> Advice {
+    let what = format!("{} {}", m.kind.the(ro), size_label(m));
     let (w, h) = m.cross();
     match s.kind {
         // ---- running through a wall: penetration, unless the service runs inside / along the wall
@@ -375,15 +415,15 @@ fn mep_vs_building(m: &Facts, s: &Facts, c: &Clearances) -> Advice {
             let perp = 1 - m.run_axis();
             let shift = overlap(&m.aabb, &s.aabb, perp) + c.service;
             Advice {
-                summary: format!("Move the {what} off the wall: it runs inside it - shift {} sideways.", mm(up(shift, 25.0))),
+                summary: say!(ro, "Move the {what} off the wall: it runs inside it - shift {} sideways.", "Scoate {what} din perete, unde merge pe lungimea lui: deplasare laterală de {}.", mm(up(shift, 25.0))),
                 actions: vec![
-                    format!("Shift the run {} away from the wall face (clears the {} wall + {} gap).", mm(up(shift, 25.0)), mm(s.size()[perp]), mm(c.service)),
-                    "Keep the hangers on the slab soffit, not on the wall, unless the wall is structural.".into(),
+                    say!(ro, "Shift the run {} away from the wall face (clears the {} wall + {} gap).", "Deplasează traseul cu {} față de perete (eliberează peretele de {} + distanța de {}).", mm(up(shift, 25.0)), mm(s.size()[perp]), mm(c.service)),
+                    pick(ro, "Keep the hangers on the slab soffit, not on the wall, unless the wall is structural.", "Prinde suporturile de intradosul plăcii, nu de perete, dacă peretele nu este structural.").into(),
                 ],
-                checks: vec!["Re-run the test: the shifted run must not hit the next wall, columns or other services.".into()],
+                checks: vec![pick(ro, "Re-run the test: the shifted run must not hit the next wall, columns or other services.", "Rulează din nou testul: traseul mutat nu trebuie să atingă alt perete, stâlpi sau alte instalații.").into()],
             }
         }
-        Kind::Wall | Kind::Slab => penetration(m, s, c, &what, w, h),
+        Kind::Wall | Kind::Slab => penetration(m, s, c, &what, (w, h), ro),
         Kind::Beam => {
             let drop = up(
                 (m.aabb.max.z - s.aabb.min.z).max(0.0)
@@ -397,8 +437,8 @@ fn mep_vs_building(m: &Facts, s: &Facts, c: &Clearances) -> Advice {
             let size = w.max(h);
             let run = up(drop + 2.0 * size.max(0.1), 50.0);
             let beam_depth = s.size().z;
-            let mut actions = vec![format!(
-                "Drop under the beam: lower the {what} by {} so its top is {} below the soffit - two 45° bends need about {} of straight run.",
+            let mut actions = vec![say!(ro, 
+                "Drop under the beam: lower the {what} by {} so its top is {} below the soffit - two 45° bends need about {} of straight run.", "Treci pe sub grindă: coboară {what} cu {}, ca partea de sus să fie la {} sub intrados - două coturi de 45° cer cam {} de traseu drept.",
                 mm(drop),
                 mm(if m.kind == Kind::CableTray { c.tray_access } else { c.service }),
                 mm(run)
@@ -409,26 +449,26 @@ fn mep_vs_building(m: &Facts, s: &Facts, c: &Clearances) -> Advice {
                 let h2 = up((h - need).max(0.1), 25.0);
                 let w2 = up(w * h / h2, 50.0);
                 if h2 < h && w2 / h2 <= 4.0 {
-                    actions.push(format!("Or flatten the duct {:.0}×{:.0} → {:.0}×{:.0} (same area, aspect {:.1}:1 ≤ 4:1) so it passes under the beam without an offset.", w * 1000.0, h * 1000.0, w2 * 1000.0, h2 * 1000.0, w2 / h2));
+                    actions.push(say!(ro, "Or flatten the duct {:.0}×{:.0} → {:.0}×{:.0} (same area, aspect {:.1}:1 ≤ 4:1) so it passes under the beam without an offset.", "Sau aplatizează tubulatura {:.0}×{:.0} → {:.0}×{:.0} (aceeași secțiune, raport {:.1}:1 ≤ 4:1), ca să treacă pe sub grindă fără ocolire.", w * 1000.0, h * 1000.0, w2 * 1000.0, h2 * 1000.0, w2 / h2));
                 }
             }
             if let Kind::Pipe { gravity: true } = m.kind {
-                actions.insert(0, format!("Drainage cannot rise: pass under the beam while keeping the fall (≥ 1:100); lowering by {} moves the downstream invert down by the same amount - check the connection to the stack.", mm(drop)));
+                actions.insert(0, say!(ro, "Drainage cannot rise: pass under the beam while keeping the fall (≥ 1:100); lowering by {} moves the downstream invert down by the same amount - check the connection to the stack.", "Scurgerea nu poate urca: treci pe sub grindă și păstrează panta (≥ 1:100); coborârea cu {} coboară la fel și cota din aval - verifică racordul la coloană.", mm(drop)));
             }
             let web = if s.concrete {
-                format!("Through the beam only as a cast-in sleeve ≤ {} (⅓ of the {} depth), in the middle third of the span, approved by the structural engineer - avoid coring a built concrete beam.", mm(beam_depth / 3.0), mm(beam_depth))
+                say!(ro, "Through the beam only as a cast-in sleeve ≤ {} (⅓ of the {} depth), in the middle third of the span, approved by the structural engineer - avoid coring a built concrete beam.", "Prin grindă doar cu un manșon înglobat la turnare ≤ {} (⅓ din înălțimea de {}), în treimea mijlocie a deschiderii, cu acordul inginerului structurist - evită carotarea unei grinzi de beton deja turnate.", mm(beam_depth / 3.0), mm(beam_depth))
             } else {
-                format!("Through the beam web (steel beams): an opening ≤ {} (½ of the {} depth), centred on the web, in the middle third of the span, approved by the structural engineer.", mm(beam_depth * 0.5), mm(beam_depth))
+                say!(ro, "Through the beam web (steel beams): an opening ≤ {} (½ of the {} depth), centred on the web, in the middle third of the span, approved by the structural engineer.", "Prin inima grinzii (grinzi metalice): un gol ≤ {} (½ din înălțimea de {}), centrat pe inimă, în treimea mijlocie a deschiderii, cu acordul inginerului structurist.", mm(beam_depth * 0.5), mm(beam_depth))
             };
             if w.max(h) <= beam_depth * 0.5 {
                 actions.push(web);
             }
             Advice {
-                summary: format!("Reroute the {what} under the beam: drop {}.", mm(drop)),
+                summary: say!(ro, "Reroute the {what} under the beam: drop {}.", "Trece {what} pe sub grindă: coboară cu {}.", mm(drop)),
                 actions,
                 checks: vec![
-                    "Ceiling void: the lowered service must still fit above the ceiling with the hangers and insulation.".into(),
-                    "Keep the drop away from other services below the beam (re-run the clash test).".into(),
+                    pick(ro, "Ceiling void: the lowered service must still fit above the ceiling with the hangers and insulation.", "Spațiul din plafon: instalația coborâtă trebuie să încapă în continuare deasupra tavanului, cu suporturi și izolație.").into(),
+                    pick(ro, "Keep the drop away from other services below the beam (re-run the clash test).", "Coborârea nu trebuie să atingă alte instalații de sub grindă (rulează din nou testul).").into(),
                 ],
             }
         }
@@ -441,28 +481,28 @@ fn mep_vs_building(m: &Facts, s: &Facts, c: &Clearances) -> Advice {
                 ["−X", "−Y"][perp]
             };
             Advice {
-                summary: format!("Route the {what} around the column: offset {} towards {side}.", mm(shift)),
+                summary: say!(ro, "Route the {what} around the column: offset {} towards {side}.", "Ocolește stâlpul cu {what}: deplasare de {} spre {side}.", mm(shift)),
                 actions: vec![
-                    format!("Offset the run {} towards {side} with two 45° bends (about {} of straight run before and after the column).", mm(shift), mm(up(shift + 2.0 * w.max(0.1), 50.0))),
-                    "Columns are never cut: do not propose an opening through a column.".into(),
+                    say!(ro, "Offset the run {} towards {side} with two 45° bends (about {} of straight run before and after the column).", "Deplasează traseul cu {} spre {side}, cu două coturi de 45° (cam {} de traseu drept înainte și după stâlp).", mm(shift), mm(up(shift + 2.0 * w.max(0.1), 50.0))),
+                    pick(ro, "Columns are never cut: do not propose an opening through a column.", "Stâlpii nu se taie niciodată: nu propune un gol prin stâlp.").into(),
                 ],
-                checks: vec!["The offset must not land in the next wall or on another service run.".into()],
+                checks: vec![pick(ro, "The offset must not land in the next wall or on another service run.", "Deplasarea nu trebuie să ajungă în alt perete sau pe alt traseu de instalații.").into()],
             }
         }
         _ => Advice {
-            summary: format!(
-                "Coordinate the {what} with {}: move the service, the element is fixed.",
+            summary: say!(ro, 
+                "Coordinate the {what} with {}: move the service, the element is fixed.", "Coordonează {what} cu {}: mută instalația, elementul rămâne pe loc.",
                 if s.name.is_empty() {
-                    "the element"
+                    pick(ro, "the element", "elementul")
                 } else {
                     &s.name
                 }
             ),
-            actions: vec![format!(
-                "Move the {what} clear of the element by at least {} plus the clash depth.",
+            actions: vec![say!(ro, 
+                "Move the {what} clear of the element by at least {} plus the clash depth.", "Depărtează {what} de element cu cel puțin {} plus adâncimea coliziunii.",
                 mm(c.service)
             )],
-            checks: vec!["Confirm with the discipline that owns the element.".into()],
+            checks: vec![pick(ro, "Confirm with the discipline that owns the element.", "Confirmă cu specialitatea care răspunde de element.").into()],
         },
     }
 }
@@ -477,7 +517,7 @@ fn wall_long_axis(wall: &Facts) -> usize {
 }
 
 /// opening or sleeve for a service crossing a wall or a slab
-fn penetration(m: &Facts, host: &Facts, c: &Clearances, what: &str, w: f32, h: f32) -> Advice {
+fn penetration(m: &Facts, host: &Facts, c: &Clearances, what: &str, (w, h): (f32, f32), ro: bool) -> Advice {
     let slab = host.kind == Kind::Slab;
     let thick = if slab {
         host.size().z
@@ -488,31 +528,32 @@ fn penetration(m: &Facts, host: &Facts, c: &Clearances, what: &str, w: f32, h: f
     if slab && !m.vertical() {
         let down = up((m.aabb.max.z - host.aabb.min.z).max(0.0) + c.service, 25.0);
         let upw = up((host.aabb.max.z - m.aabb.min.z).max(0.0) + c.service, 25.0);
-        let (dir, d) = if down <= upw {
-            ("lower", down)
+        let (lower, d) = if down <= upw {
+            (true, down)
         } else {
-            ("raise", upw)
+            (false, upw)
         };
+        let dir = if lower { pick(ro, "lower", "coboară") } else { pick(ro, "raise", "ridică") };
         return Advice {
-            summary: format!("The {what} runs inside the slab: {dir} it by {}.", mm(d)),
+            summary: say!(ro, "The {what} runs inside the slab: {dir} it by {}.", "Traseul trece prin grosimea plăcii ({what}): {dir} cu {}.", mm(d)),
             actions: vec![
-                format!("{} the run by {} so it clears the {} slab by {}.", if dir == "lower" { "Lower" } else { "Raise" }, mm(d), mm(thick), mm(c.service)),
-                "Services are not embedded in slabs unless the structural engineer designs it (cast-in conduits only).".into(),
+                say!(ro, "{} the run by {} so it clears the {} slab by {}.", "{} traseul cu {}, ca să iasă din placa de {} cu {} distanță.", if lower { pick(ro, "Lower", "Coboară") } else { pick(ro, "Raise", "Ridică") }, mm(d), mm(thick), mm(c.service)),
+                pick(ro, "Services are not embedded in slabs unless the structural engineer designs it (cast-in conduits only).", "Instalațiile nu se înglobează în plăci decât dacă inginerul structurist prevede asta (doar tuburi de protecție înglobate la turnare).").into(),
             ],
-            checks: vec!["Check the ceiling void / floor build-up after the change.".into()],
+            checks: vec![pick(ro, "Check the ceiling void / floor build-up after the change.", "Verifică spațiul din plafon / straturile pardoselii după modificare.").into()],
         };
     }
     let (open, kind_txt) = match m.kind {
         Kind::Pipe { .. } | Kind::Conduit => {
             let bore = sleeve_size(m.od() + 2.0 * c.sleeve_gap);
             (
-                format!(
-                    "Ø{:.0} sleeve (pipe Ø{:.0} + {} gap each side)",
+                say!(ro, 
+                    "Ø{:.0} sleeve (pipe Ø{:.0} + {} gap each side)", "manșon Ø{:.0} (conductă Ø{:.0} + {} pe fiecare parte)",
                     bore * 1000.0,
                     m.od() * 1000.0,
                     mm(c.sleeve_gap)
                 ),
-                "sleeve",
+                pick(ro, "sleeve", "manșonul"),
             )
         }
         _ => {
@@ -521,20 +562,20 @@ fn penetration(m: &Facts, host: &Facts, c: &Clearances, what: &str, w: f32, h: f
                 up(h + 2.0 * c.opening_gap, 50.0),
             );
             (
-                format!(
-                    "{:.0}×{:.0} opening ({} + {} each side)",
+                say!(ro, 
+                    "{:.0}×{:.0} opening ({} + {} each side)", "gol {:.0}×{:.0} ({} + {} pe fiecare parte)",
                     ow * 1000.0,
                     oh * 1000.0,
                     size_label(m),
                     mm(c.opening_gap)
                 ),
-                "opening",
+                pick(ro, "opening", "golul"),
             )
         }
     };
-    let host_txt = format!(
-        "{} {} thick{}",
-        host.kind.label(),
+    let host_txt = say!(ro, 
+        "{} {} thick{}", "{} de {}{}",
+        host.kind.the(ro),
         mm(thick),
         if host.fire_rated() {
             format!(", {}", host.fire)
@@ -542,11 +583,11 @@ fn penetration(m: &Facts, host: &Facts, c: &Clearances, what: &str, w: f32, h: f
             String::new()
         }
     );
-    let mut actions = vec![format!(
-        "Provide a {open} through the {host_txt}; sleeve length = {}{}.",
+    let mut actions = vec![say!(ro, 
+        "Provide a {open} through the {host_txt}; sleeve length = {}{}.", "Prevede un {open} prin {host_txt}; lungimea trecerii = {}{}.",
         mm(thick),
         if slab {
-            " + 50 mm above the finished floor in wet areas"
+            pick(ro, " + 50 mm above the finished floor in wet areas", " + 50 mm peste pardoseala finită în zonele umede")
         } else {
             ""
         }
@@ -554,59 +595,59 @@ fn penetration(m: &Facts, host: &Facts, c: &Clearances, what: &str, w: f32, h: f
     let big = w.max(h) > 0.3;
     if host.structural() {
         if slab {
-            actions.push(format!(
-                "Structural slab: keep the {kind_txt} ≥ {} from the face of columns (punching-shear zone, ≈ 2× slab depth) and away from beam supports; openings over 300 mm need trimmer bars - structural approval required.",
+            actions.push(say!(ro, 
+                "Structural slab: keep the {kind_txt} ≥ {} from the face of columns (punching-shear zone, ≈ 2× slab depth) and away from beam supports; openings over 300 mm need trimmer bars - structural approval required.", "Placă structurală: ține {kind_txt} la ≥ {} de fața stâlpilor (zona de străpungere, ≈ 2× grosimea plăcii) și departe de reazemele grinzilor; golurile peste 300 mm cer armătură de bordare - este nevoie de acordul structuristului.",
                 mm(2.0 * thick)
             ));
         } else {
-            actions.push(format!(
-                "Load-bearing wall: the {kind_txt} needs structural approval{}; core-drill rather than break out.",
-                if big { " and a lintel / trimmer reinforcement (wider than 300 mm)" } else { "" }
+            actions.push(say!(ro, 
+                "Load-bearing wall: the {kind_txt} needs structural approval{}; core-drill rather than break out.", "Perete portant: {kind_txt} cere acordul structuristului{}; se carotează, nu se sparge.",
+                if big { pick(ro, " and a lintel / trimmer reinforcement (wider than 300 mm)", " și un buiandrug / armătură de bordare (peste 300 mm lățime)") } else { "" }
             ));
         }
-        actions.push("Issue it as a builder's-work / provision-for-void (PfV) request so it is formed or cast in, not cut later.".into());
+        actions.push(pick(ro, "Issue it as a builder's-work / provision-for-void (PfV) request so it is formed or cast in, not cut later.", "Trimite-l ca cerere de gol (provision for void), ca să fie prevăzut la cofrare, nu tăiat ulterior.").into());
     } else {
-        actions.push(format!(
-            "Non-structural {}: cut on site and frame the {kind_txt}{}.",
-            host.kind.label(),
-            if big { " with a head trimmer" } else { "" }
+        actions.push(say!(ro, 
+            "Non-structural {}: cut on site and frame the {kind_txt}{}.", "Fără rol structural ({}): se taie pe șantier și se bordează {kind_txt}{}.",
+            pick(ro, host.kind.label(), host.kind.label_ro().0),
+            if big { pick(ro, " with a head trimmer", " cu un buiandrug") } else { "" }
         ));
     }
     if host.fire_rated() || host.kind == Kind::Slab {
-        actions.push(fire_stop(m, host));
+        actions.push(fire_stop(m, host, ro));
     }
     if let Kind::Pipe { gravity: true } = m.kind {
-        actions.push("Drainage: keep the fall through the sleeve; no fittings inside the wall/slab thickness.".into());
+        actions.push(pick(ro, "Drainage: keep the fall through the sleeve; no fittings inside the wall/slab thickness.", "Scurgere: păstrează panta prin manșon; fără fitinguri în grosimea peretelui / plăcii.").into());
     }
     Advice {
-        summary: format!("Penetration: {open} through the {host_txt}."),
+        summary: say!(ro, "Penetration: {open} through the {host_txt}.", "Străpungere: {open} prin {host_txt}."),
         actions,
         checks: vec![
-            "Acoustic seal for walls between rooms; waterproofing collar for wet-area slabs and external walls.".into(),
-            "Record the opening (size, centre, level) on the builder's-work drawing.".into(),
+            pick(ro, "Acoustic seal for walls between rooms; waterproofing collar for wet-area slabs and external walls.", "Etanșare acustică la pereții dintre încăperi; guler de hidroizolație la plăcile din zone umede și la pereții exteriori.").into(),
+            pick(ro, "Record the opening (size, centre, level) on the builder's-work drawing.", "Trece golul (dimensiune, centru, cotă) pe planșa de goluri.").into(),
         ],
     }
 }
 
 /// two services: the lower-priority one crosses over / under or shifts
-fn mep_vs_mep(a: &Facts, b: &Facts, c: &Clearances) -> Advice {
+fn mep_vs_mep(a: &Facts, b: &Facts, c: &Clearances, ro: bool) -> Advice {
     let (pa, pb) = (
         a.kind.mep_priority(a.cross().0.max(a.cross().1)),
         b.kind.mep_priority(b.cross().0.max(b.cross().1)),
     );
     let (mv, keep) = if pa <= pb { (a, b) } else { (b, a) };
-    let what = format!("{} {}", mv.kind.label(), size_label(mv));
-    let other = format!("{} {}", keep.kind.label(), size_label(keep));
+    let what = format!("{} {}", mv.kind.the(ro), size_label(mv));
+    let other = format!("{} {}", keep.kind.the(ro), size_label(keep));
     let below = up((mv.aabb.max.z - keep.aabb.min.z).max(0.0) + c.service, 25.0);
     let above = up((keep.aabb.max.z - mv.aabb.min.z).max(0.0) + c.service, 25.0);
     let wet = |k: Kind| matches!(k, Kind::Pipe { .. });
     let elec = |k: Kind| matches!(k, Kind::CableTray | Kind::Conduit);
     // water never above electrical services
     let (dir, d) = if wet(mv.kind) && elec(keep.kind) {
-        ("under", below)
+        (pick(ro, "under", "pe sub"), below)
     } else if elec(mv.kind) && wet(keep.kind) {
         (
-            "over",
+            pick(ro, "over", "peste"),
             above
                 + if mv.kind == Kind::CableTray {
                     c.tray_access - c.service
@@ -615,49 +656,49 @@ fn mep_vs_mep(a: &Facts, b: &Facts, c: &Clearances) -> Advice {
                 },
         )
     } else if matches!(mv.kind, Kind::Pipe { gravity: true }) || below <= above {
-        ("under", below)
+        (pick(ro, "under", "pe sub"), below)
     } else {
-        ("over", above)
+        (pick(ro, "over", "peste"), above)
     };
-    let mut actions = vec![format!(
-        "Cross {dir} the {other}: offset the {what} by {} with two 45° fittings (about {} of straight run).",
+    let mut actions = vec![say!(ro, 
+        "Cross {dir} the {other}: offset the {what} by {} with two 45° fittings (about {} of straight run).", "Treci {dir} {other}: deplasează {what} cu {}, cu două fitinguri de 45° (cam {} de traseu drept).",
         mm(d),
         mm(up(d + 2.0 * mv.cross().0.max(0.1), 50.0))
     )];
     if mv.run_axis() == keep.run_axis() && mv.run_axis() != 2 {
         let perp = 1 - mv.run_axis();
-        actions.push(format!(
-            "The runs are parallel: instead, shift the {what} {} sideways on its own hangers.",
+        actions.push(say!(ro, 
+            "The runs are parallel: instead, shift the {what} {} sideways on its own hangers.", "Traseele sunt paralele: mai bine deplasează {what} lateral cu {}, pe suporturi proprii.",
             mm(up(overlap(&mv.aabb, &keep.aabb, perp) + c.service, 25.0))
         ));
     }
-    let mut checks = vec![format!("Priority used: gravity drainage > ducts ≥ 400 mm > cable trays > small ducts > pressure pipes - the {} keeps its route.", keep.kind.label())];
+    let mut checks = vec![say!(ro, "Priority used: gravity drainage > ducts ≥ 400 mm > cable trays > small ducts > pressure pipes - the {} keeps its route.", "Prioritatea folosită: scurgeri gravitaționale > tubulaturi ≥ 400 mm > jgheaburi de cabluri > tubulaturi mici > conducte sub presiune - {} își păstrează traseul.", keep.kind.the(ro))];
     if (wet(mv.kind) && elec(keep.kind)) || (elec(mv.kind) && wet(keep.kind)) {
-        checks.push(format!("Water services are never routed above cable trays; keep ≥ 300 mm between them and {} free above the tray.", mm(c.tray_access)));
+        checks.push(say!(ro, "Water services are never routed above cable trays; keep ≥ 300 mm between them and {} free above the tray.", "Conductele de apă nu trec niciodată pe deasupra jgheaburilor de cabluri; păstrează ≥ 300 mm între ele și {} liber deasupra jgheabului.", mm(c.tray_access)));
     }
     if matches!(mv.kind, Kind::Pipe { gravity: true }) {
         checks.push(
-            "Drainage can only drop: confirm the fall (≥ 1:100) still reaches the stack.".into(),
+            pick(ro, "Drainage can only drop: confirm the fall (≥ 1:100) still reaches the stack.", "Scurgerea poate doar coborî: confirmă că panta (≥ 1:100) ajunge în continuare la coloană.").into(),
         );
     }
     Advice {
-        summary: format!("Reroute the {what} {dir} the {other}: offset {}.", mm(d)),
+        summary: say!(ro, "Reroute the {what} {dir} the {other}: offset {}.", "Trece {what} {dir} {other}, deplasare de {}.", mm(d)),
         actions,
         checks,
     }
 }
 
 /// architecture / structure: a model coordination issue, not a site reroute
-fn building_vs_building(a: &Facts, b: &Facts) -> Advice {
+fn building_vs_building(a: &Facts, b: &Facts, ro: bool) -> Advice {
     let pair = |x: Kind, y: Kind| (a.kind == x && b.kind == y) || (a.kind == y && b.kind == x);
     if pair(Kind::Wall, Kind::Slab) || pair(Kind::Wall, Kind::Beam) {
         Advice {
-            summary: "Wall runs into the slab / beam: trim the wall to the soffit (modelling overlap).".into(),
+            summary: pick(ro, "Wall runs into the slab / beam: trim the wall to the soffit (modelling overlap).", "Peretele intră în placă / grindă: taie peretele la intrados (suprapunere de modelare).").into(),
             actions: vec![
-                "Attach the wall top to the slab / beam soffit in the authoring model.".into(),
-                "Non-load-bearing walls under a slab need a deflection head (typically 20-25 mm) - check the head detail.".into(),
+                pick(ro, "Attach the wall top to the slab / beam soffit in the authoring model.", "Leagă partea de sus a peretelui de intradosul plăcii / grinzii în modelul sursă.").into(),
+                pick(ro, "Non-load-bearing walls under a slab need a deflection head (typically 20-25 mm) - check the head detail.", "Pereții neportanți de sub o placă au nevoie de un rost de deformație sus (de obicei 20-25 mm) - verifică detaliul.").into(),
             ],
-            checks: vec!["If it is a real conflict, agree with the architect and the structural engineer which element moves.".into()],
+            checks: vec![pick(ro, "If it is a real conflict, agree with the architect and the structural engineer which element moves.", "Dacă este un conflict real, stabilește cu arhitectul și cu structuristul care element se mută.").into()],
         }
     } else if pair(Kind::Column, Kind::Beam)
         || pair(Kind::Column, Kind::Slab)
@@ -665,15 +706,15 @@ fn building_vs_building(a: &Facts, b: &Facts) -> Advice {
         || pair(Kind::Beam, Kind::Beam)
     {
         Advice {
-            summary: "Structural joint overlap: usually acceptable.".into(),
-            actions: vec!["Structural members meeting at a joint overlap by design - set the clash rule to ignore these pairs, or join the geometry in the model.".into()],
-            checks: vec!["Only a real issue if the members do not meet the same grid / level in the two models.".into()],
+            summary: pick(ro, "Structural joint overlap: usually acceptable.", "Suprapunere într-un nod structural: de obicei acceptabilă.").into(),
+            actions: vec![pick(ro, "Structural members meeting at a joint overlap by design - set the clash rule to ignore these pairs, or join the geometry in the model.", "Elementele structurale care se întâlnesc într-un nod se suprapun prin concepție - setează regula de coliziune să ignore aceste perechi sau unește geometria în model.").into()],
+            checks: vec![pick(ro, "Only a real issue if the members do not meet the same grid / level in the two models.", "Este o problemă reală doar dacă elementele nu sunt pe aceeași axă / același nivel în cele două modele.").into()],
         }
     } else {
         Advice {
-            summary: format!("Coordination issue between {} and {}: correct the model, not the site.", a.kind.label(), b.kind.label()),
-            actions: vec!["Check which model is correct against the grid and the levels, then update the other discipline's model.".into()],
-            checks: vec!["Record the decision on the clash (status + comment) so it is not reported again.".into()],
+            summary: say!(ro, "Coordination issue between {} and {}: correct the model, not the site.", "Problemă de coordonare ({} și {}): corectează modelul, nu șantierul.", pick(ro, a.kind.label(), a.kind.label_ro().0), pick(ro, b.kind.label(), b.kind.label_ro().0)),
+            actions: vec![pick(ro, "Check which model is correct against the grid and the levels, then update the other discipline's model.", "Verifică față de axe și niveluri care model este corect, apoi actualizează modelul celeilalte specialități.").into()],
+            checks: vec![pick(ro, "Record the decision on the clash (status + comment) so it is not reported again.", "Notează decizia pe coliziune (stare + comentariu), ca să nu mai fie raportată.").into()],
         }
     }
 }
@@ -885,5 +926,63 @@ mod tests {
         assert_eq!(sleeve_size(0.149), 0.150);
         assert_eq!(sleeve_size(0.151), 0.200);
         assert_eq!(sleeve_size(0.75), 0.75);
+    }
+
+    #[test]
+    fn the_romanian_advice_has_the_same_numbers() {
+        let kinds = [
+            ("IfcDuctSegment", "Duct", [6.0, 0.6, 0.4]),
+            ("IfcPipeSegment", "PVC waste", [6.0, 0.1, 0.1]),
+            ("IfcPipeSegment", "Riser", [0.1, 0.1, 3.0]),
+            ("IfcPipeSegment", "Heating", [0.1, 6.0, 0.1]),
+            ("IfcCableCarrierSegment", "Tray", [6.0, 0.3, 0.1]),
+            ("IfcWall", "Wall", [6.0, 0.2, 3.0]),
+            ("IfcSlab", "Slab", [6.0, 6.0, 0.2]),
+            ("IfcBeam", "Concrete beam", [0.3, 6.0, 0.5]),
+            ("IfcColumn", "Column", [0.4, 0.4, 3.0]),
+            ("IfcRailing", "", [1.0, 0.1, 1.0]),
+        ];
+        // the values and the signs (2×, ≥ 1:100): the same in both languages, in any order
+        let digits = |s: &str| {
+            let mut v: Vec<String> = s
+                .split(|c: char| !c.is_ascii_digit())
+                .filter(|x| !x.is_empty())
+                .map(str::to_string)
+                .collect();
+            v.sort();
+            v
+        };
+        let mut seen = 0;
+        for (ta, na, sa) in kinds {
+            for (tb, nb, sb) in kinds {
+                for fire in ["", "REI 120"] {
+                    let a = f(ta, na, bx([0.0; 3], sa), &[]);
+                    let b = f(tb, nb, bx([0.0; 3], sb), &[("FireRating", fire)]);
+                    let (en, ro) = (
+                        advise_with(&a, &b, &DEFAULT),
+                        advise_in(&a, &b, &DEFAULT, true),
+                    );
+                    assert_eq!(en.actions.len(), ro.actions.len());
+                    assert_eq!(en.checks.len(), ro.checks.len());
+                    let all = |x: &Advice| {
+                        let mut v = vec![x.summary.clone()];
+                        v.extend(x.actions.iter().chain(&x.checks).cloned());
+                        v
+                    };
+                    for (e, r) in all(&en).iter().zip(&all(&ro)) {
+                        assert_eq!(digits(e), digits(r), "{e}\n{r}");
+                        assert_ne!(e, r);
+                        for w in [" the ", " and ", " under ", " wall ", " slab ", " pipe "] {
+                            assert!(!r.contains(w), "English left in: {r}");
+                        }
+                        seen += 1;
+                    }
+                    if std::env::var("MB_SHOW_ADVICE").is_ok() {
+                        println!("{}", all(&ro).join("\n  "));
+                    }
+                }
+            }
+        }
+        assert!(seen > 300);
     }
 }

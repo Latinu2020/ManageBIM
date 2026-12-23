@@ -84,6 +84,33 @@ impl Default for Section {
 }
 
 impl Section {
+    /// The section made of the planes (n, w) that keep n·p <= w, as `gpu_planes` gives them. Only planes across an
+    /// axis can be shown: the second value is how many were left out.
+    pub fn from_planes(planes: &[Vec4]) -> (Section, usize) {
+        let mut s = Section { planes: Vec::new(), ..Default::default() };
+        let mut side = [None::<f32>; 6];
+        for p in planes {
+            // (the axis in PLANE_DIRS order, the offset along it)
+            let axes = [Vec3::Z, -Vec3::Z, Vec3::X, -Vec3::X, Vec3::Y, -Vec3::Y];
+            let Some(dir) = axes.iter().position(|a| a.dot(p.truncate()) > 0.9999) else { continue };
+            let offset = if dir % 2 == 0 { p.w } else { -p.w };
+            if s.planes.len() < 6 {
+                s.planes.push(PlaneDef { enabled: true, dir: dir as _, offset });
+                side[dir] = Some(offset);
+            }
+        }
+        let left_out = planes.len() - s.planes.len();
+        s.enabled = !s.planes.is_empty();
+        // one plane on each side = the section box
+        if let [Some(z1), Some(z0), Some(x1), Some(x0), Some(y1), Some(y0)] = side {
+            s.mode = SectionMode::Box;
+            (s.bmin, s.bmax) = ([x0, y0, z0], [x1, y1, z1]);
+        }
+        if s.planes.is_empty() {
+            s.planes = Section::default().planes;
+        }
+        (s, left_out)
+    }
     /// planes (n, w): keeps the points with n·p <= w
     pub fn gpu_planes(&self) -> Vec<Vec4> {
         if !self.enabled {
@@ -183,6 +210,23 @@ pub struct Viewpoint {
     /// where the issue is (model-local metres): the Clash Map shows it as an issue marker; None = a plain viewpoint
     #[serde(default)]
     pub at: Option<[f32; 3]>,
+    /// the other views of the same issue (a BCF topic may have several)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub views: Vec<VpView>,
+}
+
+/// One more view of an issue: what is needed to show it again.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct VpView {
+    pub cam: Camera,
+    #[serde(default)]
+    pub section: Section,
+    #[serde(default)]
+    pub hidden: Vec<ElemId>,
+    #[serde(default)]
+    pub selected: Vec<ElemId>,
+    #[serde(default)]
+    pub look: Option<VpLook>,
 }
 
 impl Viewpoint {

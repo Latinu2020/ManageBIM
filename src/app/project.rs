@@ -451,7 +451,7 @@ impl App {
             closed += 1;
         }
         if closed > 0 {
-            self.toast(format!("{closed} issue{} resolved: the elements changed in the new version of {}", if closed == 1 { "" } else { "s" }, new.name));
+            self.toast(format!("{closed} issue(s) resolved: the elements changed in the new version of {}", new.name));
             self.outbox_sig = 0; // the add-ins get the new statuses
         }
         closed

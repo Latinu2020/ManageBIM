@@ -127,9 +127,31 @@ pub fn is_mep(ifc_type: &str) -> bool {
 /// Human-readable, actionable advice for resolving a clash, given the two IFC
 /// types and the suggested direction / distance. Shown in the Clash Map window.
 pub fn resolution_advice(type_a: &str, type_b: &str, dir: &str, distance: f32) -> String {
+    resolution_advice_in(type_a, type_b, dir, distance, false)
+}
+
+/// The same advice in the language of the interface (`ro` = Romanian); the reports use the English one.
+pub fn resolution_advice_in(type_a: &str, type_b: &str, dir: &str, distance: f32, ro: bool) -> String {
     let (side, reason) = preferred_side(type_a, type_b);
     let what = if side == 0 { type_a } else { type_b };
     let fixed = if side == 0 { type_b } else { type_a };
+    if ro {
+        let reason = match reason {
+            "easy to reroute (MEP)" => "ușor de deviat (instalații)",
+            "moderate (covering / plate)" => "moderat (finisaj / placă metalică)",
+            "moderate (door / window)" => "moderat (ușă / fereastră)",
+            "review" => "de verificat",
+            "structural — avoid moving" => "structural — evită mutarea",
+            _ => "ambele la fel — de verificat",
+        };
+        return if is_mep(what) {
+            format!("Mută {what} cu {distance:.2} m {dir} ({reason}) — conducta / tubulatura poate fi deviată; {fixed} rămâne pe loc.")
+        } else if move_difficulty(what) <= 2 {
+            format!("Mută {what} cu {distance:.2} m {dir} ({reason}). Verifică să nu apară o coliziune nouă; {fixed} rămâne pe loc.")
+        } else {
+            format!("{what} este structural ({reason}) — nu îl muta. Mută în schimb {fixed} cu {distance:.2} m {dir} și verifică noua poziție.")
+        };
+    }
     if is_mep(what) {
         format!("Move {} by {:.2} m {} ({}) — the pipe/duct can be rerouted; keep {} in place.",
             what, distance, dir, reason, fixed)

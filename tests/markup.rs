@@ -19,6 +19,7 @@ fn item(i: usize) -> ReportItem {
         image: encode_png(&rgb, 64, 36),
         image_w: 64,
         image_h: 36,
+        ..Default::default()
     }
 }
 
@@ -71,6 +72,50 @@ fn bcf_2_1_and_3_0_follow_their_schemas() {
         assert_eq!(t.comments.len(), 1);
         assert_eq!(t.comments[0].text, "move <it>");
     }
+}
+
+/// Section planes, colours and several viewpoints in one topic, in both versions, written and read back.
+#[test]
+fn bcf_keeps_the_sections_the_colours_and_every_view() {
+    let wall = "2O2Fr$t4X7Zf8NOew3FLOH".to_string();
+    let mut it = item(1);
+    it.hidden_guids = vec!["revit-1".into()];
+    it.clips = vec![([0.0, 0.0, 3.5], [0.0, 0.0, 1.0]), ([10.0, 0.0, 0.0], [-1.0, 0.0, 0.0])];
+    it.colors = vec![([255, 0, 0, 255], vec![wall.clone()]), ([0, 128, 255, 64], vec!["revit-1".into(), "revit-2".into()])];
+    it.views = vec![
+        BcfView { camera: Some(([1.0, 2.0, 3.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], Some(45.0), 0.0)), selected: vec!["revit-2".into()], ..Default::default() },
+        BcfView { camera: Some(([4.0, 5.0, 6.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0], None, 12.5)), hidden: vec![wall.clone()], isolate: true, clips: vec![([0.0, 1.0, 0.0], [0.0, 1.0, 0.0])], ..Default::default() },
+    ];
+    for version in [2u8, 3] {
+        let data = bcf_zip_version("P", std::slice::from_ref(&it), version);
+        if let Ok(dir) = std::env::var("MB_BCF_OUT") {
+            std::fs::write(format!("{dir}/views{version}.bcf"), &data).unwrap();
+        }
+        let t = parse_bcf(data).unwrap().remove(0);
+        assert_eq!(t.views.len(), 3, "BCF {version}");
+        let first = &t.views[0];
+        assert_eq!((&first.selected, &first.hidden, &first.clips, &first.colors), (&it.selected_guids, &it.hidden_guids, &it.clips, &it.colors));
+        assert!(!first.isolate);
+        assert_eq!(t.views[1..], it.views[..], "BCF {version}");
+        assert_eq!((t.camera, &t.selected), (first.camera, &first.selected));
+        assert_eq!(t.comments.len(), 1, "the comment is written once");
+    }
+}
+
+/// The planes of a section go to BCF and come back; a plane that is not across an axis is counted, not bent.
+#[test]
+fn a_section_is_rebuilt_from_its_planes() {
+    use bimrust::app::{PlaneDef, Section, SectionMode};
+    let on = |dir: u8, offset: f32| PlaneDef { enabled: true, dir, offset };
+    let planes = Section { enabled: true, planes: vec![on(0, 3.0), on(1, -2.0), on(5, 4.0)], ..Default::default() };
+    let (back, left) = Section::from_planes(&planes.gpu_planes());
+    assert_eq!((back.gpu_planes(), left), (planes.gpu_planes(), 0));
+    let cube = Section { enabled: true, mode: SectionMode::Box, bmin: [-1.0, -2.0, -3.0], bmax: [4.0, 5.0, 6.0], ..Default::default() };
+    let (back, left) = Section::from_planes(&cube.gpu_planes());
+    assert!(back.mode == SectionMode::Box && back.bmin == cube.bmin && back.bmax == cube.bmax && left == 0);
+    let (back, left) = Section::from_planes(&[glam::Vec4::new(0.6, 0.8, 0.0, 1.0)]);
+    assert!(!back.enabled && left == 1);
+    assert!(!Section::from_planes(&[]).0.enabled);
 }
 
 /// The web viewer gets only the last note of a clash, not the whole history.

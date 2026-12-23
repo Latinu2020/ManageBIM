@@ -194,6 +194,7 @@ fn check_cli(args: &[String]) -> i32 {
                         "checked": x.checked,
                         "failed": x.failed.len(),
                         "specification": x.note,
+                        "ifc_version": x.version_note,
                         "failures": x.failed.iter().map(|(id, why)| failure_json(*id, why)).collect::<Vec<_>>(),
                     }));
                 }
