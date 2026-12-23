@@ -26,7 +26,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 # stamped by tools\make-setup.ps1 from Cargo.toml (the wizard and Settings > Apps show it)
-$version = '0.35.0-rc8'
+$version = '0.35.0-rc9'
 
 # --- locatii (redirectionate in modul test)
 if ($TestRoot) {
@@ -160,7 +160,7 @@ if ($Uninstall) {
         if (Test-Path $pl) { Remove-Item $pl -Recurse -Force; Ok "$($p.Name) add-in removed" }
     }
     Remove-Item (Join-Path $Desktop 'ManageBIM.lnk'), (Join-Path $StartMenu 'ManageBIM.lnk') -Force -ErrorAction SilentlyContinue
-    foreach ($k in 'Software\Classes\ManageBIM.Cache', 'Software\Classes\ManageBIM.Project', 'Software\Classes\ManageBIM.Ifc', 'Software\Microsoft\Windows\CurrentVersion\Uninstall\ManageBIM') { Remove-Reg $k }
+    foreach ($k in 'Software\Classes\ManageBIM.Cache', 'Software\Classes\ManageBIM.Project', 'Software\Classes\ManageBIM.Published', 'Software\Classes\ManageBIM.Ifc', 'Software\Microsoft\Windows\CurrentVersion\Uninstall\ManageBIM') { Remove-Reg $k }
     foreach ($ext in '.bimc', '.bimr', '.bimd') {
         if (-not $TestRoot -and (Get-ItemProperty "HKCU:\Software\Classes\$ext" -ErrorAction SilentlyContinue).'(default)' -like 'ManageBIM.*') { Remove-Reg "Software\Classes\$ext" }
     }

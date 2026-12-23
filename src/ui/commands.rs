@@ -642,6 +642,13 @@ pub(super) fn commands() -> Vec<Cmd> {
             |a| a.open_demo()
         ),
         c!(
+            "Autodesk add-ins",
+            "Help",
+            "🔌",
+            "addin add-in revit autocad navisworks plant instalare",
+            |a| a.toggle_addins()
+        ),
+        c!(
             "Open crash log",
             "Help",
             "🐞",

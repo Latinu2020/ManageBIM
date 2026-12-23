@@ -3,8 +3,15 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
-## Unreleased
+## 0.35.0-rc9 - 2026-12-23
 
+Ninth release candidate: Revit files with their real geometry, the DWG / DXF layer window, a cleaner Clash Detective and Dashboard, more of BCF and IDS.
+
+- **Clash Detective** is compact on a wide panel: the tests in a list on the left, the rare commands in the "..." menu. The note of a clash stays inside the 3D view.
+- **Dashboard and themes**: even cards; texts have a better contrast on every theme.
+- **Help › Add-ins** shows the Autodesk programs found and installs a missing add-in, also for a program installed after ManageBIM.
+- **Add-in installers**: `--list` only shows the programs found and whether the add-in is installed (it used to install it), and an unknown argument changes nothing.
+- **Uninstall** also removes the `.bimd` file type from the registry.
 - **Messages in Romanian**: the messages in the corner and in the notification list are translated; the log stays in English.
 - **Ten minutes with the demo**: a short first project on the first page of the manual.
 - **The manual and the clash advice in Romanian**: both follow the language of the interface; the reports keep the advice in English.
@@ -26,6 +33,7 @@ Eighth release candidate: one page for the site, see-through coordination object
 - **Coordination objects** are see-through boxes in 3D, also behind walls; a button in the bar under the view switches all of them on and off.
 - **Site updates**: the files from site are listed with a preview and imported on a click; what you edit or delete stays so. *Update page* writes the page for site again, *Open folder* shows the shared folder.
 - **Web viewer**: *Save HTML*, *Send notes* and auto-save write one .html file with the model, issues, clashes, notes and photos (no .json beside it).
+
 ## 0.35.0-rc7 - 2026-12-22
 
 Seventh release candidate: site notes, drawing labels and the interface.

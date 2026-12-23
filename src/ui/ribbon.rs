@@ -1354,6 +1354,9 @@ impl App {
             if rbtn(ui, "≡", "Commands", "Command palette (Ctrl+K): type what you want to do", self.palette_open, true).clicked() {
                 self.palette_open = true;
             }
+            if cfg!(windows) && rbtn(ui, "🔌", "Add-ins", "Add-ins for Revit, AutoCAD and Navisworks: what is installed, and install", self.addins_found.is_some(), true).clicked() {
+                self.toggle_addins();
+            }
             if rbtn(ui, "❓", "About", "About ManageBIM", false, true).clicked() {
                 self.show_about = true;
             }

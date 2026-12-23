@@ -519,6 +519,10 @@ pub struct App {
     pub prof: [f32; 7],
     pub show_help: bool,
     pub show_about: bool,
+    /// the Add-ins window: the Autodesk programs found when it was opened (None = closed)
+    pub addins_found: Option<Vec<crate::addin_install::Found>>,
+    /// what the last add-in installer answered, when it failed
+    pub addins_error: String,
     /// the close confirmation (window X / Alt+F4 / File › Exit) and the "already confirmed" flag
     pub exit_ask: bool,
     pub exit_ok: bool,
@@ -1070,6 +1074,8 @@ impl App {
             prof: [0.0; 7],
             show_help: false,
             show_about: false,
+            addins_found: None,
+            addins_error: String::new(),
             exit_ask: false,
             exit_ok: false,
             show_light: false,

@@ -545,5 +545,47 @@ impl App {
                 ui.label(RichText::new(crate::i18n::tr("Independent project, not affiliated with Autodesk.")).weak());
             });
         }
+        self.addins_window(ctx);
+    }
+
+    /// Opens or closes the Add-ins window; the programs are looked up when it opens.
+    pub(super) fn toggle_addins(&mut self) {
+        self.addins_error.clear();
+        self.addins_found = if self.addins_found.is_some() { None } else { Some(crate::addin_install::on_this_computer()) };
+    }
+
+    /// The Autodesk programs found and their add-in: for a program installed after ManageBIM.
+    fn addins_window(&mut self, ctx: &egui::Context) {
+        use crate::i18n::tr;
+        let Some(found) = &self.addins_found else { return };
+        let (mut open, mut install) = (true, None);
+        egui::Window::new(tr("Autodesk add-ins")).open(&mut open).collapsible(false).default_width(420.0).show(ctx, |ui| {
+            if found.is_empty() {
+                ui.label(tr("No Revit, AutoCAD or Navisworks was found on this computer."));
+                return;
+            }
+            egui::Grid::new("addins_grid").num_columns(2).spacing([24.0, 6.0]).show(ui, |ui| {
+                for f in found {
+                    ui.label(&f.program);
+                    if f.installed {
+                        ui.label(RichText::new(tr("add-in installed")).weak());
+                    } else if ui.button(tr("Install the add-in")).clicked() {
+                        install = Some(f.kind);
+                    }
+                    ui.end_row();
+                }
+            });
+            ui.label(RichText::new(tr("Close the Autodesk program first; the add-in appears at its next start.")).weak().small());
+            if !self.addins_error.is_empty() {
+                ui.colored_label(ui.visuals().error_fg_color, &self.addins_error);
+            }
+        });
+        if let Some(kind) = install {
+            self.addins_error = crate::addin_install::install_from_app(kind).err().unwrap_or_default();
+            self.addins_found = Some(crate::addin_install::on_this_computer());
+        }
+        if !open {
+            self.addins_found = None;
+        }
     }
 }
