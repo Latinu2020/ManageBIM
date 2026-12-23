@@ -697,7 +697,9 @@ impl App {
                     painter.text(frame.center(), Align2::CENTER_CENTER, crate::i18n::tr("Turn on the section box, then pick a face (Annotation › Pick face)"), FontId::proportional(13.0), Color32::from_rgb(90, 90, 90));
                     return;
                 }
-                let (segs, texts) = self.section_preview_drawing();
+                // the same source as the DWG / PDF export (the labels are placed as on the PDF sheet)
+                let drawing = self.section_drawing_live();
+                let (segs, texts): (&[_], &[_]) = drawing.as_deref().map_or((&[], &[]), |d| (&d.0, &d.1));
                 if self.section_edges_busy() {
                     ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
                 }
@@ -742,8 +744,8 @@ impl App {
                 let text_px = |t: &crate::app::CadText| px_at(t, zoom);
                 let (dw, dh) = (draw_area.width() as f64, draw_area.height() as f64);
                 let ([x0, y0, x1, y1], fit) = crate::app::fit_with_texts(
-                    &segs,
-                    &texts,
+                    segs,
+                    texts,
                     |t| {
                         let px = px_at(t, 1.0) as f64;
                         (t.s.chars().count() as f64 * px * 0.55, px)
@@ -758,7 +760,7 @@ impl App {
                 // the order: fine (hatch, grids) -> hidden -> visible -> the thick cut outline
                 let rank = crate::app::layer_rank;
                 let mut order: Vec<usize> = (0..segs.len()).collect();
-                order.sort_by_key(|&i| rank(&segs[i].0));
+                order.sort_by_cached_key(|&i| rank(&segs[i].0));
                 let thick = (1.7 * self.prev_zoom.sqrt()).clamp(1.2, 3.0);
                 for i in order {
                     let (layer, s) = &segs[i];
@@ -799,7 +801,7 @@ impl App {
                         }
                     }
                 }
-                for t in &texts {
+                for t in texts {
                     let col = if t.layer == "LEVELS_TEXT" { LEVEL_INK } else { Color32::from_rgb(25, 30, 40) };
                     clip.text(pt(t.x, t.y), Align2::LEFT_BOTTOM, &t.s, FontId::proportional(text_px(t)), col);
                 }
@@ -1021,7 +1023,7 @@ impl App {
                 }
                 let rank = crate::app::layer_rank;
                 let mut order: Vec<usize> = (0..sheet.segs.len()).collect();
-                order.sort_by_key(|&i| rank(&sheet.segs[i].0));
+                order.sort_by_cached_key(|&i| rank(&sheet.segs[i].0));
                 let thick = (1.5 * zoom.sqrt()).clamp(1.1, 3.0);
                 for i in order {
                     let (layer, s) = &sheet.segs[i];
@@ -1082,16 +1084,6 @@ impl App {
         self.mv_open = open;
         if export {
             self.request_path(Purpose::ExportMultiView);
-        }
-    }
-
-    /// The segments + texts of the 2D section drawing: cut, hatch, chain dimensions, levels, grids.
-    /// The same functions used by the DWG / PDF export (`hatch_lines`, `section_annotations`).
-    fn section_preview_drawing(&self) -> (crate::model::CadSegs, Vec<crate::app::CadText>) {
-        // the same source as the DWG / PDF export (the labels are placed as on the PDF sheet)
-        match self.section_drawing_live() {
-            Some((segs, texts, _, _)) => (segs, texts),
-            None => (Vec::new(), Vec::new()),
         }
     }
 

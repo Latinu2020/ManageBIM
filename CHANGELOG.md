@@ -8,6 +8,10 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 - **Web viewer**: typing a note no longer presses the keyboard shortcuts of the page (the letter *a* closed the clash and the text was lost), and the text not added yet stays when a status or a photo is set.
 - **Web viewer on a phone**: two fingers zoom and move the model; before, it could only be turned.
 - **Statuses from site**: a status set back to the one of the page is sent too, and a status already imported no longer comes over a newer one set in ManageBIM when the page is saved again.
+- **2D Drawing Preview on large Revit projects**: the drawing could shrink until the building was a dot on a sheet of tens of kilometres, and the window froze. Close grids with long names and hundreds of wall labels asked for a smaller scale, grew with it and asked again. The building now keeps its place on the sheet: at most four rows of grid bubbles, labels that go around them, and on a crowded sheet only the labels with free paper next to their element.
+- **The 2D window no longer computes the drawing on every frame**, only when something in it changes; the labels are placed several times faster.
+- **No false lines across walls** in the 2D drawings: a wall cut for a door or a window had a line at the head of the opening over its whole length (Revit, IFC).
+- **Wall labels** show the type without the Revit family: *Interior - 5" Partition* instead of *Basic Wall:Interior - 5" Partition*.
 
 ## 0.35.0-rc9 - 2026-12-23
 

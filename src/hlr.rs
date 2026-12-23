@@ -165,19 +165,93 @@ pub fn feature_edges(tris: &[[Vec3; 3]], view_dir: Vec3) -> Vec<(Vec3, Vec3)> {
         }
     }
     let cos_crease = CREASE_DEG.to_radians().cos();
+    // edge (angle between faces) or silhouette (one face towards the viewer, the other not)
+    let drawn = |n1: Vec3, n2: Vec3| n1.dot(n2) < cos_crease || (n1.dot(view_dir) * n2.dot(view_dir)) < -1e-6;
     let mut out = Vec::new();
+    let mut free: Vec<(Vec3, Vec3, Vec3)> = Vec::new();
     for (_, (a, b, n1, n2, count)) in map {
-        let keep = match (count, n2) {
-            (1, _) => true, // free edge
-            (_, Some(n2)) => {
-                // edge (angle between faces) or silhouette (one face towards the viewer, the other not)
-                n1.dot(n2) < cos_crease || (n1.dot(view_dir) * n2.dot(view_dir)) < -1e-6
-            }
-            _ => false,
-        };
-        if keep {
-            out.push((a, b));
+        match (count, n2) {
+            (1, _) => free.push((a, b, n1)),
+            (_, Some(n2)) if drawn(n1, n2) => out.push((a, b)),
+            _ => {}
         }
+    }
+    // An edge with a single face is free - or it only looks so: where a wall is cut for a door, a long edge on one side
+    // meets several short ones on the other. Split at the corners which lie on it, the pieces find their other face.
+    type Pieces = HashMap<([i32; 3], [i32; 3]), (Vec3, Vec3, Vec3, Option<Vec3>)>;
+    let mut pieces: Pieces = HashMap::new();
+    for (a, b, n) in split_at_corners(&free) {
+        let (ka, kb) = (key(a), key(b));
+        if ka == kb {
+            continue;
+        }
+        let k = if ka < kb { (ka, kb) } else { (kb, ka) };
+        pieces.entry(k).and_modify(|e| e.3 = e.3.or(Some(n))).or_insert((a, b, n, None));
+    }
+    out.extend(pieces.into_values().filter(|(_, _, n1, n2)| n2.is_none_or(|n2| drawn(*n1, n2))).map(|(a, b, _, _)| (a, b)));
+    out
+}
+
+/// Cuts each edge at the ends of the other edges which lie on it (within 0.5 mm).
+fn split_at_corners(edges: &[(Vec3, Vec3, Vec3)]) -> Vec<(Vec3, Vec3, Vec3)> {
+    const TOL: f32 = 5e-4;
+    /// a longer walk than this means a bad cell size: the edge stays whole
+    const MAX_STEPS: f32 = 4096.0;
+    let (mut lo, mut hi) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+    for (a, b, _) in edges {
+        lo = lo.min(*a).min(*b);
+        hi = hi.max(*a).max(*b);
+    }
+    if edges.is_empty() || !lo.is_finite() || !hi.is_finite() {
+        return edges.to_vec();
+    }
+    // the corners in a grid of cells: an edge looks only at the cells it goes through
+    let cell = ((hi - lo).max_element() / 256.0).max(0.02);
+    let cell_of = |p: Vec3| ((p - lo) / cell).floor().as_ivec3();
+    let mut corners: HashMap<glam::IVec3, Vec<Vec3>> = HashMap::new();
+    let mut seen: std::collections::HashSet<[i32; 3]> = Default::default();
+    for p in edges.iter().flat_map(|e| [e.0, e.1]) {
+        if seen.insert([(p.x * 2000.0).round() as i32, (p.y * 2000.0).round() as i32, (p.z * 2000.0).round() as i32]) {
+            corners.entry(cell_of(p)).or_default().push(p);
+        }
+    }
+    let mut out = Vec::with_capacity(edges.len());
+    let mut cells: Vec<glam::IVec3> = Vec::new();
+    for &(a, b, n) in edges {
+        let (d, len) = (b - a, (b - a).length());
+        let steps = (len / cell).ceil().max(1.0);
+        if steps > MAX_STEPS || len <= 2.0 * TOL {
+            out.push((a, b, n));
+            continue;
+        }
+        cells.clear();
+        for i in 0..steps as usize {
+            let (p, q) = (a + d * (i as f32 / steps), a + d * ((i + 1) as f32 / steps));
+            let (c0, c1) = (cell_of(p.min(q) - TOL), cell_of(p.max(q) + TOL));
+            for x in c0.x..=c1.x {
+                for y in c0.y..=c1.y {
+                    for z in c0.z..=c1.z {
+                        cells.push(glam::IVec3::new(x, y, z));
+                    }
+                }
+            }
+        }
+        cells.sort_unstable_by_key(|c| c.to_array());
+        cells.dedup();
+        let mut cuts: Vec<(f32, Vec3)> = Vec::new();
+        for p in cells.iter().filter_map(|c| corners.get(c)).flatten() {
+            let t = (*p - a).dot(d) / (len * len);
+            if t * len > TOL && (1.0 - t) * len > TOL && (a + d * t).distance_squared(*p) < TOL * TOL {
+                cuts.push((t, *p));
+            }
+        }
+        cuts.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let mut from = a;
+        for (_, p) in cuts {
+            out.push((from, p, n));
+            from = p;
+        }
+        out.push((from, b, n));
     }
     out
 }
@@ -313,6 +387,21 @@ mod tests {
     fn cube_has_12_feature_edges_and_no_diagonals() {
         let e = feature_edges(&cube(Vec3::ZERO), -Vec3::Z);
         assert_eq!(e.len(), 12, "{e:?}");
+    }
+
+    /// A wall face cut for a door: two pieces beside it and one above, whose long lower edge meets their upper
+    /// edges and the head of the door. Only the outline and the door are edges.
+    #[test]
+    fn no_line_at_the_head_of_a_door_across_the_wall() {
+        let rect = |x0: f32, z0: f32, x1: f32, z1: f32| {
+            let v = |x: f32, z: f32| Vec3::new(x, 0.0, z);
+            [[v(x0, z0), v(x1, z0), v(x1, z1)], [v(x0, z0), v(x1, z1), v(x0, z1)]]
+        };
+        let tris: Vec<[Vec3; 3]> = [rect(0.0, 0.0, 2.0, 2.1), rect(3.0, 0.0, 6.0, 2.1), rect(0.0, 2.1, 6.0, 3.0)].concat();
+        let len = |on: &dyn Fn(Vec3) -> bool| feature_edges(&tris, Vec3::Y).iter().filter(|(a, b)| on((*a + *b) * 0.5) && (a.z - b.z).abs() < 1e-4).map(|(a, b)| (*a - *b).length()).sum::<f32>();
+        assert!((len(&|p| (p.z - 2.1).abs() < 1e-3) - 1.0).abs() < 1e-3, "only the head of the door, 1 m wide");
+        assert!((len(&|p| (p.z - 3.0).abs() < 1e-3) - 6.0).abs() < 1e-3, "the top of the wall stays");
+        assert!((len(&|p| p.z.abs() < 1e-3) - 5.0).abs() < 1e-3, "the foot of the wall stays, without the door");
     }
 
     #[test]
