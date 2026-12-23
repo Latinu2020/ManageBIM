@@ -1254,7 +1254,7 @@ pub fn icon_tint(s: &str, dark: bool) -> Option<Color32> {
         // files and quick actions
         "📁" | "📂" | "📄" | "📝" | "💾" | "⚡" | "✨" => yellow,
         // import / export, links, navigation and undo / redo
-        "📤" | "📥" | "🌐" | "📱" | "🔗" | "☁" | "🗺" | "⬇" | "🔄" | "⟳" | "⟲" | "↶" | "⏩" | "🖱" | "👆" | "✋" | "↕" => blue,
+        "📤" | "📥" | "🌐" | "📱" | "🔗" | "🔌" | "☁" | "🗺" | "⬇" | "🔄" | "⟳" | "⟲" | "↶" | "⏩" | "🖱" | "👆" | "✋" | "↕" => blue,
         // delete, stop, warnings
         "🗑" | "⛔" | "🚫" | "✖" | "⚠" | "⏹" => red,
         // measure, check, add, tag
@@ -1417,6 +1417,7 @@ pub fn ph(s: &str) -> &str {
         "📋" => P::CLIPBOARD_TEXT,
         "📊" => P::CHART_BAR,
         "🩺" => P::HEARTBEAT,
+        "🔌" => P::PLUG,
         "🕸" => P::GRAPH,
         "🖼" => P::IMAGE,
         "📷" => P::CAMERA,

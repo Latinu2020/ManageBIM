@@ -9,6 +9,7 @@ Ninth release candidate: Revit files with their real geometry, the DWG / DXF lay
 
 - **Clash Detective** is compact on a wide panel: the tests in a list on the left, the rare commands in the "..." menu. The note of a clash stays inside the 3D view.
 - **Dashboard and themes**: even cards; texts have a better contrast on every theme.
+- **Help › Add-ins** shows the Autodesk programs found and installs a missing add-in, also for a program installed after ManageBIM.
 - **Add-in installers**: `--list` only shows the programs found and whether the add-in is installed (it used to install it), and an unknown argument changes nothing.
 - **Uninstall** also removes the `.bimd` file type from the registry.
 - **Messages in Romanian**: the messages in the corner and in the notification list are translated; the log stays in English.
