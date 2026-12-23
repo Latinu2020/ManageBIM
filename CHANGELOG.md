@@ -5,6 +5,9 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
+- **DWG / DXF opened from the start page**: nothing happened, because the window that asks for the layers was not drawn there. It is shown now.
+- **The layers of a DWG / DXF**: the list went empty at once and every layer was imported whatever was chosen. All layers are ticked at first and only the ticked ones are imported, solids and blocks included. A partial import is not written to the `.bimc` cache, which always holds the whole drawing. *Open* now replaces the open models, as for the other formats.
+
 ## 0.35.0-rc8 - 2026-12-22
 
 Eighth release candidate: one page for the site, see-through coordination objects, the AutoCAD / Plant 3D 2025+ add-in.

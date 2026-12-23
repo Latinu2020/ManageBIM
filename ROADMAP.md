@@ -17,6 +17,8 @@ Nothing else comes before this list. 0.35.0 stays a release candidate (now rc8) 
 - [x] **6. IFC elements are missing.** One triangle without area drops the whole element, without a warning (about 1500 elements in `FOJAB_Landsarkivet.ifc`, 247 in `NBU_MedicalClinic_Arch.ifc`). Fix: skip only that triangle.
 - [x] **7. An IFC with many openings takes all the memory** (`FOJAB_Landsarkivet.ifc` froze). Fixed and tested; goes into the next installer.
 
+- [x] **8. A DWG / DXF opened from the start page did nothing**, and the layer window imported every layer whatever was chosen (found in 0.35.0-rc8, 2026-12-23). Fixed and tested (`tests/drawing_layers.rs`); goes into the next release candidate.
+
 **Look** (agreed on the mockup, 2026-12-10; the buttons keep their place and what they do)
 
 - [x] Cleaner ribbon: larger icons that keep their colours, without badges behind them; the cards stay, all of the same height and without shadow.
@@ -32,9 +34,9 @@ Nothing else comes before this list. 0.35.0 stays a release candidate (now rc8) 
 - [ ] Drawings: the new AutoCAD colours in 3D and rotated texts in the 2D window.
 - [ ] Clash detection, Dashboard, PDF / Word / Excel / BCF exports open in their programs.
 - [ ] Add-ins in Revit, Navisworks and AutoCAD / Plant 3D: send, issues back, Live Link.
-- [ ] In-app update from the previous release candidate (checksum verified).
+- [ ] In-app update (checksum verified): only stable releases are offered, so it is checked from the last release candidate right after 0.35.0 is published.
 - [x] The release run on GitHub is green and the five files are published (v0.35.0-rc2, 2026-12-22).
-- [ ] Start every package by hand (setup, portable zip, AppImage, FreeBSD).
+- [ ] Start every package by hand (setup, portable zip, AppImage, FreeBSD). The AppImage of rc8 starts and opens an IFC (Ubuntu 24.04, 2026-12-23).
 - [x] Decided 2026-12-10: the releases are published unsigned (Windows SmartScreen will warn). Signing as a private person is looked at after the release; see *Code signing* below.
 
 **Security** (before the stable tag)
