@@ -113,7 +113,7 @@ fn a_section_is_rebuilt_from_its_planes() {
     let cube = Section { enabled: true, mode: SectionMode::Box, bmin: [-1.0, -2.0, -3.0], bmax: [4.0, 5.0, 6.0], ..Default::default() };
     let (back, left) = Section::from_planes(&cube.gpu_planes());
     assert!(back.mode == SectionMode::Box && back.bmin == cube.bmin && back.bmax == cube.bmax && left == 0);
-    let (back, left) = Section::from_planes(&[glam::Vec4::new(0.7071, 0.7071, 0.0, 1.0)]);
+    let (back, left) = Section::from_planes(&[glam::Vec4::new(0.6, 0.8, 0.0, 1.0)]);
     assert!(!back.enabled && left == 1);
     assert!(!Section::from_planes(&[]).0.enabled);
 }

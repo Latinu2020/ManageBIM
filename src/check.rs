@@ -290,18 +290,21 @@ impl Facet {
             return if storey.is_empty() { Vec::new() } else { vec![storey] };
         }
         let mut out = Vec::new();
-        let mut contained = false;
+        let (mut contained, mut not_level) = (false, false);
         for p in e.props.iter().filter(|p| &*p.group == PART_OF) {
             let (ty, pt, name) = whole(&p.value);
             // without a storey the reader takes the name of the direct parent as the level: that is not a storey
-            contained |= &*p.name == REL_CONTAINED || (matches!(&*p.name, "IfcRelAggregates" | "IfcRelNests") && name == storey);
+            // a room is on a storey itself; a building or a site is not
+            contained |= &*p.name == REL_CONTAINED && !(self.set.is_any() && ty.eq_ignore_ascii_case("IfcSpace"));
+            not_level |= matches!(&*p.name, REL_CONTAINED | "IfcRelAggregates" | "IfcRelNests") && name == storey;
             if self.set.matches(&p.name) && entity_matches(&self.name, ty) && self.part_type.matches(pt) {
                 out.push(if name.is_empty() { ty } else { name });
             }
         }
         // the level: every format has it, and the IFC reader writes above only the containers that are not storeys
         // ("aggregates" is taken too: many IDS files ask for the storey that way)
-        if !contained && !storey.is_empty() && (self.set.matches(REL_CONTAINED) || self.set.matches("IfcRelAggregates")) && entity_matches(&self.name, "IfcBuildingStorey") && self.part_type.is_any() {
+        // furniture in a room of the storey: on the level for a rule without a relation, but contained only in the room
+        if !not_level && !contained && !storey.is_empty() && (self.set.matches(REL_CONTAINED) || self.set.matches("IfcRelAggregates")) && entity_matches(&self.name, "IfcBuildingStorey") && self.part_type.is_any() {
             out.push(storey);
         }
         out
@@ -601,7 +604,9 @@ fn ids_restriction(r: &crate::e57::Node) -> Value {
             "maxLength" if count.is_some() => len_max = count,
             "totalDigits" if count.is_some() => total = count,
             "fractionDigits" if count.is_some() => fraction = count,
-            // whiteSpace, a limit that is not a number (a date), ...: it must not pass unnoticed
+            // the values are compared without the spaces around them: nothing more to ask from the other restrictions
+            "whiteSpace" if v.trim() == "collapse" && r.kids.iter().any(|k| !matches!(local(&k.name), "whiteSpace" | "annotation")) => {}
+            // whiteSpace alone, a limit that is not a number (a date), ...: it must not pass unnoticed
             _ => unknown.push(Value::Unsupported(format!("<{name}>"))),
         }
     }

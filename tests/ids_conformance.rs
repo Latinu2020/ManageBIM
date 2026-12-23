@@ -190,6 +190,16 @@ fn a_simple_value_and_an_enumeration() {
         )),
         vec!["W2", "W3"]
     );
+    // next to other restrictions, whiteSpace "collapse" asks for nothing more
+    let en = restriction(r#"<xs:enumeration value="EI60"/><xs:whiteSpace value="collapse"/>"#);
+    assert_eq!(
+        fails(&ids(
+            "",
+            WALLS,
+            &prop("Pset_WallCommon", "FireRating", &en, "required")
+        )),
+        vec!["W2", "W3"]
+    );
 }
 
 #[test]
@@ -783,6 +793,11 @@ fn every_part_of_relation_is_checked() {
         none,
         "a building is not a storey, nor is the assembly of B3, which is nowhere"
     );
+    assert_eq!(
+        part("", "IFCBUILDINGSTOREY", ""),
+        none,
+        "nothing is on a storey"
+    );
     let group = "IFCRELASSIGNSTOGROUP";
     assert_eq!(
         part(group, "IFCDISTRIBUTIONSYSTEM", "VENTILATION"),
@@ -827,4 +842,42 @@ fn a_rule_saved_before_keeps_its_meaning() {
         .map(|e| e.name.as_str())
         .collect();
     assert_eq!(ok, vec!["W1", "W2", "D1"]);
+}
+
+#[test]
+fn furniture_in_a_room_is_on_the_storey_of_the_room() {
+    let raw = RawModel {
+        elements: vec![element(
+            "Chair",
+            "IfcFurniture",
+            "Level 1",
+            0.0,
+            &[(
+                check::PART_OF,
+                check::REL_CONTAINED,
+                "IfcSpace.INTERNAL: Room 1",
+            )],
+        )],
+        lines: None,
+        info: vec![],
+        warnings: vec![],
+    };
+    let o = raw.center();
+    let m = build_model(raw, "room.ifc", o);
+    let failed = |rel: &str| {
+        let doc = ids(
+            "",
+            "<ids:entity><ids:name><ids:simpleValue>IFCFURNITURE</ids:simpleValue></ids:name></ids:entity>",
+            &format!(
+                r#"<ids:partOf{rel} cardinality="required"><ids:entity><ids:name><ids:simpleValue>IFCBUILDINGSTOREY</ids:simpleValue></ids:name></ids:entity></ids:partOf>"#
+            ),
+        );
+        run(&doc, &m).0.len()
+    };
+    assert_eq!(failed(""), 0, "any relation: the room is on the storey");
+    assert_eq!(
+        failed(r#" relation="IFCRELCONTAINEDINSPATIALSTRUCTURE""#),
+        1,
+        "contained in the room itself"
+    );
 }
