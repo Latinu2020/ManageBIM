@@ -387,8 +387,7 @@ fn pdf_sheets_are_written() {
         hidden_guids: Vec::new(),
         image: png,
         image_w: w,
-        image_h: h,
-    };
+        image_h: h, ..Default::default() };
     let pdf = bimrust::pdf::sheets("Block A", std::slice::from_ref(&it), "2026-11-20", &bimrust::pdf::TitleBlock::default());
     assert!(pdf.starts_with(b"%PDF-1.4"));
     assert!(pdf.ends_with(b"%%EOF\n"));
@@ -581,8 +580,7 @@ fn export_demo_sheet() {
         hidden_guids: Vec::new(),
         image: png,
         image_w: 0,
-        image_h: 0,
-    };
+        image_h: 0, ..Default::default() };
     let tb = bimrust::pdf::TitleBlock {
         company: "Your Company".into(),
         project: "Block A - Coordination".into(),

@@ -304,6 +304,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
         let mut restore = None;
         let mut del = None;
         let mut update = false;
+        let (mut show_view, mut add_view) = (None, false);
         let w = ui.available_width();
         ui.horizontal_top(|ui| {
             ui.allocate_ui_with_layout(EV::new((w * 0.36).max(220.0), ui.available_height()), egui::Layout::top_down(egui::Align::Min), |ui| {
@@ -331,6 +332,29 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                     let trash = egui::Button::new(crate::theme::icon_job("🗑", "", 13.0, Color32::from_rgb(248, 113, 113))).frame(false).corner_radius(6.0_f32);
                     if ui.add(trash).on_hover_text(crate::i18n::tr("Delete viewpoint")).clicked() {
                         del = Some(i);
+                    }
+                });
+                // the views of the issue: the first is the viewpoint itself
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(crate::i18n::tr("Views"));
+                    if ui.small_button("1").on_hover_text(crate::i18n::tr("Show this view")).clicked() {
+                        restore = Some(i);
+                    }
+                    let mut gone = None;
+                    for k in 0..v.views.len() {
+                        let b = ui.small_button((k + 2).to_string()).on_hover_text(crate::i18n::tr("Click: show this view · right-click: remove it"));
+                        if b.clicked() {
+                            show_view = Some(k);
+                        }
+                        if b.secondary_clicked() {
+                            gone = Some(k);
+                        }
+                    }
+                    if let Some(k) = gone {
+                        v.views.remove(k);
+                    }
+                    if ui.small_button("➕").on_hover_text(crate::i18n::tr("Add what is on screen as one more view of this issue (exported in BCF)")).clicked() {
+                        add_view = true;
                     }
                 });
                 egui::Grid::new("vp_issue").num_columns(4).spacing([10.0, 6.0]).show(ui, |ui| {
@@ -400,6 +424,12 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
         });
         if let Some(i) = restore {
             self.restore_viewpoint(i);
+        }
+        if let Some(k) = show_view {
+            self.restore_vp_view(self.vp_sel, k);
+        }
+        if add_view {
+            self.add_vp_view(self.vp_sel);
         }
         if update {
             let i = self.vp_sel;

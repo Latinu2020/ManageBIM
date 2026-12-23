@@ -608,9 +608,7 @@ impl App {
                 ortho_height: None,
                 selected_guids: guids,
                 hidden_guids: Vec::new(),
-                image: Vec::new(),
-                image_w: 0,
-                image_h: 0,
+                ..Default::default()
             });
         }
         if items.is_empty() {
