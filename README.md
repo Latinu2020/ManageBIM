@@ -406,7 +406,7 @@ Further documentation: [BIMC file format](BIMC_FORMAT.md) · [Changelog](CHANGEL
 
 ## Project status and support
 
-ManageBIM is under active development; releases follow [the changelog](CHANGELOG.md). Bug reports and feature requests are welcome in [GitHub Issues](https://github.com/Latinu2020/ManageBIM/issues) — please include the ManageBIM version (**Help › About**), the operating system and, for crashes, the report from **Help › Diagnostics** or **Help › Open crash log** (both stay on your computer).
+ManageBIM is under active development; releases follow [the changelog](CHANGELOG.md). Bug reports and feature requests are welcome in [GitHub Issues](https://github.com/Latinu2020/ManageBIM/issues) — please include the ManageBIM version (**Help › About**), the operating system and, for crashes, the report from **Help › Diagnostics** or **Help › Open crash log** (both stay on your computer). Security problems are reported privately, see [SECURITY.md](SECURITY.md); to work on the code, start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
