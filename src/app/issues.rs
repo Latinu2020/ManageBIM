@@ -116,11 +116,24 @@ impl App {
     /// Puts the notes, photos and statuses of a file from site into the issues and clashes.
     pub fn site_import(&mut self, path: &str) {
         let text = std::fs::read_to_string(path).unwrap_or_default();
-        let Some(ups) = crate::web::parse_notes(&text) else {
+        let Some(mut ups) = crate::web::parse_notes(&text) else {
             return self.error(format!("{} has no notes from the web viewer (use Save HTML on the page).", crate::file_name(path)));
         };
+        let mut cn = crate::web::parse_clash_notes(&text);
+        // the page carries its statuses every time it is saved: one already imported does not come over a newer one set here
+        for u in &mut ups {
+            let here = self.viewpoints.iter().any(|v| v.issue.guid == u.guid);
+            if here && !u.status.is_empty() && !self.site_status_new(format!("status:{}:{}:{}", u.guid, u.date, u.status)) {
+                u.status.clear();
+            }
+        }
+        for c in &mut cn {
+            let here = self.clash.tests.iter().any(|t| t.name == c.test && t.results.iter().any(|r| r.name == c.result));
+            if here && !c.status.is_empty() && !self.site_status_new(format!("status:{}#{}:{}:{}", c.test, c.result, c.date, c.status)) {
+                c.status.clear();
+            }
+        }
         let n = ups.iter().filter(|u| self.apply_issue_update(u)).count();
-        let cn = crate::web::parse_clash_notes(&text);
         let m = cn.iter().filter(|c| self.apply_clash_note(c)).count();
         let ph = ups.iter().filter(|u| !u.photo.is_empty()).count() + cn.iter().filter(|c| !c.photo.is_empty()).count();
         let key = format!("{}@{}", crate::file_name(path), crate::web::notes_exported(&text));
@@ -128,6 +141,13 @@ impl App {
             self.site_notes_done.push(key);
         }
         self.toast(format!("Site notes: {n} of {} notes applied to the issues, {m} of {} to the clashes ({ph} photos in the file).", ups.len(), cn.len()));
+    }
+
+    /// Remembers a status that came from site; false = it came before.
+    fn site_status_new(&mut self, key: String) -> bool {
+        let new = !self.site_kept.contains(&key);
+        self.site_keep(key);
+        new
     }
 
     /// A note of the web viewer edited or deleted here: a file from site no longer changes it (a deletion on site still marks it).
