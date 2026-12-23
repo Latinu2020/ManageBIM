@@ -48,6 +48,11 @@ pub fn cell_edit<'a>(ui: &egui::Ui, buf: &'a mut String) -> egui::TextEdit<'a> {
     if over || edited { edit } else { edit.background_color(egui::Color32::TRANSPARENT) }
 }
 
+/// Whether the name of this row is being edited in [`name_cell`] (its buffer lives only while the box has focus).
+pub fn name_cell_open(ui: &egui::Ui, key: egui::Id, row: usize) -> bool {
+    ui.data(|d| d.get_temp::<String>(key.with(("name_cell", row))).is_some())
+}
+
 /// The name cell: the text box that renames inline (Enter or a click
 /// outside confirms). If `renaming` points to this row, the box gets the focus
 /// automatically - that is why it does not need to be pressed twice.
@@ -66,6 +71,9 @@ pub fn name_cell(ui: &mut egui::Ui, key: egui::Id, row: usize, renaming: &mut Op
     let resp = ui.add(edit);
     if focus {
         resp.request_focus();
+        // the focus may come only on the next frame: until then the buffer says that the cell is being edited
+        ui.data_mut(|d| d.insert_temp(buf_id, buf));
+        return None;
     }
     if resp.has_focus() {
         ui.data_mut(|d| d.insert_temp(buf_id, buf.clone()));
@@ -79,4 +87,30 @@ pub fn name_cell(ui: &mut egui::Ui, key: egui::Id, row: usize, renaming: &mut Op
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A list that shows a label until the row is renamed: the text box must open, stay open and hold the focus.
+    #[test]
+    fn the_name_box_stays_open_after_rename() {
+        let ctx = egui::Context::default();
+        let key = egui::Id::unique("test_names");
+        let mut renaming = Some(0);
+        for frame in 0..4 {
+            let mut open = false;
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                open = renaming == Some(0) || name_cell_open(ui, key, 0);
+                if open {
+                    assert_eq!(name_cell(ui, key, 0, &mut renaming, "Structure vs HVAC"), None);
+                }
+            });
+            out.textures_delta.clear();
+            assert!(open, "closed at frame {frame}");
+        }
+        assert_eq!(renaming, None);
+        assert!(ctx.memory(|m| m.focused().is_some()));
+    }
 }
