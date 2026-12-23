@@ -49,6 +49,8 @@ impl App {
                 Purpose::ImportGridsCad => "Import grid axes (DWG / DXF)",
                 Purpose::ExportReference => "Reference for Revit / AutoCAD",
                 Purpose::ExportClashMatrix => "Clash matrix (Excel)",
+                Purpose::ImportClashRules => "Import clash rules (Excel / CSV)",
+                Purpose::ExportClashRules => "Export clash rules (Excel)",
                 Purpose::ImportClashTests => "Import Clash Tests (XML / CSV / Excel)",
                 Purpose::ImportUserProps => "Import properties onto elements (Excel / CSV)",
                 Purpose::ExportUserProps => "Export properties (Excel template)",

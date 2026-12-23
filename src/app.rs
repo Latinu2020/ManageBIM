@@ -237,6 +237,9 @@ pub enum Purpose {
     ExportReference,
     ExportClashMatrix,
     ImportClashTests,
+    /// the type and the tolerance of each pair of the clash matrix
+    ImportClashRules,
+    ExportClashRules,
     ImportUserProps,
     ExportUserProps,
     ExportClashTestsCsv,
@@ -378,7 +381,7 @@ pub enum BimdKind {
 pub struct ClashJob {
     pub test: usize,
     pub prog: Arc<clash::Progress>,
-    rx: Receiver<Vec<clash::Found>>,
+    pub(crate) rx: Receiver<Vec<clash::Found>>,
     pub started: Instant,
 }
 

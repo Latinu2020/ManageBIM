@@ -1,6 +1,5 @@
 //! Clash Detective as in Navisworks: the state of the tests (New / Done / Old), import / export of the tests
-//! (Navisworks XML "Import / Export Clash Tests" and CSV), the clash matrix by tests (selection A in rows,
-//! selection B in columns, as in the "Clash Matrix" add-ins for Navisworks) and the summary after Update All.
+//! (Navisworks XML "Import / Export Clash Tests" and CSV) and the summary after Update All. The matrix: `clash_matrix`.
 use crate::app::*;
 use crate::clash::{ClashStatus, ClashType};
 use crate::e57::Node;
@@ -388,52 +387,6 @@ pub const CSV_HEADERS: [&str; 22] = [
     "Ignore same file", "Ignore same level", "Ignore same type", "Ignore normal joints", "Joint (mm)", "Auto assign", "Major from (mm)", "Critical from (mm)", "Run",
 ];
 
-// ------------------------------------------------------------------ the matrix by tests
-
-/// The test matrix: selection A in rows, selection B in columns; each cell = the tests of that pair.
-pub struct TestMatrix {
-    pub rows: Vec<String>,
-    pub cols: Vec<String>,
-    /// (row, column) -> the test indices
-    pub cells: HashMap<(usize, usize), Vec<usize>>,
-}
-
-impl TestMatrix {
-    /// [New, Active, Reviewed, Approved, Resolved] for a cell (the sum of its tests).
-    pub fn counts(&self, tests: &[ClashTest], r: usize, c: usize) -> Option<[usize; 5]> {
-        let ix = self.cells.get(&(r, c))?;
-        let mut s = [0; 5];
-        for &i in ix {
-            if let Some(t) = tests.get(i) {
-                let k = status_counts(t);
-                for j in 0..5 {
-                    s[j] += k[j];
-                }
-            }
-        }
-        Some(s)
-    }
-}
-
-pub fn test_matrix(tests: &[ClashTest]) -> TestMatrix {
-    let mut rows: Vec<String> = Vec::new();
-    let mut cols: Vec<String> = Vec::new();
-    let mut cells: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
-    for (i, t) in tests.iter().enumerate() {
-        let (a, b) = (t.a.label(), t.b.label());
-        let r = rows.iter().position(|x| *x == a).unwrap_or_else(|| {
-            rows.push(a.clone());
-            rows.len() - 1
-        });
-        let c = cols.iter().position(|x| *x == b).unwrap_or_else(|| {
-            cols.push(b.clone());
-            cols.len() - 1
-        });
-        cells.entry((r, c)).or_default().push(i);
-    }
-    TestMatrix { rows, cols, cells }
-}
-
 /// The summary after Update All: per test, (name, before [5], after [5]).
 pub type UpdateSummary = Vec<(String, [usize; 5], [usize; 5])>;
 
@@ -514,12 +467,12 @@ impl App {
                     })
                     .collect();
                 self.update_summary = Some(sum);
-                // back to the test you had open
-                if let Some(c) = self.update_all_cur.take() {
-                    self.cur_test = c.min(self.clash.tests.len().saturating_sub(1));
-                    self.cur_result = None;
-                    self.sel_results.clear();
-                }
+            }
+            // back to the test you had open
+            if let Some(c) = self.update_all_cur.take() {
+                self.cur_test = c.min(self.clash.tests.len().saturating_sub(1));
+                self.cur_result = None;
+                self.sel_results.clear();
             }
         }
     }
@@ -712,121 +665,6 @@ impl App {
             Err(e) => self.error(format!("Cannot write {path}: {e}")),
         }
     }
-
-    // ------------------------------------------------------------------ the matrix in Excel
-
-    /// The matrix by tests in Excel: the "Matrix" sheet (open / total for the A x B pair), one sheet per status
-    /// and the "Tests" sheet (each test with all statuses).
-    pub fn export_test_matrix(&mut self, path: &str) {
-        use crate::qto::{Cell, Sheet};
-        let m = test_matrix(&self.clash.tests);
-        if m.cells.is_empty() {
-            return self.error("No clash tests yet.");
-        }
-        let tests = &self.clash.tests;
-        let mut headers = vec!["Selection A \\ Selection B".to_string()];
-        headers.extend(m.cols.iter().cloned());
-        headers.push("Total".into());
-        let widths: Vec<f64> = std::iter::once(34.0).chain(std::iter::repeat(18.0)).take(headers.len()).collect();
-        let sheet = |name: &str, title: &str, f: &dyn Fn([usize; 5]) -> usize| {
-            let rows: Vec<Vec<Cell>> = (0..m.rows.len())
-                .map(|r| {
-                    let mut row = vec![Cell::S(m.rows[r].clone())];
-                    let mut tot = 0;
-                    for c in 0..m.cols.len() {
-                        match m.counts(tests, r, c) {
-                            Some(k) => {
-                                let v = f(k);
-                                tot += v;
-                                row.push(Cell::N(v as f64));
-                            }
-                            None => row.push(Cell::Empty),
-                        }
-                    }
-                    row.push(Cell::N(tot as f64));
-                    row
-                })
-                .collect();
-            Sheet { name: name.into(), title: title.into(), headers: headers.clone(), widths: widths.clone(), rows, total_from: Some(1) }
-        };
-        // the main sheet: the cell text = the tests and their statuses
-        let main_rows: Vec<Vec<Cell>> = (0..m.rows.len())
-            .map(|r| {
-                let mut row = vec![Cell::S(m.rows[r].clone())];
-                let mut tot = 0;
-                for c in 0..m.cols.len() {
-                    match m.cells.get(&(r, c)) {
-                        Some(ix) => {
-                            let txt: Vec<String> = ix
-                                .iter()
-                                .map(|&i| {
-                                    let t = &tests[i];
-                                    let k = status_counts(t);
-                                    tot += k[0] + k[1];
-                                    format!("{}: {} open / {} (N {} A {} Rv {} Ap {} Rs {})", t.name, k[0] + k[1], t.results.len(), k[0], k[1], k[2], k[3], k[4])
-                                })
-                                .collect();
-                            row.push(Cell::S(txt.join("\n")));
-                        }
-                        None => row.push(Cell::Empty),
-                    }
-                }
-                row.push(Cell::N(tot as f64));
-                row
-            })
-            .collect();
-        let main = Sheet { name: "Matrix".into(), title: "Clash matrix by test - open (New + Active) / total per test".into(), headers: headers.clone(), widths: std::iter::once(34.0).chain(std::iter::repeat(40.0)).take(headers.len()).collect(), rows: main_rows, total_from: None };
-        let th: Vec<String> = ["Test", "Status", "Type", "Tolerance (mm)", "Selection A", "Selection B", "Last Run", "Clashes", "New", "Active", "Reviewed", "Approved", "Resolved"].iter().map(|s| s.to_string()).collect();
-        let trows: Vec<Vec<Cell>> = tests
-            .iter()
-            .map(|t| {
-                let k = status_counts(t);
-                let mut r = vec![Cell::S(t.name.clone()), Cell::S(test_state(t).label().into()), Cell::S(t.ty.label().into()), Cell::N(t.tol_mm as f64), Cell::S(t.a.label()), Cell::S(t.b.label()), Cell::S(t.last_run.clone()), Cell::N(t.results.len() as f64)];
-                r.extend(k.iter().map(|v| Cell::N(*v as f64)));
-                r
-            })
-            .collect();
-        let tsheet = Sheet { name: "Tests".into(), title: "Clash tests".into(), headers: th, widths: vec![28.0, 9.0, 11.0, 13.0, 28.0, 28.0, 18.0, 9.0, 8.0, 8.0, 9.0, 9.0, 9.0], rows: trows, total_from: Some(7) };
-        let data = crate::qto::xlsx(&[
-            main,
-            sheet("Open", "Open clashes (New + Active)", &|k| k[0] + k[1]),
-            sheet("New", "New clashes", &|k| k[0]),
-            sheet("Active", "Active clashes", &|k| k[1]),
-            sheet("Reviewed", "Reviewed clashes", &|k| k[2]),
-            sheet("Approved", "Approved clashes", &|k| k[3]),
-            sheet("Resolved", "Resolved clashes", &|k| k[4]),
-            sheet("Total", "All clashes", &|k| k.iter().sum()),
-            tsheet,
-        ]);
-        let p = if path.to_lowercase().ends_with(".xlsx") { path.to_string() } else { format!("{path}.xlsx") };
-        match std::fs::write(&p, data) {
-            Ok(()) => self.toast(format!("Clash matrix saved: {}", crate::file_name(&p))),
-            Err(e) => self.error(format!("Cannot write {p}: {e}")),
-        }
-    }
-
-    /// New tests from the set matrix: one test for each ticked pair that does not have a test yet.
-    pub fn create_tests_from_matrix(&mut self, pairs: &[(Selector, Selector)], ty: ClashType, tol_mm: f32) -> usize {
-        let mut n = 0;
-        if self.clash.tests.len() == 1 && self.clash.tests[0].results.is_empty() && self.clash.tests[0].last_run.is_empty() && !pairs.is_empty() {
-            self.clash.tests.clear();
-        }
-        for (a, b) in pairs {
-            if self.clash.tests.iter().any(|t| (&t.a, &t.b) == (a, b)) {
-                continue;
-            }
-            let short = |s: &Selector| if s.kind == SelKind::All { "All".to_string() } else { s.value.clone() };
-            let mut t = ClashTest::new(format!("{} vs {}", short(a), short(b)));
-            t.a = a.clone();
-            t.b = b.clone();
-            t.ty = ty;
-            t.tol_mm = tol_mm;
-            self.clash.tests.push(t);
-            n += 1;
-        }
-        self.after_clash_edit();
-        n
-    }
 }
 
 pub const NW_HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<exchange xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"http://download.autodesk.com/us/navisworks/schemas/nw-exchange-12.0.xsd\" units=\"m\" filename=\"\" filepath=\"\">\n";
@@ -896,21 +734,5 @@ mod tests {
         assert_eq!(imp.tests[0].a.label(), "Discipline: Structure");
         assert!(imp.tests[0].rules.same_level);
         assert!(x.contains("lcop_selection_set_tree/Discipline: Structure"));
-    }
-
-    #[test]
-    fn matrix_by_test() {
-        let mut t1 = ClashTest::new("1".into());
-        t1.a = selector_from_label("Set: S");
-        t1.b = selector_from_label("Set: M");
-        let mut t2 = t1.clone();
-        t2.b = selector_from_label("Set: E");
-        let mut t3 = t1.clone();
-        t3.a = selector_from_label("Set: A");
-        let m = test_matrix(&[t1, t2, t3]);
-        assert_eq!(m.rows, vec!["Set: S", "Set: A"]);
-        assert_eq!(m.cols, vec!["Set: M", "Set: E"]);
-        assert_eq!(m.cells[&(0, 1)], vec![1]);
-        assert!(!m.cells.contains_key(&(1, 1)));
     }
 }

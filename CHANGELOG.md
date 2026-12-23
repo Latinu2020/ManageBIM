@@ -3,6 +3,11 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## Unreleased
+
+- **Clash matrix**: a pair is one cell whatever the order of its selections, with totals on rows and columns and a view with the critical clashes. A click on a pair without a test creates and runs it; right-click runs only that pair or opens one of its tests.
+- **Rules in the clash matrix**: each pair has its own type and tolerance, and the matrix can be imported from Excel or CSV (the one in the BIM execution plan) and exported back.
+
 ## 0.35.0-rc9 - 2026-12-23
 
 Ninth release candidate: Revit files with their real geometry, the DWG / DXF layer window, a cleaner Clash Detective and Dashboard, more of BCF and IDS.

@@ -626,6 +626,13 @@ pub(super) fn commands() -> Vec<Cmd> {
             "matrice clash",
             |a| a.request_path(Purpose::ExportClashMatrix)
         ),
+        c!(
+            "Import clash rules (Excel)…",
+            "Coordination",
+            "▦",
+            "matrice clash reguli tolerante import excel",
+            |a| a.request_path(Purpose::ImportClashRules)
+        ),
         // ---- help
         c!(
             "User manual",

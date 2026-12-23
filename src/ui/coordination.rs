@@ -98,7 +98,7 @@ impl App {
             self.clash_update_button(ui);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.menu_button(crate::i18n::tr("Import / Export ⏷"), |ui| self.clash_import_export_items(ui));
-                if ui.selectable_label(self.show_clash_matrix, crate::i18n::tr("Matrix")).on_hover_text(crate::i18n::tr("Clash matrix: Selection A × Selection B, the results of each test")).clicked() {
+                if ui.selectable_label(self.show_clash_matrix, crate::i18n::tr("Matrix")).on_hover_text(crate::i18n::tr("Clash matrix: every pair of sets, disciplines or models, with its clashes and its rules")).clicked() {
                     self.show_clash_matrix = !self.show_clash_matrix;
                 }
             });
@@ -181,7 +181,7 @@ impl App {
 
     /// The commands for all the tests, in the "..." menu of the wide panel.
     fn clash_more_menu(&mut self, ui: &mut egui::Ui) {
-        if ui.selectable_label(self.show_clash_matrix, crate::i18n::tr("Matrix")).on_hover_text(crate::i18n::tr("Clash matrix: Selection A × Selection B, the results of each test")).clicked() {
+        if ui.selectable_label(self.show_clash_matrix, crate::i18n::tr("Matrix")).on_hover_text(crate::i18n::tr("Clash matrix: every pair of sets, disciplines or models, with its clashes and its rules")).clicked() {
             self.show_clash_matrix = !self.show_clash_matrix;
             ui.close();
         }
@@ -558,198 +558,6 @@ impl App {
         }
     }
 
-    /// The clash matrix by tests: Selection A on rows, Selection B on columns; in each cell the tests
-    /// of the pair with their states. Below: the set matrix from which the tests are created.
-    pub(super) fn clash_matrix_window(&mut self, ctx: &egui::Context) {
-        use crate::clash_io::{status_counts, test_matrix};
-        let mut open = true;
-        let m = test_matrix(&self.clash.tests);
-        let vid = egui::Id::unique("cm_view");
-        let mut view: usize = ctx.data(|d| d.get_temp(vid)).unwrap_or(0);
-        let mut goto: Option<usize> = None;
-        let mut export = false;
-        type NewTest = (Vec<(Selector, Selector)>, ClashType, f32);
-        let mut create: Option<NewTest> = None;
-        egui::Window::new(crate::i18n::tr("Clash Matrix")).open(&mut open).default_width(720.0).default_height(520.0).show(ctx, |ui| {
-            const VIEWS: [&str; 8] = ["Open (New + Active)", "Total", "New", "Active", "Reviewed", "Approved", "Resolved", "Tests"];
-            ui.horizontal(|ui| {
-                ui.label(crate::i18n::tr("Show"));
-                egui::ComboBox::from_id_salt("cm_v").selected_text(crate::i18n::tr(VIEWS[view])).show_ui(ui, |ui| {
-                    for (i, v) in VIEWS.iter().enumerate() {
-                        ui.selectable_value(&mut view, i, crate::i18n::tr(v));
-                    }
-                });
-                ui.label(RichText::new(crate::i18n::tr("Rows = Selection A, columns = Selection B. Click a cell to open its test.")).weak().small());
-            });
-            ui.add_space(4.0);
-            if m.cells.is_empty() {
-                ui.label(RichText::new(crate::i18n::tr("No clash tests yet.")).weak());
-            } else {
-                let maxv = m.cells.keys().filter_map(|(r, c)| m.counts(&self.clash.tests, *r, *c)).map(|k| k[0] + k[1]).max().unwrap_or(1).max(1) as f32;
-                egui::ScrollArea::both().id_salt("cm_scroll").max_height(300.0).show(ui, |ui| {
-                    egui::Grid::new("cm_grid").spacing([4.0, 4.0]).show(ui, |ui| {
-                        ui.label(RichText::new("A \\ B").weak().small());
-                        for c in &m.cols {
-                            ui.label(RichText::new(c).strong().small());
-                        }
-                        ui.label(RichText::new(crate::i18n::tr("Total")).strong().small());
-                        ui.end_row();
-                        for r in 0..m.rows.len() {
-                            ui.label(RichText::new(&m.rows[r]).strong().small());
-                            let mut row_tot = 0;
-                            for c in 0..m.cols.len() {
-                                let Some(ix) = m.cells.get(&(r, c)) else {
-                                    egui::Frame::new().fill(Color32::from_white_alpha(6)).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
-                                        ui.set_min_width(90.0);
-                                        ui.label(RichText::new("—").weak());
-                                    });
-                                    continue;
-                                };
-                                let k = m.counts(&self.clash.tests, r, c).unwrap_or([0; 5]);
-                                let open_n = k[0] + k[1];
-                                let total: usize = k.iter().sum();
-                                let v = match view {
-                                    0 => open_n,
-                                    1 => total,
-                                    2..=6 => k[view - 2],
-                                    _ => open_n,
-                                };
-                                row_tot += v;
-                                let run = ix.iter().all(|&i| !self.clash.tests[i].last_run.is_empty());
-                                let t = open_n as f32 / maxv;
-                                let fill = if !run {
-                                    Color32::from_rgba_unmultiplied(120, 120, 140, 50)
-                                } else if open_n == 0 {
-                                    Color32::from_rgba_unmultiplied(70, 180, 100, 90)
-                                } else {
-                                    Color32::from_rgba_unmultiplied(230, (170.0 - 120.0 * t) as u8, 60, (90.0 + 110.0 * t) as u8)
-                                };
-                                let resp = egui::Frame::new()
-                                    .fill(fill)
-                                    .corner_radius(4.0)
-                                    .inner_margin(egui::Margin::symmetric(8, 4))
-                                    .show(ui, |ui| {
-                                        ui.set_min_width(90.0);
-                                        ui.vertical(|ui| {
-                                            let big = if !run { crate::i18n::tr("not run").to_string() } else if view == 7 { format!("{open_n} / {total}") } else { v.to_string() };
-                                            ui.label(RichText::new(big).strong());
-                                            for &i in ix {
-                                                ui.label(RichText::new(&self.clash.tests[i].name).small());
-                                            }
-                                        });
-                                    })
-                                    .response
-                                    .interact(Sense::click());
-                                let tip: Vec<String> = ix
-                                    .iter()
-                                    .map(|&i| {
-                                        let t = &self.clash.tests[i];
-                                        let q = status_counts(t);
-                                        crate::trf!("{} ({}, {} mm)\nNew {}  Active {}  Reviewed {}  Approved {}  Resolved {}  -  total {}\nLast run: {}", t.name, crate::i18n::tr(t.ty.label()), t.tol_mm, q[0], q[1], q[2], q[3], q[4], t.results.len(), if t.last_run.is_empty() { crate::i18n::tr("never") } else { &t.last_run })
-                                    })
-                                    .collect();
-                                let resp = resp.on_hover_text(format!("{} × {}\n\n{}", m.rows[r], m.cols[c], tip.join("\n\n")));
-                                if resp.clicked() {
-                                    goto = ix.first().copied();
-                                }
-                            }
-                            ui.label(RichText::new(row_tot.to_string()).strong());
-                            ui.end_row();
-                        }
-                    });
-                });
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    if ui.button(crate::i18n::tr("📊 Export Excel")).on_hover_text(crate::i18n::tr("The matrix with the tests of each cell, one sheet per status, and the list of tests")).clicked() {
-                        export = true;
-                    }
-                    if ui.add_enabled(self.clash.job.is_none() && self.loaded_models().next().is_some(), egui::Button::new(crate::i18n::tr("⟳ Update All"))).clicked() {
-                        self.clash_update_all();
-                    }
-                });
-            }
-            ui.separator();
-            // ---- the set matrix: you tick the pairs, the tests are created
-            egui::CollapsingHeader::new(RichText::new(crate::i18n::tr("Create tests from a sets matrix")).strong()).default_open(m.cells.is_empty() || self.clash.tests.iter().all(|t| t.results.is_empty() && t.last_run.is_empty())).show(ui, |ui| {
-                let mut cands: Vec<Selector> = self.sets.iter().map(|s| Selector { kind: SelKind::Set, value: s.name.clone() }).collect();
-                for d in ["Structure", "Architecture", "MEP - HVAC", "MEP - Plumbing", "MEP - Electrical"] {
-                    cands.push(Selector { kind: SelKind::Discipline, value: d.into() });
-                }
-                for (_, md) in self.loaded_models() {
-                    cands.push(Selector { kind: SelKind::Model, value: md.name.clone() });
-                }
-                let pid = egui::Id::unique("cm_pick");
-                let mut picked: HashSet<(String, String)> = ui.data(|d| d.get_temp(pid)).unwrap_or_default();
-                let tyid = egui::Id::unique("cm_ty");
-                let (mut ty, mut tol): (ClashType, f32) = ui.data(|d| d.get_temp(tyid)).unwrap_or((ClashType::Hard, 10.0));
-                ui.label(RichText::new(crate::i18n::tr("Tick the pairs that must be tested (row = Selection A, column = Selection B). Pairs that already have a test are marked ✔.")).weak().small());
-                egui::ScrollArea::both().id_salt("cm_sets").max_height(240.0).show(ui, |ui| {
-                    egui::Grid::new("cm_sets_grid").spacing([6.0, 2.0]).striped(true).show(ui, |ui| {
-                        ui.label("");
-                        for b in &cands {
-                            ui.label(RichText::new(b.shown()).small()).on_hover_text(b.shown());
-                        }
-                        ui.end_row();
-                        for a in &cands {
-                            ui.label(RichText::new(a.shown()).small());
-                            for b in &cands {
-                                let exists = self.clash.tests.iter().any(|t| (&t.a, &t.b) == (a, b));
-                                if exists {
-                                    ui.label(RichText::new("✔").color(crate::theme::status_ok()));
-                                    continue;
-                                }
-                                let key = (a.label(), b.label());
-                                let mut on = picked.contains(&key);
-                                if ui.checkbox(&mut on, "").changed() {
-                                    if on {
-                                        picked.insert(key);
-                                    } else {
-                                        picked.remove(&key);
-                                    }
-                                }
-                            }
-                            ui.end_row();
-                        }
-                    });
-                });
-                ui.horizontal(|ui| {
-                    ui.label(crate::i18n::tr("Type"));
-                    egui::ComboBox::from_id_salt("cm_type").selected_text(crate::i18n::tr(ty.label())).show_ui(ui, |ui| {
-                        for t in [ClashType::Hard, ClashType::Clearance, ClashType::Duplicates] {
-                            ui.selectable_value(&mut ty, t, crate::i18n::tr(t.label()));
-                        }
-                    });
-                    ui.label(crate::i18n::tr("Tolerance"));
-                    ui.add(egui::DragValue::new(&mut tol).range(0.0..=5000.0).speed(1.0).suffix(" mm"));
-                    if ui.add_enabled(!picked.is_empty(), egui::Button::new(crate::trf!("➕ Create {} tests", picked.len()))).clicked() {
-                        let pairs = picked.iter().map(|(a, b)| (crate::clash_io::selector_from_label(a), crate::clash_io::selector_from_label(b))).collect();
-                        create = Some((pairs, ty, tol));
-                        picked.clear();
-                    }
-                });
-                ui.data_mut(|d| {
-                    d.insert_temp(pid, picked);
-                    d.insert_temp(tyid, (ty, tol));
-                });
-            });
-        });
-        ctx.data_mut(|d| d.insert_temp(vid, view));
-        self.show_clash_matrix = open;
-        if let Some(i) = goto {
-            self.cur_test = i;
-            self.cur_result = None;
-            self.sel_results.clear();
-            self.clash.subtab = 0;
-            self.open_panel(crate::layout::Panel::Clash);
-        }
-        if let Some((pairs, ty, tol)) = create {
-            let n = self.create_tests_from_matrix(&pairs, ty, tol);
-            self.toast(format!("{n} clash tests created - press Update All to run them."));
-        }
-        if export {
-            self.request_path(Purpose::ExportClashMatrix);
-        }
-    }
 
     /// The summary after Update All: for each test, the states now and the difference from the previous run.
     pub(super) fn update_summary_window(&mut self, ctx: &egui::Context) {

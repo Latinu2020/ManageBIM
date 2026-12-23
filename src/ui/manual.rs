@@ -48,7 +48,7 @@ const MANUAL: [(&str, &str, &str); 14] = [
 - Coordinates: shared coordinates / origin, reset moves."),
     ("⚠", "Clash Detective", "- Add a test: selection A against selection B (models, sets, types), hard clash or clearance with a tolerance.
 - Run: results grouped by level, grid location, item or type; status New / Active / Reviewed / Approved / Resolved is kept between runs.
-- Clash matrix: open clashes per pair of models, Excel export.
+- Clash matrix: every pair of sets, disciplines or models with its clashes; right-click runs only that pair; set its type and tolerance, import the rules from Excel.
 - Reports: HTML, CSV, BCF (Revit, ACC, Solibri, BIMcollab), Navisworks viewpoints XML."),
     ("✔", "Model Checker (rules & IDS)", "- A rule = which elements it applies to (type, property, attribute) + what they must have (property present, exact value, list, /pattern/, range 10..20, optional or prohibited).
 - Import buildingSMART IDS 1.0 files; start from the starter rules; save rules as .mbrules (also saved in the project).
@@ -121,7 +121,7 @@ const MANUAL_RO: [(&str, &str); 14] = [
 - Coordonate: coordonate comune / origine, anularea mutărilor."),
     ("Clash Detective", "- Adaugă un test: selecția A față de selecția B (modele, seturi, tipuri), coliziune fizică sau distanță minimă, cu o toleranță.
 - Rulare: rezultate grupate după nivel, poziția pe axe, element sau tip; starea Nou / Activ / Revizuit / Aprobat / Rezolvat se păstrează între rulări.
-- Matricea coliziunilor: coliziunile deschise pentru fiecare pereche de modele, export în Excel.
+- Matricea coliziunilor: fiecare pereche de seturi, discipline sau modele, cu coliziunile ei; clic dreapta rulează doar perechea; îi stabilești tipul și toleranța, imporți regulile din Excel.
 - Rapoarte: HTML, CSV, BCF (Revit, ACC, Solibri, BIMcollab), XML cu vederi pentru Navisworks."),
     ("Verificare model (reguli și IDS)", "- O regulă = la ce elemente se aplică (tip, proprietate, atribut) + ce trebuie să aibă (proprietate prezentă, valoare exactă, listă, /șablon/, interval 10..20, opțional sau interzis).
 - Importă fișiere buildingSMART IDS 1.0; pornește de la regulile de început; salvează regulile ca .mbrules (se salvează și în proiect).
