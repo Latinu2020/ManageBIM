@@ -16,8 +16,9 @@ ManageBIM-Navisworks-AddIn.exe  Navisworks Manage / Simulate 2022 - 2026
     built for it. ManageBIM also uses it (with Navisworks\nwd2bimc.exe) to open
     .nwd / .nwc / .nwf / .rvt files directly.
 
-Double-click an installer: the versions found on this PC are ticked -> Install.
-Close Revit / AutoCAD / Navisworks first. "Uninstall" removes the add-in again.
+Close Revit / AutoCAD / Navisworks first, then double-click an installer: the add-in is
+installed for the versions found on this PC. --uninstall removes it again; --list only
+shows what is found and installed.
 
 Command line (e.g. for deployment scripts):
     ManageBIM-Revit-AddIn.exe --install      (also --uninstall, --list)

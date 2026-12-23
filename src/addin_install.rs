@@ -49,6 +49,49 @@ pub fn run(job: &Job) -> Vec<String> {
     out
 }
 
+/// What the command line of an installer asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Install,
+    Uninstall,
+    List,
+}
+
+/// No argument = install (double click). An argument that is not known changes nothing on the computer.
+pub fn action(args: &[String]) -> Result<Action, String> {
+    let mut out = Action::Install;
+    for a in args {
+        out = match a.to_ascii_lowercase().as_str() {
+            "--install" | "/install" => Action::Install,
+            "--uninstall" | "/uninstall" => Action::Uninstall,
+            "--list" | "/list" => Action::List,
+            _ => return Err(format!("unknown argument: {a}")),
+        };
+    }
+    Ok(out)
+}
+
+/// The programs found and whether their add-in is installed; writes nothing.
+pub fn list(job: &Job) -> Vec<String> {
+    let state = |ok: bool| if ok { "add-in installed" } else { "add-in not installed" };
+    let autodesk = job.appdata.join("Autodesk");
+    match job.kind {
+        Kind::Revit => {
+            let addin = |y: u32| autodesk.join("Revit").join("Addins").join(y.to_string()).join("ManageBIM.addin").is_file();
+            autodesk_years(job.program_files, "Revit ").into_iter().map(|y| format!("Revit {y}: {}", state(addin(y)))).collect()
+        }
+        Kind::Acad => vec![format!("AutoCAD: {}", state(autodesk.join("ApplicationPlugins").join("ManageBIM.bundle").join("PackageContents.xml").is_file()))],
+        Kind::Navisworks => {
+            let there = |edition: &str, y: u32| {
+                [autodesk.join(format!("Navisworks {edition} {y}")), job.appdata.join(format!("Autodesk Navisworks {edition} {y}"))]
+                    .iter()
+                    .any(|r| r.join("Plugins").join("ManageBIM.NwExporter").join("ManageBIM.NwExporter.dll").is_file())
+            };
+            navisworks_installed(job.program_files).into_iter().map(|(e, y)| format!("Navisworks {e} {y}: {}", state(there(&e, y)))).collect()
+        }
+    }
+}
+
 // ------------------------------------------------------------------ utilities
 
 /// the file in the package (the name is relative, with '/' as separator)
@@ -320,6 +363,34 @@ fn navisworks(job: &Job, out: &mut Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_known_arguments_do_something() {
+        let a = |v: &[&str]| action(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(a(&[]), Ok(Action::Install));
+        assert_eq!(a(&["--install"]), Ok(Action::Install));
+        assert_eq!(a(&["/uninstall"]), Ok(Action::Uninstall));
+        assert_eq!(a(&["--list"]), Ok(Action::List));
+        assert!(a(&["--help"]).is_err());
+    }
+
+    #[test]
+    fn list_writes_nothing() {
+        let root = tmp("list");
+        let (appdata, pf) = (root.join("appdata"), root.join("pf"));
+        std::fs::create_dir_all(&appdata).unwrap();
+        std::fs::create_dir_all(pf.join("Autodesk").join("Navisworks Manage 2025")).unwrap();
+        std::fs::create_dir_all(pf.join("Autodesk").join("Revit 2025")).unwrap();
+        let files: &[(&str, &[u8])] = &[("2025/ManageBIM.NwExporter.dll", b"x")];
+        let job = |kind| Job { kind, files, appdata: &appdata, program_files: &pf, uninstall: false };
+        assert_eq!(list(&job(Kind::Navisworks)), ["Navisworks Manage 2025: add-in not installed"]);
+        assert_eq!(list(&job(Kind::Revit)), ["Revit 2025: add-in not installed"]);
+        assert_eq!(list(&job(Kind::Acad)), ["AutoCAD: add-in not installed"]);
+        assert_eq!(std::fs::read_dir(&appdata).unwrap().count(), 0, "nothing was written");
+        run(&job(Kind::Navisworks));
+        assert_eq!(list(&job(Kind::Navisworks)), ["Navisworks Manage 2025: add-in installed"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("managebim_addin_{name}_{}", std::process::id()));
