@@ -55,7 +55,7 @@ fn rules_find_missing_and_wrong_values() {
     r.applicability.push(Facet::entity(&["IFCWALL"]));
     r.requirements.push(Facet::property("Pset_WallCommon", "FireRating", Value::Pattern(r"EI\d+".into())));
     let mut no_name = Rule::new("prohibited");
-    no_name.requirements.push(Facet { kind: Kind::Property, set: Value::Any, name: Value::one("FireRating"), value: Value::Any, card: Card::Prohibited, unique: false });
+    no_name.requirements.push(Facet { kind: Kind::Property, set: Value::Any, name: Value::one("FireRating"), value: Value::Any, card: Card::Prohibited, ..Default::default() });
     let res = run(&[r, no_name], &[(0, &m)]);
     assert_eq!(res[0].checked, 3, "only walls are checked");
     assert_eq!(res[0].failed.len(), 2);
@@ -387,8 +387,7 @@ fn pdf_sheets_are_written() {
         hidden_guids: Vec::new(),
         image: png,
         image_w: w,
-        image_h: h,
-    };
+        image_h: h, ..Default::default() };
     let pdf = bimrust::pdf::sheets("Block A", std::slice::from_ref(&it), "2026-11-20", &bimrust::pdf::TitleBlock::default());
     assert!(pdf.starts_with(b"%PDF-1.4"));
     assert!(pdf.ends_with(b"%%EOF\n"));
@@ -581,8 +580,7 @@ fn export_demo_sheet() {
         hidden_guids: Vec::new(),
         image: png,
         image_w: 0,
-        image_h: 0,
-    };
+        image_h: 0, ..Default::default() };
     let tb = bimrust::pdf::TitleBlock {
         company: "Your Company".into(),
         project: "Block A - Coordination".into(),
@@ -754,11 +752,11 @@ fn ids_export_round_trip() {
     a.description = "Doors need a fire rating".into();
     a.applicability.push(Facet::entity(&["IfcDoor"]));
     a.requirements.push(Facet::property("Pset_DoorCommon", "FireRating", Value::OneOf(vec!["EI30".into(), "EI60".into()])));
-    a.requirements.push(Facet { kind: Kind::Property, set: Value::one("Qto_DoorBaseQuantities"), name: Value::one("Width"), value: Value::Range { min: Some(0.8), max: Some(2.0) }, card: Card::Optional, unique: false });
+    a.requirements.push(Facet { kind: Kind::Property, set: Value::one("Qto_DoorBaseQuantities"), name: Value::one("Width"), value: Value::Range { min: Some(0.8), max: Some(2.0) }, card: Card::Optional, ..Default::default() });
     a.requirements.push(Facet::attribute("Name", Value::Pattern("D-[0-9]+".into())));
     let mut b = Rule::new("Everything classified");
     b.requirements.push(Facet { kind: Kind::Classification, set: Value::one("Uniclass 2015"), value: Value::Any, card: Card::Required, ..Default::default() });
-    b.requirements.push(Facet { kind: Kind::Property, set: Value::Any, name: Value::one("Prohibited"), value: Value::Any, card: Card::Prohibited, unique: false });
+    b.requirements.push(Facet { kind: Kind::Property, set: Value::Any, name: Value::one("Prohibited"), value: Value::Any, card: Card::Prohibited, ..Default::default() });
     let xml = write_ids(&[a.clone(), b.clone()], "Test", "2026-11-20 10:00");
     assert!(xml.contains("<ids:simpleValue>IFCDOOR</ids:simpleValue>"), "entity names upper case");
     assert!(xml.contains("&amp; &lt;width&gt;"), "escaped");

@@ -60,12 +60,24 @@ impl Section {
         }
     }
 
+    /// How many rows / sheets the section has when the template does not say (0 = all of them); None = the section
+    /// has no such limit.
+    pub fn usual_max(self) -> Option<usize> {
+        match self {
+            Section::Priority => Some(15),
+            Section::Breakdown => Some(10),
+            Section::Viewpoints | Section::ClashSheets => Some(60),
+            Section::ClashDetails => Some(0),
+            _ => None,
+        }
+    }
+
     pub fn hint(self) -> &'static str {
         match self {
             Section::Summary => "Elements, open clashes, issues, health score ...",
             Section::Health => "Score and grade of every model, trend over time",
             Section::Clashes => "All tests by status, one row per test",
-            Section::Priority => "The 15 most severe open clashes",
+            Section::Priority => "The most severe open clashes",
             Section::Breakdown => "Who and where: open clashes per assignee, level and model pair",
             Section::Issues => "Viewpoints by status, priority and assignee",
             Section::Checker => "Rules, checked items and failures",
@@ -82,6 +94,23 @@ impl Section {
 pub struct SectionItem {
     pub section: Section,
     pub on: bool,
+    /// at most this many rows / sheets; None = the usual number (`Section::usual_max`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<usize>,
+    /// clash test details: only the results still open
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub open_only: bool,
+}
+
+impl SectionItem {
+    pub fn new(section: Section, on: bool) -> SectionItem {
+        SectionItem {
+            section,
+            on,
+            max: None,
+            open_only: false,
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -118,7 +147,7 @@ impl Default for ReportTemplate {
             accent: DEFAULT_ACCENT,
             sections: Section::ALL
                 .iter()
-                .map(|&section| SectionItem { section, on: true })
+                .map(|&section| SectionItem::new(section, true))
                 .collect(),
         }
     }
@@ -136,10 +165,7 @@ impl ReportTemplate {
         }
         for s in Section::ALL {
             if !out.iter().any(|o| o.section == s) {
-                out.push(SectionItem {
-                    section: s,
-                    on: false,
-                });
+                out.push(SectionItem::new(s, false));
             }
         }
         out
@@ -152,6 +178,19 @@ impl ReportTemplate {
             .filter(|i| i.on)
             .map(|i| i.section)
             .collect()
+    }
+
+    fn item(&self, s: Section) -> Option<&SectionItem> {
+        self.sections.iter().find(|i| i.section == s)
+    }
+
+    /// The number of rows / sheets asked for this section; None = the usual one.
+    pub fn max(&self, s: Section) -> Option<usize> {
+        self.item(s).and_then(|i| i.max)
+    }
+
+    pub fn open_only(&self, s: Section) -> bool {
+        self.item(s).is_some_and(|i| i.open_only)
     }
 
     /// Moves the section at `from` to position `to` (drag and drop in the editor).
@@ -309,18 +348,9 @@ mod tests {
     fn an_old_or_hand_edited_template_still_has_every_section_once() {
         let t = ReportTemplate {
             sections: vec![
-                SectionItem {
-                    section: Section::Models,
-                    on: true,
-                },
-                SectionItem {
-                    section: Section::Models,
-                    on: false,
-                },
-                SectionItem {
-                    section: Section::Summary,
-                    on: true,
-                },
+                SectionItem::new(Section::Models, true),
+                SectionItem::new(Section::Models, false),
+                SectionItem::new(Section::Summary, true),
             ],
             ..Default::default()
         };
@@ -328,10 +358,7 @@ mod tests {
         assert_eq!(n.len(), Section::ALL.len());
         assert_eq!(
             n[0],
-            SectionItem {
-                section: Section::Models,
-                on: true
-            }
+            SectionItem::new(Section::Models, true)
         );
         assert_eq!(n[1].section, Section::Summary);
         assert_eq!(t.enabled(), vec![Section::Models, Section::Summary]);
@@ -414,5 +441,21 @@ mod tests {
     fn the_logo_keeps_its_proportions() {
         assert_eq!(fit(400, 100, 80.0, 24.0), (80.0, 20.0));
         assert_eq!(fit(100, 100, 80.0, 24.0), (24.0, 24.0));
+    }
+
+    #[test]
+    fn a_section_keeps_its_own_limits() {
+        // a template saved before the limits existed
+        let mut t: ReportTemplate =
+            serde_json::from_str(r#"{"sections":[{"section":"Priority","on":true}]}"#).unwrap();
+        assert_eq!(t.max(Section::Priority), None);
+        t.sections[0].max = Some(3);
+        t.sections = t.normalized();
+        t.move_section(0, 5);
+        let back: ReportTemplate =
+            serde_json::from_str(&serde_json::to_string(&t).unwrap()).unwrap();
+        assert_eq!(back.max(Section::Priority), Some(3));
+        assert_eq!(back.max(Section::Breakdown), None);
+        assert!(!back.open_only(Section::ClashDetails));
     }
 }

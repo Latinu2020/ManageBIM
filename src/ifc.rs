@@ -62,12 +62,16 @@ pub fn load_ifc_bytes(data: Vec<u8>, progress: &dyn Fn(f32, &str)) -> Result<Raw
 
     // --- relations
     let mut parent: HashMap<u32, u32> = HashMap::new();
-    for &r in f.of_type("IFCRELAGGREGATES").iter().chain(f.of_type("IFCRELNESTS")) {
-        let a = f.args(r);
-        if let (Some(p), Some(ch)) = (a.get(4).and_then(|v| v.as_ref()), a.get(5)) {
-            for k in ch.as_list() {
-                if let Some(k) = k.as_ref() {
-                    parent.insert(k, p);
+    let mut wholes = Wholes::default();
+    for (ty, map) in [("IFCRELAGGREGATES", &mut wholes.aggregates), ("IFCRELNESTS", &mut wholes.nests)] {
+        for &r in f.of_type(ty) {
+            let a = f.args(r);
+            if let (Some(p), Some(ch)) = (a.get(4).and_then(|v| v.as_ref()), a.get(5)) {
+                for k in ch.as_list() {
+                    if let Some(k) = k.as_ref() {
+                        parent.insert(k, p);
+                        map.insert(k, p);
+                    }
                 }
             }
         }
@@ -78,6 +82,10 @@ pub fn load_ifc_bytes(data: Vec<u8>, progress: &dyn Fn(f32, &str)) -> Result<Raw
             for k in ch.as_list() {
                 if let Some(k) = k.as_ref() {
                     parent.insert(k, p);
+                    // the storey is the level of the element
+                    if f.ty(p) != "IFCBUILDINGSTOREY" {
+                        wholes.contained.insert(k, p);
+                    }
                 }
             }
         }
@@ -87,6 +95,7 @@ pub fn load_ifc_bytes(data: Vec<u8>, progress: &dyn Fn(f32, &str)) -> Result<Raw
         let a = f.args(r);
         if let (Some(o), Some(e)) = (a.get(4).and_then(|v| v.as_ref()), a.get(5).and_then(|v| v.as_ref())) {
             parent.entry(e).or_insert(o);
+            wholes.fills.insert(e, o);
         }
     }
     // systems / zones / groups (IfcRelAssignsToGroup): element -> (kind, name)
@@ -94,6 +103,9 @@ pub fn load_ifc_bytes(data: Vec<u8>, progress: &dyn Fn(f32, &str)) -> Result<Raw
     for &r in f.of_type("IFCRELASSIGNSTOGROUP").iter().chain(f.of_type("IFCRELASSIGNSTOGROUPBYFACTOR").iter()) {
         let a = f.args(r);
         let Some(g) = a.get(6).and_then(|v| v.as_ref()) else { continue };
+        for o in a.get(4).map(|v| v.as_list()).unwrap_or(&[]).iter().filter_map(|o| o.as_ref()) {
+            wholes.groups.entry(o).or_default().push(g);
+        }
         let gname = f.args(g).get(2).and_then(|v| v.as_str()).unwrap_or("").to_string();
         if gname.is_empty() {
             continue;
@@ -144,6 +156,7 @@ pub fn load_ifc_bytes(data: Vec<u8>, progress: &dyn Fn(f32, &str)) -> Result<Raw
         let a = f.args(r);
         if let (Some(e), Some(o)) = (a.get(4).and_then(|v| v.as_ref()), a.get(5).and_then(|v| v.as_ref())) {
             parent.entry(o).or_insert(e);
+            wholes.voids.insert(o, e);
             voids.entry(e).or_default().push(o);
         }
     }
@@ -227,7 +240,7 @@ pub fn load_ifc_bytes(data: Vec<u8>, progress: &dyn Fn(f32, &str)) -> Result<Raw
     // --- geometry in parallel: ordered chunks of elements, each with its own Ctx (local caches),
     //     the results are joined in the same order -> the element indices stay identical to the serial version
     let styles = std::mem::take(c.styles.to_mut());
-    let sh = Shared { parent: &parent, psets: &psets, types: &types, materials: &materials, mat_colors: &mat_colors, voids: &voids, groups: &groups, classes: &classes, scale, scale_m };
+    let sh = Shared { parent: &parent, psets: &psets, types: &types, materials: &materials, mat_colors: &mat_colors, voids: &voids, groups: &groups, classes: &classes, wholes: &wholes, scale, scale_m };
     let total = product_ids.len().max(1);
     let done = AtomicUsize::new(0);
     let chunk = (product_ids.len() / (rayon::current_num_threads() * 8).max(1)).max(16);
@@ -351,6 +364,67 @@ fn fmt_qty(x: f64) -> String {
     if s.is_empty() || s == "-" { "0".into() } else { s.to_string() }
 }
 
+/// The wholes an object is part of, by relation (part -> whole), for the "Part of" checks (IDS `partOf`).
+#[derive(Default)]
+struct Wholes {
+    aggregates: HashMap<u32, u32>,
+    nests: HashMap<u32, u32>,
+    /// containers other than a storey
+    contained: HashMap<u32, u32>,
+    groups: HashMap<u32, Vec<u32>>,
+    /// window -> opening
+    fills: HashMap<u32, u32>,
+    /// opening -> wall
+    voids: HashMap<u32, u32>,
+}
+
+impl Wholes {
+    /// (relation, whole): every ancestor for the assemblies and the nests, the nearest container, the groups, the
+    /// element whose opening is filled
+    fn of(&self, id: u32) -> Vec<(&'static str, u32)> {
+        // a damaged file may have a circle
+        const DEPTH: usize = 32;
+        let mut out = Vec::new();
+        for (rel, map) in [("IfcRelAggregates", &self.aggregates), ("IfcRelNests", &self.nests)] {
+            let up = std::iter::successors(map.get(&id), |p| map.get(p));
+            out.extend(up.take(DEPTH).map(|p| (rel, *p)));
+        }
+        // a part is where its whole is, and a door where its wall is
+        let next = |p: &u32| self.aggregates.get(p).or_else(|| self.nests.get(p)).or_else(|| self.fills.get(p)).or_else(|| self.voids.get(p)).copied();
+        let mut up = std::iter::successors(Some(id), next).take(DEPTH);
+        if let Some(c) = up.find_map(|p| self.contained.get(&p)) {
+            out.push((crate::check::REL_CONTAINED, *c));
+        }
+        out.extend(self.groups.get(&id).into_iter().flatten().map(|g| ("IfcRelAssignsToGroup", *g)));
+        if let Some(host) = self.fills.get(&id).and_then(|o| self.voids.get(o)) {
+            out.push(("IfcRelFillsElement", *host));
+        }
+        out
+    }
+}
+
+/// The PredefinedType of an object: its own, or the one of its type; USERDEFINED gives way to the ObjectType.
+fn predefined_type(f: &StepFile, id: u32, types: &HashMap<u32, u32>) -> String {
+    let ty = f.ty(id);
+    let at = match ty {
+        "IFCDOOR" | "IFCDOORSTANDARDCASE" | "IFCWINDOW" | "IFCWINDOWSTANDARDCASE" => 10,
+        "IFCELEMENTASSEMBLY" | "IFCSPACE" => 9,
+        "IFCDISTRIBUTIONSYSTEM" | "IFCDISTRIBUTIONCIRCUIT" => 6,
+        "IFCBUILDINGSYSTEM" | "IFCBUILTSYSTEM" | "IFCINVENTORY" => 5,
+        "IFCPROJECT" | "IFCSITE" | "IFCBUILDING" | "IFCBUILDINGSTOREY" => return String::new(),
+        _ => 8,
+    };
+    let a = f.args(id);
+    let given = |v: Option<&V>| v.and_then(|v| v.as_enum()).filter(|p| *p != "NOTDEFINED").map(|p| p.to_string());
+    let own = given(a.get(at)).or_else(|| types.get(&id).and_then(|t| given(f.args(*t).get(9)))).unwrap_or_default();
+    if own == "USERDEFINED" {
+        if let Some(t) = a.get(4).and_then(|v| v.as_str()).filter(|t| !t.is_empty()) {
+            return t.replace([':', '.'], " ");
+        }
+    }
+    own
+}
+
 /// Shared (read-only) data for generating the elements in parallel.
 struct Shared<'a> {
     parent: &'a HashMap<u32, u32>,
@@ -361,6 +435,7 @@ struct Shared<'a> {
     voids: &'a HashMap<u32, Vec<u32>>,
     groups: &'a HashMap<u32, Vec<(String, String)>>,
     classes: &'a HashMap<u32, Vec<(String, String, String)>>,
+    wholes: &'a Wholes,
     scale: f64,
     scale_m: DMat4,
 }
@@ -497,6 +572,18 @@ fn make_element(c: &mut Ctx, sh: &Shared, id: u32) -> Option<RawElement> {
         for (gty, gname) in gs {
             props.push(Prop { group: crate::model::shared_text("Systems"), name: crate::model::shared_text(gty), value: gname.clone().into() });
         }
+    }
+    // what the element is part of (see `check::PART_OF`)
+    for (rel, p) in sh.wholes.of(id) {
+        let mut v = pretty_type(f.ty(p));
+        let pt = predefined_type(f, p, sh.types);
+        if !pt.is_empty() {
+            v = format!("{v}.{pt}");
+        }
+        if let Some(n) = f.args(p).get(2).and_then(|v| v.as_str()).filter(|n| !n.is_empty()) {
+            v = format!("{v}: {n}");
+        }
+        props.push(Prop { group: crate::model::shared_text(crate::check::PART_OF), name: crate::model::shared_text(rel), value: crate::model::shared_text(&v) });
     }
     // classifications: the "Classification" group, name = the system, value = the code
     if let Some(cs) = sh.classes.get(&id) {

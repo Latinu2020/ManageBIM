@@ -594,7 +594,10 @@ impl App {
                     if r.enabled {
                         ui.add_space(4.0);
                         if !x.note.is_empty() {
-                            ui.label(RichText::new(format!("✖ {}", crate::i18n::tr(&x.note))).color(crate::theme::status_bad()).strong());
+                            ui.label(RichText::new(format!("✖ {}", crate::i18n::tr_msg(&x.note))).color(crate::theme::status_bad()).strong());
+                        }
+                        if !x.version_note.is_empty() {
+                            ui.label(RichText::new(format!("⚠ {}", crate::i18n::tr_msg(&x.version_note))).color(crate::theme::status_warn()));
                         }
                         if x.checked == 0 {
                             if x.note.is_empty() {

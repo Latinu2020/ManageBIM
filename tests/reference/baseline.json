@@ -1,4 +1,13 @@
 {
+  "bcp_fm_nwd": {
+    "elements": 728601,
+    "triangles": 34314164,
+    "points": 0,
+    "load_s": 115.33431,
+    "peak_mb": 6597.82421875,
+    "still_ms": 18.124698638916016,
+    "orbit_ms": 18.24049949645996
+  },
   "block_a_arch": {
     "elements": 120,
     "triangles": 1872,

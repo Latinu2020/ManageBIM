@@ -393,7 +393,7 @@ impl App {
         let n = applied.len();
         if n > 0 {
             let src = updates.first().map(|u| u.source.clone()).unwrap_or_default();
-            self.toast(format!("{n} issue update{} from {}", if n == 1 { "" } else { "s" }, if src.is_empty() { "the add-in".to_string() } else { src }));
+            self.toast(format!("{n} issue update(s) from {}", if src.is_empty() { "the add-in".to_string() } else { src }));
             self.recent_issue_updates = applied;
             self.outbox_sig = 0;
         }

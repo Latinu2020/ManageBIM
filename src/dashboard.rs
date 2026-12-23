@@ -727,6 +727,25 @@ pub fn pdf(s: &Summary) -> Vec<u8> {
     pdf_with(s, &crate::report_template::ReportTemplate::default())
 }
 
+/// the number of rows of a section, as the template asks
+fn rows_of(t: &crate::report_template::ReportTemplate, s: crate::report_template::Section) -> usize {
+    t.max(s).or(s.usual_max()).filter(|n| *n > 0).unwrap_or(usize::MAX)
+}
+
+/// The results of a test the template prints, with a title that says when some are left out.
+fn results_of<'a>(t: &crate::report_template::ReportTemplate, c: &'a ClashRow) -> (String, Vec<&'a ResultRow>) {
+    let s = crate::report_template::Section::ClashDetails;
+    let open = t.open_only(s);
+    let mut rows: Vec<&ResultRow> = c.results.iter().filter(|r| !open || is_open(&r.status)).collect();
+    let all = rows.len();
+    rows.truncate(rows_of(t, s));
+    let mut title = String::from(if open { "Open results" } else { "Results" });
+    if rows.len() < all {
+        title.push_str(&format!(" (first {} of {all})", rows.len()));
+    }
+    (title, rows)
+}
+
 /// The Dashboard PDF laid out by a report template: its sections in its order, its title, header, footer,
 /// logo and accent colour.
 pub fn pdf_with(s: &Summary, t: &crate::report_template::ReportTemplate) -> Vec<u8> {
@@ -803,7 +822,7 @@ pub fn pdf_with(s: &Summary, t: &crate::report_template::ReportTemplate) -> Vec<
                 }
             }
             Section::Priority => {
-                let prio = s.priority_rows(15);
+                let prio = s.priority_rows(rows_of(t, Section::Priority));
                 if !prio.is_empty() {
                     p.heading("Priority clashes (open, most severe first)");
                     // "Depth mm" needs ~44 pt: it ran into "Item A" at 40
@@ -811,7 +830,7 @@ pub fn pdf_with(s: &Summary, t: &crate::report_template::ReportTemplate) -> Vec<
                 }
             }
             Section::Breakdown => {
-                let brk = s.breakdown_rows(10);
+                let brk = s.breakdown_rows(rows_of(t, Section::Breakdown));
                 if !brk.is_empty() {
                     p.heading("Open clashes by responsible, location and models");
                     p.table(&BREAKDOWN_HEAD, &[140.0, 30.0, 110.0, 30.0, 175.0, 30.0], &brk);
@@ -876,10 +895,10 @@ pub fn pdf_with(s: &Summary, t: &crate::report_template::ReportTemplate) -> Vec<
                         let rows: Vec<Vec<String>> = c.groups.iter().map(|g| vec![g.name.clone(), g.count.to_string(), g.open.to_string(), g.status.clone(), g.assigned.clone()]).collect();
                         p.table(&["Group", "Results", "Open", "Status", "Assigned to"], &[200.0, 50.0, 45.0, 75.0, 145.0], &rows);
                     }
-                    txt(&mut p.c, M, p.y, 10.5, true, [30, 35, 45], "Results");
+                    let (title, shown) = results_of(t, c);
+                    txt(&mut p.c, M, p.y, 10.5, true, [30, 35, 45], &title);
                     p.y -= 14.0;
-                    let rows: Vec<Vec<String>> = c
-                        .results
+                    let rows: Vec<Vec<String>> = shown
                         .iter()
                         .map(|r| vec![r.name.clone(), r.status.clone(), r.severity.clone(), format!("{:.0}", r.distance_mm), r.item_a.clone(), r.item_b.clone(), r.location.clone(), r.assigned.clone()])
                         .collect();
@@ -897,7 +916,8 @@ pub fn pdf_with(s: &Summary, t: &crate::report_template::ReportTemplate) -> Vec<
                         .map(|v| vec![v.name.clone(), v.status.clone(), v.priority.clone(), if v.assigned.is_empty() { "-".into() } else { v.assigned.clone() }, v.markups.to_string(), v.comments.len().to_string(), v.folder.clone()])
                         .collect();
                     p.table(&["Viewpoint", "Status", "Priority", "Assigned to", "Markups", "Comments", "Folder"], &[150.0, 60.0, 55.0, 90.0, 48.0, 55.0, 57.0], &rows);
-                    for v in &s.views {
+                    // the table above lists all of them
+                    for v in s.views.iter().take(t.max(Section::Viewpoints).unwrap_or(usize::MAX)) {
                         p.page();
                         txt(&mut p.c, M, p.y - 4.0, 15.0, true, [20, 25, 35], &v.name);
                         let lbl = format!("{} · {}", v.status, v.priority);
@@ -1093,14 +1113,14 @@ pub fn docx_with(s: &Summary, t: &crate::report_template::ReportTemplate) -> Vec
                 }
             }
             Section::Priority => {
-                let prio = s.priority_rows(15);
+                let prio = s.priority_rows(rows_of(t, Section::Priority));
                 if !prio.is_empty() {
                     b.push_str(&w_par("Priority clashes (open, most severe first)", "Heading2"));
                     b.push_str(&w_table(&PRIORITY_HEAD, &prio));
                 }
             }
             Section::Breakdown => {
-                let brk = s.breakdown_rows(10);
+                let brk = s.breakdown_rows(rows_of(t, Section::Breakdown));
                 if !brk.is_empty() {
                     b.push_str(&w_par("Open clashes by responsible, location and models", "Heading2"));
                     b.push_str(&w_table(&BREAKDOWN_HEAD, &brk));
@@ -1151,7 +1171,8 @@ pub fn docx_with(s: &Summary, t: &crate::report_template::ReportTemplate) -> Vec
                     b.push_str(&w_par("Viewpoints & markups", "Heading1"));
                     let rows: Vec<Vec<String>> = s.views.iter().map(|v| vec![v.name.clone(), v.status.clone(), v.priority.clone(), v.assigned.clone(), v.markups.to_string(), v.comments.len().to_string(), v.folder.clone()]).collect();
                     b.push_str(&w_table(&["Viewpoint", "Status", "Priority", "Assigned to", "Markups", "Comments", "Folder"], &rows));
-                    for v in &s.views {
+                    // the table above lists all of them
+                    for v in s.views.iter().take(t.max(Section::Viewpoints).unwrap_or(usize::MAX)) {
                         b.push_str(&w_par(&format!("{} - {} / {}", v.name, v.status, v.priority), "Heading2"));
                         if let Some((jpg, w, h)) = &v.image {
                             media.push(jpg.clone());
@@ -1184,9 +1205,9 @@ pub fn docx_with(s: &Summary, t: &crate::report_template::ReportTemplate) -> Vec
                         let rows: Vec<Vec<String>> = c.groups.iter().map(|g| vec![g.name.clone(), g.count.to_string(), g.open.to_string(), g.status.clone(), g.assigned.clone()]).collect();
                         b.push_str(&w_table(&["Group", "Results", "Open", "Status", "Assigned to"], &rows));
                     }
-                    b.push_str(&w_par("Results", "Heading2"));
-                    let rows: Vec<Vec<String>> = c
-                        .results
+                    let (title, shown) = results_of(t, c);
+                    b.push_str(&w_par(&title, "Heading2"));
+                    let rows: Vec<Vec<String>> = shown
                         .iter()
                         .map(|r| vec![r.name.clone(), r.group.clone(), r.status.clone(), r.severity.clone(), format!("{:.0}", r.distance_mm), r.item_a.clone(), r.item_b.clone(), r.location.clone(), r.assigned.clone(), r.comment.clone()])
                         .collect();
@@ -1362,7 +1383,7 @@ mod tests {
             company: "Acme Engineering".into(),
             footer: "Confidential - contract 42".into(),
             accent: [200, 30, 40],
-            sections: vec![SectionItem { section: Section::Models, on: true }, SectionItem { section: Section::Clashes, on: true }],
+            sections: vec![SectionItem::new(Section::Models, true), SectionItem::new(Section::Clashes, true)],
             ..Default::default()
         };
         let pdf = String::from_utf8_lossy(&pdf_with(&s, &t)).to_string();
@@ -1436,6 +1457,29 @@ mod tests {
 #[cfg(test)]
 mod preview {
     /// manual: MB_DASH_OUT=<folder> [MB_DASH_LOGO=<png>] cargo test --lib dashboard_preview -- --ignored
+    /// The limits of a template: fewer rows, only the open results, and the report says what it left out.
+    #[test]
+    fn a_template_limits_the_rows_of_a_section() {
+        use crate::report_template::{ReportTemplate, Section, SectionItem};
+        let mut s = super::tests_sample();
+        s.clash[0].results[0].status = "Resolved".into();
+        let rows = &s.clash[0].results;
+        let open = rows.iter().filter(|r| super::is_open(&r.status)).count();
+        assert!(open > 2 && open < rows.len(), "the sample has both kinds");
+        let mut t = ReportTemplate { sections: vec![SectionItem::new(Section::ClashDetails, true)], ..Default::default() };
+        let (title, shown) = super::results_of(&t, &s.clash[0]);
+        assert_eq!((title.as_str(), shown.len()), ("Results", rows.len()), "as before: all of them");
+        t.sections[0].open_only = true;
+        assert_eq!(super::results_of(&t, &s.clash[0]).1.len(), open);
+        t.sections[0].max = Some(2);
+        let (title, shown) = super::results_of(&t, &s.clash[0]);
+        assert_eq!((title, shown.len()), (format!("Open results (first 2 of {open})"), 2));
+        assert!(String::from_utf8_lossy(&super::pdf_with(&s, &t)).contains("first 2 of"));
+        assert_eq!((super::rows_of(&t, Section::Priority), super::rows_of(&t, Section::Breakdown)), (15, 10), "the usual numbers");
+        t.sections.push(SectionItem { max: Some(4), ..SectionItem::new(Section::Priority, true) });
+        assert_eq!(super::rows_of(&t, Section::Priority), 4);
+    }
+
     #[test]
     #[ignore = "manual preview, needs MB_DASH_OUT"]
     fn dashboard_preview() {
@@ -1455,7 +1499,7 @@ mod preview {
             footer: "Confidential - contract 42".into(),
             logo_path: std::env::var("MB_DASH_LOGO").unwrap_or_default(),
             accent: [200, 30, 40],
-            sections: [Section::Summary, Section::Priority, Section::Clashes, Section::Models].iter().map(|&section| SectionItem { section, on: true }).collect(),
+            sections: [Section::Summary, Section::Priority, Section::Clashes, Section::Models].iter().map(|&section| SectionItem::new(section, true)).collect(),
             ..Default::default()
         };
         std::fs::write(dir.join("dashboard-template.pdf"), super::pdf_with(&s, &t)).unwrap();

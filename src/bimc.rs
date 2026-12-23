@@ -37,6 +37,8 @@ pub const READER_VERSION: u32 = 1;
 /// History:
 /// - IFC, IFCZIP, RVT: v2 in 0.31.0-rc3 (storeys placed at 0 take their Elevation; the files of the built-in Revit
 ///   reader had every level at 0.00 in the cache).
+/// - IFC, IFCZIP, IFCXML: v3 after 0.35.0-rc8 (what an element is part of - assembly, nest, group, space - is kept for the
+///   IDS checks; an older cache would fail them without a reason).
 /// - DWG, DXF: v2 in 0.31.0-rc3 (the „Cut to DWG” marker is stored in the model info by the reader, so a cached
 ///   drawing is placed on its plane without reading the file a second time; an older cache has no such info).
 /// - IFC, IFCZIP, IFCXML, RVT: v3 after 0.35.0-rc8 (openings as deep as their wall are cut; Revit doors, windows,

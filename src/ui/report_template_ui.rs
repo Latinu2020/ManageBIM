@@ -21,6 +21,47 @@ fn raise_id() -> egui::Id {
 }
 const RAISE_FRAMES: u8 = 3;
 
+/// How many rows / sheets the section prints, and the results of a test that are still open; true = changed.
+fn section_limits(ui: &mut egui::Ui, it: &mut crate::report_template::SectionItem) -> bool {
+    use crate::report_template::Section;
+    let Some(usual) = it.section.usual_max() else {
+        return false;
+    };
+    let mut changed = false;
+    // 0 = all, only where that is the usual
+    let mut n = it.max.unwrap_or(usual);
+    let all = crate::i18n::tr("all").to_string();
+    let drag = egui::DragValue::new(&mut n)
+        .range(usize::from(usual > 0)..=500)
+        .speed(0.2)
+        .custom_formatter(move |v, _| {
+            if v < 1.0 {
+                all.clone()
+            } else {
+                format!("{v:.0}")
+            }
+        });
+    let tip = "At most this many rows or sheets (drag, or click and type)";
+    if ui
+        .add_enabled(it.on, drag)
+        .on_hover_text(crate::i18n::tr(tip))
+        .changed()
+    {
+        it.max = (n != usual).then_some(n);
+        changed = true;
+    }
+    if it.section == Section::ClashDetails {
+        changed |= ui
+            .add_enabled(
+                it.on,
+                egui::Checkbox::new(&mut it.open_only, crate::i18n::tr("open only")),
+            )
+            .on_hover_text(crate::i18n::tr("Only the results that are still open"))
+            .changed();
+    }
+    changed
+}
+
 impl App {
     /// The template the Dashboard export uses now.
     pub(crate) fn report_template_current(&self) -> ReportTemplate {
@@ -371,6 +412,7 @@ impl App {
                                             {
                                                 moved = Some((i, i - 1));
                                             }
+                                            changed |= section_limits(ui, &mut t.sections[i]);
                                         },
                                     );
                                 });

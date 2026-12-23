@@ -564,10 +564,10 @@ impl App {
                             }
                         });
                         let names = ["1 · Coordination", "2 · Modeling", "3 · Presentation", "4 · 4D"];
-                        for i in 0..4 {
+                        for (i, name) in names.into_iter().enumerate() {
                             let has = self.settings.workspaces[i].is_some();
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new(crate::i18n::tr(names[i])).strong());
+                                ui.label(RichText::new(crate::i18n::tr(name)).strong());
                                 if ui.small_button(crate::i18n::tr("Save")).on_hover_text(crate::i18n::tr("Save the current panel arrangement in this slot")).clicked() {
                                     self.settings.workspaces[i] = Some(self.settings.layout.clone());
                                     self.settings.save();

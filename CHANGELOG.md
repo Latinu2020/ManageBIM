@@ -5,6 +5,12 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
+- **Messages in Romanian**: the messages in the corner and in the notification list are translated; the log stays in English.
+- **Ten minutes with the demo**: a short first project on the first page of the manual.
+- **The manual and the clash advice in Romanian**: both follow the language of the interface; the reports keep the advice in English.
+- **IDS**: `partOf` works with every relation (assembly, group / system, nested, filled opening, spatial container), `totalDigits` / `fractionDigits` and several patterns are checked, and a specification for another IFC version is marked. The IFC caches are rebuilt once, on the first open.
+- **BCF**: section planes, colours, hidden / isolated elements and several views per issue are written and read; an issue has a row of views in the Viewpoints panel.
+- **Report templates**: each section has its own limit of rows and, for the clash sections, *open only*.
 - **Revit files (.rvt) with their real geometry, no conversion.** Doors, windows, furniture, railings and equipment were shown as boxes: the application did not ask the built-in reader (rvt-rs, now 0.30) for the geometry Revit saves in the file. Revit 2015 - 2027; the older caches are read again once. No Revit, Navisworks or intermediate file is needed.
 - **Large Revit projects**: a part of the file over 256 MB was left out without a message; it is read now, and anything the reader leaves out or simplifies is listed in the warnings of the model. A file without elements says so instead of a message about glTF.
 - **Openings as deep as their wall** (IFC and Revit) are always cut: when the opening ended exactly in the faces of the wall, the wall could close the window. The IFC caches are read again once.

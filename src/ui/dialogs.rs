@@ -323,6 +323,7 @@ impl App {
         let total = self.toasts.len();
         let shown = self.toasts.iter().rposition(|t| t.2).unwrap_or(total - 1);
         let (m, t, err) = self.toasts[shown].clone();
+        let m = crate::i18n::tr_msg(&m);
         egui::Area::new(egui::Id::unique("toasts"))
             // above the status bar, and above the tool bar of the 3D view when it is shown
             .anchor(Align2::RIGHT_BOTTOM, [-16.0, if self.settings.nav_bar && !self.start_screen() { -96.0 } else { -40.0 }])

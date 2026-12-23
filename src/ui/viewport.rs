@@ -52,7 +52,7 @@ impl App {
         }
         let n = ids.len();
         self.apply(Action::Select(ids, add));
-        self.toast(format!("{n} items {} the window", if crossing { "touching" } else { "inside" }));
+        self.toast(if crossing { format!("{n} items touching the window") } else { format!("{n} items inside the window") });
     }
 
     // ================================================================== viewport

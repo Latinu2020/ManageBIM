@@ -53,7 +53,6 @@ mod selftest;
 use selftest::{ask_screenshot, take_screenshot};
 mod manual;
 mod windows;
-use manual::*;
 mod commands;
 use commands::*;
 use ribbon::*;
@@ -410,6 +409,11 @@ impl eframe::App for App {
             let w = std::mem::take(&mut self.test_window);
             match w.as_str() {
                 "file-menu" => self.test_file_menu = true,
+                // the manual, on the chapter MANAGEBIM_TEST_PAGE
+                "manual" => {
+                    self.manual_open = true;
+                    self.manual_page = std::env::var("MANAGEBIM_TEST_PAGE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+                }
                 // a point cloud in the 2D View: the section box around it, the Top view in the middle of the box
                 "cloud-2d" if !self.loads.is_empty() || self.loaded_models().next().is_none() => self.test_window = w,
                 "cloud-2d" => {
@@ -437,6 +441,7 @@ impl eframe::App for App {
                     self.sec.preview_open = w == "section-2d";
                     self.mv_open = w == "multi-view";
                 }
+                "clash-map" if !self.loads.is_empty() => self.test_window = w,
                 "clash-map" => {
                     self.show_clash_map = true;
                     if self.clash.tests.first().is_some_and(|t| t.results.is_empty()) {
@@ -1051,6 +1056,9 @@ fn value_field(ui: &mut egui::Ui, v: &mut crate::check::Value, id: egui::Id, hin
     ch
 }
 
+/// the relations of `check::RELATIONS`, in words
+const PART_OF_LABELS: [&str; 5] = ["contained in", "assembled in", "nested in", "in the group", "in an opening of"];
+
 /// One condition of a rule: type / property / attribute ... ; returns (modified, to delete)
 fn facet_editor(ui: &mut egui::Ui, f: &mut crate::check::Facet, salt: impl std::hash::Hash + Copy + std::fmt::Debug, requirement: bool) -> (bool, bool) {
     use crate::check::{Card, Kind};
@@ -1078,7 +1086,18 @@ fn facet_editor(ui: &mut egui::Ui, f: &mut crate::check::Facet, salt: impl std::
                 }
                 Kind::Attribute => ch |= value_field(ui, &mut f.name, id.with("n"), "Name, Description, Tag...", 150.0),
                 Kind::Classification => ch |= value_field(ui, &mut f.set, id.with("s"), "system (any)", 120.0),
-                Kind::Material | Kind::PartOf => {}
+                Kind::PartOf => {
+                    ch |= value_field(ui, &mut f.name, id.with("n"), "IfcElementAssembly (a level)", 170.0);
+                    let label = |v: &crate::check::Value| crate::check::RELATIONS.iter().zip(PART_OF_LABELS).find(|((m, _), _)| !v.is_any() && v.matches(m)).map_or("any relation", |(_, l)| l);
+                    egui::ComboBox::from_id_salt(id.with("r")).width(120.0).selected_text(crate::i18n::tr(label(&f.set))).show_ui(ui, |ui| {
+                        ch |= ui.selectable_value(&mut f.set, crate::check::Value::Any, crate::i18n::tr("any relation")).changed();
+                        for ((m, _), l) in crate::check::RELATIONS.iter().zip(PART_OF_LABELS) {
+                            ch |= ui.selectable_value(&mut f.set, crate::check::Value::one(m), crate::i18n::tr(l)).changed();
+                        }
+                    });
+                    ch |= value_field(ui, &mut f.part_type, id.with("p"), "predefined type (optional)", 120.0);
+                }
+                Kind::Material => {}
             }
             if f.kind != Kind::Entity {
                 ui.label("=");

@@ -273,7 +273,7 @@ impl App {
             for (n, v) in &rows {
                 self.set_user_prop(&ids, &g, n, v);
             }
-            self.toast(format!("{} propert{} written to {} element(s) in '{g}' (exported to IFC as a property set)", rows.len(), if rows.len() == 1 { "y" } else { "ies" }, ids.len()));
+            self.toast(format!("{} property value(s) written to {} element(s) in '{g}' (exported to IFC as a property set)", rows.len(), ids.len()));
             self.pe.rows = vec![(String::new(), String::new())];
             self.pe.sig = 0;
         }

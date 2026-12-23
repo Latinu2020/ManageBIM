@@ -18,13 +18,14 @@ impl App {
         format!("X {:.3}  Y {:.3}  Z {:.3} m", p.x as f64 + o.x, p.y as f64 + o.y, p.z as f64 + o.z)
     }
 
-    /// The technical recommendation for a clash: reroute / offset / penetration with sizes.
+    /// The technical recommendation for a clash: reroute / offset / penetration with sizes, in the language
+    /// of the interface.
     pub fn clash_advice(&self, ti: usize, i: usize) -> Option<crate::clash_advice::Advice> {
         let r = self.clash.tests.get(ti)?.results.get(i)?;
         if r.b_is_scan {
             return None;
         }
-        Some(crate::clash_advice::advise_with(&self.clash_facts(r.a)?, &self.clash_facts(r.b)?, &self.clash_clearances))
+        Some(crate::clash_advice::advise_in(&self.clash_facts(r.a)?, &self.clash_facts(r.b)?, &self.clash_clearances, crate::i18n::is_romanian()))
     }
 
     /// Nearby bounding boxes of every loaded element except `skip`, within `radius`
