@@ -1,40 +1,86 @@
-//! Revit (`.rvt`) import through the pure-Rust [`rvt`] crate.
+//! Revit (`.rvt`) import through the pure-Rust [`rvt`] crate (rvt-rs).
 //!
-//! The crate reads the Revit project file directly (no Revit installation) and exports the model as IFC / glTF.
-//! We take the glTF (GLB) export and load it with the normal glTF reader, so the elements, colours and properties
+//! The crate reads the Revit project file directly (no Revit installation) and builds the model in memory; we pass it
+//! on as IFC text to the normal IFC reader (nothing is written to disk), so the elements, colours and properties
 //! arrive in ManageBIM like any other model. When the file cannot be read (a damaged file, a format the crate does
-//! not know yet) the caller falls back to the installed Navisworks, exactly as before.
+//! not know yet, no elements found) the caller falls back to the installed Navisworks, exactly as before.
 
 use crate::model::RawModel;
+use rvt::ifc::{ExportNote, ExportOptions, ExportRun, SavedMeshChoice};
 
 /// Opens a `.rvt` file with the built-in reader. `path` stays the model path (the name, the folder of textures).
 pub fn load_rvt(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
     progress(0.02, "Reading the Revit file");
-    let mut rf = rvt::RevitFile::open(path)
-        .map_err(|e| format!("the built-in Revit reader cannot open the file: {e}"))?;
-    progress(0.12, "Reading the Revit model");
-    let exported = rvt::ifc::RvtDocExporter
-        .export_with_diagnostics(&mut rf)
-        .map_err(|e| format!("the built-in Revit reader cannot export the model: {e}"))?;
+    // a bug in the reader must not hide the Navisworks fallback; `progress` (which cancels by unwinding) stays outside
+    let run = std::panic::catch_unwind(|| export(path)).unwrap_or_else(|_| {
+        Err("the built-in Revit reader stopped on an internal error in this file".into())
+    })?;
     progress(0.40, "Building the Revit geometry");
     // IFC keeps the element types, names, levels and properties; glTF is the fallback (geometry and colours only)
-    let step = rvt::ifc::write_step(&exported.model);
-    let bytes: Vec<u8> = step.into();
-    let mut m = match crate::ifc::load_ifc_bytes(bytes, progress) {
+    let step = rvt::ifc::write_step(&run.model);
+    let mut m = match crate::ifc::load_ifc_bytes(step.into(), progress) {
         Ok(m) if !m.elements.is_empty() => m,
         _ => {
             progress(0.55, "Building the Revit geometry (glTF)");
-            let glb = rvt::ifc::gltf::model_to_glb(&exported.model);
-            crate::gltf_load::load_gltf_bytes(&glb, path, progress, None)?
+            let glb = rvt::ifc::gltf::model_to_glb(&run.model);
+            crate::gltf_load::load_gltf_bytes(&glb, path, progress, None)
+                .ok()
+                .filter(|m| !m.elements.is_empty())
+                .ok_or("the built-in Revit reader found no building elements in this file (it may be a family, an empty project, or a Revit version the reader does not know yet)")?
         }
     };
-    if m.elements.is_empty() {
-        m.warnings.push("The built-in Revit reader found no building elements in this file (it may be a family, or a project version the reader does not know yet).".into());
-    } else {
-        m.info.push((
-            "Imported with".into(),
-            "the built-in Revit reader (rvt)".into(),
+    m.info.push((
+        "Imported with".into(),
+        "the built-in Revit reader (rvt)".into(),
+    ));
+    m.warnings.extend(warnings(&run));
+    Ok(m)
+}
+
+/// The model the way the `rvt-ifc` tool of the crate builds it, with the limits of its `--large-model`.
+fn export(path: &str) -> Result<ExportRun, String> {
+    // the default limits leave out, without an error, a part of the file over 256 MB: a large project lost elements
+    let limits = rvt::cli::open_limits(None, None, true);
+    let walker = rvt::walker::WalkerLimits {
+        max_scan_bytes: limits.inflate_limits.max_output_bytes,
+        ..Default::default()
+    };
+    let mut rf = rvt::RevitFile::open_with_limits(path, limits)
+        .map_err(|e| format!("the built-in Revit reader cannot open the file: {e}"))?;
+    // the geometry Revit saved for display; without it doors, windows, furniture, railings... are their bounding boxes
+    let options = ExportOptions::default().with_saved_meshes(SavedMeshChoice::All);
+    rvt::ifc::run_export_with_limits(&mut rf, &options, walker)
+        .map_err(|e| format!("the built-in Revit reader cannot read the model: {e}"))
+}
+
+/// What the reader left out or simplified: the user must know before measuring or running a clash test.
+fn warnings(run: &ExportRun) -> Vec<String> {
+    let mut out = Vec::new();
+    if !run.unread.is_empty() {
+        let parts: Vec<String> = run.unread.iter().map(|u| u.to_string()).collect();
+        out.push(format!(
+            "The Revit file was not read whole, elements may be missing: {}",
+            parts.join("; ")
         ));
     }
-    Ok(m)
+    if let Some(stops) = run.diagnostics.work_budget_stops() {
+        let readers: Vec<&str> = stops.keys().map(String::as_str).collect();
+        out.push(format!(
+            "The Revit reader stopped at its work limit, elements or details may be missing: {}",
+            readers.join(", ")
+        ));
+    }
+    for note in &run.notes {
+        match note {
+            ExportNote::SavedMeshes { candidates, replaced, .. } if replaced < candidates => out.push(format!(
+                "{} Revit elements are shown as their bounding box (their exact geometry could not be read). For exact geometry send the model from Revit with the ManageBIM add-in.",
+                candidates - replaced
+            )),
+            ExportNote::SavedMeshesSkipped { error, .. } => out.push(format!(
+                "The exact geometry saved by Revit could not be read ({error}): doors, windows, furniture and equipment are shown as their bounding box. For exact geometry send the model from Revit with the ManageBIM add-in."
+            )),
+            _ => {}
+        }
+    }
+    out
 }

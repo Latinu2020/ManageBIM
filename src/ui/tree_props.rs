@@ -87,7 +87,7 @@ impl App {
                     let mc = crate::profiler::palette(mi);
                     let (dr, _) = ui.allocate_exact_size(EV::splat(10.0), Sense::hover());
                     ui.painter().circle_filled(dr.center(), 4.5, Color32::from_rgb(mc[0], mc[1], mc[2]));
-                    let r = ui.selectable_label(self.picked_models.contains(&mi), RichText::new(&m.name).strong());
+                    let r = ui.add(egui::Button::selectable(self.picked_models.contains(&mi), RichText::new(&m.name).strong()).truncate()).on_hover_text(&m.name);
                     if r.clicked() {
                         acts.push(Action::PickModel(mi, ctrl, ui.input(|i| i.modifiers.shift)));
                     }
@@ -544,7 +544,7 @@ impl App {
                         self.find_rules.push(r);
                     }
                     ui.add_space(8.0);
-                    chip_go = ui.add(egui::Button::new(RichText::new(crate::i18n::tr("Find All")).strong().color(Color32::WHITE)).fill(accent()).corner_radius(7.0).min_size(EV::new(96.0, 24.0))).clicked();
+                    chip_go = ui.add(egui::Button::new(RichText::new(crate::i18n::tr("Find All")).strong().color(crate::theme::on_accent())).fill(accent()).corner_radius(7.0).min_size(EV::new(96.0, 24.0))).clicked();
                 });
                 if let Some(i) = remove {
                     self.find_rules.remove(i);
@@ -735,7 +735,7 @@ impl App {
         ui.add(egui::TextEdit::singleline(&mut filter).hint_text(crate::i18n::tr("🔍 Filter properties")).desired_width(f32::INFINITY));
         ui.add_space(4.0);
         // the main action at the top, not at the bottom
-        let b = egui::Button::new(RichText::new(crate::i18n::tr("🎯  Show in Model")).strong().size(13.0).color(Color32::WHITE)).fill(accent()).corner_radius(7.0);
+        let b = egui::Button::new(RichText::new(crate::i18n::tr("🎯  Show in Model")).strong().size(13.0).color(crate::theme::on_accent())).fill(accent()).corner_radius(7.0);
         if ui.add_sized([ui.available_width(), 28.0], b).on_hover_text(crate::i18n::tr("Zoom to the selected item(s)")).clicked() {
             acts.push(Action::Focus(sel.clone()));
         }
@@ -965,7 +965,6 @@ impl App {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.label(RichText::new(crate::i18n::tr("USER DATA")).small().strong());
-                ui.label(RichText::new(if sel.len() > 1 { crate::trf!("· {} selected items", sel.len()) } else { String::new() }).small().color(weak));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.menu_button(crate::i18n::tr("Custom ⏷"), |ui| {
                         if ui.button(crate::i18n::tr("Add User Data Tab")).clicked() {
@@ -994,6 +993,10 @@ impl App {
                             ui.close();
                         }
                     });
+                    if sel.len() > 1 {
+                        let count = RichText::new(crate::trf!("· {} selected items", sel.len())).small().color(weak);
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| ui.add(egui::Label::new(count).truncate()));
+                    }
                 });
             });
             if tabs.is_empty() {

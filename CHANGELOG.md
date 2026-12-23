@@ -5,8 +5,14 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
+- **Clash Detective** is compact on a wide panel: the tests in a list on the left, the rare commands in the "..." menu. The note of a clash stays inside the 3D view.
+- **Dashboard and themes**: even cards; texts have a better contrast on every theme.
 - **Add-in installers**: `--list` only shows the programs found and whether the add-in is installed (it used to install it), and an unknown argument changes nothing.
 - **Uninstall** also removes the `.bimd` file type from the registry.
+- **Revit files (.rvt) with their real geometry, no conversion.** Doors, windows, furniture, railings and equipment were shown as boxes: the application did not ask the built-in reader (rvt-rs, now 0.30) for the geometry Revit saves in the file. Revit 2015 - 2027; the older caches are read again once. No Revit, Navisworks or intermediate file is needed.
+- **Large Revit projects**: a part of the file over 256 MB was left out without a message; it is read now, and anything the reader leaves out or simplifies is listed in the warnings of the model. A file without elements says so instead of a message about glTF.
+- **Openings as deep as their wall** (IFC and Revit) are always cut: when the opening ended exactly in the faces of the wall, the wall could close the window. The IFC caches are read again once.
+- **Open with** in Windows Explorer offers ManageBIM for .rvt files too.
 - **DWG / DXF opened from the start page**: nothing happened, because the window that asks for the layers was not drawn there. It is shown now.
 - **The layers of a DWG / DXF**: the list went empty at once and every layer was imported whatever was chosen. All layers are ticked at first and only the ticked ones are imported, solids and blocks included. A partial import is not written to the `.bimc` cache, which always holds the whole drawing. *Open* now replaces the open models, as for the other formats.
 

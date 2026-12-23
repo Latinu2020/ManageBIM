@@ -20,7 +20,7 @@ Every installer is kept on the [Releases page](https://github.com/Latinu2020/Man
 ## What you keep
 
 - **Projects (`.bimd`, `.bimr`)**: files saved by 0.35.0 open in 0.33.3. See below for the site notes.
-- **Cache (`.bimc`)**: the format (version 3) and the reader version are the same, so existing caches open. 0.35.0 also writes a cache for a model it had to simplify; 0.33.3 opens it as it is, with the "Simplified" warning, without checking that it fits the memory of the computer. If you copied such a cache to a computer with less memory, delete it: the model is read from the source again.
+- **Cache (`.bimc`)**: the format (version 3) is the same. The caches of IFC and Revit files have a newer reader version in 0.35.0, so they are written again once in each direction; the others open as they are. 0.35.0 also writes a cache for a model it had to simplify; 0.33.3 opens it as it is, with the "Simplified" warning, without checking that it fits the memory of the computer. If you copied such a cache to a computer with less memory, delete it: the model is read from the source again.
 - **Settings**: `settings.json` has the same fields in both versions.
 - **Backups**: copies of the `.bimd` made before a save are in `%LOCALAPPDATA%\ManageBIM\Backups` and are removed after 30 days.
 
