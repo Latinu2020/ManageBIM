@@ -48,23 +48,22 @@ impl App {
                 return;
             };
             ui.separator();
-            // Layout with explicit rectangles: a `horizontal()` would constrain every child to a
-            // single row, so the drawing area would stay small and would not grow on resize.
-            let avail = ui.available_size();
-            let top = ui.cursor().top();
-            let row_h = (avail.y - 22.0).max(120.0); // room for the status line
+            // Layout with explicit rectangles. The whole row is allocated first: the window then keeps its size,
+            // whatever is drawn inside (it shrank to a short list of layers, with the drawing hanging out of it, and
+            // grew with a long one). The children get their own part of the row and are clipped to it.
+            let row_size = ui.available_size().max(egui::vec2(310.0, 142.0));
+            let (row, _) = ui.allocate_exact_size(row_size, Sense::hover());
+            let row_h = row.height() - 22.0; // room for the status line
             let layers_w = 190.0;
             let gap = 8.0;
-            let draw_w = (avail.x - layers_w - gap).max(120.0);
+            let draw_w = row.width() - layers_w - gap;
 
-            // ---- layers column (left, fixed width, full available height).
-            // Everything lives inside ONE ScrollArea: widgets placed outside it would overflow
-            // the window's content rect and force egui to grow the window on every frame.
-            let layers_rect = egui::Rect::from_min_size(
-                egui::pos2(ui.cursor().min.x, top),
-                egui::vec2(layers_w, row_h),
-            );
-            ui.scope_builder(egui::UiBuilder::new().max_rect(layers_rect), |ui| {
+            // ---- layers column (left, fixed width)
+            let layers_rect = egui::Rect::from_min_size(row.min, egui::vec2(layers_w, row.height()));
+            let mut left = ui.new_child(egui::UiBuilder::new().max_rect(layers_rect));
+            left.set_clip_rect(layers_rect.expand(2.0).intersect(ui.clip_rect()));
+            {
+                let ui = &mut left;
                 ui.strong(crate::trf!("Layers ({})", d.layers.len()));
                 ui.horizontal(|ui| {
                     ui.add(egui::TextEdit::singleline(&mut self.cad2d.filter).hint_text(crate::i18n::tr("Filter…")).desired_width(80.0));
@@ -76,7 +75,7 @@ impl App {
                     }
                 });
                 let f = self.cad2d.filter.to_lowercase();
-                egui::ScrollArea::vertical().id_salt("cad2d_layers").max_height(row_h).show(ui, |ui| {
+                egui::ScrollArea::vertical().id_salt("cad2d_layers").auto_shrink([false, false]).show(ui, |ui| {
                     for (i, l) in d.layers.iter().enumerate() {
                         if l.segs == 0 || (!f.is_empty() && !l.name.to_lowercase().contains(&f)) {
                             continue;
@@ -87,7 +86,8 @@ impl App {
                             }
                             let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
                             ui.painter().rect_filled(r, 2.0, Color32::from_rgb(l.rgb[0], l.rgb[1], l.rgb[2]));
-                            ui.label(RichText::new(format!("{} ({})", l.name, l.segs)).small());
+                            // a long name is cut to the column; egui shows it whole on hover
+                            ui.add(egui::Label::new(RichText::new(format!("{} ({})", l.name, l.segs)).small()).truncate());
                         });
                     }
                     ui.separator();
@@ -95,13 +95,10 @@ impl App {
                         ui.label(RichText::new(format!("{k}: {n}")).small().weak());
                     }
                 });
-            });
+            }
 
             // ---- drawing column (right, takes the remaining width and height)
-            let draw_rect = egui::Rect::from_min_size(
-                egui::pos2(ui.cursor().min.x + layers_w + gap, top),
-                egui::vec2(draw_w, row_h),
-            );
+            let draw_rect = egui::Rect::from_min_size(row.min + egui::vec2(layers_w + gap, 0.0), egui::vec2(draw_w, row_h));
             let resp = ui.interact(draw_rect, ui.scope_id().with("cad2d_canvas"), Sense::click_and_drag());
             self.cad2d_draw(ui, &d, draw_rect, &resp);
             let st = &self.cad2d;
@@ -262,5 +259,50 @@ impl App {
         st.vis = vis;
         st.drawn = drawn;
         st.ms = t0.elapsed().as_secs_f32() * 1000.0;
+    }
+}
+
+#[cfg(test)]
+mod window_tests {
+    use super::*;
+
+    /// a drawing with many layers and long layer names, as the ones from real projects
+    fn drawing(layers: usize) -> crate::cad2d::Drawing {
+        let mut dxf = String::from("0\nSECTION\n2\nENTITIES\n");
+        for i in 0..layers {
+            dxf.push_str(&format!("0\nLINE\n8\nBRA-B11-XX-ARC-Existing-terrain-contours-and-levels-{i:03}\n10\n0\n20\n{i}\n11\n100\n21\n{i}\n"));
+        }
+        dxf.push_str("0\nENDSEC\n0\nEOF\n");
+        let f = std::env::temp_dir().join(format!("mb_cad2d_win_{}_{layers}.dxf", std::process::id()));
+        std::fs::write(&f, dxf).unwrap();
+        let d = crate::cad2d::load(&f.to_string_lossy(), &|_, _| {}).unwrap();
+        let _ = std::fs::remove_file(&f);
+        d
+    }
+
+    #[test]
+    fn the_window_keeps_its_size_with_many_long_layers() {
+        for layers in [3, 80] {
+            let d = drawing(layers);
+            assert!(d.layers.iter().filter(|l| l.segs > 0).count() == layers);
+            let mut app = App::new(vec![]);
+            app.cad2d.layer_on = vec![true; d.layers.len()];
+            app.cad2d.drawing = Some(std::sync::Arc::new(d));
+            app.cad2d.open = true;
+            app.cad2d.fit = true;
+            let ctx = egui::Context::default();
+            let mut sizes = Vec::new();
+            for k in 0..60 {
+                let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, EV::new(1920.0, 1400.0))), time: Some(k as f64 / 60.0), ..Default::default() };
+                let mut out = ctx.run_pass(input, |ctx| app.cad2d_window(ctx));
+                out.textures_delta.clear();
+                sizes.push(ctx.memory(|m| m.area_rect(egui::Id::unique("cad2d_win"))).unwrap().size());
+            }
+            // the first frames measure the content; from there on nothing moves
+            assert!((sizes[59] - sizes[5]).length() < 1.0, "{layers} layers: {:?} -> {:?}", sizes[5], sizes[59]);
+            assert!(sizes[59].x < 960.0 && sizes[59].y < 680.0, "{layers} layers: opened at {:?}", sizes[59]);
+            // the drawing is inside the window, also with few layers (the window shrank to the height of the list)
+            assert!(sizes[59].x > 880.0 && sizes[59].y > 590.0, "{layers} layers: shrunk to {:?}", sizes[59]);
+        }
     }
 }

@@ -683,6 +683,11 @@ pub fn find_nwd2bimc() -> Option<String> {
 
 pub const NAVIS_EXT: [&str; 4] = ["nwd", "nwc", "nwf", "rvt"];
 
+/// Can this computer convert through Navisworks (the program and the ManageBIM converter are installed)?
+pub fn navisworks_ready() -> bool {
+    Path::new(&tools().navisworks).is_file() || find_nwd2bimc().is_some()
+}
+
 /// NWD / NWC / NWF / RVT: closed Autodesk formats. We open them through the installed Navisworks
 /// (the official API, the ManageBIM add-in) - converted to .bimc and read from there.
 pub fn convert_navisworks(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {

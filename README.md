@@ -251,6 +251,14 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ## What's new
 
+**0.35.0-rc11** (December 2026, release candidate)
+
+| Area | Changes |
+|---|---|
+| **Many files** | Files appended together wait in a queue, so they no longer fill the memory; *Open* stops the ones still being read |
+| **Draft preview** | The DWG / DXF window keeps its size with a short list of layers |
+| **Revit** | A `.rvt` the built-in reader cannot open shows why and asks before Navisworks converts it |
+
 **0.35.0-rc10** (December 2026, release candidate)
 
 | Area | Changes |

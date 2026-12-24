@@ -73,7 +73,7 @@ impl App {
         self.settings.add_recent(path);
         // layer filter from the DWG/DXF import dialog (pending_drawing_layers is set when user clicks Import)
         let layer_filter = self.pending_drawing_layers.take();
-        self.start_load(slot, path.to_string(), false, layer_filter);
+        self.start_load(slot, path.to_string(), false, layer_filter, false);
     }
 
     /// Import in the layer dialog: loads the drawing with the ticked layers.
@@ -101,7 +101,35 @@ impl App {
         self.pending_drawing_selected.clear();
     }
 
-    pub(super) fn start_load(&mut self, slot: usize, path: String, force_cache: bool, layer_filter: Option<Vec<String>>) {
+    /// Puts a file in the loading queue; it starts at once when there is room (`start_waiting`).
+    /// `navis`: a .rvt converted by the installed Navisworks, at the user's request.
+    pub(super) fn start_load(&mut self, slot: usize, path: String, force_cache: bool, layer_filter: Option<Vec<String>>, navis: bool) {
+        let (tx, rx): (Sender<LoadMsg>, Receiver<LoadMsg>) = channel();
+        let need = std::fs::metadata(&path).map(|m| estimated_memory(&path, m.len())).unwrap_or(0);
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let waiting = Some(LoadSpec { tx, force_cache, layer_filter });
+        self.loads.push(LoadJob { slot, path, progress: 0.0, stage: "Waiting".into(), rx, cancel, need, navis, waiting });
+        self.start_waiting();
+    }
+
+    /// Starts the files of the queue, in order, as long as there is room for them. Every file used to start at once:
+    /// with many files each reader counted on all the free memory and the application ran out of it.
+    fn start_waiting(&mut self) {
+        while let Some(next) = self.loads.iter().position(|j| j.is_waiting() && !j.cancel.load(std::sync::atomic::Ordering::Relaxed)) {
+            let running = self.loads.iter().filter(|j| !j.is_waiting()).count();
+            let used: u64 = self.loads.iter().filter(|j| !j.is_waiting()).map(|j| j.need).sum();
+            if running >= max_loads() || running > 0 && !room_for(used, self.loads[next].need, available_memory()) {
+                return;
+            }
+            self.launch(next);
+        }
+    }
+
+    fn launch(&mut self, job: usize) {
+        let j = &mut self.loads[job];
+        let Some(LoadSpec { tx, force_cache, layer_filter }) = j.waiting.take() else { return };
+        j.stage = "Starting".into();
+        let (slot, path, cancel_t, navis) = (j.slot, j.path.clone(), j.cancel.clone(), j.navis);
         // file larger than what fits in free memory: a warning first (reading continues)
         if let (Ok(meta), Some(free)) = (std::fs::metadata(&path), available_memory()) {
             let need = estimated_memory(&path, meta.len());
@@ -126,7 +154,6 @@ impl App {
             }
         }
         self.changed_files.remove(&slot);
-        let (tx, rx): (Sender<LoadMsg>, Receiver<LoadMsg>) = channel();
         let origin = self.origin.clone();
         let p2 = path.clone();
         // only some layers of a drawing: the cache holds the whole file, so it is neither read nor written
@@ -135,8 +162,6 @@ impl App {
         // the source's size and date before it is read: the cache is stamped with them, so a file changed while the
         // model was loading does not look like the file the cache was made from
         let src_stamp = crate::bimc::source_stamp(&path);
-        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let cancel_t = cancel.clone();
         let layer_filter = layer_filter.map(std::sync::Arc::new);
         std::thread::spawn(move || {
             // any panic (cache, origin, writing) becomes a load error - otherwise loading would stay
@@ -195,6 +220,8 @@ impl App {
                             cloud_raw = Some(c);
                             raw
                         })
+                    } else if navis {
+                        crate::load_rvt_navisworks(&p2, &prog)
                     } else {
                         crate::load_any(&p2, &prog, layer_filter.as_deref().map(|v| v.as_slice()))
                     }
@@ -268,7 +295,14 @@ impl App {
                 let _ = tx_fail.send(LoadMsg::Done(Err(format!("Internal error while loading: {}", panic_text(&e)))));
             }
         });
-        self.loads.push(LoadJob { slot, path, progress: 0.0, stage: "Starting".into(), rx, cancel });
+    }
+
+    /// The answer to a .rvt the built-in reader could not open: Navisworks converts it, into the same place.
+    pub fn convert_failed_rvt(&mut self, i: usize) {
+        if i < self.rvt_failed.len() {
+            let f = self.rvt_failed.remove(i);
+            self.start_load(f.slot, f.path, false, None, true);
+        }
     }
 
     pub fn push_slot(&mut self) {
@@ -312,18 +346,25 @@ impl App {
             return;
         }
         // we keep the old model: it stays displayed until the new one arrives, then we remap the selection etc.
+        // a .rvt that was converted by Navisworks is converted again, without asking a second time
+        let mut navis = false;
         if let Some(old) = self.base_models.get(slot).cloned().flatten() {
+            navis = path.to_lowercase().ends_with(".rvt") && old.info.iter().any(|(k, v)| k == crate::IMPORTED_WITH && v == crate::NAVISWORKS);
             self.reloading.insert(slot, old);
         }
-        self.start_load(slot, path, force_cache, None);
+        self.start_load(slot, path, force_cache, None, navis);
     }
 
     /// Checks (at most once every 1.5 s) which source files have changed on disk.
     pub fn check_file_changes(&mut self) {
-        if self.last_file_check.elapsed().as_secs_f32() < 1.5 {
+        // on a slow network drive with many models the check itself takes long: it never gets more than 1/20 of the time
+        if self.last_file_check.elapsed() < std::time::Duration::from_millis(1500).max(self.file_check_cost * 20) {
             return;
         }
+        let t = Instant::now();
         self.scan_file_changes();
+        self.file_check_cost = t.elapsed();
+        self.last_file_check = Instant::now();
     }
 
     pub(super) fn scan_file_changes(&mut self) {
@@ -561,7 +602,12 @@ impl App {
         self.cur_anim = 0;
         self.anim_play = None;
         self.anim_sim_active = false;
-        self.loads.clear();
+        // the files still being read belong to the old project: their threads stop and give the memory back
+        for j in self.loads.drain(..) {
+            j.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.rvt_failed.clear();
+        self.caches_stale = false;
         *self.origin.lock().unwrap_or_else(|e| e.into_inner()) = None;
         self.health_history.clear();
         self.review_log.clear();
@@ -642,6 +688,12 @@ impl App {
             self.coord_slot = None;
             self.coord_sel = None;
         }
+        // a file of this place that is still read, waits its turn or waits for an answer must not bring it back
+        for j in self.loads.iter().filter(|j| j.slot == slot) {
+            j.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.rvt_failed.retain(|f| f.slot != slot);
+        self.caches_stale = true;
         self.file_stamps.remove(&slot);
         self.reloading.remove(&slot);
         self.changed_files.remove(&slot);
@@ -664,6 +716,10 @@ impl App {
     pub fn poll_jobs(&mut self) {
         let mut done = Vec::new();
         for (i, j) in self.loads.iter_mut().enumerate() {
+            // one finished model per frame (its tree and its buffers are built here), so the window keeps answering
+            if done.iter().any(|(_, r): &(usize, Result<_, String>)| r.is_ok()) {
+                break;
+            }
             loop {
                 match j.rx.try_recv() {
                     _ if j.cancel.load(std::sync::atomic::Ordering::Relaxed) => {
@@ -697,6 +753,7 @@ impl App {
                     // the parameters added by the user (from the project)
                     let m = self.with_user_params(m);
                     let first = self.loaded_models().next().is_none();
+                    let mut reloaded = false;
                     while self.base_models.len() <= job.slot {
                         self.base_models.push(None);
                     }
@@ -705,6 +762,7 @@ impl App {
                     }
                     self.base_models[job.slot] = Some(m.clone());
                     if let Some(old) = self.reloading.remove(&job.slot) {
+                        reloaded = true;
                         // Refresh: we keep the user's state (selection, hidden, colours...)
                         // first the issues: their elements are still the ones of the old version
                         self.auto_resolve_issues(job.slot, &old, &m);
@@ -735,7 +793,12 @@ impl App {
                         self.cam.fit(&bb);
                     }
                     self.colors_dirty = true;
-                    self.refresh_caches();
+                    // the lists for search go through every open model: once, after the last file of the queue
+                    if reloaded {
+                        self.refresh_caches();
+                    } else {
+                        self.caches_stale = true;
+                    }
                 }
                 Err(e) => {
                     if e == CANCELLED {
@@ -749,11 +812,19 @@ impl App {
                         self.error(format!("Refresh failed, keeping the previous version of {}: {e}", crate::file_name(&job.path)));
                     } else {
                         self.error(format!("{}: {e}", crate::file_name(&job.path)));
+                        // Revit: never converted without asking
+                        if !job.navis && job.path.to_lowercase().ends_with(".rvt") && crate::formats::navisworks_ready() {
+                            self.rvt_failed.push(RvtFailed { slot: job.slot, path: job.path, reason: e });
+                        }
                     }
                 }
             }
         }
+        self.start_waiting();
         if self.loads.is_empty() {
+            if std::mem::take(&mut self.caches_stale) {
+                self.refresh_caches();
+            }
             if let Some(label) = self.health_pending.take() {
                 self.save_health_snapshot(&label);
             }
@@ -1025,7 +1096,7 @@ impl App {
                 }
             }
             self.missing.insert(i, (real.clone(), pf.models_rel.get(i).cloned().unwrap_or_default()));
-            self.start_load(i, real, false, None);
+            self.start_load(i, real, false, None, false);
         }
         self.project_path = Some(path.to_string());
         self.disk_stamp = stamp.map(|t| (path.to_string(), t));
@@ -1403,6 +1474,16 @@ impl App {
 /// the internal message of a load cancelled by the user
 pub const CANCELLED: &str = "cancelled by the user";
 
+/// Files read at the same time, at most: one per core (most readers work on one), never more than 8.
+fn max_loads() -> usize {
+    std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 8)
+}
+
+/// Is there memory for one more file next to the ones being read (`used`)? Unknown free memory: only the count limits.
+fn room_for(used: u64, next: u64, free: Option<u64>) -> bool {
+    free.is_none_or(|f| used.saturating_add(next) <= f / 10 * 6)
+}
+
 /// The estimated memory for an opened file: the triangulated geometry + the properties take several times
 /// the size of the text file (IFC / DXF / OBJ); the .bimc cache and point clouds are more compact.
 pub fn estimated_memory(path: &str, size: u64) -> u64 {
@@ -1410,6 +1491,8 @@ pub fn estimated_memory(path: &str, size: u64) -> u64 {
     let factor = match ext.as_str() {
         "bimc" | "e57" | "las" | "laz" | "rcs" | "glb" | "landxml" | "xml" => 2,
         "ifc" | "ifczip" | "dxf" | "obj" | "fbx" | "stl" | "ply" => 4,
+        // the built-in Revit reader inflates the whole file (measured on a 38 MB project: about 10 times its size)
+        "rvt" => 12,
         // DWG / STEP / Navisworks: external conversion, the resulting geometry is much larger than the file
         _ => 6,
     };
@@ -1455,6 +1538,15 @@ pub fn available_memory() -> Option<u64> {
 
 #[cfg(test)]
 mod memory_tests {
+    #[test]
+    fn a_file_waits_when_the_memory_is_taken() {
+        const GB: u64 = 1 << 30;
+        assert!(super::room_for(GB, GB, Some(8 * GB)));
+        assert!(!super::room_for(3 * GB, 2 * GB, Some(8 * GB)));
+        assert!(super::room_for(3 * GB, 2 * GB, None));
+        assert!(!super::room_for(u64::MAX, 2, Some(8 * GB)), "no overflow");
+    }
+
     #[test]
     fn free_memory_is_known_and_estimates_scale() {
         // Windows and Linux report the free memory; FreeBSD / macOS have no /proc, so the value is

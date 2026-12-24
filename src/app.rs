@@ -348,6 +348,31 @@ pub struct LoadJob {
     rx: Receiver<LoadMsg>,
     /// the Cancel button on the progress bar
     pub cancel: Arc<std::sync::atomic::AtomicBool>,
+    /// the memory the file needs, roughly (`estimated_memory`)
+    need: u64,
+    /// through the installed Navisworks (a .rvt the user chose to convert)
+    navis: bool,
+    /// still in the queue: what the loading thread needs when its turn comes (`App::start_waiting`)
+    waiting: Option<LoadSpec>,
+}
+
+impl LoadJob {
+    pub fn is_waiting(&self) -> bool {
+        self.waiting.is_some()
+    }
+}
+
+struct LoadSpec {
+    tx: Sender<LoadMsg>,
+    force_cache: bool,
+    layer_filter: Option<Vec<String>>,
+}
+
+/// A .rvt the built-in reader could not open: the user decides whether Navisworks converts it.
+pub struct RvtFailed {
+    pub slot: usize,
+    pub path: String,
+    pub reason: String,
 }
 
 /// Background .bimd operations (publish / open)
@@ -810,6 +835,12 @@ pub struct App {
     pub pending_drawing_selected: std::collections::HashSet<String>,
     /// the drawing waiting for the layer dialog is added to the open models (false = it replaces them)
     pub pending_drawing_append: bool,
+    /// the .rvt files the built-in reader could not open, waiting for an answer (convert with Navisworks or not)
+    pub rvt_failed: Vec<RvtFailed>,
+    /// models were loaded and the search lists are not rebuilt yet (once, after the last file of the queue)
+    pub(crate) caches_stale: bool,
+    /// how long the last look at the files on disk took (slow on a network drive with many models)
+    pub(crate) file_check_cost: std::time::Duration,
     /// show the layer selection dialog for DWG/DXF
     pub show_drawing_layer_dialog: bool,
     /// import a drawing into 3D with all layers (skip the layer dialog) - set when
@@ -1258,6 +1289,9 @@ impl App {
             pending_drawing_available_layers: Vec::new(),
             pending_drawing_selected: Default::default(),
             pending_drawing_append: true,
+            rvt_failed: Vec::new(),
+            caches_stale: false,
+            file_check_cost: Default::default(),
             show_drawing_layer_dialog: false,
             pending_drawing_import_all: false,
             pro_lib_job: None,

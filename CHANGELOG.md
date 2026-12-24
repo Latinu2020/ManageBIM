@@ -3,6 +3,15 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## 0.35.0-rc11 - 2026-12-24
+
+Eleventh release candidate: many files at once, the Draft preview window and Revit files the built-in reader cannot open.
+
+- **Many files appended at once**: one per processor core (8 at most) is read at the same time, and fewer when memory is short; the others wait in a queue (one line in the view, with *Cancel*). Before, all of them started together. The search lists are built once, after the last file, and *Open* stops the files still being read.
+- **Draft preview (DWG / DXF)**: the window keeps its size; it shrank to the height of a short layer list, with the drawing hanging out of it. Long layer names are cut to their column.
+- **Revit files the built-in reader cannot open** are no longer sent to Navisworks without asking: the reason is shown, with the choice to convert. A file whose elements have no shape says which elements it holds.
+- **The loading bar** keeps a long message inside it.
+
 ## 0.35.0-rc10 - 2026-12-24
 
 Tenth and last release candidate: fixes in the 2D drawings of large Revit projects and in the page for site.

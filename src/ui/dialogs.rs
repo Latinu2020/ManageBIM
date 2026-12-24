@@ -64,6 +64,34 @@ impl App {
         }
     }
 
+    /// A .rvt the built-in reader could not open: why, and the choice to convert it with Navisworks. One file at a time.
+    pub(super) fn rvt_failed_dialog(&mut self, ctx: &egui::Context) {
+        let Some(f) = self.rvt_failed.first() else { return };
+        let (mut open, mut convert, mut skip) = (true, false, false);
+        egui::Window::new(crate::i18n::tr("Revit file not opened"))
+            .open(&mut open)
+            .default_width(460.0)
+            .collapsible(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .show(ctx, |ui| {
+                ui.label(RichText::new(crate::file_name(&f.path)).strong()).on_hover_text(&f.path);
+                ui.label(crate::i18n::tr("The built-in Revit reader could not open this file. Export it to IFC from Revit, or send it with the ManageBIM add-in for Revit."));
+                // the technical detail, as in the log
+                ui.label(RichText::new(&f.reason).small().weak());
+                ui.separator();
+                ui.label(crate::i18n::tr("Navisworks is installed on this computer and can convert the file. It is slower and runs in the background."));
+                ui.horizontal(|ui| {
+                    convert = ui.button(crate::i18n::tr("Convert with Navisworks")).clicked();
+                    skip = ui.button(crate::i18n::tr("Do not open")).clicked();
+                });
+            });
+        if convert {
+            self.convert_failed_rvt(0);
+        } else if skip || !open {
+            self.rvt_failed.remove(0);
+        }
+    }
+
     pub(super) fn report_step(&mut self, ctx: &egui::Context) {
         let Some(phase) = self.report_job.as_ref().map(|j| j.phase) else {
             return;
