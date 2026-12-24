@@ -69,7 +69,7 @@ Open the **[latest stable release](https://github.com/Latinu2020/ManageBIM/relea
 | Platform | File | Notes |
 |---|---|---|
 | **Windows 10 / 11** (x64), recommended | `ManageBIM-Setup-<version>.exe` | Setup wizard with the Revit, Navisworks and AutoCAD / Plant 3D add-ins, the OpenCascade runtime, Intel Open Image Denoise, a software OpenGL fallback and the scanned PBR material library. Per-user install, no administrator rights. |
-| **Windows portable** (x64) | `ManageBIM-<version>-windows-x64-portable.zip` | The application only: unzip and run (no add-ins). |
+| **Windows portable** (x64) | `ManageBIM-<version>-windows-x64-portable.zip` | The application only: unzip and run (no add-ins; STEP, IGES and FreeCAD files need the setup version). |
 | **Linux** (x86-64) | `ManageBIM-<version>-x86_64.AppImage` | A single file: make it executable and run. |
 | **FreeBSD** (x86-64) | `ManageBIM-<version>-freebsd-x86_64.tar.gz` | Unpack and run; requires the `mesa-libs` and `libxkbcommon` packages. |
 
@@ -250,6 +250,13 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 ---
 
 ## What's new
+
+**0.35.0-rc10** (December 2026, release candidate)
+
+| Area | Changes |
+|---|---|
+| **2D drawings** | Large Revit projects with many close grids keep their scale and the window no longer freezes; no false lines across walls; shorter wall labels |
+| **Web viewer** | Notes are typed without pressing the shortcuts of the page, two fingers zoom on a phone, statuses from site stay in step |
 
 **0.35.0-rc9** (December 2026, release candidate)
 
