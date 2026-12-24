@@ -5,7 +5,7 @@ Priorities change with user feedback: bug reports and requests are welcome in [G
 
 ## First: before the stable 0.35.0
 
-Nothing else comes before this list. 0.35.0 stays a release candidate (now rc9) until every box is ticked. The last stable release is 0.33.3. The list was first written for 0.31.0: the checks were cleared again for 0.35.0.
+Nothing else comes before this list. 0.35.0 stays a release candidate (now rc10, the last one) until every box is ticked. The last stable release is 0.33.3. The list was first written for 0.31.0: the checks were cleared again for 0.35.0.
 
 **Bugs found in the reviews of 0.31.0-rc4 and rc5** (fixed, kept for history).
 
@@ -25,7 +25,7 @@ Nothing else comes before this list. 0.35.0 stays a release candidate (now rc9) 
 - [x] New view cube: dark faces, bevelled corners, the top face in the accent colour, a plain disc under it.
 - [x] Screenshots on the light and dark themes approved before the installer is built.
 
-**Checks on the installed application** (on 0.35.0-rc9; what was ticked on rc8 is repeated shortly)
+**Checks on the installed application** (on 0.35.0-rc10; what was ticked on rc8 is repeated shortly)
 
 - [ ] Install on a clean user and over 0.33.3; settings and recent files are kept; uninstall works.
 - [x] `.bimd`: publish, open, change, Save, close, reopen; Save and close; opened on a second computer without the source files. (0.35.0-rc8, 2026-12-23.)

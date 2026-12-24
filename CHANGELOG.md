@@ -3,7 +3,9 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
-## Unreleased
+## 0.35.0-rc10 - 2026-12-24
+
+Tenth and last release candidate: fixes in the 2D drawings of large Revit projects and in the page for site.
 
 - **Web viewer**: typing a note no longer presses the keyboard shortcuts of the page (the letter *a* closed the clash and the text was lost), and the text not added yet stays when a status or a photo is set.
 - **Web viewer on a phone**: two fingers zoom and move the model; before, it could only be turned.
