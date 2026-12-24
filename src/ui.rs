@@ -664,6 +664,7 @@ impl eframe::App for App {
             self.windows(ctx);
             self.settings_window(ctx); // the Settings button works here too
             self.drawing_layer_dialog(ctx); // a DWG / DXF opened as the first model
+            self.rvt_failed_dialog(ctx);
             self.exit_dialog(ctx);
             self.toasts_ui(ctx);
             if !self.toasts.is_empty() {
@@ -800,6 +801,7 @@ impl eframe::App for App {
         self.ifc_mapping_window(ctx);
         self.cad2d_window(ctx);
         self.drawing_layer_dialog(ctx);
+        self.rvt_failed_dialog(ctx);
         self.clash_focus_window(ctx);
         self.tools_window(ctx);
         self.prof[5] = lap(&mut tp);

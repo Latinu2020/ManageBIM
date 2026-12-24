@@ -23,7 +23,15 @@ fn main() -> ExitCode {
     let mut failed = 0;
     for (src, dst) in jobs {
         let t = std::time::Instant::now();
-        match bimrust::load_any(&src, &|_, _| {}, None).and_then(|raw| {
+        // on the command line nobody can be asked: a .rvt the built-in reader cannot open goes through Navisworks
+        let read = bimrust::load_any(&src, &|_, _| {}, None).or_else(|e| {
+            if !src.to_lowercase().ends_with(".rvt") || !bimrust::formats::navisworks_ready() {
+                return Err(e);
+            }
+            eprintln!("{src}: {e}\nconverting through Navisworks");
+            bimrust::load_rvt_navisworks(&src, &|_, _| {}).map_err(|n| format!("{e}\nThrough Navisworks: {n}"))
+        });
+        match read.and_then(|raw| {
             let n = raw.elements.len();
             bimrust::bimc::write(&raw, &dst).map(|bytes| (n, bytes))
         }) {

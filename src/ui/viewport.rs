@@ -1953,21 +1953,42 @@ impl App {
             // new / empty project: empty scene, with a discreet hint
             painter.text(rect.center(), Align2::CENTER_CENTER, crate::i18n::tr("Empty project - Home › Open / Append to add models (Ctrl+O), Save to keep it (Ctrl+S)"), FontId::proportional(14.0), pal.overlay_weak);
         }
-        let mut yy = rect.center().y - 34.0 * self.loads.len() as f32 / 2.0;
+        // the files being read; the ones that wait for their turn are one line, however many
+        let waiting = self.loads.iter().filter(|j| j.is_waiting()).count();
+        let rows = self.loads.len() - waiting + usize::from(waiting > 0);
+        let mut yy = rect.center().y - 34.0 * rows as f32 / 2.0;
         let mut cancel = None;
-        for (k, j) in self.loads.iter().enumerate() {
+        for (k, j) in self.loads.iter().enumerate().filter(|(_, j)| !j.is_waiting()) {
             let r = Rect::from_center_size(Pos2::new(rect.center().x - 40.0, yy), EV::new(420.0, 26.0));
             painter.rect_filled(r, 5.0, Color32::from_black_alpha(170));
             let mut f = r.shrink(3.0);
             f.set_width(f.width() * j.progress.clamp(0.02, 1.0));
             painter.rect_filled(f, 4.0, accent());
-            painter.text(r.center(), Align2::CENTER_CENTER, format!("{} — {} {:.0}%", crate::file_name(&j.path), j.stage, j.progress * 100.0), FontId::proportional(13.0), Color32::WHITE);
+            // one line, cut to the bar: the long messages went over the Cancel button and out of the view
+            let line = |s: String| {
+                let mut job = egui::text::LayoutJob::simple_singleline(s, FontId::proportional(13.0), Color32::WHITE);
+                job.wrap = egui::text::TextWrapping::truncate_at_width(r.width() - 16.0);
+                painter.layout_job(job)
+            };
+            let g = line(format!("{:.0}%  {} — {}", j.progress * 100.0, crate::file_name(&j.path), j.stage));
+            painter.galley(r.center() - g.size() * 0.5, g, Color32::WHITE);
             // Cancel: a large file opened by mistake no longer keeps the application busy for whole minutes
             let br = Rect::from_min_size(Pos2::new(r.max.x + 8.0, r.min.y), EV::new(74.0, r.height()));
             if ui.put(br, egui::Button::new(crate::i18n::tr("Cancel"))).on_hover_text(crate::i18n::tr("Stop loading this file")).clicked() {
                 cancel = Some(k);
             }
             yy += 34.0;
+        }
+        if waiting > 0 {
+            let r = Rect::from_center_size(Pos2::new(rect.center().x - 40.0, yy), EV::new(420.0, 26.0));
+            painter.rect_filled(r, 5.0, Color32::from_black_alpha(170));
+            painter.text(r.center(), Align2::CENTER_CENTER, crate::trf!("{} more file(s) waiting", waiting), FontId::proportional(13.0), Color32::WHITE);
+            let br = Rect::from_min_size(Pos2::new(r.max.x + 8.0, r.min.y), EV::new(74.0, r.height()));
+            if ui.put(br, egui::Button::new(crate::i18n::tr("Cancel"))).on_hover_text(crate::i18n::tr("Do not load the files that wait")).clicked() {
+                for j in self.loads.iter().filter(|j| j.is_waiting()) {
+                    j.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
         }
         if let Some(k) = cancel {
             if let Some(j) = self.loads.get(k) {

@@ -137,11 +137,8 @@ fn load_by_ext(path: &str, ext: &str, progress: &dyn Fn(f32, &str), layer_filter
         "ply" => formats::load_ply(path, progress),
         "landxml" | "xml" => landxml::load_landxml(path, progress),
         "dxf" => formats::load_dxf(path, progress, layer_filter),
-        // Revit: the built-in pure-Rust reader first; if it cannot read the file, the installed Navisworks
-        "rvt" => rvt_import::load_rvt(path, progress).or_else(|e| {
-            progress(0.05, "Trying Navisworks");
-            formats::convert_navisworks(path, progress).map_err(|n| format!("{e}.\n\nThrough Navisworks: {n}"))
-        }),
+        // Revit: only the built-in reader; Navisworks converts a .rvt when the user asks (`load_rvt_navisworks`)
+        "rvt" => rvt_import::load_rvt(path, progress),
         "dwg" => formats::convert_dwg(path, progress, layer_filter),
         "step" | "stp" | "iges" | "igs" | "brep" | "brp" => formats::load_cad(path, progress),
         "fcstd" => fcstd::load_fcstd(path, progress),
@@ -167,6 +164,20 @@ fn load_by_ext(path: &str, ext: &str, progress: &dyn Fn(f32, &str), layer_filter
 
         _ => Err(format!("Unknown format .{ext}. Supported: {}", SUPPORTED.join(", "))),
     }
+}
+
+/// The info line that says what read a Revit file, and its value for a conversion by Navisworks.
+pub const IMPORTED_WITH: &str = "Imported with";
+pub const NAVISWORKS: &str = "Navisworks";
+
+/// A Revit file converted by the installed Navisworks: slow, and only when the user chose it after the built-in reader
+/// could not open the file.
+pub fn load_rvt_navisworks(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
+    formats::convert_navisworks(path, progress).map(|mut m| {
+        m.info.push((IMPORTED_WITH.into(), NAVISWORKS.into()));
+        m.thicken_flat_gratings(0.03);
+        m
+    })
 }
 
 /// .ifczip = a ZIP archive with an .ifc (usually a single one, the largest): we unpack it temporarily and read it.
