@@ -108,11 +108,16 @@ pub fn cut_sheet_dxf(
 /// 0 fine lines (point cloud dots, hatch, grids, levels, dimensions), 1 hidden, 2 visible, 3 the cut outline - the
 /// thick lines come last and stay on top. A layer not listed here is a cut outline.
 pub fn layer_rank(l: &str) -> u8 {
-    match l.to_ascii_uppercase().as_str() {
-        "CLOUD" | "HATCH" | "GRIDS" | "LEVELS" | "LEVEL_MARKS" | "DIMS" | "LEADERS" => 0,
-        "HIDDEN" | "BEHIND" => 1,
-        "VISIBLE" => 2,
-        _ => 3,
+    // called for every line of a drawing: no allocation
+    let is = |names: &[&str]| names.iter().any(|n| l.eq_ignore_ascii_case(n));
+    if is(&["VISIBLE"]) {
+        2
+    } else if is(&["CLOUD", "HATCH", "GRIDS", "LEVELS", "LEVEL_MARKS", "DIMS", "LEADERS"]) {
+        0
+    } else if is(&["HIDDEN", "BEHIND"]) {
+        1
+    } else {
+        3
     }
 }
 
@@ -388,6 +393,7 @@ pub const MODEL_U: f64 = 0.1;
 /// Places the element labels of a 2D drawing on free paper: not over a line of the drawing, another label or
 /// another arrow. Segments are kept in a grid of cells, so that each try looks only around itself.
 pub struct LabelPlacer {
+    /// one label high: a wide label looks at a few cells, each with a few lines
     cell: f64,
     lines: std::collections::HashMap<(i64, i64), Vec<[f64; 4]>>,
     boxes: Vec<[f64; 4]>,
@@ -414,7 +420,7 @@ fn seg_hits(s: [f64; 4], r: [f64; 4]) -> bool {
 impl LabelPlacer {
     /// `h` = the height of a label.
     pub fn new(segs: &[(String, [f64; 4])], h: f64) -> Self {
-        let mut me = LabelPlacer { cell: (h * 4.0).max(1e-6), lines: Default::default(), boxes: Vec::new() };
+        let mut me = LabelPlacer { cell: h.max(1e-6), lines: Default::default(), boxes: Vec::new() };
         for (_, s) in segs {
             me.add(*s);
         }
@@ -427,17 +433,28 @@ impl LabelPlacer {
         (x0..=x1).flat_map(move |x| (y0..=y1).map(move |y| (x, y)))
     }
 
-    fn add(&mut self, s: [f64; 4]) {
-        // cell by cell along the line, so a long diagonal does not fill its whole rectangle
-        let n = ((s[2] - s[0]).hypot(s[3] - s[1]) / self.cell).ceil().clamp(1.0, 2000.0) as usize;
+    /// The cells of a line, cell by cell along it, so a long diagonal does not take its whole rectangle.
+    fn cells_along(&self, s: [f64; 4]) -> Vec<(i64, i64)> {
+        let n = ((s[2] - s[0]).hypot(s[3] - s[1]) / self.cell).ceil().clamp(1.0, 4000.0) as usize;
+        let p = |k: usize| (s[0] + (s[2] - s[0]) * k as f64 / n as f64, s[1] + (s[3] - s[1]) * k as f64 / n as f64);
+        let mut out = Vec::with_capacity(n + 4);
         for i in 0..n {
-            let p = |k: usize| (s[0] + (s[2] - s[0]) * k as f64 / n as f64, s[1] + (s[3] - s[1]) * k as f64 / n as f64);
             let (a, b) = (p(i), p(i + 1));
-            for key in self.cells([a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1)]) {
-                let v = self.lines.entry(key).or_default();
-                if v.last() != Some(&s) {
-                    v.push(s);
-                }
+            out.extend(self.cells([a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1)]));
+        }
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
+    fn add(&mut self, s: [f64; 4]) {
+        // a cell with this many lines has no free paper left for a label: the next ones change nothing
+        // (at a small scale a railing puts thousands of lines in one cell, and each try would read them all)
+        const FULL: usize = 24;
+        for key in self.cells_along(s) {
+            let v = self.lines.entry(key).or_default();
+            if v.len() < FULL {
+                v.push(s);
             }
         }
     }
@@ -448,17 +465,32 @@ impl LabelPlacer {
     }
 
     fn crossed(&self, l: [f64; 4]) -> usize {
-        let r = [l[0].min(l[2]), l[1].min(l[3]), l[0].max(l[2]), l[1].max(l[3])];
-        let mut hit: Vec<[u64; 4]> = self.cells(r).filter_map(|c| self.lines.get(&c)).flatten().filter(|s| crosses(**s, l)).map(|s| s.map(f64::to_bits)).collect();
+        let mut hit: Vec<[u64; 4]> = self.cells_along(l).into_iter().filter_map(|c| self.lines.get(&c)).flatten().filter(|s| crosses(**s, l)).map(|s| s.map(f64::to_bits)).collect();
         hit.sort_unstable();
         hit.dedup();
         hit.len()
+    }
+
+    /// Keeps a rectangle free of labels (a grid bubble).
+    pub fn keep_free(&mut self, r: [f64; 4]) {
+        self.boxes.push(r);
     }
 
     /// A label of `w` x `h` for an element (its lines): the lower left corner of the text and the lines of its arrow
     /// (the leader, the shelf under the text, the two sides of the head). As on a technical drawing: the shortest arrow
     /// which crosses nothing, and texts in line with their neighbours, one under another or on the same row.
     pub fn place(&mut self, own: &[[f64; 4]], w: f64, h: f64) -> ([f64; 2], Vec<[f64; 4]>) {
+        // no free paper near the element: up and out, over what is there
+        self.try_place(own, w, h, 24).unwrap_or_else(|| {
+            let p = own.iter().max_by(|a, b| (a[2] - a[0]).hypot(a[3] - a[1]).total_cmp(&(b[2] - b[0]).hypot(b[3] - b[1]))).map(|s| [(s[0] + s[2]) * 0.5, (s[1] + s[3]) * 0.5]).unwrap_or_default();
+            let (x, y) = (p[0] + 2.0 * h, p[1] + 2.0 * h);
+            self.put(([x, y, x + h * 0.3 + w, y + h], [p[0], p[1], x, y], 1.0), h)
+        })
+    }
+
+    /// The same, but None when there is no free paper within `rings` tries around the element (each 0.6 `h` further):
+    /// for a drawing with more labels than room, where the ones without a place are left out.
+    pub fn try_place(&mut self, own: &[[f64; 4]], w: f64, h: f64, rings: usize) -> Option<([f64; 2], Vec<[f64; 4]>)> {
         // where the arrow may touch the element: on its two longest lines (the two faces of a wall)
         let mut long: Vec<[f64; 4]> = own.to_vec();
         long.sort_by(|a, b| (b[2] - b[0]).hypot(b[3] - b[1]).total_cmp(&(a[2] - a[0]).hypot(a[3] - a[1])));
@@ -475,7 +507,7 @@ impl LabelPlacer {
         const WAYS: [(f64, f64); 7] = [(1.0, 0.0), (1.0, 1.0), (1.0, -1.0), (0.5, 1.0), (0.5, -1.0), (0.0, 1.0), (0.0, -1.0)];
         let reach = |k: usize| 1.2 + 0.6 * k as f64;
         let mut best: Option<(f64, Spot)> = None;
-        for k in 0..24 {
+        for k in 0..rings {
             // an arrow from the next ring is longer than the best one found, even when it is in line (-1.5)
             if best.as_ref().is_some_and(|b| b.0 <= reach(k) - 1.5) {
                 break;
@@ -507,9 +539,12 @@ impl LabelPlacer {
                 }
             }
         }
-        // no free paper near the element: up and out, over what is there
-        let p = touch.first().copied().unwrap_or_default();
-        let (b, l, side) = best.map(|b| b.1).unwrap_or_else(|| spot(p, p[0] + 2.0 * h, p[1] + 2.0 * h, 1.0));
+        best.map(|b| self.put(b.1, h))
+    }
+
+    /// Takes the place of a label: where its text starts and the lines of its arrow.
+    fn put(&mut self, (b, l, side): Spot, h: f64) -> ([f64; 2], Vec<[f64; 4]>) {
+        let gap = h * 0.3;
         let shelf = [l[2], l[3], if side > 0.0 { b[2] } else { b[0] }, l[3]];
         let back = (l[3] - l[1]).atan2(l[2] - l[0]);
         let head = |turn: f64| [l[0], l[1], l[0] + (back + turn).cos() * h * 0.6, l[1] + (back + turn).sin() * h * 0.6];
@@ -616,6 +651,8 @@ pub fn cut_tag(e: &crate::model::Element) -> Option<String> {
                 parts.first().map(|s| s.to_string())
             }
         })?;
+        // Revit writes "Basic Wall:Interior - 5\" Partition": the family says nothing on a drawing
+        let v = v.rsplit(':').map(str::trim).find(|s| !s.is_empty()).unwrap_or(&v).to_string();
         return Some(v.chars().take(32).collect());
     }
     None
@@ -702,11 +739,15 @@ pub fn plan_grid_annotations(
         rows.sort_by(|a, b| a.0.total_cmp(&b.0));
         let p = |o: f64, t: f64| [n[0] * o + d[0] * t, n[1] * o + d[1] * t];
         // a bubble at both ends; grids closer than a bubble get their bubbles one row further out, on a leader
+        // a long name ("Block 43 Right") is wider than its bubble: the room it needs, across the grids and along them
+        // (at most 20 mm, so the rows of bubbles leave the sheet to the drawing)
+        let name_w = rows.iter().map(|r| text_w(r.3, 2.5, u) * 0.7).fold(0.0, f64::max).min(20.0 * u);
         let lane = stagger(
             &rows.iter().map(|r| r.0).collect::<Vec<_>>(),
-            2.0 * r_b + 0.5 * u,
+            (2.0 * r_b).max(n[0].abs() * name_w) + 0.5 * u,
         );
-        let out = |k: usize| 2.0 * r_b * lane[k] as f64;
+        let step = (2.0 * r_b).max(d[0].abs() * name_w);
+        let out = |k: usize| step * lane[k] as f64;
         for (k, &(o, t0, t1, name)) in rows.iter().enumerate() {
             let (a, b) = (p(o, t0 - out(k)), p(o, t1 + out(k)));
             segs.push(("GRIDS".into(), [a[0], a[1], b[0], b[1]]));

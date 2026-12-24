@@ -761,3 +761,55 @@ fn undo_and_redo_cover_the_coordination_data() {
     assert_eq!(app.level.user.len(), 1);
     assert_eq!(app.elem_offsets.len(), 1);
 }
+
+/// A long terrace of houses like the Revit sample "Snowdon Towers": the grids are close and have long names, there are
+/// many walls. The labels used to ask for a smaller scale, grow with it and ask again, until the building was a dot on
+/// a sheet of tens of kilometres and each frame of the window took seconds.
+#[test]
+fn many_close_grids_with_long_names_do_not_push_the_building_off_the_sheet() {
+    let p = |_: f32, _: &str| {};
+    let mut app = App::new(vec![]);
+    for i in 0..8 {
+        let m = load_any("samples/Block_A_Architecture_Structure.ifc", &p, None).unwrap();
+        let o = m.center() - glam::DVec3::new(0.0, i as f64 * 14.0, 0.0);
+        app.models.push(Some(Arc::new(build_model(m, &format!("{i}.ifc"), o))));
+    }
+    let bb = app.scene_aabb();
+    let o = app.origin_f64();
+    app.use_user_grids = true;
+    app.user_grids = (0..60)
+        .map(|k| {
+            let y = o.y + bb.min.y as f64 + (k / 2) as f64 * 3.7 + (k % 2) as f64 * 0.3;
+            UserGrid { name: format!("Block {} {}", 35 + k / 2, if k % 2 == 0 { "Left" } else { "Right" }), a: [o.x + bb.min.x as f64, y], b: [o.x + bb.max.x as f64, y] }
+        })
+        .chain((0..40).map(|k| {
+            let x = o.x + bb.min.x as f64 + k as f64 * 0.4;
+            UserGrid { name: format!("Core Axis {k}"), a: [x, o.y + bb.min.y as f64], b: [x, o.y + bb.max.y as f64] }
+        }))
+        .collect();
+    app.section.enabled = true;
+    app.section.mode = SectionMode::Box;
+    app.section.bmin = (bb.min - glam::Vec3::splat(0.5)).into();
+    app.section.bmax = (bb.max + glam::Vec3::splat(0.5)).into();
+    app.section.bmax[2] = bb.min.z + 1.5;
+    app.settings.cad_view = CadView::Top;
+    app.settings.cad_view_pos = 0.0;
+    app.cad_visible_edges = false;
+    app.cad_sheet = true;
+    let (segs, texts, _, _) = app.section_drawing().expect("a drawing");
+    let extent = |s: &mut dyn Iterator<Item = &(String, [f64; 4])>| s.fold([f64::MAX, f64::MIN], |b, (_, p)| [b[0].min(p[1]).min(p[3]), b[1].max(p[1]).max(p[3])]);
+    let model = extent(&mut segs.iter().filter(|s| s.0.starts_with("Ifc")));
+    let all = extent(&mut segs.iter());
+    assert!(model[1] - model[0] > 0.4 * (all[1] - all[0]), "the building is {:.0} m of a drawing of {:.0} m", model[1] - model[0], all[1] - all[0]);
+    let (alone, _) = sheet_fit(&segs.iter().filter(|s| s.0.starts_with("Ifc")).cloned().collect::<Vec<_>>(), &[], &app.title_block);
+    let (scale, _) = sheet_fit(&segs, &texts, &app.title_block);
+    assert!(scale <= alone * 5, "1:{alone} for the building, 1:{scale} with its labels");
+    // the window asks for the drawing on every frame: the same one until something changes
+    let first = app.section_drawing_live().expect("a drawing");
+    assert!(Arc::ptr_eq(&first, &app.section_drawing_live().expect("a drawing")), "nothing changed: not computed again");
+    app.section.bmax[2] += 0.2;
+    assert!(!Arc::ptr_eq(&first, &app.section_drawing_live().expect("a drawing")), "the cut moved: a new drawing");
+    let moved = app.section_drawing_live().expect("a drawing");
+    app.user_grids.pop();
+    assert!(!Arc::ptr_eq(&moved, &app.section_drawing_live().expect("a drawing")), "a grid was removed: a new drawing");
+}

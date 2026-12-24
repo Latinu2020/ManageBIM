@@ -335,9 +335,38 @@ impl App {
 
     /// The 2D View window: the same drawing, but a change of the box does not wait for the edges beyond the cut
     /// (~0.5 s on a large model): they are computed on a thread and the previous ones stay until then.
-    pub fn section_drawing_live(&self) -> Option<(CadSegs, Vec<CadText>, usize, f32)> {
+    /// The window asks for it on every frame, so the drawing is kept until something in it changes.
+    pub fn section_drawing_live(&self) -> Option<Arc<LiveDrawing>> {
+        use std::hash::{Hash, Hasher};
+        let hash = |h: &dyn Fn(&mut std::collections::hash_map::DefaultHasher)| {
+            let mut s = std::collections::hash_map::DefaultHasher::new();
+            h(&mut s);
+            s.finish()
+        };
+        // the order of a set changes from run to run: the sum does not depend on it
+        let hidden = self.hidden.iter().fold(0u64, |a, id| a.wrapping_add(hash(&|s| id.hash(s))));
+        // the edges come from a thread: when they arrive (another result in the slot) the drawing is made again
+        let edges_now = self.hlr_cache.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(k, r)| (hash(&|s| k.hash(s)), Arc::as_ptr(r) as usize));
+        let key = format!(
+            "{:?}|{:?}|{:?}|{hidden}|{edges_now:?}|{:?}|{}|{:?}|{:?}|{}",
+            (self.section.enabled, self.section.mode, self.section.bmin, self.section.bmax, &self.section.planes),
+            (self.cad_visible_edges, self.cad_hidden_edges, self.cad_hatch, self.cad_dims, self.cad_levels, self.cad_annotate, self.cad_sheet, self.cad_u),
+            self.loaded_models().map(|(i, m)| (i, Arc::as_ptr(m) as usize)).collect::<Vec<_>>(),
+            self.title_block,
+            serde_json::to_string(&self.settings).unwrap_or_default(),
+            self.grids_world(),
+            self.scene_grids().levels,
+            self.origin_f64(),
+        );
+        if let Some((k, d)) = self.live_cache.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            if *k == key {
+                return d.clone();
+            }
+        }
         let edges = Edges { visible: self.cad_visible_edges, hidden: self.cad_hidden_edges, depth_below: 0.0, cloud_lines: true, live: true };
-        self.section_drawing_view_with(self.settings.cad_view, false, None, edges)
+        let d = self.section_drawing_view_with(self.settings.cad_view, false, None, edges).map(Arc::new);
+        *self.live_cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, d.clone()));
+        d
     }
 
     /// True while the edges of the 2D View or the Clash Map are computed on a thread (the window repaints until they arrive).
@@ -671,7 +700,8 @@ impl App {
             // doors / windows first (their numbers matter), then the walls
             let mut cut_elems = cut_elems;
             cut_elems.sort_by_key(|c| c.3.as_ref().map(|_| 0).unwrap_or(1) + if c.2 { 1 } else { 0 });
-            let annotate = |u: f64| -> (CadSegs, Vec<CadText>) {
+            // `few`: more labels than the sheet has room for - only those with free paper next to their element
+            let annotate = |u: f64, few: bool| -> (CadSegs, Vec<CadText>) {
             let mut texts: Vec<CadText> = Vec::new();
             let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
             for (_, p) in &segs {
@@ -682,6 +712,18 @@ impl App {
             }
             let mut extra: CadSegs = Vec::new();
             let mut labels = crate::app::LabelPlacer::new(&segs, 3.2 * u);
+            // the grids first: their bubbles have a fixed place, the labels go around them
+            let grids = self.grids_world();
+            if axis == 2 {
+                plan_grid_annotations(&grids, u, &mut extra, &mut texts);
+                for t in &texts {
+                    if t.layer == "GRID_TEXT" {
+                        let (cx, cy) = (t.x + text_w(&t.s, t.mm, u) / 2.0, t.y + 1.25 * u);
+                        let half = (text_w(&t.s, t.mm, u) * 0.35).max(4.5 * u);
+                        labels.keep_free([cx - half, cy - 4.5 * u, cx + half, cy + 4.5 * u]);
+                    }
+                }
+            }
             for (a, b, hatch, tag) in &cut_elems {
                 let own: Vec<[f64; 4]> = segs[*a..*b].iter().map(|s| s.1).collect();
                 if *hatch && self.cad_hatch {
@@ -694,15 +736,13 @@ impl App {
                     // outside the element, on free paper, with an arrow to it
                     // the shelf under the text: a proportional font is narrower than the width kept free by `text_w`
                     let w = text_w(tag, 2.5, u) * 0.75;
-                    let (at, leader) = labels.place(&own, w, 3.2 * u);
+                    let place = if few { labels.try_place(&own, w, 3.2 * u, 8) } else { Some(labels.place(&own, w, 3.2 * u)) };
+                    let Some((at, leader)) = place else { continue };
                     extra.extend(leader.into_iter().map(|l| ("LEADERS".to_string(), l)));
                     texts.push(CadText::new("TAGS", at[0], at[1], 2.5, 0.0, tag.clone()));
                 }
             }
-            let grids = self.grids_world();
-            if axis == 2 {
-                plan_grid_annotations(&grids, u, &mut extra, &mut texts);
-            } else {
+            if axis != 2 {
                 let oz = self.origin_f64().z;
                 let levels: Vec<(String, f64)> = self.scene_grids().levels.iter().map(|(n, z)| (n.clone(), *z as f64 + oz)).collect();
                 let o = self.origin_f64();
@@ -714,20 +754,38 @@ impl App {
             // on a sheet the labels are sized for its scale, and the scale must leave room for the labels: from the
             // scale of the lines alone, then again with the labels until it stops changing (a step or two)
             let (extra, t) = if self.cad_sheet || (edges.live && !plan) {
-                let mut scale = crate::app::sheet_fit(&segs, &[], &self.title_block).0;
-                let mut r = annotate(scale as f64 / 1000.0);
+                let extent = segs.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, (_, p)| [b[0].min(p[0]).min(p[2]), b[1].min(p[1]).min(p[3]), b[2].max(p[0]).max(p[2]), b[3].max(p[1]).max(p[3])]);
+                let extent = [(String::new(), extent)];
+                let mut scale = crate::app::sheet_fit(&extent, &[], &self.title_block).0;
+                // the labels may make the drawing smaller, but not a dot in the middle of them: the next round scale
+                // (1:200 -> 1:500 is the largest step)
+                let most = scale.saturating_mul(5) / 2;
+                // labels which would take over a quarter of the sheet (a whole block of flats on an A3): the ones that fit
+                let (sw, sh) = crate::pdf::paper_mm(&self.title_block.paper);
+                let area: f64 = cut_elems.iter().filter_map(|c| c.3.as_ref()).map(|t| text_w(t, 2.5, 1.0) * 5.0).sum();
+                let (base, mut few) = (scale, area > sw * sh * 0.25);
+                let mut r = annotate(scale as f64 / 1000.0, few);
                 for _ in 0..4 {
-                    let all: CadSegs = segs.iter().chain(r.0.iter()).cloned().collect();
+                    // only the extent of the lines matters for the scale: one diagonal stands for all of them
+                    let all: CadSegs = extent.iter().chain(r.0.iter()).cloned().collect();
                     let next = crate::app::sheet_fit(&all, &r.1, &self.title_block).0;
                     if next == scale {
                         break;
                     }
+                    if next >= 2 * base && !few {
+                        few = true;
+                        r = annotate(scale as f64 / 1000.0, few);
+                        continue;
+                    }
+                    if next > most {
+                        break;
+                    }
                     scale = next;
-                    r = annotate(scale as f64 / 1000.0);
+                    r = annotate(scale as f64 / 1000.0, few);
                 }
                 r
             } else {
-                annotate(self.cad_u)
+                annotate(self.cad_u, false)
             };
             segs.extend(extra);
             texts = t;
@@ -1760,6 +1818,8 @@ mod grid_label_tests {
         assert_eq!(stagger(&[1.0, 0.0, 9.0, 2.5], 2.0), vec![1, 0, 0, 0]);
         assert_eq!(stagger(&[0.0, 0.5, 1.0], 2.0), vec![0, 1, 2]);
         assert_eq!(stagger(&[], 2.0), Vec::<u32>::new());
+        // never more than four rows
+        assert!(stagger(&(0..50).map(|k| k as f64 * 0.1).collect::<Vec<_>>(), 2.0).iter().all(|r| *r < 4));
         // labels 1 high: the order stays, none closer than 1, the first never moves
         assert_eq!(slide_apart(&[5.0, 0.0, 0.3, 0.4], 1.0), vec![5.0, 0.0, 1.0, 2.0]);
         assert_eq!(slide_apart(&[0.0, 3.0], 1.0), vec![0.0, 3.0]);
@@ -1951,15 +2011,27 @@ pub fn add_storeys(levels: &mut Vec<UserLevel>, n: usize, h: f64) {
     }
 }
 
+/// The most rows of grid bubbles at one end of the grids.
+const STAGGER_ROWS: usize = 4;
+
 /// For labels at the positions `pos` along a line, each `gap` wide: the row of each one (0 = at the line, 1 = one
-/// further out, …) so that no two in the same row are closer than `gap`.
+/// further out, …) so that no two in the same row are closer than `gap`. At most `STAGGER_ROWS` rows: with more of
+/// them the bubbles would cover the sheet, the scale would shrink to make room, the bubbles would grow with it (in
+/// metres) and ask for still more rows, until the building is a dot. Past that a label goes in the row where its
+/// neighbour is the furthest.
 pub fn stagger(pos: &[f64], gap: f64) -> Vec<u32> {
     let mut order: Vec<usize> = (0..pos.len()).collect();
     order.sort_by(|&a, &b| pos[a].total_cmp(&pos[b]));
     let mut last: Vec<f64> = Vec::new();
     let mut rows = vec![0u32; pos.len()];
     for i in order {
-        let r = last.iter().position(|&l| pos[i] - l >= gap - 1e-9).unwrap_or(last.len());
+        let r = last.iter().position(|&l| pos[i] - l >= gap - 1e-9).unwrap_or_else(|| {
+            if last.len() < STAGGER_ROWS {
+                last.len()
+            } else {
+                (0..last.len()).min_by(|&a, &b| last[a].total_cmp(&last[b])).unwrap_or(0)
+            }
+        });
         if r == last.len() {
             last.push(pos[i]);
         } else {

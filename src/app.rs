@@ -418,6 +418,9 @@ pub enum Action {
 /// A grid import waiting for confirmation: (file, (layer, count) rows, chosen layer).
 pub type GridImport = (String, Vec<(String, usize)>, String);
 
+/// A 2D drawing: its lines, its texts, the axis and the position of the cut plane.
+pub type LiveDrawing = (CadSegs, Vec<CadText>, usize, f32);
+
 /// The edges beyond a cut, by the key of the view and the models; shared with the thread that computes them.
 pub type HlrCache = Arc<std::sync::Mutex<Option<(String, Arc<crate::hlr::HlrResult>)>>>;
 
@@ -618,6 +621,8 @@ pub struct App {
     pub hlr_busy_map: Arc<std::sync::Mutex<Option<String>>>,
     /// the point cloud drawing of the 2D section (the contour lines cost more than a frame): by the cut and the settings
     pub cloud_cache: std::sync::Mutex<Option<(String, CadSegs)>>,
+    /// the drawing of the 2D View window, by everything it depends on: the window asks for it on every frame
+    pub live_cache: std::sync::Mutex<Option<(String, Option<Arc<LiveDrawing>>)>>,
     /// picking a face of the section box with the mouse, for the 2D drawing
     pub face_pick: bool,
     /// the view history (Undo / Redo): the states, the current position, the signature of the last state
@@ -1134,6 +1139,7 @@ impl App {
             hlr_cache_map: Default::default(),
             hlr_busy_map: Default::default(),
             cloud_cache: std::sync::Mutex::new(None),
+            live_cache: std::sync::Mutex::new(None),
             face_pick: false,
             hist: Vec::new(),
             view_templates: Vec::new(),
