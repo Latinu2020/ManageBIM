@@ -251,87 +251,19 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ## What's new
 
-**0.35.0-rc11** (December 2026, release candidate)
-
-| Area | Changes |
-|---|---|
-| **Many files** | Files appended together wait in a queue, so they no longer fill the memory; *Open* stops the ones still being read |
-| **Draft preview** | The DWG / DXF window keeps its size with a short list of layers |
-| **Revit** | A `.rvt` the built-in reader cannot open shows why and asks before Navisworks converts it |
-
-**0.35.0-rc10** (December 2026, release candidate)
-
-| Area | Changes |
-|---|---|
-| **2D drawings** | Large Revit projects with many close grids keep their scale and the window no longer freezes; no false lines across walls; shorter wall labels |
-| **Web viewer** | Notes are typed without pressing the shortcuts of the page, two fingers zoom on a phone, statuses from site stay in step |
-
-**0.35.0-rc9** (December 2026, release candidate)
+**0.35.0** (December 2026)
 
 | Area | Changes |
 |---|---|
 | **Revit** | `.rvt` files open with their real geometry (doors, windows, furniture, equipment), without conversion |
-| **DWG / DXF** | They open from the start page too, and only the ticked layers are imported |
-| **Coordination** | A compact Clash Detective, even dashboard cards, better text contrast; limits and *open only* for each section of a report |
-| **BCF / IDS** | Section planes, colours, hidden elements and several views per issue; `partOf` with every relation |
-| **Romanian** | The messages, the manual and the clash advice; a first project in ten minutes in the manual |
-
-**0.35.0-rc8** (December 2026, release candidate)
-
-| Area | Changes |
-|---|---|
-| **Site** | One .html file with the model, issues, clashes, notes and photos; *Site updates* previews a file before importing it and can write the page again |
-| **Coordination** | The objects are see-through in 3D, with a button to switch them off |
-| **Add-ins** | The setup carries the add-in for AutoCAD / Plant 3D 2025 again |
-
-**0.35.0-rc7** (December 2026, release candidate)
-
-| Area | Changes |
-|---|---|
-| **Site updates** | Notes and photos can be added, edited and deleted; the web viewer carries only the last note of each clash and issue |
-| **Web viewer** | *Save HTML* keeps the notes and photos inside the page, and the page can be imported back |
-| **2D drawings** | Element labels stand outside the elements, with short aligned arrows |
-| **Interface** | New title font and filled icons, a button for the grids, a clash panel that keeps its height, coordination objects outlined over the model |
-
-**0.35.0-rc6** (December 2026, release candidate)
-
-| Area | Changes |
-|---|---|
-| **BCF** | The 3.0 export follows the buildingSMART schema; elements without an IFC GUID (Revit, Navisworks, DWG) are found when a BCF is imported |
-
-**0.35.0-rc5** (December 2026, release candidate)
-
-| Area | Changes |
-|---|---|
-| **Start** | A friendlier start page: large buttons, the recent files with a picture of the model, a shorter welcome |
-| **Romanian** | The whole interface follows the language setting: ribbon, bars, Settings, panels, dialogs, command palette, workflow |
-| **Panels** | They fit in a narrow place at the sides; Properties shortens long texts; search in Settings works while typing |
-
-**0.35.0-rc4** (December 2026, release candidate)
-
-| Area | Changes |
-|---|---|
-| **Point clouds** | A LAZ file with a damaged chunk table can no longer close the application |
-
-**0.35.0-rc3** (December 2026, release candidate)
-
-| Area | Changes |
-|---|---|
-| **Point clouds** | A damaged LAZ file is reported as an error instead of stopping the application |
-
-**0.35.0-rc2** (December 2026, release candidate)
-
-| Area | Changes |
-|---|---|
-| **Very large models** | A simplified model is cached too: BCP-FM (34 million triangles) opens in about 25 s instead of 163 s; the NWD read is a third faster; the 3D view of it runs at about 15 ms a frame |
-| **Interface** | The ribbon cards all end on the same line and the docked panels sit flush under the ribbon; the Settings window opens on the start page |
-
-**0.35.0-rc1** (December 2026, release candidate)
-
-| Area | Changes |
-|---|---|
-| **Interface** | New interface library (egui 0.38.1); the look stays the same, please report any difference |
-| **Site notes** | A photo removed on site, or a deleted note, no longer stays in the history in ManageBIM; the notes page of the web viewer redesigned |
+| **Many and very large files** | Files appended together wait in a queue; a 34 million triangle model opens from its cache in about 25 s instead of 163 s |
+| **DWG / DXF** | They open from the start page, only the ticked layers are imported, and the Draft preview keeps its size |
+| **2D drawings** | Large Revit projects keep their scale without freezing; element labels stand outside the elements |
+| **Site** | One .html file with the model, issues, clashes, notes and photos; *Site updates* previews a file before importing it |
+| **Coordination** | A compact Clash Detective, see-through coordination objects, limits and *open only* for each section of a report |
+| **BCF / IDS** | BCF 2.1 and 3.0 follow the buildingSMART schemas, with several views per issue; `partOf` with every relation |
+| **Interface** | New interface library (egui 0.38.1), a friendlier start page, the interface and the manual in English and Romanian |
+| **Add-ins** | The setup carries the add-in for AutoCAD / Plant 3D 2025 and later; *Help › Add-ins* installs a missing one |
 
 **0.33.3** (December 2026)
 

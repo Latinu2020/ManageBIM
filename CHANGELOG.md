@@ -3,6 +3,23 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## 0.35.0 - 2026-12-26
+
+Stable release: everything from the eleven release candidates below, the same application as 0.35.0-rc11. The main changes since 0.33.3:
+
+- **Revit files (.rvt) open with their real geometry**, without Revit, Navisworks or a conversion. When the built-in reader cannot open a file, the reason is shown and Navisworks converts it only if you ask.
+- **Many files at once** wait in a queue and no longer fill the memory; a very large model opens from its cache (BCP-FM, 34 million triangles: about 25 s instead of 163 s) and moves smoothly in 3D.
+- **DWG / DXF** open from the start page, only the ticked layers are imported, and the Draft preview keeps its size.
+- **2D drawings**: large Revit projects keep their scale without freezing, element labels stand outside the elements, no false lines across walls.
+- **Site**: one .html file with the model, issues, clashes, notes and photos; *Site updates* previews a file before importing it; notes and photos can be edited and deleted.
+- **Coordination**: a compact Clash Detective, see-through coordination objects, report sections with their own limits.
+- **BCF 2.1 / 3.0 and IDS** follow the buildingSMART schemas: section planes, colours, several views per issue, `partOf` with every relation.
+- **Interface**: new interface library (egui 0.38.1), a friendlier start page, the interface and the manual in English and Romanian.
+- **Add-ins**: the setup carries the add-in for AutoCAD / Plant 3D 2025 and later; *Help › Add-ins* installs a missing one.
+- **Damaged LAZ files** are reported as an error instead of closing the application.
+
+The caches of IFC and Revit files are written again once, on the first open.
+
 ## 0.35.0-rc11 - 2026-12-24
 
 Eleventh release candidate: many files at once, the Draft preview window and Revit files the built-in reader cannot open.

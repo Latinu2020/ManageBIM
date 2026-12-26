@@ -1,15 +1,14 @@
 # Going back to 0.33.3
 
-If 0.35.0 does not work for you, go back to the last stable release, 0.33.3. Your projects, caches and settings stay.
+If 0.35.0 does not work for you, go back to the stable release before it, 0.33.3. Your projects, caches and settings stay.
 
 ## Get the old version
 
-Every installer is kept on the [Releases page](https://github.com/Latinu2020/ManageBIM/releases):
+The installer is on the [Releases page](https://github.com/Latinu2020/ManageBIM/releases):
 
 | Version | Installer | Also there |
 |---|---|---|
-| 0.33.3 (last stable) | `ManageBIM-Setup-0.33.3.exe` and its `.sha256` | portable zip, Linux AppImage, FreeBSD package |
-| 0.35.0 release candidates | `ManageBIM-Setup-0.35.0-rcN.exe` and its `.sha256` | portable zip, Linux AppImage, FreeBSD package |
+| 0.33.3 | `ManageBIM-Setup-0.33.3.exe` and its `.sha256` | portable zip, Linux AppImage, FreeBSD package |
 
 ## How
 

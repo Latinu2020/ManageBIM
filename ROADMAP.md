@@ -5,7 +5,7 @@ Priorities change with user feedback: bug reports and requests are welcome in [G
 
 ## First: before the stable 0.35.0
 
-Nothing else comes before this list. 0.35.0 stays a release candidate (now rc11) until every box is ticked. The last stable release is 0.33.3. The list was first written for 0.31.0: the checks were cleared again for 0.35.0.
+Nothing else comes before this list. The stable 0.35.0 follows the owner's tests of rc11 (2026-12-26); a box still empty was not confirmed one by one, so it stays here to be checked. The list was first written for 0.31.0: the checks were cleared again for 0.35.0.
 
 **Bugs found in the reviews of 0.31.0-rc4 and rc5** (fixed, kept for history).
 
@@ -53,9 +53,9 @@ Nothing else comes before this list. 0.35.0 stays a release candidate (now rc11)
 - [x] Clippy baseline 0 and rustfmt clean; every ignored test has its reason written next to it (checked 2026-12-10).
 - [x] The way back is written for 0.35.0 (docs/ROLLBACK.md, 2026-12-22): how to go back to 0.33.3 and where the old installers are.
 
-## Current release - 0.33.3
+## Current release - 0.35.0
 
-Design & polish: OS-following theme, density, frequency-sorted palette, shortcut sheet, task layouts, accessibility, user tabs → IFC PropertySets and a DWG/DXF layer filter; the complete single-file installer carries OpenCascade, the PBR library, OIDN, Mesa and all three add-in installers (unsigned build - code signing needs a certificate). Before it: 0.30.25 / 0.30.26 (application bar, direct `.rvt` reading, editable levels and grids, 19 workflow nodes, LandXML, background loading) and 0.30.24:
+Revit files with their real geometry, a queue for many files, one page for the site, egui 0.38.1 and the interface in Romanian (see the changelog). Before it: design & polish: OS-following theme, density, frequency-sorted palette, shortcut sheet, task layouts, accessibility, user tabs → IFC PropertySets and a DWG/DXF layer filter; the complete single-file installer carries OpenCascade, the PBR library, OIDN, Mesa and all three add-in installers (unsigned build - code signing needs a certificate). Before it: 0.30.25 / 0.30.26 (application bar, direct `.rvt` reading, editable levels and grids, 19 workflow nodes, LandXML, background loading) and 0.30.24:
 
 Models far from the origin (a stray-element warning, *File coordinates*, and 64-bit readers and writers), comments and the status of every issue at once from Revit, and the project's own rules in the model health score with a history chart and a comparison between two projects. Before it: OpenCascade in its own process (a damaged STEP / DWG solid cannot close the application) and in every build, the material, mass and attributes of STEP parts and the XDATA of DWG objects, Sets → IFC, and an IFC export and IDS checker verified against the standards. Before it: workflows (a node editor with lists from the model and a Selection node) and a path trace Cancel that stops at once. Before it: assistant-guided review (with an AI assistant, or offline with the rules of the application), model health, the issue round trip with Revit
 and Navisworks, a dynamic Dashboard, Revit Levels and Walk path, point clouds as a contour in the 2D section, and a web viewer with the issues and
