@@ -68,7 +68,7 @@ impl App {
                 if let Some(ti) = self.smart.target_test.filter(|t| *t < self.clash.tests.len()) {
                     let tname = self.clash.tests[ti].name.clone();
                     let n = self.smart.count.map(|c| c.1).unwrap_or(0);
-                    egui::Frame::new().fill(Color32::from_rgb(230, 120, 40).gamma_multiply(0.15)).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+                    egui::Frame::new().fill(crate::theme::status_warn().gamma_multiply(0.15)).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new(format!("{} \"{tname}\": {}", crate::i18n::tr("Ignore in"), crate::i18n::tr("tick what the items share below (type, system, level…), then"))).strong());
                             if ui.add_enabled(n > 0, egui::Button::new(RichText::new(format!("{} ({n})", crate::i18n::tr("Save & exclude"))).strong())).clicked() {
@@ -82,7 +82,7 @@ impl App {
                     });
                 }
                 if !self.smart.missed.is_empty() {
-                    ui.label(RichText::new(format!("{} {}", crate::i18n::tr("Not found in the model:"), self.smart.missed.join(", "))).small().color(Color32::from_rgb(230, 160, 60)));
+                    ui.label(RichText::new(format!("{} {}", crate::i18n::tr("Not found in the model:"), self.smart.missed.join(", "))).small().color(crate::theme::status_warn()));
                 }
                 // ---- suggestions from the selection
                 if !self.selected.is_empty() {

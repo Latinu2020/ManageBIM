@@ -44,9 +44,7 @@ impl App {
             }
             ui.horizontal(|ui| {
                 ui.style_mut().spacing.item_spacing.x = 3.0;
-                // the Nord accent is light (cyan): dark text for contrast
-                let ftxt = match self.settings.theme { Theme::Nord => Color32::from_rgb(46, 52, 64), Theme::TokyoNight => Color32::from_rgb(26, 27, 38), Theme::HighContrast => Color32::BLACK, _ => Color32::WHITE };
-                let fb = egui::Button::new(crate::theme::icon_job("≡", crate::i18n::tr("File "), 14.0, ftxt)).fill(accent()).corner_radius(crate::theme::RADIUS_MD).min_size(EV::new(78.0, 26.0));
+                let fb = egui::Button::new(crate::theme::icon_job("≡", crate::i18n::tr("File "), 14.0, crate::theme::on_accent())).fill(accent()).corner_radius(crate::theme::RADIUS_MD).min_size(EV::new(78.0, 26.0));
                 let r = ui.add(fb);
                 let popup = ui.make_persistent_id("file_menu");
                 if std::mem::take(&mut self.test_file_menu) {

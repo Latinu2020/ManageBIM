@@ -61,6 +61,24 @@ Models far from the origin (a stray-element warning, *File coordinates*, and 64-
 and Navisworks, a dynamic Dashboard, Revit Levels and Walk path, point clouds as a contour in the 2D section, and a web viewer with the issues and
 viewpoints for the site. Before it: very large models, Navisworks Send selection, streamed point clouds.
 
+## Interface: one improvement in every version (asked 2026-12-27)
+
+The owner wants the interface friendlier and faster to use with each new version. The rules: every version ships at least one of these points; each one is shown first as a real capture of the application (now / proposal) and approved; the ribbon, the ViewCube, the navigation bar and the panels stay; "All" always gives back the full interface.
+
+**First version - the new look** (approved 2026-12-27 on real captures):
+- [ ] **Work modes** - a rail on the left: Explore, Coordination, Drawings, Review, All. A mode shows about four ribbon tabs instead of fourteen and opens its panels.
+- [ ] **New look** - rounded panels with space between them, larger text, fewer lines; on every theme.
+- [ ] **Properties without a selection** - the state of the project (open clashes, issues, health, model check), each line opens its panel.
+- [ ] **Dashboard with a headline** - what blocks the project and one button to start, above the indicators.
+
+**Next versions - productivity** (proposals, in the suggested order):
+- [ ] **Fast clash triage** - one key sets the status and goes to the next open clash, with a "3 of 48" counter (Page Up / Down already moves between them).
+- [ ] **My commands** - a short bar with the commands the user pins; the most used ones are proposed (the palette already counts them).
+- [ ] **What changed since last time** - on opening a project: new clashes, modified models, answered issues, and a button to the place where the work stopped.
+- [ ] **The next step** - after a load or a test, one discreet suggestion (run the tests, group the results, publish); it can be turned off.
+- [ ] **Undo in the message** - after hiding, a status change or a delete, the message has an Undo button.
+- [ ] **One visual system** - the same buttons, sizes and corners everywhere; `docs/DESIGN.md` brought up to date.
+
 ## Next
 
 In this order (decided with the users, 2026-12-02; OpenCascade put first on 2026-12-03; the check of several drawings put first on 2026-12-03):

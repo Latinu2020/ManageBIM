@@ -50,11 +50,11 @@ fn kpi_columns(w: f32, n: usize) -> usize {
 /// green from 80 %, amber from 50 %, red below
 fn traffic(pct: f32) -> Color32 {
     if pct >= 80.0 {
-        Color32::from_rgb(60, 175, 90)
+        crate::theme::status_ok()
     } else if pct >= 50.0 {
-        Color32::from_rgb(240, 150, 40)
+        crate::theme::status_warn()
     } else {
-        Color32::from_rgb(220, 60, 60)
+        crate::theme::status_bad()
     }
 }
 
@@ -517,7 +517,7 @@ impl App {
                             ui.label(RichText::new(crate::i18n::tr("How to fix (suggestions):")).small().strong().color(accent()));
                             for tip in tips {
                                 ui.horizontal_wrapped(|ui| {
-                                    ui.label(RichText::new(P::LIGHTBULB).font(crate::theme::icon_font(13.0)).color(Color32::from_rgb(230, 180, 0)));
+                                    ui.label(RichText::new(P::LIGHTBULB).font(crate::theme::icon_font(13.0)).color(crate::theme::status_warn()));
                                     ui.label(RichText::new(tip).small());
                                 });
                             }

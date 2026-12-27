@@ -168,15 +168,15 @@ pub fn accent() -> Color32 {
     Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
 }
 
-/// The text on an accent button: dark on the light accents (Nord, Tokyo Night, High Contrast), white on the others.
+/// The text on an accent button: white on the dark blue of the Light theme, dark on the brighter accents.
 pub fn on_accent() -> Color32 {
     on_color(accent())
 }
 
-/// The text on a filled button or chip of the colour `c`: dark on the light colours, white on the others.
+/// The text on a filled button or chip of the colour `c`: dark or white, whichever reads better.
 pub fn on_color(c: Color32) -> Color32 {
-    let light = 0.299 * c.r() as f32 + 0.587 * c.g() as f32 + 0.114 * c.b() as f32;
-    if light > 150.0 { Color32::from_rgb(20, 24, 32) } else { Color32::WHITE }
+    let dark = Color32::from_rgb(20, 24, 32);
+    if contrast(dark, c) > contrast(Color32::WHITE, c) { dark } else { Color32::WHITE }
 }
 
 /// The contrast ratio of two opaque colours (WCAG 2: 1 = the same, 21 = black on white).
@@ -192,11 +192,11 @@ fn contrast(a: Color32, b: Color32) -> f32 {
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
 }
 
-/// The colour `c` as text on the panels: a status or severity colour that is too pale on the light theme (orange,
+/// The colour `c` as text on the panels and windows: a status or severity colour that is too pale on the light theme (orange,
 /// yellow) or too dark on a dark one keeps its hue and moves towards the text colour until it reads well (WCAG AA, 4.5:1).
 pub fn ink(v: &egui::Visuals, c: Color32) -> Color32 {
     let to = if v.dark_mode { Color32::WHITE } else { Color32::BLACK };
-    (0..=20).map(|i| c.lerp_to_gamma(to, i as f32 * 0.05)).find(|x| contrast(*x, v.panel_fill) >= 4.5).unwrap_or(to)
+    (0..=20).map(|i| c.lerp_to_gamma(to, i as f32 * 0.05)).find(|x| contrast(*x, v.panel_fill).min(contrast(*x, v.window_fill)) >= 4.5).unwrap_or(to)
 }
 
 /// The outline of the panels and windows of the current theme - set by `apply`.
@@ -983,9 +983,6 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
         Theme::HighContrast => Color32::from_rgb(255, 214, 0),
         _ => Color32::from_rgb(240, 170, 60),
     };
-    for (s, c) in STATUS_RGB.iter().zip([p.elem_b, warn, p.elem_a]) {
-        s.store(((c.r() as u32) << 16) | ((c.g() as u32) << 8) | c.b() as u32, Ordering::Relaxed);
-    }
     let mut style = (*ctx.global_style()).clone();
     let mut v = if t.is_dark() { egui::Visuals::dark() } else { egui::Visuals::light() };
     match t {
@@ -1105,6 +1102,11 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
             v.window_shadow = Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(35) };
             v.popup_shadow = Shadow { offset: [0, 4], blur: 12, spread: 0, color: Color32::from_black_alpha(30) };
         }
+    }
+    // the status colours are used as text, so they must read well on this theme's surfaces
+    for (s, c) in STATUS_RGB.iter().zip([p.elem_b, warn, p.elem_a]) {
+        let c = ink(&v, c);
+        s.store(((c.r() as u32) << 16) | ((c.g() as u32) << 8) | c.b() as u32, Ordering::Relaxed);
     }
     // ---- "borderless" look (redesign): depth comes from surfaces, not from outlines.
     // All themes inherit the same rules; each keeps its own colours.
@@ -1526,6 +1528,15 @@ mod ink_tests {
                 let x = ink(&v, Color32::from_rgb(c[0], c[1], c[2]));
                 assert!(contrast(x, v.panel_fill) >= 4.5, "{t:?}: {c:?} -> {x:?}");
             }
+            // the status colours are used as text without `ink`; Model health mixes them for its middle grades
+            let (ok, warn, bad) = (status_ok(), status_warn(), status_bad());
+            for c in [ok, ok.lerp_to_gamma(warn, 0.5), warn, warn.lerp_to_gamma(bad, 0.5), bad] {
+                for bg in [v.panel_fill, v.window_fill] {
+                    assert!(contrast(c, bg) >= 4.5, "{t:?}: status {c:?} on {bg:?}: {}", contrast(c, bg));
+                }
+            }
+            let a = palette(t).accent;
+            assert!(contrast(on_color(a), a) >= 4.5, "{t:?}: the text on an accent button: {}", contrast(on_color(a), a));
         }
     }
 

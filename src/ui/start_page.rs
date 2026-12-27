@@ -93,7 +93,7 @@ impl App {
             // recovery after an unexpected shutdown
             if let Some((_, orig, when)) = self.autosave.recover.clone() {
                 ui.add_space(20.0);
-                egui::Frame::new().fill(Color32::from_rgba_unmultiplied(235, 170, 60, 34)).stroke(Stroke::new(1.0_f32, Color32::from_rgb(235, 170, 60))).corner_radius(6.0).inner_margin(8.0).show(ui, |ui| {
+                egui::Frame::new().fill(crate::theme::status_warn().gamma_multiply(0.13)).stroke(Stroke::new(1.0_f32, crate::theme::status_warn())).corner_radius(6.0).inner_margin(8.0).show(ui, |ui| {
                     ui.label(RichText::new(format!("⚠ {}", tr("ManageBIM was closed unexpectedly"))).strong());
                     ui.label(RichText::new(format!("{} {when}{}", tr("Autosaved"), orig.as_deref().map(|p| format!(" - {}", crate::file_name(p))).unwrap_or_default())).small());
                     ui.horizontal(|ui| {

@@ -4,9 +4,6 @@ use super::*;
 use egui_phosphor::regular as P;
 use std::sync::atomic::Ordering;
 
-const GREEN: Color32 = Color32::from_rgb(70, 185, 105);
-const RED: Color32 = Color32::from_rgb(225, 80, 70);
-
 /// button with an icon (the icon font) + text
 fn ij(icon: &str, text: &str, ui: &egui::Ui) -> egui::WidgetText {
     crate::theme::icon_job(icon, text, 14.0, ui.visuals().text_color()).into()
@@ -91,8 +88,8 @@ impl App {
             .show(ctx, |ui| {
                 // ---- header: description + server status
                 let (state, col) = match (&self.mcp.server, self.mcp.status.is_empty()) {
-                    (Some(_), _) => (crate::i18n::tr("Running"), GREEN),
-                    (None, false) => (crate::i18n::tr("Error"), RED),
+                    (Some(_), _) => (crate::i18n::tr("Running"), crate::theme::status_ok()),
+                    (None, false) => (crate::i18n::tr("Error"), crate::theme::status_bad()),
                     (None, true) => (crate::i18n::tr("Off"), ui.visuals().weak_text_color()),
                 };
                 ui.horizontal(|ui| {
@@ -103,7 +100,8 @@ impl App {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         // one-click start / stop server, right in the header
                         let label = if self.settings.mcp.enabled { crate::i18n::tr("⏹ Stop server") } else { crate::i18n::tr("▶ Start server") };
-                        if ui.add(egui::Button::new(RichText::new(label).strong()).fill(if self.settings.mcp.enabled { RED.gamma_multiply(0.75) } else { GREEN.gamma_multiply(0.85) }).corner_radius(8.0)).clicked() {
+                        let fill = if self.settings.mcp.enabled { crate::theme::status_bad() } else { crate::theme::status_ok() };
+                        if ui.add(egui::Button::new(RichText::new(label).strong().color(crate::theme::on_color(fill))).fill(fill).corner_radius(8.0)).clicked() {
                             self.settings.mcp.enabled = !self.settings.mcp.enabled;
                             self.settings.save();
                             self.mcp.status.clear();
@@ -199,7 +197,7 @@ impl App {
                                     ui.label(RichText::new(format!("{n} {} · {who}", crate::i18n::tr("requests"))).weak());
                                 }
                                 None if !self.mcp.status.is_empty() => {
-                                    ui.label(RichText::new(&self.mcp.status).color(RED));
+                                    ui.label(RichText::new(&self.mcp.status).color(crate::theme::status_bad()));
                                 }
                                 None => {
                                     ui.label(RichText::new(crate::i18n::tr("Server is off")).weak());

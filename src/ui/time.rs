@@ -329,7 +329,7 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                     if ui.add_enabled(!v.redlines.is_empty(), clear).on_hover_text(crate::i18n::tr("Remove the redlines of this viewpoint")).clicked() {
                         v.redlines.clear();
                     }
-                    let trash = egui::Button::new(crate::theme::icon_job("🗑", "", 13.0, Color32::from_rgb(248, 113, 113))).frame(false).corner_radius(6.0_f32);
+                    let trash = egui::Button::new(crate::theme::icon_job("🗑", "", 13.0, crate::theme::status_bad())).frame(false).corner_radius(6.0_f32);
                     if ui.add(trash).on_hover_text(crate::i18n::tr("Delete viewpoint")).clicked() {
                         del = Some(i);
                     }
@@ -360,9 +360,9 @@ In MS Project / P6, link a task with [Level=Level 1;Type=IfcSlab] at the end of 
                 egui::Grid::new("vp_issue").num_columns(4).spacing([10.0, 6.0]).show(ui, |ui| {
                     ui.label(crate::i18n::tr("Status"));
                     let scol = match v.issue.status.as_str() {
-                        "Open" => Color32::from_rgb(248, 113, 113),
-                        "In Progress" => Color32::from_rgb(251, 146, 60),
-                        "Resolved" => Color32::from_rgb(74, 222, 128),
+                        "Open" => crate::theme::status_bad(),
+                        "In Progress" => crate::theme::status_warn(),
+                        "Resolved" => crate::theme::status_ok(),
                         _ => ui.visuals().weak_text_color(),
                     };
                     ui.horizontal(|ui| {

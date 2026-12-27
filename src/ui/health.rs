@@ -5,14 +5,15 @@ use super::*;
 use crate::health::{self, HealthRow, HealthSnapshot};
 use egui_phosphor::regular as P;
 
-/// green for a good model, red for a bad one
+/// green for a good model, red for a bad one: the status colours of the theme, with a step between them
 pub(crate) fn health_color(score: u32) -> egui::Color32 {
+    use crate::theme::{status_bad, status_ok, status_warn};
     match score {
-        90..=100 => egui::Color32::from_rgb(34, 160, 90),
-        80..=89 => egui::Color32::from_rgb(120, 170, 40),
-        65..=79 => egui::Color32::from_rgb(220, 170, 20),
-        50..=64 => egui::Color32::from_rgb(230, 120, 30),
-        _ => egui::Color32::from_rgb(210, 55, 50),
+        90..=100 => status_ok(),
+        80..=89 => status_ok().lerp_to_gamma(status_warn(), 0.5),
+        65..=79 => status_warn(),
+        50..=64 => status_warn().lerp_to_gamma(status_bad(), 0.5),
+        _ => status_bad(),
     }
 }
 

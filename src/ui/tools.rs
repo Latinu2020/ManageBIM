@@ -637,7 +637,7 @@ impl App {
                 {
                     let (name, formats, url, path) = ("Navisworks (nwd2bimc.exe)", ".nwd .nwc .nwf .rvt - needs Navisworks Manage / Simulate", "https://www.autodesk.com/products/navisworks", &mut t.navisworks);
                     let ok = !path.is_empty() && std::path::Path::new(path.as_str()).exists();
-                    ui.label(RichText::new(if ok { "✔" } else { "✖" }).color(if ok { Color32::from_rgb(60, 170, 80) } else { Color32::from_rgb(210, 70, 60) }));
+                    ui.label(RichText::new(if ok { "✔" } else { "✖" }).color(if ok { crate::theme::status_ok() } else { crate::theme::status_bad() }));
                     ui.vertical(|ui| {
                         ui.strong(name);
                         ui.label(RichText::new(crate::i18n::tr(formats)).weak().small());
@@ -659,7 +659,7 @@ impl App {
             ui.label(RichText::new(crate::i18n::tr("Built in (no extra program): IFC, BIMC, glTF / GLB, OBJ + MTL, STL, PLY, DXF, DWG (incl. ACIS solids), STEP, IGES, BREP, FreeCAD .FCStd. Blender, SketchUp, Rhino: export to glTF / OBJ / STEP. DGN: export to IFC or DWG.")).weak().small());
             match crate::occt::status() {
                 Ok(v) => ui.label(RichText::new(format!("✔ OpenCascade (STEP / IGES / BREP / FCStd / DWG solids): {v}")).small()),
-                Err(e) => ui.label(RichText::new(crate::trf!("✖ OpenCascade runtime unavailable ({e}) - reinstall ManageBIM (the occt folder is missing).")).small().color(Color32::from_rgb(210, 140, 60))),
+                Err(e) => ui.label(RichText::new(crate::trf!("✖ OpenCascade runtime unavailable ({e}) - reinstall ManageBIM (the occt folder is missing).")).small().color(crate::theme::status_warn())),
             };
             // the Navisworks version used for NWD / NWC / RVT (when several are installed)
             let years = crate::formats::navis_years();

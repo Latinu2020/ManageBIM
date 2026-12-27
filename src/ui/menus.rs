@@ -288,7 +288,7 @@ impl App {
                     // brand mark: the same blue tile as the application icon
                     let (r, _) = ui.allocate_exact_size(EV::new(22.0, 22.0), Sense::hover());
                     ui.painter().rect_filled(r, egui::CornerRadius::from(7.0), accent());
-                    ui.painter().text(r.center(), Align2::CENTER_CENTER, "M", FontId::proportional(13.0), Color32::WHITE);
+                    ui.painter().text(r.center(), Align2::CENTER_CENTER, "M", FontId::proportional(13.0), crate::theme::on_accent());
                     ui.add_space(2.0);
                     ui.label(RichText::new("ManageBIM").strong().size(14.5).color(ui.visuals().strong_text_color()));
                     ui.label(RichText::new(format!("v{}", env!("CARGO_PKG_VERSION"))).size(10.0).weak());
@@ -320,7 +320,7 @@ impl App {
                         } else {
                             (HOUSE, crate::i18n::tr("Start"), "Start page: recent files, Open, New - the project stays open, the button brings you back")
                         };
-                        let col = if on_start { Color32::WHITE } else { ui.visuals().text_color() };
+                        let col = if on_start { crate::theme::on_accent() } else { ui.visuals().text_color() };
                         let fill = if on_start { accent() } else { surface };
                         let b = egui::Button::new(crate::theme::icon_job(icon, label, 11.5, col)).fill(fill).stroke(Stroke::NONE).corner_radius(7.0).min_size(EV::new(88.0, 24.0));
                         if ui.add(b).on_hover_text(crate::i18n::tr(tip)).clicked() {
@@ -475,7 +475,7 @@ impl App {
                 }
                 if self.section.enabled {
                     ui.separator();
-                    ui.colored_label(Color32::from_rgb(240, 180, 60), crate::i18n::tr("Section active"));
+                    ui.colored_label(crate::theme::status_warn(), crate::i18n::tr("Section active"));
                 }
                 if self.settings.sync_selection {
                     ui.separator();
@@ -489,7 +489,7 @@ impl App {
                 }
                 if self.sim_view() {
                     ui.separator();
-                    ui.colored_label(Color32::from_rgb(90, 200, 120), format!("{}: {}", crate::i18n::tr("Simulation"), timeline::fmt_date(self.sim.day.floor() as i32)));
+                    ui.colored_label(crate::theme::status_ok(), format!("{}: {}", crate::i18n::tr("Simulation"), timeline::fmt_date(self.sim.day.floor() as i32)));
                 }
                 let left_end = ui.min_rect().right();
                 let rr = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -503,7 +503,7 @@ impl App {
                     self.update_badge(ui);
                     ui.label(RichText::new(format!("{:.0} FPS", self.fps)).weak()).on_hover_text(crate::i18n::tr("Frames per second"));
                     if crate::softgl::active() {
-                        ui.label(RichText::new("Software GL").small().color(Color32::from_rgb(230, 160, 60)))
+                        ui.label(RichText::new("Software GL").small().color(crate::theme::status_warn()))
                             .on_hover_text(crate::i18n::tr("The 3D view is drawn by the processor (Mesa llvmpipe) because the graphics card has no OpenGL 3.3, or Settings › Software rendering is on. Much slower than a graphics card."));
                     }
                     // length unit: the same system as in Settings (m / mm / in / ft)

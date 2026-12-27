@@ -21,7 +21,7 @@ enum Change {
 fn delete_button(ui: &mut egui::Ui, key: egui::Id, label: &str) -> bool {
     let armed_id = armed_id();
     let armed = ui.ctx().data(|d| d.get_temp::<egui::Id>(armed_id)) == Some(key);
-    let red = Color32::from_rgb(230, 80, 70);
+    let red = crate::theme::status_bad();
     let text = if armed {
         crate::theme::icon_job(P::TRASH, tr("Delete?"), 13.0, red)
     } else {

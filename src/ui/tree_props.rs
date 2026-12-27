@@ -371,7 +371,7 @@ impl App {
                                     removed.len(),
                                     show(&removed)
                                 );
-                                let lbl = RichText::new(format!("+{} -{}", added.len(), removed.len())).small().strong().color(Color32::from_rgb(240, 160, 50));
+                                let lbl = RichText::new(format!("+{} -{}", added.len(), removed.len())).small().strong().color(crate::theme::status_warn());
                                 if ui.add(egui::Button::new(lbl).small()).on_hover_text(tip).clicked() {
                                     self.set_snap.insert(name, now);
                                 }

@@ -5,6 +5,7 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
+- **Easier to read on every theme**: the text on the accent buttons and the status colours (good, watch, act) keep a contrast of at least 4.5:1 on all six themes; the colours come from the theme instead of being fixed in each window.
 - **Web viewer on a phone**: the model stays on top with the list under it, so a note or a photo is added while the issue or the clash is seen. Before, the list closed when an item was chosen, and on a page with issues the chosen clash was lost when the list came back. Larger buttons, with their names; the *List* button changes between the list and the properties.
 - **Web viewer in a small window**: the buttons at the top no longer wrap and get cut; they become icons with a tooltip.
 - **Web viewer with the keyboard**: issues, clashes and the model tree open without a mouse (arrows, *Enter*, *V* to show or hide), with a visible focus.

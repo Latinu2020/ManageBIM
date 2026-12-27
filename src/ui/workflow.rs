@@ -414,7 +414,7 @@ impl App {
         for (a, b) in &self.workflow.links {
             if let (Some(ga), Some(gb)) = (find(*a), find(*b)) {
                 let failed = self.wf_results.get(b).is_some_and(|r| r.error.is_some());
-                let col = if failed { Color32::from_rgb(210, 70, 70) } else { kind_color(ga.kind) };
+                let col = if failed { crate::theme::status_bad() } else { kind_color(ga.kind) };
                 wire(&painter, ga.output, gb.input, col);
                 // how many elements go through, after a run
                 if let Some(r) = self.wf_results.get(a).filter(|r| r.error.is_none()) {
@@ -441,7 +441,7 @@ impl App {
             let failed = self.wf_results.get(&g.id).is_some_and(|r| r.error.is_some());
             let loose = g.kind.has_input() && self.workflow.input_of(g.id).is_none();
             let over = pointer.is_some_and(|p| g.rect.contains(p));
-            let edge = if failed { Color32::from_rgb(230, 80, 70) } else if over { col } else { ui.visuals().widgets.noninteractive.bg_stroke.color };
+            let edge = if failed { crate::theme::status_bad() } else if over { col } else { ui.visuals().widgets.noninteractive.bg_stroke.color };
             painter.add(egui::Shadow { offset: [0, 4], blur: 14, spread: 0, color: Color32::from_black_alpha(if dark { 90 } else { 40 }) }.as_shape(g.rect, 10.0));
             painter.rect_filled(g.rect, 10.0, fill);
             let head = Rect::from_min_size(g.rect.min, egui::vec2(W, HEAD));
@@ -451,7 +451,7 @@ impl App {
             painter.text(head.left_center() + egui::vec2(13.0, -1.0), Align2::LEFT_CENTER, kind_icon(g.kind), crate::theme::icon_font(15.0), col);
             painter.text(head.left_center() + egui::vec2(35.0, -1.0), Align2::LEFT_CENTER, crate::i18n::tr(g.kind.title()), FontId::proportional(13.5), ui.visuals().strong_text_color());
             if loose {
-                painter.text(head.right_center() + egui::vec2(-48.0, -1.0), Align2::RIGHT_CENTER, crate::i18n::tr("not connected"), FontId::proportional(10.5), Color32::from_rgb(230, 150, 40));
+                painter.text(head.right_center() + egui::vec2(-48.0, -1.0), Align2::RIGHT_CENTER, crate::i18n::tr("not connected"), FontId::proportional(10.5), crate::theme::status_warn());
             }
             // move: the title (the drag is in screen points: divided by the zoom it is canvas units)
             let drag = ui.interact(Rect::from_min_max(head.min + egui::vec2(10.0, 0.0), head.max - egui::vec2(46.0, 0.0)), ui.scope_id().with(("wf_head", g.id)), Sense::click_and_drag());
@@ -528,7 +528,7 @@ impl App {
                 let inside = painter.with_clip_rect(g.rect.shrink(6.0).intersect(local));
                 let mut y = g.rect.top() + HEAD + g.kind.rows() as f32 * ROW + 10.0;
                 if let Some(e) = &r.error {
-                    let red = Color32::from_rgb(235, 90, 80);
+                    let red = crate::theme::status_bad();
                     inside.galley(Pos2::new(g.rect.left() + 12.0, y), inside.layout(format!("⚠ {e}"), FontId::proportional(11.5), red, W - 24.0), red);
                 } else {
                     inside.text(Pos2::new(g.rect.left() + 12.0, y), Align2::LEFT_TOP, format!("{} {}", r.count, crate::i18n::tr("elements")), FontId::proportional(12.5), col);
