@@ -59,6 +59,14 @@ try{const wait=ms=>new Promise(r=>setTimeout(r,ms));
   box().value="half a note";box().dispatchEvent(new Event("input",{bubbles:true}));renderClashes();
   if(box().value!=="half a note")throw "the text typed was lost";
   c("button[data-cadd]").click();if(box().value!==""||!c(".iss.on").innerText.includes("half a note"))throw "the note was not added";
+  // the button of a narrow window (list / properties) keeps the chosen clash and its note
+  document.getElementById("bIss").click();document.getElementById("bIss").click();
+  if(clSel<0||document.getElementById("pClash").hidden||!c(".iss.on"))throw "the chosen clash was lost when the list came back";
+  // the keyboard: a card is a button, the tree has one stop for Tab and the arrows move in it
+  document.getElementById("tModel").click();const row=()=>document.activeElement,key=k=>row().dispatchEvent(new KeyboardEvent("keydown",{key:k,bubbles:true}));
+  document.querySelector('#list .row[tabindex="0"]').focus();key("ArrowDown");key("ArrowRight");key("ArrowRight");key("Enter");
+  if(sel<0||row().dataset.e!==String(sel))throw "the tree does not follow the keyboard";
+  if(document.querySelectorAll('#list .row[tabindex="0"]').length!==1)throw "the tree has more than one stop for Tab";
   say("OK");
 }catch(e){say("FAIL "+e);}});
 </script>"""

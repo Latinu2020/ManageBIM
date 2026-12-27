@@ -3,6 +3,13 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## Unreleased
+
+- **Web viewer on a phone**: the model stays on top with the list under it, so a note or a photo is added while the issue or the clash is seen. Before, the list closed when an item was chosen, and on a page with issues the chosen clash was lost when the list came back. Larger buttons, with their names; the *List* button changes between the list and the properties.
+- **Web viewer in a small window**: the buttons at the top no longer wrap and get cut; they become icons with a tooltip.
+- **Web viewer with the keyboard**: issues, clashes and the model tree open without a mouse (arrows, *Enter*, *V* to show or hide), with a visible focus.
+- **Web viewer**: a button that is on is told apart from one the mouse is over; a clash shows the two elements first and its number under them; better contrast.
+
 ## 0.35.0 - 2026-12-26
 
 Stable release: everything from the eleven release candidates below, the same application as 0.35.0-rc11. The main changes since 0.33.3:
