@@ -3,7 +3,9 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
-## Unreleased
+## 0.36.0-rc2 - 2026-12-27
+
+Second release candidate of 0.36.0: the familiar structure of the window, with the cleaner look.
 
 - **Work modes removed**: the rail on the left of 0.36.0-rc1 repeated the ribbon tabs and made the window harder to follow. The ribbon with all its tabs is the only menu again, as in 0.35.0, and the 3D view gets the space back; the panels stay as they are now.
 - **Tree palette**: its tabs, the pin and the menu sit on one row, level with the title of Properties, instead of breaking on two. The strips of the auto-hidden panels no longer cut their icons.

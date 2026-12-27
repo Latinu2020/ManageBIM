@@ -251,6 +251,14 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ## What's new
 
+**0.36.0-rc2** (December 2026, release candidate)
+
+| Area | Changes |
+|---|---|
+| **Interface** | The work modes of rc1 are removed: the ribbon with all its tabs, the horizontal toolbar, *Tree* and *Properties* keep their place, with the cleaner look |
+| **Tree palette** | Its tabs sit on one row |
+| **Linux / FreeBSD** | File dialogs without the zbus library (RUSTSEC-2026-0724) |
+
 **0.36.0-rc1** (December 2026, release candidate)
 
 | Area | Changes |
