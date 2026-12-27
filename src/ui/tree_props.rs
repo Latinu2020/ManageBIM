@@ -719,9 +719,96 @@ impl App {
         }
     }
 
+    /// The project health for the overview, computed once for the models that are open.
+    fn overview_health(&mut self) -> Option<crate::health::Overview> {
+        // shortcut: not computed by itself above this size, it would hold the window; the Health button does it
+        const MAX_ELEMENTS: usize = 200_000;
+        let key: Vec<usize> = self.loaded_models().flat_map(|(_, m)| [std::sync::Arc::as_ptr(m) as usize, m.elements.len()]).collect();
+        if self.overview_health.as_ref().is_none_or(|h| h.0 != key) {
+            let models: Vec<_> = self.loaded_models().map(|(i, m)| (i, &**m)).collect();
+            let small = models.iter().map(|(_, m)| m.elements.len()).sum::<usize>() <= MAX_ELEMENTS;
+            let rows = if small { crate::health::compute(&models) } else { Vec::new() };
+            let low = rows.iter().min_by_key(|r| r.score).map(|r| (r.model.clone(), r.score));
+            let v = crate::health::project_score(&rows).zip(low).map(|(p, (n, s))| (p, n, s));
+            self.overview_health = Some((key, v));
+        }
+        self.overview_health.as_ref().and_then(|h| h.1.clone())
+    }
+
+    /// Properties without a selection: the state of the project; each line opens its panel.
+    fn project_overview(&mut self, ui: &mut egui::Ui) {
+        use crate::i18n::tr;
+        let (n_models, n_elems) = self.loaded_models().fold((0, 0), |a, (_, m)| (a.0 + 1, a.1 + m.elements.len()));
+        if n_models == 0 {
+            ui.label(RichText::new(tr("Select an element in the 3D view or in the tree.")).weak());
+            return;
+        }
+        let name = self.project_path.as_deref().map(crate::file_name).or_else(|| self.loaded_models().next().map(|(_, m)| m.name.clone())).unwrap_or_default();
+        ui.add(egui::Label::new(RichText::new(&name).font(crate::theme::semibold(15.0)).color(ui.visuals().strong_text_color())).truncate());
+        ui.label(RichText::new(crate::trf!("{n_models} models · {n_elems} elements")).weak());
+        ui.add_space(8.0);
+        let (mut total, mut open, mut critical) = (0usize, 0usize, 0usize);
+        for t in &self.clash.tests {
+            total += t.results.len();
+            for r in t.results.iter().filter(|r| matches!(r.status, ClashStatus::New | ClashStatus::Active | ClashStatus::Reviewed)) {
+                open += 1;
+                critical += usize::from(t.severity(r.dist) == crate::app::Severity::ALL[0]);
+            }
+        }
+        let issues = self.viewpoints.iter().filter(|v| !matches!(v.issue.status.to_ascii_lowercase().as_str(), "closed" | "resolved" | "done")).count();
+        let failed: Option<usize> = self.check_results.as_ref().map(|r| r.iter().map(|x| x.failed.len()).sum());
+        let health = self.overview_health();
+        let (strong, weak, bad) = (ui.visuals().strong_text_color(), ui.visuals().weak_text_color(), crate::theme::status_bad());
+        let dash = || "–".to_string();
+        let line = |ui: &mut egui::Ui, num: String, title: &str, detail: String, col: Color32| -> bool {
+            let (r, resp) = ui.allocate_exact_size(EV::new(ui.available_width(), 46.0), Sense::click());
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{title}: {num}")));
+            if resp.hovered() || resp.has_focus() {
+                ui.painter().rect_filled(r, crate::theme::RADIUS_MD, ui.visuals().widgets.hovered.weak_bg_fill);
+            }
+            ui.painter().text(r.left_center() + EV::new(42.0, 0.0), Align2::RIGHT_CENTER, num, crate::theme::semibold(19.0), col);
+            let text = |ui: &mut egui::Ui, top: f32, t: RichText| {
+                let area = Rect::from_min_max(r.min + EV::new(54.0, top), Pos2::new(r.max.x - 4.0, r.min.y + top + 18.0));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| ui.add(egui::Label::new(t).truncate().selectable(false).sense(Sense::hover())));
+            };
+            text(ui, 5.0, RichText::new(tr(title)).font(crate::theme::semibold(13.0)).color(strong));
+            text(ui, 24.0, RichText::new(&detail).size(11.5).color(weak));
+            resp.on_hover_text(detail).on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+        };
+        let clash_text = if self.clash.tests.is_empty() {
+            tr("no clash test yet").to_string()
+        } else if critical > 0 {
+            crate::trf!("{critical} critical")
+        } else {
+            crate::trf!("of {total} found")
+        };
+        if line(ui, if self.clash.tests.is_empty() { dash() } else { open.to_string() }, "Open clashes", clash_text, if critical > 0 { bad } else { strong }) {
+            self.open_panel(Panel::Clash);
+        }
+        if line(ui, issues.to_string(), "Open issues", crate::trf!("saved views: {}", self.viewpoints.len()), strong) {
+            self.open_panel(Panel::Viewpoints);
+        }
+        let (score, low) = match health {
+            Some((p, n, s)) => (p.to_string(), crate::trf!("lowest: {n} ({s})")),
+            None => (dash(), tr("open the Dashboard for the score").to_string()),
+        };
+        if line(ui, score, "Model health", low, strong) {
+            self.dash_open = true;
+        }
+        let checks = match failed {
+            Some(_) => tr("failed checks").to_string(),
+            None => tr("not run yet").to_string(),
+        };
+        if line(ui, failed.map_or_else(dash, |f| f.to_string()), "Model Checker", checks, if failed.is_some_and(|f| f > 0) { bad } else { strong }) {
+            self.open_panel(Panel::Check);
+        }
+        ui.add_space(8.0);
+        ui.label(RichText::new(tr("Select an element in the 3D view or in the tree.")).weak());
+    }
+
     pub(super) fn properties_panel(&mut self, ui: &mut egui::Ui) {
         let Some(pid) = self.primary.or_else(|| self.selected.iter().next().copied()) else {
-            ui.label(RichText::new(crate::i18n::tr("Select an element in the 3D view or in the tree.")).weak());
+            self.project_overview(ui);
             return;
         };
         let sel: Vec<ElemId> = self.selected.iter().copied().collect();

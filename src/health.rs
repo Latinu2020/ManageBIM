@@ -91,6 +91,9 @@ pub fn grade(score: u32) -> &'static str {
     }
 }
 
+/// The health of the project in one line: its score, the weakest model and the score of that model.
+pub type Overview = (u32, String, u32);
+
 /// The health of every model (point clouds have no elements to check and are left out).
 pub fn compute(models: &[(usize, &Model)]) -> Vec<HealthRow> {
     compute_with(models, &[])

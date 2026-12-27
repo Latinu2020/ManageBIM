@@ -65,11 +65,11 @@ viewpoints for the site. Before it: very large models, Navisworks Send selection
 
 The owner wants the interface friendlier and faster to use with each new version. The rules: every version ships at least one of these points; each one is shown first as a real capture of the application (now / proposal) and approved; the ribbon, the ViewCube, the navigation bar and the panels stay; "All" always gives back the full interface.
 
-**First version - the new look** (approved 2026-12-27 on real captures):
-- [ ] **Work modes** - a rail on the left: Explore, Coordination, Drawings, Review, All. A mode shows about four ribbon tabs instead of fourteen and opens its panels.
-- [ ] **New look** - rounded panels with space between them, larger text, fewer lines; on every theme.
-- [ ] **Properties without a selection** - the state of the project (open clashes, issues, health, model check), each line opens its panel.
-- [ ] **Dashboard with a headline** - what blocks the project and one button to start, above the indicators.
+**First version - the new look** (approved on real captures and made 2026-12-27, for the version after 0.35.0):
+- [x] **Work modes** - a rail on the left: Explore, Coordination, Drawings, Review, All. A mode shows about four ribbon tabs instead of fourteen and opens its panels.
+- [x] **New look** - rounded panels with space between them, larger text, fewer lines; on every theme.
+- [x] **Properties without a selection** - the state of the project (open clashes, issues, health, model check), each line opens its panel.
+- [x] **Dashboard with a headline** - what blocks the project and one button to start, above the indicators.
 
 **Next versions - productivity** (proposals, in the suggested order):
 - [ ] **Fast clash triage** - one key sets the status and goes to the next open clash, with a "3 of 48" counter (Page Up / Down already moves between them).

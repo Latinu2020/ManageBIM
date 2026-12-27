@@ -1,6 +1,7 @@
 //! The application bar, the File menu, the quick light and the status bar.
 
 use super::*;
+use crate::layout::WorkMode;
 
 impl App {
     /// One row of the File menu: a vector icon, the label and the shortcut at the right. `text` is the (translated)
@@ -275,12 +276,74 @@ impl App {
         more
     }
 
+    /// Goes to a work mode: its panels, its ribbon tabs.
+    pub fn set_work_mode(&mut self, mode: WorkMode) {
+        if mode == self.settings.work_mode {
+            return;
+        }
+        self.settings.switch_mode(mode);
+        self.settings.save();
+        if mode != WorkMode::All {
+            self.ribbon_tab = mode.first_tab();
+        }
+        self.flyout = None;
+        if mode == WorkMode::Review && self.loads.is_empty() && self.loaded_models().next().is_some() {
+            // the numbers of now, not of the last time it was open
+            (self.dash, self.dash_view, self.dash_opts) = (None, None, None);
+            self.dash_open = true;
+        }
+    }
+
+    /// The rail on the left: one work mode at a time.
+    pub(super) fn mode_rail(&mut self, ui: &mut egui::Ui) {
+        use egui_phosphor::regular as P;
+        const ITEM: f32 = 58.0;
+        let frame = egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(egui::Margin { left: 6, right: 2, top: 4, bottom: 4 });
+        egui::Panel::left("mode_rail").exact_size(82.0).resizable(false).show_separator_line(false).frame(frame).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            for mode in WorkMode::ALL {
+                let icon = match mode {
+                    WorkMode::Explore => P::CUBE,
+                    WorkMode::Coordination => P::INTERSECT,
+                    WorkMode::Drawings => P::RULER,
+                    WorkMode::Review => P::CHECK_CIRCLE,
+                    // the full interface sits at the bottom, apart from the tasks
+                    WorkMode::All => {
+                        ui.add_space((ui.available_height() - ITEM - 4.0).max(0.0));
+                        P::SQUARES_FOUR
+                    }
+                };
+                let on = self.settings.work_mode == mode;
+                let (r, resp) = ui.allocate_exact_size(EV::new(74.0, ITEM), Sense::click());
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, on, mode.label()));
+                let fill = if on {
+                    accent()
+                } else if resp.hovered() {
+                    ui.visuals().widgets.hovered.weak_bg_fill
+                } else {
+                    Color32::TRANSPARENT
+                };
+                let col = if on { crate::theme::on_accent() } else { ui.visuals().text_color() };
+                let p = ui.painter();
+                p.rect_filled(r, crate::theme::RADIUS_LG, fill);
+                if resp.has_focus() {
+                    p.rect_stroke(r, crate::theme::RADIUS_LG, Stroke::new(2.0_f32, ui.visuals().strong_text_color()), egui::StrokeKind::Inside);
+                }
+                p.text(r.center() - EV::new(0.0, 9.0), Align2::CENTER_CENTER, icon, crate::theme::icon_font_on(23.0, on), col);
+                p.text(r.center() + EV::new(0.0, 17.0), Align2::CENTER_CENTER, mode.label(), crate::theme::semibold(11.5), col);
+                if resp.on_hover_text(mode.tip()).clicked() {
+                    self.set_work_mode(mode);
+                }
+            }
+        });
+    }
+
     pub(super) fn app_bar(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         use crate::theme::RibbonMode;
         let mode = self.settings.ribbon_mode;
         let surface = card_fill(&ctx.global_style().visuals);
         egui::Panel::top("appbar")
-            .show_separator_line(true)
+            .show_separator_line(false)
             .frame(egui::Frame::new().fill(ctx.global_style().visuals.panel_fill).inner_margin(egui::Margin::symmetric(10, 4)))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -365,10 +428,9 @@ impl App {
     }
 
     pub(super) fn status_bar(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
-        let surface = card_fill(&ctx.global_style().visuals);
         egui::Panel::bottom("status")
-            .show_separator_line(true)
-            .frame(egui::Frame::new().fill(surface).inner_margin(egui::Margin::symmetric(10, 3)))
+            .show_separator_line(false)
+            .frame(egui::Frame::new().fill(ctx.global_style().visuals.panel_fill).inner_margin(egui::Margin::symmetric(10, 3)))
             .show(ui, |ui| {
             let compact_id = egui::Id::unique("status_compact");
             let status_compact = ui.data(|d| d.get_temp::<bool>(compact_id)).unwrap_or(false);

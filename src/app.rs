@@ -498,6 +498,8 @@ pub struct App {
     pub overrides: HashMap<ElemId, [u8; 4]>,
     pub colors_dirty: bool,
     pub ribbon_tab: usize,
+    /// the health shown in Properties without a selection: (the open models, their health)
+    pub overview_health: Option<(Vec<usize>, Option<crate::health::Overview>)>,
     pub layout_saved: crate::layout::UiLayout,
     pub tool: Tool,
     pub measures: Vec<Measure>,
@@ -1071,6 +1073,7 @@ impl App {
             overrides: HashMap::new(),
             colors_dirty: true,
             ribbon_tab: 0,
+            overview_health: None,
             layout_saved: Default::default(),
             tool: Tool::Select,
             measures: Vec::new(),
@@ -1435,6 +1438,11 @@ impl App {
         // tests: MANAGEBIM_TEST_TAB=<index> opens that ribbon tab (7 = Coordination)
         if let Some(t) = std::env::var("MANAGEBIM_TEST_TAB").ok().and_then(|v| v.parse().ok()) {
             app.ribbon_tab = t;
+        }
+        // tests: MANAGEBIM_TEST_MODE=<index> goes to that work mode of the rail (0 = Explore ... 4 = All)
+        if let Some(m) = std::env::var("MANAGEBIM_TEST_MODE").ok().and_then(|v| crate::layout::WorkMode::ALL.get(v.parse::<usize>().ok()?).copied()) {
+            app.settings.switch_mode(m);
+            app.ribbon_tab = m.first_tab();
         }
         match std::env::var("MANAGEBIM_TEST_OPEN").as_deref() {
             Ok("levels") => app.level.show_editor = true,

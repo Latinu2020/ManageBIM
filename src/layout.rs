@@ -372,9 +372,97 @@ impl TaskLayout {
     }
 }
 
+/// What the user works on: the rail on the left of the window. A mode shows only the ribbon tabs of its task and
+/// keeps its own panel arrangement; `All` is the full interface.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum WorkMode {
+    Explore,
+    Coordination,
+    Drawings,
+    Review,
+    #[default]
+    All,
+}
+
+impl WorkMode {
+    pub const ALL: [WorkMode; 5] = [WorkMode::Explore, WorkMode::Coordination, WorkMode::Drawings, WorkMode::Review, WorkMode::All];
+
+    pub fn label(self) -> &'static str {
+        crate::i18n::tr(match self {
+            WorkMode::Explore => "Explore",
+            WorkMode::Coordination => "Coordination",
+            WorkMode::Drawings => "Drawings",
+            WorkMode::Review => "Review",
+            WorkMode::All => "All",
+        })
+    }
+    pub fn tip(self) -> &'static str {
+        crate::i18n::tr(match self {
+            WorkMode::Explore => "Look around the model: tree, properties, views",
+            WorkMode::Coordination => "Find and solve the clashes: Clash Detective under the model",
+            WorkMode::Drawings => "Sections, levels, grids, annotations and the export of the drawings",
+            WorkMode::Review => "The state of the project: Dashboard, checks, quantities, sharing",
+            WorkMode::All => "The full interface: every ribbon tab, with your own panels",
+        })
+    }
+    /// The ribbon tabs of the mode (indices in the tab row of the ribbon).
+    pub fn tabs(self) -> &'static [usize] {
+        match self {
+            WorkMode::Explore => &[0, 1, 2, 13],
+            WorkMode::Coordination => &[0, 7, 3, 11],
+            WorkMode::Drawings => &[0, 4, 5, 10],
+            WorkMode::Review => &[0, 8, 3, 11],
+            WorkMode::All => &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+        }
+    }
+    /// the tab that opens with the mode
+    pub fn first_tab(self) -> usize {
+        match self {
+            WorkMode::Explore | WorkMode::All => 0,
+            m => m.tabs()[1],
+        }
+    }
+    /// The panels of the mode the first time it is used; later the user's own arrangement comes back.
+    pub fn layout(self) -> UiLayout {
+        let mut l = match self {
+            WorkMode::All => return UiLayout::default(),
+            WorkMode::Explore | WorkMode::Drawings => TaskLayout::Drawing.build(),
+            WorkMode::Coordination => TaskLayout::Coordination.build(),
+            WorkMode::Review => TaskLayout::Review.build(),
+        };
+        l.bottom_tall = false;
+        l.bottom_open = matches!(self, WorkMode::Coordination | WorkMode::Drawings);
+        l
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn work_modes_show_real_tabs_and_open_their_panels() {
+        for m in WorkMode::ALL {
+            assert!(m.tabs().iter().all(|&t| t < 14), "{m:?}");
+            assert!(m.tabs().contains(&m.first_tab()), "{m:?}");
+            assert!(m.layout().is_open(Panel::Tree) && m.layout().is_open(Panel::Properties), "{m:?}");
+        }
+        // every tab is one click away in the full interface
+        assert_eq!(WorkMode::All.tabs().len(), 14);
+        assert_eq!(WorkMode::Coordination.layout().active[Dock::Bottom.idx()], Some(Panel::Clash));
+        // the user's own panels come back after a visit to another mode
+        let mut st = crate::theme::Settings::default();
+        st.layout.close(Panel::Properties);
+        st.switch_mode(WorkMode::Coordination);
+        assert!(st.layout.is_open(Panel::Properties));
+        st.layout.close(Panel::Find);
+        st.switch_mode(WorkMode::All);
+        assert!(!st.layout.is_open(Panel::Properties));
+        st.switch_mode(WorkMode::Coordination);
+        assert!(!st.layout.is_open(Panel::Find) && st.layout.is_open(Panel::Clash));
+        // the layout saved by an older version has no mode: the full interface
+        assert_eq!(WorkMode::default(), WorkMode::All);
+    }
 
     #[test]
     fn restore_all_panels_brings_everything_back() {

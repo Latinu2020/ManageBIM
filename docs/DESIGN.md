@@ -21,28 +21,31 @@ This section summarises the interface guidelines behind the current design. They
 
 | Area | Role |
 |---|---|
-| Top bar | File and main commands |
+| Top bar | Project, search, settings, theme |
+| Rail on the left | Work modes: Explore, Coordination, Drawings, Review, All |
+| Ribbon | The commands of the work mode (*All*: every tab) |
 | Left panel | Model tree, search and navigation |
-| Centre | 3D viewport and view controls |
-| Right panel | Properties of the selected element |
-| Bottom panel | Find items, conditions and results |
+| Centre | 3D viewport, ViewCube and navigation bar |
+| Right panel | Properties of the selected element; the state of the project without a selection |
+| Bottom panel | Clash Detective, Find items and the other tools |
 
 Panels stay resizable and dockable. The arrangement is recognisable; only presentation is refined.
 
 ### Visual rules
 
-| Role | Reference colour | Use |
-|---|---|---|
-| Main background | `#2E3440` | General background |
-| Panels | `#3B4252` | Tree, Properties, Find and toolbar |
-| Raised surface | `#434C5E` | Hover and secondary areas |
-| Separators | `#4C566A` | Discrete lines between panels |
-| Primary text | `#ECEFF4` | Titles, values and content |
-| Secondary text | `#D8DEE9` | Labels and auxiliary information |
-| Accent | `#88C0D0` | Actions, selections and active indicators |
-| Focus | `#8FBCBB` | Visible outline for keyboard navigation |
+The colours come from the theme (`src/theme.rs`), never from a value written in a window. Six themes: Dark (default), Studio, Light, Tokyo Night, Nord, High Contrast.
 
-Verify final combinations with a contrast tool — WCAG AA targets: at least **4.5:1** for normal text and **3:1** for relevant UI graphics. Typography uses the native system UI font at three levels: panel titles 15–16 px semibold, text and values 13–14 px regular, labels and metadata 12–13 px medium. Spacing follows an 8 px scale: 8 px between related controls, 16 px standard panel padding, 24 px between large sections. Tree rows keep uniform height and indentation.
+| Role | In the code | Use |
+|---|---|---|
+| Canvas | `visuals.panel_fill` | The window behind the cards, the top bar, the rail, the status bar |
+| Card | `visuals.window_fill`, `canvas_card()` | Ribbon, docked panels, windows |
+| Small surface | `card_fill()` | Groups of the ribbon, chips |
+| Field | `visuals.extreme_bg_color` | Search and text fields |
+| Accent | `accent()`, text on it `on_accent()` | The main action, the selection, the active mode |
+| Status | `status_ok()`, `status_warn()`, `status_bad()` | Good, watch, act |
+| Corners | `RADIUS_SM` / `MD` / `LG` | Chip / button / card |
+
+Verify final combinations with a contrast tool — WCAG AA targets: at least **4.5:1** for normal text and **3:1** for relevant UI graphics. Typography uses Inter at three levels: panel titles 15–16 px semibold, text and values 13–14 px regular, labels and metadata 12–13 px medium. Spacing follows an 8 px scale: 8 px between related controls, 16 px standard panel padding, 24 px between large sections. Tree rows keep uniform height and indentation.
 
 ### Zone styling
 

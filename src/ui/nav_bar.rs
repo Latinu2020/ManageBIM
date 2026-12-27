@@ -7,8 +7,13 @@ impl App {
     /// (selection, visibility, navigation, tools). The colours come from the current theme.
     pub(super) fn nav_bar(&mut self, ctx: &egui::Context, rect: Rect) {
         let pal = self.pal();
+        // the buttons get narrower when the bar is wider than the 3D view: (the bar without them, how many they are)
+        let fit = egui::Id::unique("nav_bar_fit");
+        let (rest, n): (f32, u32) = ctx.data(|d| d.get_temp(fit)).unwrap_or((0.0, 1));
+        let btn_w = ((rect.width() - 12.0 - rest) / n as f32).floor().clamp(17.0, 30.0);
+        let count = std::cell::Cell::new(0u32);
         let pos = rect.center_bottom() - EV::new(0.0, 14.0);
-        egui::Area::new(egui::Id::unique("nav_bar")).fixed_pos(pos).pivot(Align2::CENTER_BOTTOM).order(egui::Order::Middle).show(ctx, |ui| {
+        let bar = egui::Area::new(egui::Id::unique("nav_bar")).fixed_pos(pos).pivot(Align2::CENTER_BOTTOM).order(egui::Order::Middle).show(ctx, |ui| {
             egui::Frame::new()
                 .fill(pal.overlay_btn)
                 .stroke(Stroke::new(1.0_f32, Color32::from_white_alpha(18)))
@@ -23,7 +28,8 @@ impl App {
                         let big = |ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, on: bool, enabled: bool| -> bool {
                             // compact: ~24 px, icon only (the name appears in the tooltip)
                             let _ = label;
-                            let (r, resp) = ui.allocate_exact_size(EV::new(30.0, 28.0), if enabled { Sense::click() } else { Sense::hover() });
+                            count.set(count.get() + 1);
+                            let (r, resp) = ui.allocate_exact_size(EV::new(btn_w, 28.0), if enabled { Sense::click() } else { Sense::hover() });
                             let p = ui.painter();
                             if on {
                                 p.rect_filled(r.shrink(1.0), 7.0, accent());
@@ -177,6 +183,11 @@ impl App {
                     });
                 });
         });
+        let now = (bar.response.rect.width() - btn_w * count.get() as f32, count.get().max(1));
+        if (now.0 - rest).abs() > 0.5 || now.1 != n {
+            ctx.data_mut(|d| d.insert_temp(fit, now));
+            ctx.request_repaint();
+        }
         // the light popup, just above the navigation bar
         let lid = egui::Id::unique("nav_light_open");
         if ctx.data(|d| d.get_temp::<bool>(lid)).unwrap_or(false) {

@@ -16,32 +16,14 @@ impl App {
         let mode = self.settings.ribbon_mode;
         crate::theme::RIBBON_COMPACT.store(mode == RibbonMode::Compact, std::sync::atomic::Ordering::Relaxed);
         crate::theme::COLOR_ICONS.store(self.settings.color_icons, std::sync::atomic::Ordering::Relaxed);
-        let fill = ctx.global_style().visuals.panel_fill;
         // top bar: search / focus / theme / settings / project - separate from the ribbon
         self.app_bar(ctx, ui);
-        egui::Panel::top("ribbon").show_separator_line(false).frame(egui::Frame::new().fill(fill)
-            .shadow(egui::Shadow { offset: [0, 4], blur: 12, spread: 0, color: Color32::from_black_alpha(80) })
-            .inner_margin(egui::Margin { left: 8, right: 8, top: 5, bottom: 1 })).show(ui, |ui| {
-            // vertical gradient on the ribbon surface: paint-only, no layout or input change.
-            // egui has no gradient fill, so a 4-vertex mesh is drawn over the panel background.
-            {
-                // margins included, so there is no visible inner box
-                let r = ui.max_rect().expand2(egui::vec2(8.0, 5.0));
-                let shade = |f: f32| {
-                    let s = |v: u8| (v as f32 * f).min(255.0) as u8;
-                    Color32::from_rgb(s(fill.r()), s(fill.g()), s(fill.b()))
-                };
-                let top = shade(1.10);
-                let bottom = shade(0.92);
-                let mut mesh = egui::Mesh::default();
-                let (lt, lb) = (top, bottom);
-                mesh.vertices.push(egui::epaint::Vertex { pos: r.min, uv: egui::epaint::WHITE_UV, color: lt });
-                mesh.vertices.push(egui::epaint::Vertex { pos: egui::pos2(r.max.x, r.min.y), uv: egui::epaint::WHITE_UV, color: lt });
-                mesh.vertices.push(egui::epaint::Vertex { pos: r.max, uv: egui::epaint::WHITE_UV, color: lb });
-                mesh.vertices.push(egui::epaint::Vertex { pos: egui::pos2(r.min.x, r.max.y), uv: egui::epaint::WHITE_UV, color: lb });
-                mesh.indices.extend([0, 1, 2, 0, 2, 3]);
-                ui.painter().add(egui::Shape::mesh(mesh));
-            }
+        // the start page keeps the whole window
+        if !self.start_screen() {
+            self.mode_rail(ui);
+        }
+        egui::Panel::top("ribbon").show_separator_line(false).frame(crate::ui::canvas_card(&ctx.global_style().visuals)
+            .inner_margin(egui::Margin { left: 8, right: 8, top: 6, bottom: 4 })).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.style_mut().spacing.item_spacing.x = 3.0;
                 let fb = egui::Button::new(crate::theme::icon_job("≡", crate::i18n::tr("File "), 14.0, crate::theme::on_accent())).fill(accent()).corner_radius(crate::theme::RADIUS_MD).min_size(EV::new(78.0, 26.0));
@@ -58,12 +40,15 @@ impl App {
                 // The Start / Back button lives in the application bar above the ribbon (it looked like a tab here).
                 // The tabs now have the full width: the top bar is separate.
                 // Scrolling remains only for very narrow windows.
+                // the tabs of the work mode, and the current one when it was reached another way (search, Groups)
+                let shown: Vec<usize> = (0..TABS.len()).filter(|i| *i == self.ribbon_tab || self.settings.work_mode.tabs().contains(i)).collect();
                 // narrow window: the tabs shrink (smaller minimum width, slightly smaller text) so that
-                // all 14 are visible, without scrolling
+                // all of them are visible, without scrolling
+                let n = shown.len() as f32;
                 let tabs_w = ui.available_width();
-                let (tab_min, tab_font, tab_pad) = if tabs_w >= 14.0 * 81.0 {
+                let (tab_min, tab_font, tab_pad) = if tabs_w >= n * 81.0 {
                     (78.0, None, 6.0)
-                } else if tabs_w >= 14.0 * 66.0 {
+                } else if tabs_w >= n * 66.0 {
                     (0.0, None, 5.0)
                 } else {
                     (0.0, Some(12.0), 3.0)
@@ -72,11 +57,11 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.style_mut().spacing.item_spacing.x = if tab_min > 0.0 { 3.0 } else { 1.0 };
                         ui.style_mut().spacing.button_padding.x = tab_pad;
-                        for (i, t) in TABS.iter().enumerate() {
+                        for (i, t) in shown.into_iter().map(|i| (i, TABS[i])) {
                             let on = self.ribbon_tab == i && mode != RibbonMode::Mini;
                             let t = crate::i18n::tr(t);
                             // clean text-only tab label (professional look, no small icons)
-                            let txt_size = if let Some(sz) = tab_font { sz as f32 } else { 12.0 };
+                            let txt_size = if let Some(sz) = tab_font { sz as f32 } else { 13.0 };
                             let mut label = RichText::new(t).size(txt_size);
                             if on {
                                 label = label.color(accent()).font(crate::theme::semibold(txt_size));
@@ -1555,7 +1540,12 @@ pub(super) fn ribbon_label_lines(ui: &egui::Ui, label: &str, w: f32) -> Vec<(Str
             return vec![(a, f.clone()), (b, f)];
         }
     }
-    vec![(label.to_string(), FontId::proportional(8.8))]
+    // several words that do not fit even so: on two rows, a single row would run over the next button
+    let f = FontId::proportional(8.2);
+    match label.split_once(' ') {
+        Some((a, b)) => vec![(a.to_string(), f.clone()), (b.to_string(), f)],
+        None => vec![(label.to_string(), f)],
+    }
 }
 
 /// Shortcut shown in a ribbon button tooltip when the tip itself does not mention it.
