@@ -556,12 +556,6 @@ pub struct Settings {
     /// is set to Resolved, with a comment saying what changed
     #[serde(default = "yes")]
     pub issues_auto_resolve: bool,
-    /// the work mode of the rail on the left (which ribbon tabs are shown)
-    #[serde(default)]
-    pub work_mode: crate::layout::WorkMode,
-    /// the panel arrangement of every work mode, kept when the user goes to another one
-    #[serde(default)]
-    pub mode_layouts: [Option<crate::layout::UiLayout>; 5],
     /// saved workspace presets (panel layouts), up to 4
     #[serde(default = "default_workspaces")]
     pub workspaces: [Option<crate::layout::UiLayout>; 4],
@@ -704,7 +698,7 @@ fn default_walk() -> f32 {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Theme::Dark, theme_auto: false, density: Density::Compact, cmd_freq: std::collections::BTreeMap::new(), user_tab_map: Vec::new(), auto_cache: true, use_cache: true, private_mode: false, clear_recent_on_exit: false, recent: Vec::new(), thumb_due: Vec::new(), tools: Default::default(), layout: Default::default(), walk_speed: default_walk(), gravity: false, collision: false, eye_height: 1.7, tree_levels: crate::app::default_tree_levels(), ribbon_min: false, ribbon_mode: RibbonMode::Full, sync_selection: false, sync_follow: true, visual_style: crate::render::VisualStyle::Realistic, nav_bar: true, units_mm: false, navis_units: auto(), romanian: false, ui_scale: default_ui_scale(), font_family: default_font_family(), font_size: default_font_size(), cad_view: crate::app::CadView::Current, cad_view_pos: default_cad_view_pos(), bcf_version: default_bcf_version(), section_cut_offset: default_cut_offset(), snap_cut_to_grid: true, scripts_dir: String::new(), script_params: std::collections::BTreeMap::new(), show_cad_plane: false, show_section_box: true, show_section_behind: true, snap_radius: default_snap_radius(), snap_types: default_snap_types(), unit_system: "m".into(), unit_precision: default_precision(), keybinds: std::collections::BTreeMap::new(), vp_root_label: default_vp_root(), clash_ui: ClashUiPrefs::default(), sel_rgb: default_sel_rgb(), sel_mix: default_sel_mix(), recent_cmds: Vec::new(), color_icons: true, vp_bg: default_vp_bg(), render_denoise: true, pt_gpu: true, software_gl: false, rt_samples: default_rt_samples(), light_bounces: default_light_bounces(), tex_res: 0, tex_budget_mb: 0, no_lod: false, ifc_mvd: crate::ifc_mvd::Mvd::Reference, ifc_map: crate::ifc_map::default_rules(), classifications: crate::classification::builtin(), check_updates: true, mcp: Default::default(), first_run: true, issues_auto_resolve: true, workspaces: default_workspaces(), work_mode: Default::default(), mode_layouts: Default::default(), color_blind: false, annotation_scale: 1.0, cloud_slab_cm: default_cloud_slab(), cloud_lines: true, cloud_dots: false, cloud_tol_cm: default_cloud_tol(), cloud_noise: default_cloud_noise(), focus_ring: true, reduced_motion: false, screen_reader: false, report_templates: default_report_templates(), report_template: 0 }
+        Settings { theme: Theme::Dark, theme_auto: false, density: Density::Compact, cmd_freq: std::collections::BTreeMap::new(), user_tab_map: Vec::new(), auto_cache: true, use_cache: true, private_mode: false, clear_recent_on_exit: false, recent: Vec::new(), thumb_due: Vec::new(), tools: Default::default(), layout: Default::default(), walk_speed: default_walk(), gravity: false, collision: false, eye_height: 1.7, tree_levels: crate::app::default_tree_levels(), ribbon_min: false, ribbon_mode: RibbonMode::Full, sync_selection: false, sync_follow: true, visual_style: crate::render::VisualStyle::Realistic, nav_bar: true, units_mm: false, navis_units: auto(), romanian: false, ui_scale: default_ui_scale(), font_family: default_font_family(), font_size: default_font_size(), cad_view: crate::app::CadView::Current, cad_view_pos: default_cad_view_pos(), bcf_version: default_bcf_version(), section_cut_offset: default_cut_offset(), snap_cut_to_grid: true, scripts_dir: String::new(), script_params: std::collections::BTreeMap::new(), show_cad_plane: false, show_section_box: true, show_section_behind: true, snap_radius: default_snap_radius(), snap_types: default_snap_types(), unit_system: "m".into(), unit_precision: default_precision(), keybinds: std::collections::BTreeMap::new(), vp_root_label: default_vp_root(), clash_ui: ClashUiPrefs::default(), sel_rgb: default_sel_rgb(), sel_mix: default_sel_mix(), recent_cmds: Vec::new(), color_icons: true, vp_bg: default_vp_bg(), render_denoise: true, pt_gpu: true, software_gl: false, rt_samples: default_rt_samples(), light_bounces: default_light_bounces(), tex_res: 0, tex_budget_mb: 0, no_lod: false, ifc_mvd: crate::ifc_mvd::Mvd::Reference, ifc_map: crate::ifc_map::default_rules(), classifications: crate::classification::builtin(), check_updates: true, mcp: Default::default(), first_run: true, issues_auto_resolve: true, workspaces: default_workspaces(), color_blind: false, annotation_scale: 1.0, cloud_slab_cm: default_cloud_slab(), cloud_lines: true, cloud_dots: false, cloud_tol_cm: default_cloud_tol(), cloud_noise: default_cloud_noise(), focus_ring: true, reduced_motion: false, screen_reader: false, report_templates: default_report_templates(), report_template: 0 }
     }
 }
 
@@ -723,14 +717,6 @@ fn settings_path() -> Option<std::path::PathBuf> {
 }
 
 impl Settings {
-    /// The panels of the mode left behind are kept, so each mode comes back as the user left it.
-    pub fn switch_mode(&mut self, mode: crate::layout::WorkMode) {
-        let next = self.mode_layouts[mode as usize].take().unwrap_or_else(|| mode.layout());
-        self.mode_layouts[self.work_mode as usize] = Some(std::mem::replace(&mut self.layout, next));
-        self.layout.fixup();
-        self.work_mode = mode;
-    }
-
     /// Exports the current settings to a .mbprofile file (shareable with colleagues).
     pub fn export_profile(&self, path: &std::path::Path) -> std::io::Result<()> {
         let json = serde_json::to_string_pretty(self).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;

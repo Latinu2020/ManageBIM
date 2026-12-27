@@ -22,12 +22,13 @@ This section summarises the interface guidelines behind the current design. They
 | Area | Role |
 |---|---|
 | Top bar | Project, search, settings, theme |
-| Rail on the left | Work modes: Explore, Coordination, Drawings, Review, All |
-| Ribbon | The commands of the work mode (*All*: every tab) |
+| Ribbon | Every command, in tabs |
 | Left panel | Model tree, search and navigation |
 | Centre | 3D viewport, ViewCube and navigation bar |
 | Right panel | Properties of the selected element; the state of the project without a selection |
 | Bottom panel | Clash Detective, Find items and the other tools |
+
+**The base of the interface** (the owner, 2026-12-27): the ribbon, the horizontal toolbar, and the *Tree* and *Properties* palettes, all equally important. They stay visible and in place; no second menu beside them, nothing shown twice.
 
 Panels stay resizable and dockable. The arrangement is recognisable; only presentation is refined.
 
@@ -37,11 +38,11 @@ The colours come from the theme (`src/theme.rs`), never from a value written in 
 
 | Role | In the code | Use |
 |---|---|---|
-| Canvas | `visuals.panel_fill` | The window behind the cards, the top bar, the rail, the status bar |
+| Canvas | `visuals.panel_fill` | The window behind the cards, the top bar, the status bar |
 | Card | `visuals.window_fill`, `canvas_card()` | Ribbon, docked panels, windows |
 | Small surface | `card_fill()` | Groups of the ribbon, chips |
 | Field | `visuals.extreme_bg_color` | Search and text fields |
-| Accent | `accent()`, text on it `on_accent()` | The main action, the selection, the active mode |
+| Accent | `accent()`, text on it `on_accent()` | The main action, the selection, the active tab |
 | Status | `status_ok()`, `status_warn()`, `status_bad()` | Good, watch, act |
 | Corners | `RADIUS_SM` / `MD` / `LG` | Chip / button / card |
 

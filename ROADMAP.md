@@ -63,17 +63,17 @@ viewpoints for the site. Before it: very large models, Navisworks Send selection
 
 ## Interface: one improvement in every version (asked 2026-12-27)
 
-The owner wants the interface friendlier and faster to use with each new version. The rules: every version ships at least one of these points; each one is shown first as a real capture of the application (now / proposal) and approved; the ribbon, the ViewCube, the navigation bar and the panels stay; "All" always gives back the full interface.
+The owner wants the interface friendlier and faster to use with each new version. "Tuning" means a cleaner and nicer look of what is there: the ribbon, the horizontal toolbar and the Tree and Properties palettes are the base and keep their place. The rules: every version ships at least one of these points; each one is shown first as a real capture of the application (now / proposal) and approved; the ribbon, the ViewCube, the navigation bar and the panels stay; no second menu beside the ribbon and nothing shown twice (asked 2026-12-27, after rc1).
 
 **First version - the new look** (approved on real captures and made 2026-12-27, for the version after 0.35.0):
-- [x] **Work modes** - a rail on the left: Explore, Coordination, Drawings, Review, All. A mode shows about four ribbon tabs instead of fourteen and opens its panels.
+- **Work modes** (a rail on the left) - tried in 0.36.0-rc1 and removed: it repeated the ribbon and complicated the window. Not to be proposed again.
 - [x] **New look** - rounded panels with space between them, larger text, fewer lines; on every theme.
 - [x] **Properties without a selection** - the state of the project (open clashes, issues, health, model check), each line opens its panel.
 - [x] **Dashboard with a headline** - what blocks the project and one button to start, above the indicators.
 
-**Checks on the installed application** (0.36.0-rc1, on Windows, before the stable version):
-- [ ] Installed over 0.35.0: the settings, the recent files and the arrangement of the panels are kept; it starts in *All*.
-- [ ] Every work mode with a real project; the panels moved in one mode are found again after a restart.
+**Checks on the installed application** (0.36.0-rc2, on Windows, before the stable version):
+- [ ] Installed over 0.35.0: the settings, the recent files and the arrangement of the panels are kept.
+- [ ] The *Open*, *Append* and *Save as* windows (new library for the file dialogs).
 - [ ] A very large model: it moves as smoothly as in 0.35.0, with nothing selected (the state of the project is shown).
 - [ ] The 3D view next to the cards at 125 % and 150 % display scale; split view and Model focus.
 - [ ] The web viewer on a real phone.

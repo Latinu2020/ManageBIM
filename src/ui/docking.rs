@@ -99,6 +99,7 @@ impl App {
     /// The strip of an auto-hide zone: one button per panel (icon); hover / click opens the panel over the model.
     pub(super) fn dock_strip(&mut self, ui: &mut egui::Ui, d: Dock) {
         let tabs = self.settings.layout.in_area(d);
+        ui.spacing_mut().button_padding.x = 3.0;
         let show = |ui: &mut egui::Ui, p: Panel, this: &mut Self| {
             let title = p.title().trim_start_matches(|c: char| !c.is_alphanumeric()).to_string();
             let icon = crate::theme::ph(p.title().split_whitespace().next().unwrap_or("•")).to_string();
@@ -246,49 +247,52 @@ impl App {
             }
             return;
         } else {
-        ui.horizontal_wrapped(|ui| {
-            ui.style_mut().spacing.item_spacing.x = 3.0;
-            // auto-hide: the zone becomes a thin strip, the panels appear over the model when you touch them
-            if ui.small_button("📌").on_hover_text(crate::i18n::tr("Auto-hide this area: panels slide in over the model when you point at their tab")).clicked() {
-                self.settings.layout.autohide[d.idx()] = true;
-            }
+        // one row, like the title of Properties: the tabs, then the pin and the menu at the right edge
+        const CONTROLS: f32 = 48.0;
+        let room = ui.available_width() - CONTROLS;
+        // the names shrink a little before they go on a second row (narrow palette, longer names in Romanian)
+        let row_w = |size: f32, pad: f32| -> f32 {
+            tabs.iter().map(|p| ui.painter().layout_no_wrap(p.short().to_string(), crate::theme::semibold(size), Color32::WHITE).size().x + 2.0 * pad + 2.0).sum::<f32>() + 6.0
+        };
+        let (size, pad) = [(13.0, 7.0), (13.0, 4.0), (12.0, 4.0)].into_iter().find(|&(s, p)| row_w(s, p) <= room).unwrap_or((11.5, 3.0));
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
             // tabs as a segmented control (a card with "pills"): no outline, active = a lighter surface
             let seg_on = ui.visuals().widgets.hovered.weak_bg_fill;
-            egui::Frame::new().fill(card_fill(ui.visuals())).corner_radius(8.0).inner_margin(3.0).show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    for p in &tabs {
-                        let on = Some(*p) == active;
-                        // in the bottom zone the icon stays too; on the sides only the name (more compact)
-                        let t = p.short().to_string();
-                        let txt = if on { RichText::new(t).font(crate::theme::semibold(13.0)).strong() } else { RichText::new(t).size(13.0).color(ui.visuals().weak_text_color()) };
-                        ui.spacing_mut().button_padding = egui::vec2(7.0, 2.0);
-                        let b = egui::Button::new(txt).fill(if on { seg_on } else { Color32::TRANSPARENT }).stroke(Stroke::NONE).corner_radius(6.0);
-                        let r = ui.add(b).on_hover_text(crate::trf!("{}\nRight-click: dock left / right / bottom, float or close", p.title()));
-                        if r.clicked() {
-                            self.settings.layout.active[d.idx()] = Some(*p);
+            ui.allocate_ui(EV::new(room, 28.0), |ui| {
+                egui::Frame::new().fill(card_fill(ui.visuals())).corner_radius(8.0).inner_margin(3.0).show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.0;
+                        ui.spacing_mut().button_padding = egui::vec2(pad, 2.0);
+                        for p in &tabs {
+                            let on = Some(*p) == active;
+                            // on the sides only the name, without the icon (more compact)
+                            let t = p.short().to_string();
+                            let txt = if on { RichText::new(t).font(crate::theme::semibold(size)).strong() } else { RichText::new(t).size(size).color(ui.visuals().weak_text_color()) };
+                            let b = egui::Button::new(txt).fill(if on { seg_on } else { Color32::TRANSPARENT }).stroke(Stroke::NONE).corner_radius(6.0);
+                            let r = ui.add(b).on_hover_text(crate::trf!("{}\nRight-click: dock left / right / bottom, float or close", p.title()));
+                            if r.clicked() {
+                                self.settings.layout.active[d.idx()] = Some(*p);
+                            }
+                            r.context_menu(|ui| self.panel_menu(ui, *p));
                         }
-                        r.context_menu(|ui| self.panel_menu(ui, *p));
-                    }
+                    });
                 });
             });
-            if d == Dock::Right {
-                ui.menu_button(crate::i18n::tr("+ Add tab"), |ui| {
-                    ui.label(RichText::new(crate::i18n::tr("Bring a panel into the Properties bar as a tab")).small().weak());
-                    ui.separator();
-                    for p in crate::layout::ALL_PANELS {
-                        if !tabs.contains(&p) && ui.button(p.title()).clicked() {
-                            self.settings.layout.move_to(p, Dock::Right);
-                            ui.close();
-                        }
-                    }
-                }).response.on_hover_text(crate::i18n::tr("Add any panel here (Blender-style properties tabs)"));
-            }
-            if let Some(a) = active {
-                ui.add_space(4.0);
-                ui.menu_button("⏷", |ui| self.panel_menu(ui, a)).response.on_hover_text(crate::i18n::tr("Move or close this window"));
-                // sides: closing is in the ⏷ menu (the tabs stay on a single row)
-            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().button_padding.x = 3.0;
+                let icon = |g: &str| RichText::new(g).font(crate::theme::icon_font(15.0));
+                if let Some(a) = active {
+                    // closing is in this menu too
+                    let menu = egui::Button::new(icon(egui_phosphor::regular::DOTS_THREE)).frame_when_inactive(false);
+                    egui::containers::menu::MenuButton::from_button(menu).ui(ui, |ui| self.panel_menu(ui, a)).0.on_hover_text(crate::i18n::tr("Move or close this window"));
+                }
+                // auto-hide: the zone becomes a thin strip, the panels appear over the model when you touch them
+                let pin = egui::Button::new(icon(egui_phosphor::regular::PUSH_PIN)).frame_when_inactive(false);
+                if ui.add(pin).on_hover_text(crate::i18n::tr("Auto-hide this area: panels slide in over the model when you point at their tab")).clicked() {
+                    self.settings.layout.autohide[d.idx()] = true;
+                }
+            });
         });
         ui.add_space(4.0);
         }

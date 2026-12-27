@@ -684,9 +684,11 @@ impl eframe::App for App {
         if !self.settings.layout.hide_all {
             let ah = self.settings.layout.autohide;
             let pf = canvas_card(&ctx.global_style().visuals).inner_margin(egui::Margin::symmetric(10, 8));
+            // auto-hide strips: the same card, as wide as one icon
+            let sf = canvas_card(&ctx.global_style().visuals).inner_margin(egui::Margin::symmetric(4, 6));
             if !self.settings.layout.in_area(Dock::Bottom).is_empty() {
                 if ah[2] {
-                    strips[2] = Some(egui::Panel::bottom("bottom_strip").exact_size(26.0).resizable(false).show(ui, |ui| self.dock_strip(ui, Dock::Bottom)).response.rect);
+                    strips[2] = Some(egui::Panel::bottom("bottom_strip").show_separator_line(false).frame(sf).exact_size(44.0).resizable(false).show(ui, |ui| self.dock_strip(ui, Dock::Bottom)).response.rect);
                 } else {
                     // rises / lowers with an animation from the tabs in the status bar
                     let open = self.settings.layout.bottom_open;
@@ -704,14 +706,14 @@ impl eframe::App for App {
             }
             if !self.settings.layout.in_area(Dock::Left).is_empty() {
                 if ah[0] {
-                    strips[0] = Some(egui::Panel::left("left_strip").exact_size(30.0).resizable(false).show(ui, |ui| self.dock_strip(ui, Dock::Left)).response.rect);
+                    strips[0] = Some(egui::Panel::left("left_strip").show_separator_line(false).frame(sf).exact_size(44.0).resizable(false).show(ui, |ui| self.dock_strip(ui, Dock::Left)).response.rect);
                 } else {
                     egui::Panel::left("left").show_separator_line(false).frame(pf).resizable(true).default_size(260.0).min_size(180.0).max_size(side_max).show(ui, |ui| self.dock_area(ui, Dock::Left));
                 }
             }
             if !self.settings.layout.in_area(Dock::Right).is_empty() {
                 if ah[1] {
-                    strips[1] = Some(egui::Panel::right("right_strip").exact_size(30.0).resizable(false).show(ui, |ui| self.dock_strip(ui, Dock::Right)).response.rect);
+                    strips[1] = Some(egui::Panel::right("right_strip").show_separator_line(false).frame(sf).exact_size(44.0).resizable(false).show(ui, |ui| self.dock_strip(ui, Dock::Right)).response.rect);
                 } else {
                     egui::Panel::right("right").show_separator_line(false).frame(pf).resizable(true).default_size(280.0).min_size(190.0).max_size(side_max).show(ui, |ui| self.dock_area(ui, Dock::Right));
                 }

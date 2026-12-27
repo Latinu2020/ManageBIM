@@ -1,6 +1,6 @@
 [package]
 name = "bimrust"
-version = "0.36.0-rc1"
+version = "0.36.0-rc2"
 edition = "2021"
 # as_chunks / as_chunks_mut (used in the mesh and pixel loops) need Rust 1.88; rusqlite 0.41 needs 1.89
 rust-version = "1.89"
@@ -51,7 +51,8 @@ hex = "0.4"
 
 # dialogurile de fisiere: Windows nativ; Linux / FreeBSD prin xdg-desktop-portal
 [target.'cfg(any(windows, unix))'.dependencies]
-rfd = "0.15"
+# 0.17.2: no zbus (RUSTSEC-2026-0724), libdbus is loaded when a dialog opens; 0.18 needs Rust 1.92
+rfd = { version = "0.17.2", default-features = false, features = ["xdg-portal"] }
 
 [build-dependencies]
 # compileaza shim-ul OpenCascade (src/occt/mbocct.cpp) cu MSVC - vezi build.rs
