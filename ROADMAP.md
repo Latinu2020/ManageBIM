@@ -71,6 +71,14 @@ The owner wants the interface friendlier and faster to use with each new version
 - [x] **Properties without a selection** - the state of the project (open clashes, issues, health, model check), each line opens its panel.
 - [x] **Dashboard with a headline** - what blocks the project and one button to start, above the indicators.
 
+**Checks on the installed application** (0.36.0-rc1, on Windows, before the stable version):
+- [ ] Installed over 0.35.0: the settings, the recent files and the arrangement of the panels are kept; it starts in *All*.
+- [ ] Every work mode with a real project; the panels moved in one mode are found again after a restart.
+- [ ] A very large model: it moves as smoothly as in 0.35.0, with nothing selected (the state of the project is shown).
+- [ ] The 3D view next to the cards at 125 % and 150 % display scale; split view and Model focus.
+- [ ] The web viewer on a real phone.
+- [ ] The pictures of the README made again.
+
 **Next versions - productivity** (proposals, in the suggested order):
 - [ ] **Fast clash triage** - one key sets the status and goes to the next open clash, with a "3 of 48" counter (Page Up / Down already moves between them).
 - [ ] **My commands** - a short bar with the commands the user pins; the most used ones are proposed (the palette already counts them).

@@ -3,7 +3,9 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
-## Unreleased
+## 0.36.0-rc1 - 2026-12-27
+
+First release candidate of 0.36.0: a new look with work modes, and a web viewer that works on a phone.
 
 - **Work modes**: a rail on the left - Explore, Coordination, Drawings, Review, All. A mode shows the four ribbon tabs of its task instead of fourteen, opens its panels and remembers how you arranged them. *All* is the full interface and stays the default.
 - **A new look**: the ribbon, the panels and the 3D view are rounded cards with space between them, on every theme; the text is 14 px unless you chose another height. The navigation bar fits in a narrow 3D view.

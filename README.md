@@ -251,6 +251,15 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ## What's new
 
+**0.36.0-rc1** (December 2026, release candidate)
+
+| Area | Changes |
+|---|---|
+| **Work modes** | A rail on the left: Explore, Coordination, Drawings, Review; each shows the ribbon tabs of its task and keeps its panels. *All* is the full interface |
+| **New look** | Rounded panels with space between them, larger text, better contrast, on all six themes |
+| **State of the project** | *Properties* shows it when nothing is selected; the *Dashboard* starts with the critical clashes |
+| **Web viewer** | Usable on a phone, in a small window and with the keyboard |
+
 **0.35.0** (December 2026)
 
 | Area | Changes |
