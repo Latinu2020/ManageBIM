@@ -24,6 +24,8 @@ button.on,button.on:hover:not(:disabled){border-color:var(--accent);background:r
 ::placeholder{color:var(--weak);opacity:1}
 #tools{display:flex;align-items:center;gap:8px}
 #cutZ{width:120px}
+/* where the notes go is always seen, also when the other names are not */
+.dst{display:inline-block;max-width:170px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 button:disabled{opacity:.4;cursor:default}
 .side{background:var(--panel);overflow:auto;border-right:1px solid var(--line);min-height:0}
 #props{border-right:0;border-left:1px solid var(--line);padding:10px}
@@ -77,6 +79,7 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 header .grow{flex:1}
 /* no room for the words: icons, with the name in the tooltip */
 @media (max-width:1360px){header .tx{display:none}header .tx~*{margin-left:0}header button:has(.tx) .ic{margin-right:0;width:16px;height:16px}}
+@media (max-width:1000px){.dst{max-width:100px}#cutZ{width:80px}}
 /* fingers: 44 px, and 16 px text so that a phone does not zoom into the box */
 @media (pointer:coarse){button,select,input[type=search],.iss .acts label{min-height:44px;min-width:44px}.iss .acts label{line-height:32px}.iss .t,.card h3 button{min-height:0}textarea,select,input[type=search]{font-size:16px!important}.row{min-height:44px}.row .eye{width:32px;line-height:44px;font-size:15px}#cutZ{height:44px}}
 /* a narrow window: the model on top, below it the list or the properties */
@@ -396,7 +399,7 @@ let dir=null,saving=Promise.resolve();
 const RW={mode:"readwrite"};
 function kept(mode,fn){return new Promise((ok,no)=>{const o=indexedDB.open("managebim",1);o.onupgradeneeded=()=>o.result.createObjectStore("h");o.onerror=()=>no(o.error);
   o.onsuccess=()=>{const r=fn(o.result.transaction("h",mode).objectStore("h"));r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);};});}
-function showDir(ok){$("bDir").innerHTML=ICO("folder")+`<span class="tx">${!dir?"Auto-save to folder":ok?`Saving to ${esc(dir.name)}`:`Allow saving to ${esc(dir.name)}`}</span>`;}
+function showDir(ok){$("bDir").innerHTML=ICO("folder")+(dir?`<span class="dst">${ok?"Saving to":"Allow saving to"} ${esc(dir.name)}</span>`:`<span class="tx">Auto-save to folder</span>`);}
 // one write at a time, so a note is never written twice
 function autoSave(){if(dir)saving=saving.then(writeToDir).catch(e=>{console.error(e);showDir(false);});return saving;}
 async function putFile(f){const w=await(await dir.getFileHandle(f.name,{create:true})).createWritable();await w.write(f);await w.close();}
@@ -582,7 +585,7 @@ function renderClashes(){
     if(clTest&&c.test!==clTest)return;
     total++;if(shown>=300&&i!==clSel)return;shown++;
     const d=c.depth>0?`${c.depth} mm`:`${-c.depth} mm gap`;
-    h+=`<div class="iss${i===clSel?" on":""}" data-c="${i}"><div><span class="chip cs-${esc(cs)}">${esc(cs)}</span><span class="pri-${c.severity==="Critical"?"Critical":c.severity==="Major"?"High":""}">${esc(c.severity)}</span> · ${esc(d)}</div><button class="t" data-go="${i}" aria-expanded="${i===clSel}">${c.an||c.bn?`${esc(c.an)} ↔ ${esc(c.bn)}`:esc(c.name)}</button><div class="cm">${esc(c.name)} · ${esc(c.test)}${c.assigned?"\n→ "+esc(c.assigned):""}</div>`;
+    h+=`<div class="iss${i===clSel?" on":""}" data-c="${i}"><div><span class="chip cs-${esc(cs)}">${esc(cs)}</span><span class="pri-${c.severity==="Critical"?"Critical":c.severity==="Major"?"High":""}">${esc(c.severity)}</span> · ${esc(d)}</div><button class="t" data-go="${i}" aria-expanded="${i===clSel}">${[c.an,c.bn].filter(Boolean).map(esc).join(" ↔ ")||esc(c.name)}</button><div class="cm">${esc(c.name)} · ${esc(c.test)}${c.assigned?"\n→ "+esc(c.assigned):""}</div>`;
     if(c.comment)h+=`<div class="note">${esc(c.comment)}</div>`;
     h+=notesHtml(clKey(c),i,i===clSel,x=>!!x.text&&String(c.comment||"").includes(`${x.author} ${x.date}: ${x.text.trim()}`));
     if(i===clSel)h+=`<select data-cst="${i}" aria-label="Status">${CL_ST.map(x=>`<option${x===cs?" selected":""}>${x}</option>`).join("")}</select><textarea data-ctx="${i}" rows="2" aria-label="Note from the site" placeholder="Note from the site…" ${draft(clKey(c))}<div class="acts"><button data-cadd="${i}">Add note</button>${photoBtn(`data-cph="${i}"`)}</div>`;
