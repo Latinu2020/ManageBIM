@@ -18,10 +18,6 @@ impl App {
         crate::theme::COLOR_ICONS.store(self.settings.color_icons, std::sync::atomic::Ordering::Relaxed);
         // top bar: search / focus / theme / settings / project - separate from the ribbon
         self.app_bar(ctx, ui);
-        // the start page keeps the whole window
-        if !self.start_screen() {
-            self.mode_rail(ui);
-        }
         egui::Panel::top("ribbon").show_separator_line(false).frame(crate::ui::canvas_card(&ctx.global_style().visuals)
             .inner_margin(egui::Margin { left: 8, right: 8, top: 6, bottom: 4 })).show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -40,15 +36,12 @@ impl App {
                 // The Start / Back button lives in the application bar above the ribbon (it looked like a tab here).
                 // The tabs now have the full width: the top bar is separate.
                 // Scrolling remains only for very narrow windows.
-                // the tabs of the work mode, and the current one when it was reached another way (search, Groups)
-                let shown: Vec<usize> = (0..TABS.len()).filter(|i| *i == self.ribbon_tab || self.settings.work_mode.tabs().contains(i)).collect();
                 // narrow window: the tabs shrink (smaller minimum width, slightly smaller text) so that
-                // all of them are visible, without scrolling
-                let n = shown.len() as f32;
+                // all 14 are visible, without scrolling
                 let tabs_w = ui.available_width();
-                let (tab_min, tab_font, tab_pad) = if tabs_w >= n * 81.0 {
+                let (tab_min, tab_font, tab_pad) = if tabs_w >= 14.0 * 81.0 {
                     (78.0, None, 6.0)
-                } else if tabs_w >= n * 66.0 {
+                } else if tabs_w >= 14.0 * 66.0 {
                     (0.0, None, 5.0)
                 } else {
                     (0.0, Some(12.0), 3.0)
@@ -57,7 +50,7 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.style_mut().spacing.item_spacing.x = if tab_min > 0.0 { 3.0 } else { 1.0 };
                         ui.style_mut().spacing.button_padding.x = tab_pad;
-                        for (i, t) in shown.into_iter().map(|i| (i, TABS[i])) {
+                        for (i, t) in TABS.iter().enumerate() {
                             let on = self.ribbon_tab == i && mode != RibbonMode::Mini;
                             let t = crate::i18n::tr(t);
                             // clean text-only tab label (professional look, no small icons)

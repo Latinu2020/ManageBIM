@@ -15,7 +15,8 @@ path = "main.rs"
 miniz_oxide = "0.8"
 eframe = { version = "=0.38.1", default-features = false, features = ["glow", "default_fonts"] }
 # dialogul nativ Windows pentru "Browse..." (folderul de instalare)
-rfd = "0.15"
+# 0.17.2: no zbus (RUSTSEC-2026-0724), libdbus is loaded when a dialog opens; 0.18 needs Rust 1.92
+rfd = { version = "0.17.2", default-features = false, features = ["xdg-portal"] }
 
 [build-dependencies]
 miniz_oxide = "0.8"

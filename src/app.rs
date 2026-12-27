@@ -1439,11 +1439,6 @@ impl App {
         if let Some(t) = std::env::var("MANAGEBIM_TEST_TAB").ok().and_then(|v| v.parse().ok()) {
             app.ribbon_tab = t;
         }
-        // tests: MANAGEBIM_TEST_MODE=<index> goes to that work mode of the rail (0 = Explore ... 4 = All)
-        if let Some(m) = std::env::var("MANAGEBIM_TEST_MODE").ok().and_then(|v| crate::layout::WorkMode::ALL.get(v.parse::<usize>().ok()?).copied()) {
-            app.settings.switch_mode(m);
-            app.ribbon_tab = m.first_tab();
-        }
         match std::env::var("MANAGEBIM_TEST_OPEN").as_deref() {
             Ok("levels") => app.level.show_editor = true,
             Ok("grids") => app.show_grids_editor = true,

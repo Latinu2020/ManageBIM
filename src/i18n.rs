@@ -297,15 +297,7 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("Sync", "Sincronizare"),
     ("Sync Selection", "Sincronizare selecție"),
     ("Task layouts", "Aranjamente de sarcini"),
-    // the work modes (the rail on the left) and Properties without a selection
-    ("Explore", "Explorare"),
-    ("Drawings", "Desene"),
-    ("Look around the model: tree, properties, views", "Te uiți prin model: arbore, proprietăți, vederi"),
-    ("Find and solve the clashes: Clash Detective under the model", "Găsești și rezolvi coliziunile: Detectare coliziuni, sub model"),
-    ("Sections, levels, grids, annotations and the export of the drawings", "Secțiuni, niveluri, axe, adnotări și exportul desenelor"),
-    ("The state of the project: Dashboard, checks, quantities, sharing", "Starea proiectului: Dashboard, verificări, cantități, partajare"),
-    ("The full interface: every ribbon tab, with your own panels", "Interfața completă: toate taburile din ribbon, cu panourile tale"),
-    ("{n_models} models · {n_elems} elements", "{n_models} modele · {n_elems} elemente"),
+    // Properties without a selection
     ("no clash test yet", "niciun test de coliziuni încă"),
     ("{critical} critical", "{critical} critice"),
     ("of {total} found", "din {total} găsite"),

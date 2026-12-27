@@ -738,14 +738,12 @@ impl App {
     /// Properties without a selection: the state of the project; each line opens its panel.
     fn project_overview(&mut self, ui: &mut egui::Ui) {
         use crate::i18n::tr;
-        let (n_models, n_elems) = self.loaded_models().fold((0, 0), |a, (_, m)| (a.0 + 1, a.1 + m.elements.len()));
-        if n_models == 0 {
+        if self.loaded_models().next().is_none() {
             ui.label(RichText::new(tr("Select an element in the 3D view or in the tree.")).weak());
             return;
         }
         let name = self.project_path.as_deref().map(crate::file_name).or_else(|| self.loaded_models().next().map(|(_, m)| m.name.clone())).unwrap_or_default();
         ui.add(egui::Label::new(RichText::new(&name).font(crate::theme::semibold(15.0)).color(ui.visuals().strong_text_color())).truncate());
-        ui.label(RichText::new(crate::trf!("{n_models} models · {n_elems} elements")).weak());
         ui.add_space(8.0);
         let (mut total, mut open, mut critical) = (0usize, 0usize, 0usize);
         for t in &self.clash.tests {

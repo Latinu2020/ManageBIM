@@ -3,6 +3,13 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## Unreleased
+
+- **Work modes removed**: the rail on the left of 0.36.0-rc1 repeated the ribbon tabs and made the window harder to follow. The ribbon with all its tabs is the only menu again, as in 0.35.0, and the 3D view gets the space back; the panels stay as they are now.
+- **Tree palette**: its tabs, the pin and the menu sit on one row, level with the title of Properties, instead of breaking on two. The strips of the auto-hidden panels no longer cut their icons.
+- **Properties without a selection** no longer repeats the number of models and elements of the status bar.
+- **File dialogs on Linux and FreeBSD** no longer use the zbus library (RUSTSEC-2026-0724: another program could stop them from answering). Nothing changes on Windows.
+
 ## 0.36.0-rc1 - 2026-12-27
 
 First release candidate of 0.36.0: a new look with work modes, and a web viewer that works on a phone.

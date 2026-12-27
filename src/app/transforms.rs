@@ -716,7 +716,7 @@ impl App {
                     .add_filter("LandXML (Civil 3D, OpenRoads)", &["landxml", "xml"])
                     .add_filter("3D meshes - Blender / Rhino / SketchUp exports (glTF, FBX, OBJ, STL, PLY)", &["glb", "gltf", "fbx", "obj", "stl", "ply"])
                     .add_filter("Point clouds (E57, LAS, LAZ, RCS, RCP)", &["e57", "las", "laz", "rcs", "rcp"])
-                    .add_filter("All files", &["*"]).pick_files().map(|v| v.into_iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>()),
+                    .add_filter("All files", &["*"]).pick_files().filter(|v| !v.is_empty()).map(|v| v.into_iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>()),
                 Purpose::PublishBimd => d.set_title("Publish project + models (.bimd)").add_filter("ManageBIM published project", &["bimd"]).set_file_name(self.project_path.as_ref().map(|p| format!("{}.bimd", std::path::Path::new(p).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default())).unwrap_or_else(|| "project.bimd".into())).save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::OpenProject => d.set_title("Open Project").add_filter("ManageBIM project (.bimr / .bimd)", &["bimr", "bimd"]).pick_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::SaveProject => d.set_title("Save Project").add_filter("ManageBIM project", &["bimr"]).set_file_name("project.bimr").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
@@ -783,14 +783,14 @@ impl App {
                 Purpose::RenderImage => d.set_title("Render image").add_filter("PNG image", &["png"]).set_file_name("render.png").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
 Purpose::ExportPathTrace => d.set_title("Export path trace").add_filter("PNG image", &["png"]).set_file_name("pathtrace.png").save_file().map(|p| vec![p.to_string_lossy().to_string()]),
                 Purpose::ImportTextures => {
-                    if let Some(v) = d.clone().set_title("Import images as materials").add_filter("Images", &["png", "jpg", "jpeg"]).pick_files() {
+                    if let Some(v) = d.clone().set_title("Import images as materials").add_filter("Images", &["png", "jpg", "jpeg"]).pick_files().filter(|v| !v.is_empty()) {
                         let v: Vec<String> = v.into_iter().map(|p| p.to_string_lossy().to_string()).collect();
                         self.import_texture_materials(&v);
                     }
                     None
                 }
                 Purpose::ImportPbr => {
-                    if let Some(v) = d.clone().set_title("Import PBR material packs (.zip)").add_filter("PBR pack (ZIP)", &["zip"]).pick_files() {
+                    if let Some(v) = d.clone().set_title("Import PBR material packs (.zip)").add_filter("PBR pack (ZIP)", &["zip"]).pick_files().filter(|v| !v.is_empty()) {
                         let v: Vec<String> = v.into_iter().map(|p| p.to_string_lossy().to_string()).collect();
                         self.import_pbr_packs(&v);
                     }
