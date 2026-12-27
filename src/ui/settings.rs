@@ -211,7 +211,7 @@ impl App {
                         // while the maps are decoded: say it where the option is chosen.
                         if crate::materials::tex_size() >= 8192 {
                             ui.label(egui::RichText::new(crate::i18n::tr("⚠ 8K is very heavy: about 1 GB of graphics memory for ONE material and a long freeze while the textures load. Raise the GPU texture budget to load more than one, or choose 4K unless you render close-ups / print large."))
-                                .small().color(egui::Color32::from_rgb(255, 170, 60)));
+                                .small().color(crate::theme::status_warn()));
                         }
                         if ui.checkbox(&mut self.settings.no_lod, crate::i18n::tr("Full detail in 3D view (disable adaptive LOD)"))
                             .on_hover_text(crate::i18n::tr("Normally small elements are skipped while the camera moves to keep the view smooth; the PNG / path trace render always uses the full model. Turn this on to see every element even while moving."))

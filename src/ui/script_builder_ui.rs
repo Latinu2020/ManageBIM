@@ -93,7 +93,7 @@ impl App {
             });
             ui.separator();
             let mut pending: Option<Pending> = None;
-            let red = Color32::from_rgb(235, 85, 80);
+            let red = crate::theme::status_bad();
             for (i, st) in self.scenario.steps.iter_mut().enumerate() {
                 egui::Frame::new().fill(ui.visuals().faint_bg_color).corner_radius(crate::theme::RADIUS_SM).inner_margin(egui::Margin::symmetric(7, 4)).show(ui, |ui| {
                     ui.horizontal(|ui| {

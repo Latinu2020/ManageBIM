@@ -50,11 +50,11 @@ fn kpi_columns(w: f32, n: usize) -> usize {
 /// green from 80 %, amber from 50 %, red below
 fn traffic(pct: f32) -> Color32 {
     if pct >= 80.0 {
-        Color32::from_rgb(60, 175, 90)
+        crate::theme::status_ok()
     } else if pct >= 50.0 {
-        Color32::from_rgb(240, 150, 40)
+        crate::theme::status_warn()
     } else {
-        Color32::from_rgb(220, 60, 60)
+        crate::theme::status_bad()
     }
 }
 
@@ -335,6 +335,7 @@ impl App {
         let mut refresh = false;
         let mut goto: Option<Panel> = None;
         let mut focus: Option<(usize, usize)> = None;
+        let mut start = false;
         let screen = ctx.content_rect();
         let size = egui::vec2((screen.width() * 0.7).clamp(720.0, 1300.0), (screen.height() * 0.8).max(500.0));
         egui::Window::new(crate::theme::icon_job(P::CHART_BAR, crate::i18n::tr("Dashboard"), 15.0, ctx.global_style().visuals.strong_text_color()))
@@ -368,6 +369,22 @@ impl App {
                 filter_bar(ui, &mut filter, &opts, &base, s.clashes_total());
                 ui.add_space(8.0);
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    // ---- what blocks the project, and where to start
+                    let prio = s.priority_clashes(12);
+                    if let Some(r) = prio.first().and_then(|&(ti, ri)| s.clash.get(ti)?.results.get(ri)).filter(|_| s.clashes_critical() > 0) {
+                        let n = s.clashes_critical();
+                        ui.label(RichText::new(crate::trf!("Critical clashes to solve first: {n}")).font(crate::theme::semibold(22.0)).color(ui.visuals().strong_text_color()));
+                        if !r.advice.is_empty() {
+                            ui.label(&r.advice);
+                        }
+                        ui.add_space(6.0);
+                        let b = egui::Button::new(RichText::new(crate::i18n::tr("Start with the first clash")).strong().color(crate::theme::on_accent())).fill(accent()).corner_radius(crate::theme::RADIUS_MD).min_size(egui::vec2(180.0, 30.0));
+                        if ui.add(b).on_hover_text(&r.name).clicked() {
+                            focus = Some((r.ti, r.ri));
+                            start = true;
+                        }
+                        ui.add_space(12.0);
+                    }
                     // ---- indicators
                     let kpis = s.kpis();
                     // as many cards per row as fit at ~165 px (3 .. 9), or one less when that fills the last row better
@@ -517,14 +534,13 @@ impl App {
                             ui.label(RichText::new(crate::i18n::tr("How to fix (suggestions):")).small().strong().color(accent()));
                             for tip in tips {
                                 ui.horizontal_wrapped(|ui| {
-                                    ui.label(RichText::new(P::LIGHTBULB).font(crate::theme::icon_font(13.0)).color(Color32::from_rgb(230, 180, 0)));
+                                    ui.label(RichText::new(P::LIGHTBULB).font(crate::theme::icon_font(13.0)).color(crate::theme::status_warn()));
                                     ui.label(RichText::new(tip).small());
                                 });
                             }
                         }
                     });
                     // ---- the open clashes to act on first (click a row = zoom to it)
-                    let prio = s.priority_clashes(12);
                     if !prio.is_empty() {
                         card(ui, "Priority clashes", &mut |ui| {
                             ui.label(RichText::new(crate::i18n::tr("Open clashes, Critical first, then the deepest penetration. Click a row to zoom to it.")).small().weak());
@@ -662,6 +678,9 @@ impl App {
         }
         if let Some(p) = goto {
             self.open_panel(p);
+        }
+        if start {
+            self.dash_open = false; // it would cover the clash
         }
         if let Some((ti, ri)) = focus {
             // the summary may be older than the tests: only jump to a result that still exists

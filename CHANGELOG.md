@@ -3,6 +3,20 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## 0.36.0-rc1 - 2026-12-27
+
+First release candidate of 0.36.0: a new look with work modes, and a web viewer that works on a phone.
+
+- **Work modes**: a rail on the left - Explore, Coordination, Drawings, Review, All. A mode shows the four ribbon tabs of its task instead of fourteen, opens its panels and remembers how you arranged them. *All* is the full interface and stays the default.
+- **A new look**: the ribbon, the panels and the 3D view are rounded cards with space between them, on every theme; the text is 14 px unless you chose another height. The navigation bar fits in a narrow 3D view.
+- **Properties without a selection**: the state of the project - open clashes, open issues, model health, model checks; each line opens its panel.
+- **Dashboard**: the critical clashes to solve first, with the recommendation and a button to the first one, above the indicators.
+- **Easier to read on every theme**: the text on the accent buttons and the status colours (good, watch, act) keep a contrast of at least 4.5:1 on all six themes; the colours come from the theme instead of being fixed in each window.
+- **Web viewer on a phone**: the model stays on top with the list under it, so a note or a photo is added while the issue or the clash is seen. Before, the list closed when an item was chosen, and on a page with issues the chosen clash was lost when the list came back. Larger buttons, with their names; the *List* button changes between the list and the properties.
+- **Web viewer in a small window**: the buttons at the top no longer wrap and get cut; they become icons with a tooltip.
+- **Web viewer with the keyboard**: issues, clashes and the model tree open without a mouse (arrows, *Enter*, *V* to show or hide), with a visible focus.
+- **Web viewer**: a button that is on is told apart from one the mouse is over; a clash shows the two elements first and its number under them; better contrast.
+
 ## 0.35.0 - 2026-12-26
 
 Stable release: everything from the eleven release candidates below, the same application as 0.35.0-rc11. The main changes since 0.33.3:

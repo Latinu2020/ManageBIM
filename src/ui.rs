@@ -654,6 +654,8 @@ impl eframe::App for App {
         if self.immersive_mode {
             self.immersive_overlay(ctx);
         } else {
+            // the canvas under the cards
+            ui.painter().rect_filled(ctx.content_rect(), 0.0, ctx.global_style().visuals.panel_fill);
             self.ribbon(ctx, ui);
         }
         self.prof[0] = lap(&mut tp);
@@ -681,7 +683,7 @@ impl eframe::App for App {
         let mut strips: [Option<Rect>; 3] = [None; 3];
         if !self.settings.layout.hide_all {
             let ah = self.settings.layout.autohide;
-            let pf = egui::Frame::side_top_panel(&ctx.global_style()).inner_margin(egui::Margin::symmetric(6, 4)).corner_radius(0.0).stroke(egui::Stroke::new(1.0_f32, theme::border())); // square corners: flush with the ribbon and the status bar (round ones showed the black window behind)
+            let pf = canvas_card(&ctx.global_style().visuals).inner_margin(egui::Margin::symmetric(10, 8));
             if !self.settings.layout.in_area(Dock::Bottom).is_empty() {
                 if ah[2] {
                     strips[2] = Some(egui::Panel::bottom("bottom_strip").exact_size(26.0).resizable(false).show(ui, |ui| self.dock_strip(ui, Dock::Bottom)).response.rect);
@@ -691,7 +693,7 @@ impl eframe::App for App {
                     // Clash Detective has the list of tests and the results: it starts taller
                     let low = if self.settings.layout.active[Dock::Bottom.idx()] == Some(Panel::Clash) { 420.0f32.min(maxh) } else { 220.0 };
                     let h0 = if self.settings.layout.bottom_tall { maxh } else { low };
-                    let r = egui::Panel::bottom("bottom").frame(pf).resizable(true).default_size(h0).min_size(60.0).max_size(maxh).show_collapsible(ui, &mut { open }, |ui| self.dock_area(ui, Dock::Bottom));
+                    let r = egui::Panel::bottom("bottom").show_separator_line(false).frame(pf).resizable(true).default_size(h0).min_size(60.0).max_size(maxh).show_collapsible(ui, &mut { open }, |ui| self.dock_area(ui, Dock::Bottom));
                     // resize handle, visible on the top edge (drag up / down)
                     if let Some(r) = r.filter(|_| open) {
                         let top = r.response.rect.center_top();
@@ -704,14 +706,14 @@ impl eframe::App for App {
                 if ah[0] {
                     strips[0] = Some(egui::Panel::left("left_strip").exact_size(30.0).resizable(false).show(ui, |ui| self.dock_strip(ui, Dock::Left)).response.rect);
                 } else {
-                    egui::Panel::left("left").frame(pf).resizable(true).default_size(250.0).min_size(180.0).max_size(side_max).show(ui, |ui| self.dock_area(ui, Dock::Left));
+                    egui::Panel::left("left").show_separator_line(false).frame(pf).resizable(true).default_size(260.0).min_size(180.0).max_size(side_max).show(ui, |ui| self.dock_area(ui, Dock::Left));
                 }
             }
             if !self.settings.layout.in_area(Dock::Right).is_empty() {
                 if ah[1] {
                     strips[1] = Some(egui::Panel::right("right_strip").exact_size(30.0).resizable(false).show(ui, |ui| self.dock_strip(ui, Dock::Right)).response.rect);
                 } else {
-                    egui::Panel::right("right").frame(pf).resizable(true).default_size(270.0).min_size(190.0).max_size(side_max).show(ui, |ui| self.dock_area(ui, Dock::Right));
+                    egui::Panel::right("right").show_separator_line(false).frame(pf).resizable(true).default_size(280.0).min_size(190.0).max_size(side_max).show(ui, |ui| self.dock_area(ui, Dock::Right));
                 }
             }
         }
@@ -753,7 +755,18 @@ impl eframe::App for App {
             .response
             .rect
         } else {
-            egui::CentralPanel::default_margins().frame(egui::Frame::new()).show(ui, |ui| self.viewport(ui, true)).response.rect
+            // the 3D view is a card too, except in Model focus, where it takes the whole window
+            let card = !self.immersive_mode;
+            let frame = egui::Frame::new().outer_margin(if card { 3.0 } else { 0.0 });
+            egui::CentralPanel::default_margins().frame(frame).show(ui, |ui| {
+                let r = ui.available_rect_before_wrap();
+                self.viewport(ui, true);
+                // the 3D picture is square: the canvas colour covers its corners. Not while a report takes pictures of it.
+                if card && self.report_job.is_none() {
+                    ui.painter().rect_stroke(r, theme::RADIUS_LG, egui::Stroke::new(theme::RADIUS_LG * 0.6, ui.visuals().panel_fill), egui::StrokeKind::Outside);
+                }
+                r
+            }).inner
         };
         self.prof[3] = lap(&mut tp);
         // The navigation bar is a global Area: we draw it ONCE, centered on the whole
@@ -903,15 +916,14 @@ fn rows_has(tabs: &[(String, Vec<(String, String)>)], tab: &str, name: &str) -> 
     tabs.iter().any(|t| t.0 == tab && t.1.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)))
 }
 
-/// card surface: slightly lighter than the panel (in the Light theme: pure white)
+/// A small raised or sunk surface, halfway between the canvas and the panels: seen on both.
 pub fn card_fill(v: &egui::Visuals) -> Color32 {
-    let p = v.panel_fill;
-    if v.dark_mode {
-        let up = |c: u8| c.saturating_add(9);
-        Color32::from_rgb(up(p.r()), up(p.g()), up(p.b()))
-    } else {
-        Color32::WHITE
-    }
+    v.panel_fill.lerp_to_gamma(v.window_fill, 0.5)
+}
+
+/// A panel of the window (ribbon, docked panels): a rounded card on the canvas.
+pub fn canvas_card(v: &egui::Visuals) -> egui::Frame {
+    egui::Frame::new().fill(v.window_fill).corner_radius(theme::RADIUS_LG).outer_margin(3.0).stroke(egui::Stroke::new(1.0_f32, theme::soft(theme::border())))
 }
 
 fn inside(poly: &[Pos2], p: Pos2) -> bool {

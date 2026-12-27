@@ -8,10 +8,10 @@ use egui_phosphor::regular as P;
 
 fn status_color(s: Status) -> egui::Color32 {
     match s {
-        Status::Pending => egui::Color32::from_rgb(220, 170, 20),
+        Status::Pending => crate::theme::status_warn(),
         Status::Rejected => egui::Color32::from_rgb(150, 150, 150),
-        Status::Approved | Status::Done => egui::Color32::from_rgb(34, 160, 90),
-        Status::Failed => egui::Color32::from_rgb(210, 55, 50),
+        Status::Approved | Status::Done => crate::theme::status_ok(),
+        Status::Failed => crate::theme::status_bad(),
     }
 }
 

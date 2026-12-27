@@ -261,7 +261,7 @@ impl App {
             ui.set_min_width(200.0);
             ui.label(crate::trf!("Delete all {} clash tests?", self.clash.tests.len()));
             ui.horizontal(|ui| {
-                if ui.button(RichText::new(crate::i18n::tr("Delete All")).color(Color32::from_rgb(230, 80, 70))).clicked() {
+                if ui.button(RichText::new(crate::i18n::tr("Delete All")).color(crate::theme::status_bad())).clicked() {
                     self.clash_delete_all();
                     egui::Popup::close_all(ui.ctx());
                 }

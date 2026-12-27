@@ -122,7 +122,7 @@ impl App {
         use egui_phosphor::regular as P;
         let unseen = self.notes.len().saturating_sub(self.notes_seen);
         let err = self.notes[self.notes_seen.min(self.notes.len())..].iter().any(|n| n.1);
-        let col = if err { Color32::from_rgb(230, 85, 70) } else if unseen > 0 { accent() } else { ui.visuals().weak_text_color() };
+        let col = if err { crate::theme::status_bad() } else if unseen > 0 { accent() } else { ui.visuals().weak_text_color() };
         let label = if unseen > 0 { format!("{} {unseen}", P::BELL) } else { P::BELL.to_string() };
         let r = ui.menu_button(RichText::new(label).font(crate::theme::icon_font(14.0)).color(col), |ui| {
             self.notes_seen = self.notes.len();
@@ -146,7 +146,7 @@ impl App {
                     let s = t.elapsed().as_secs();
                     let ago = if s < 60 { "now".to_string() } else if s < 3600 { crate::trf!("{} min", s / 60) } else { format!("{} h", s / 3600) };
                     ui.horizontal_top(|ui| {
-                        let (ic, c) = if *e { (P::WARNING_CIRCLE, Color32::from_rgb(230, 85, 70)) } else { (P::CHECK_CIRCLE, Color32::from_rgb(80, 185, 110)) };
+                        let (ic, c) = if *e { (P::WARNING_CIRCLE, crate::theme::status_bad()) } else { (P::CHECK_CIRCLE, crate::theme::status_ok()) };
                         ui.label(RichText::new(ic).font(crate::theme::icon_font(14.0)).color(c));
                         ui.add_sized([340.0, 0.0], egui::Label::new(RichText::new(crate::i18n::tr_msg(m)).size(12.5)).wrap());
                         ui.label(RichText::new(ago).small().weak());
