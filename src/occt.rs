@@ -221,7 +221,7 @@ pub fn status() -> Result<String, String> {
     }
     #[cfg(not(windows))]
     {
-        Err("The native OpenCascade reader is only built for Windows.".into())
+        Err("STEP, IGES, BREP and FreeCAD files can be opened only on Windows.".into())
     }
 }
 
@@ -250,7 +250,7 @@ pub fn brep_inprocess(ints: &[i32], reals: &[f64], q: MeshQuality) -> Result<Bre
     #[cfg(not(windows))]
     {
         let _ = (ints, reals, q);
-        Err("The native OpenCascade reader is only built for Windows.".into())
+        Err("STEP, IGES, BREP and FreeCAD files can be opened only on Windows.".into())
     }
     #[cfg(windows)]
     {
@@ -310,7 +310,7 @@ pub fn load_inprocess(path: &str, kind: CadKind, q: MeshQuality, progress: &dyn 
     #[cfg(not(windows))]
     {
         let _ = (path, kind, q, progress);
-        Err("The native OpenCascade reader is only built for Windows.".into())
+        Err("STEP, IGES, BREP and FreeCAD files can be opened only on Windows.".into())
     }
     #[cfg(windows)]
     {

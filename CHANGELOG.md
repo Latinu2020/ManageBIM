@@ -3,6 +3,13 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## Unreleased (after 0.36.0)
+
+- **Open, Append and Save windows stay in front**: they belong to the main window now. Before, Windows could leave them behind the other windows.
+- **DWG / DXF: the arcs of polylines** were drawn as the rest of their circle - small arcs became huge circles around the drawing. The curved edges of hatches are arcs too, not straight lines. The caches of drawings are made again when they are opened.
+- **Error messages** stay 12 seconds instead of 6, and a STEP, IGES, BREP or FreeCAD file opened on Linux or FreeBSD says clearly that it needs Windows.
+- **Script Library**: the *Parameters* of each script open on their own.
+
 ## 0.36.0 - 2026-12-29
 
 Stable release: the new look, easier to read, with the structure you know - the ribbon, the horizontal toolbar, the *Tree* and *Properties* palettes. The main changes since 0.35.0:

@@ -20,6 +20,10 @@ fn finished_messages_are_translated() {
         "3 probleme rezolvate: elementele s-au schimbat în versiunea nouă a MEP"
     );
     assert_eq!(
+        tr_msg("pump.step: STEP, IGES, BREP and FreeCAD files can be opened only on Windows."),
+        "pump.step: fișierele STEP, IGES, BREP și FreeCAD se pot deschide doar pe Windows."
+    );
+    assert_eq!(
         tr_msg("something we do not know: 3"),
         "something we do not know: 3"
     );

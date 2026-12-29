@@ -28,6 +28,8 @@ fn run(files: Vec<String>, depth: u8, msaa: u16) -> eframe::Result<()> {
         options,
         Box::new(move |cc| {
             bimrust::theme::install_fonts(&cc.egui_ctx);
+            #[cfg(any(windows, unix))]
+            let _ = bimrust::formats::WINDOW_DIALOG.set(rfd::FileDialog::new().set_parent(cc));
             let mut app = bimrust::app::App::new(files);
             // autosave and recovery only in the graphical application (not in tests / converter)
             app.autosave = bimrust::app::Autosave::start();

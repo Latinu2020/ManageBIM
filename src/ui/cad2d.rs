@@ -121,7 +121,7 @@ impl App {
         }
         if pick {
             #[cfg(any(windows, unix))]
-            if let Some(p) = rfd::FileDialog::new()
+            if let Some(p) = crate::formats::file_dialog()
                 .set_title("Open a DWG / DXF drawing")
                 .add_filter("AutoCAD drawings (DWG, DXF)", &["dwg", "dxf"])
                 .pick_file()

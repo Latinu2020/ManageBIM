@@ -923,7 +923,7 @@ fn temp_dir(tag: &str) -> Result<PathBuf, String> {
 pub fn load_cad(path: &str, progress: &dyn Fn(f32, &str)) -> Result<RawModel, String> {
     let ext = ext_of(path);
     let kind = crate::occt::CadKind::from_ext(&ext).ok_or_else(|| format!("Not a CAD exchange format: .{ext}"))?;
-    crate::occt::load(path, kind, crate::occt::MeshQuality::default(), progress).map_err(|e| format!("{}: {e}", file_name_of(path)))
+    crate::occt::load(path, kind, crate::occt::MeshQuality::default(), progress)
 }
 
 pub fn ext_of(path: &str) -> String {
@@ -1322,6 +1322,16 @@ pub fn native_dialogs() -> bool {
         return true;
     }
     std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some()
+}
+
+/// The empty file dialog that belongs to the main window; set once, when the window is created.
+#[cfg(any(windows, unix))]
+pub static WINDOW_DIALOG: std::sync::OnceLock<rfd::FileDialog> = std::sync::OnceLock::new();
+
+/// A new file dialog, owned by the main window: without an owner Windows may leave it behind the other windows.
+#[cfg(any(windows, unix))]
+pub fn file_dialog() -> rfd::FileDialog {
+    WINDOW_DIALOG.get().cloned().unwrap_or_default()
 }
 
 /// Opens a file / folder with the default program (Explorer, xdg-open).

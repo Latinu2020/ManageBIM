@@ -305,7 +305,7 @@ impl App {
                             };
                         }
                         if ui.small_button(crate::i18n::tr("Choose…")).clicked() {
-                            if let Some(p) = rfd::FileDialog::new()
+                            if let Some(p) = crate::formats::file_dialog()
                                 .set_title("Report logo")
                                 .add_filter("Image", &["png", "jpg", "jpeg"])
                                 .pick_file()

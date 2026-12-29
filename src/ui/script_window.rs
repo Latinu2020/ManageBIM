@@ -68,7 +68,7 @@ impl App {
                             });
                             ui.label(RichText::new(crate::i18n::tr(spec.desc)).small().weak());
                             if !spec.params.is_empty() {
-                                ui.collapsing(crate::i18n::tr("Parameters"), |ui| {
+                                egui::CollapsingHeader::new(crate::i18n::tr("Parameters")).id_salt(spec.id).show(ui, |ui| {
                                     egui::Grid::new(("script_params", spec.id)).num_columns(2).spacing([8.0, 3.0]).show(ui, |ui| {
                                         for p in spec.params {
                                             let mut changed = false;

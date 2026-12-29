@@ -703,7 +703,7 @@ impl App {
         self.open_in_new_window = false;
         #[cfg(any(windows, unix))]
         if crate::formats::native_dialogs() {
-            let d = rfd::FileDialog::new();
+            let d = crate::formats::file_dialog();
             let r = match purpose {
                 Purpose::OpenModel { .. } => d.set_title("Open Model").add_filter("ManageBIM models (BIMC, BIMD)", &["bimc", "bimd"])
                     .add_filter("ManageBIM project (BIMR)", &["bimr"])

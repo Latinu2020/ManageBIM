@@ -59,7 +59,7 @@ impl App {
                 });
                 if ui.button(crate::i18n::tr("📂 Open…")).on_hover_text(crate::i18n::tr("Open a scenario saved from this editor (.rhai)")).clicked() {
                     let dir = super::script::dir(&self.settings.scripts_dir);
-                    if let Some(p) = rfd::FileDialog::new().add_filter("ManageBIM script", &["rhai"]).set_directory(&dir).pick_file() {
+                    if let Some(p) = crate::formats::file_dialog().add_filter("ManageBIM script", &["rhai"]).set_directory(&dir).pick_file() {
                         match std::fs::read_to_string(&p).ok().as_deref().and_then(Scenario::from_file) {
                             Some(sc) => {
                                 self.scenario = sc;
@@ -201,7 +201,7 @@ impl App {
                 Some(Pending::Down(i)) if i + 1 < self.scenario.steps.len() => self.scenario.steps.swap(i, i + 1),
                 Some(Pending::Browse(i, fi, ext)) => {
                     let name = format!("{}.{ext}", if self.scenario.name.trim().is_empty() { "report" } else { self.scenario.name.trim() });
-                    if let Some(p) = rfd::FileDialog::new().add_filter(ext.to_uppercase(), &[ext]).set_file_name(name).save_file() {
+                    if let Some(p) = crate::formats::file_dialog().add_filter(ext.to_uppercase(), &[ext]).set_file_name(name).save_file() {
                         if let Some(v) = self.scenario.steps.get_mut(i).and_then(|s| s.values.get_mut(fi)) {
                             *v = p.to_string_lossy().replace('\\', "/");
                         }

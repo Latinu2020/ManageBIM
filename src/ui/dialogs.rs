@@ -342,7 +342,9 @@ impl App {
     }
 
     pub(super) fn toasts_ui(&mut self, ctx: &egui::Context) {
-        self.toasts.retain(|t| t.1.elapsed().as_secs_f32() < 6.0);
+        // an error stays longer: it must be read, not only noticed
+        let life = |err: bool| if err { 12.0 } else { 6.0 };
+        self.toasts.retain(|t| t.1.elapsed().as_secs_f32() < life(t.2));
         if self.toasts.is_empty() {
             return;
         }
@@ -357,7 +359,7 @@ impl App {
             .anchor(Align2::RIGHT_BOTTOM, [-16.0, if self.settings.nav_bar && !self.start_screen() { -96.0 } else { -40.0 }])
             .interactable(false)
             .show(ctx, |ui| {
-                let a = (1.0 - (t.elapsed().as_secs_f32() - 5.0).max(0.0)).clamp(0.0, 1.0);
+                let a = (1.0 - (t.elapsed().as_secs_f32() - (life(err) - 1.0)).max(0.0)).clamp(0.0, 1.0);
                 egui::Frame::popup(ui.style())
                     .fill(if err {
                         Color32::from_rgb(110, 30, 30)
@@ -382,11 +384,8 @@ impl App {
                             );
                             ui.vertical(|ui| {
                                 // the message wraps on as many lines as it needs (long paths / errors)
-                                ui.add_sized(
-                                    [380.0, 0.0],
-                                    egui::Label::new(RichText::new(&m).color(Color32::WHITE))
-                                        .wrap(),
-                                );
+                                ui.set_width(380.0);
+                                ui.add(egui::Label::new(RichText::new(&m).color(Color32::WHITE)).wrap());
                                 if total > 1 {
                                     ui.label(
                                         RichText::new(crate::trf!("+{} more", total - 1))

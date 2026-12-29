@@ -646,7 +646,7 @@ impl App {
                     ui.horizontal(|ui| {
                         #[cfg(windows)]
                         if ui.small_button(crate::i18n::tr("Browse…")).clicked() {
-                            if let Some(p) = rfd::FileDialog::new().add_filter("Program", &["exe"]).pick_file() {
+                            if let Some(p) = crate::formats::file_dialog().add_filter("Program", &["exe"]).pick_file() {
                                 *path = p.to_string_lossy().to_string();
                             }
                         }
