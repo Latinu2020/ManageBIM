@@ -3,6 +3,22 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## 0.36.0 - 2026-12-29
+
+Stable release: the new look, easier to read, with the structure you know - the ribbon, the horizontal toolbar, the *Tree* and *Properties* palettes. The main changes since 0.35.0:
+
+- **A cleaner look**: the ribbon, the panels and the 3D view are rounded cards with space between them, on all six themes; larger text and better contrast.
+- **The ribbon keeps its labels** when a tab does not fit, in a small window or at 125 % and 150 % display scale: the groups without room fold into one button that opens them. Before, the whole tab became icons without text. (New after rc2.)
+- **Icons for every button**: *Line*, *Rectangle*, *Angle*, *Annotate*, *Move*, *Align* and the *High Contrast* theme had none on a computer without a font that holds their symbol. (New after rc2.)
+- **Properties without a selection** shows the state of the project - open clashes, open issues, model health, model checks; each line opens its panel.
+- **Dashboard**: starts with the critical clashes to solve first, with the recommendation and a button to the first one.
+- **Web viewer** usable on a phone, in a small window and with the keyboard; the model stays in view while a note or a photo is added.
+- **File dialogs on Linux and FreeBSD** no longer use the zbus library (RUSTSEC-2026-0724).
+- **Romanian**: one word for clashes, *coliziuni*, in the whole interface.
+- **Licence**: still MIT; the name of the author is in `LICENSE`.
+
+The work modes of 0.36.0-rc1 are not part of it. Projects, caches and settings are the ones of 0.35.0.
+
 ## 0.36.0-rc2 - 2026-12-27
 
 Second release candidate of 0.36.0: the familiar structure of the window, with the cleaner look.

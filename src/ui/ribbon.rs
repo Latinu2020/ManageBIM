@@ -96,24 +96,21 @@ impl App {
             // FIXED height on all tabs (no longer "jumps" when you change tab)
             let h = mode.height();
             // the ribbon fits in the window: the button width (62 px) shrinks automatically on the current
-            // tab just enough for everything to fit (minimum 38 px), and grows back when there is room - no scroll bar
+            // tab just enough for everything to fit (minimum RIBBON_MIN_W), and grows back when there is room - no scroll bar
             let avail_w = ui.available_width();
             let wid = egui::Id::unique(("ribbon_btn_w", self.ribbon_tab));
             let w_now: f32 = ui.data(|d| d.get_temp(wid)).unwrap_or(62.0);
             crate::theme::set_ribbon_btn_w(w_now);
-            // if it does not fit even with the narrowest buttons: the tab switches to icons (name in the tooltip)
-            // until the window is wide enough again (the needed width is remembered)
-            let cid = egui::Id::unique(("ribbon_auto_compact", self.ribbon_tab));
-            let auto_compact: Option<f32> = ui.data(|d| d.get_temp(cid));
-            if let Some(need) = auto_compact {
-                if avail_w > need + 10.0 {
-                    ui.data_mut(|d| d.remove::<f32>(cid));
-                    ui.ctx().request_repaint();
-                } else if mode != RibbonMode::Compact {
-                    crate::theme::RIBBON_COMPACT.store(true, std::sync::atomic::Ordering::Relaxed);
-                }
+            // if it does not fit even with the narrowest buttons: cards fold, from the right, into one button that opens
+            // them - the labels stay. Each fold remembers the width the tab needed without it, and opens again there.
+            let cid = egui::Id::unique(("ribbon_folds", self.ribbon_tab));
+            let mut folds: Vec<Fold> = if mode == RibbonMode::Compact { Vec::new() } else { ui.data(|d| d.get_temp(cid)).unwrap_or_default() };
+            if folds.last().is_some_and(|f| avail_w > f.need + 10.0) {
+                folds.pop();
+                ui.data_mut(|d| d.insert_temp(cid, folds.clone()));
+                ui.ctx().request_repaint();
             }
-            let forced_compact = auto_compact.is_some() && mode != RibbonMode::Compact;
+            RIBBON_FIT.with_borrow_mut(|f| *f = RibbonFit { folds: folds.clone(), cards: Vec::new() });
             let out = egui::ScrollArea::horizontal().id_salt("ribbon_scroll").max_height(h + 30.0) /* the cards are taller than `h`: a tighter limit cut their bottom */.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.set_height(h);
@@ -202,12 +199,15 @@ impl App {
                 });
             });
             // width fitting for the next frame (only in the mode with labels)
-            if mode != RibbonMode::Compact && !forced_compact && w_now <= 38.5 && out.content_size.x > avail_w + 1.0 {
-                ui.data_mut(|d| d.insert_temp(cid, out.content_size.x));
-                ui.ctx().request_repaint();
+            let cards = RIBBON_FIT.with_borrow_mut(std::mem::take).cards;
+            if mode != RibbonMode::Compact && w_now <= RIBBON_MIN_W + 0.5 && out.content_size.x > avail_w + 1.0 {
+                if let Some(card) = card_to_fold(&cards, &folds) {
+                    folds.push(Fold { card, need: out.content_size.x, icon: cards[card].1.clone() });
+                    ui.data_mut(|d| d.insert_temp(cid, folds));
+                    ui.ctx().request_repaint();
+                }
             }
-            crate::theme::RIBBON_COMPACT.store(mode == RibbonMode::Compact, std::sync::atomic::Ordering::Relaxed);
-            if mode != RibbonMode::Compact && !forced_compact {
+            if mode != RibbonMode::Compact {
                 let content = out.content_size.x.max(1.0);
                 // the window width at which the tab had to be narrowed: the buttons grow back only when
                 // the window gets bigger. Otherwise groups that change shape with width (Interface: wide
@@ -217,7 +217,7 @@ impl App {
                 let may_grow = shrunk_at.is_none_or(|a| avail_w > a + 8.0);
                 let target = if content > avail_w + 1.0 {
                     ui.data_mut(|d| d.insert_temp(sid, avail_w));
-                    (w_now * (avail_w - 4.0) / content).floor().max(38.0)
+                    (w_now * (avail_w - 4.0) / content).floor().max(RIBBON_MIN_W)
                 } else if content < avail_w - 40.0 && w_now < 62.0 && may_grow {
                     if shrunk_at.is_some() {
                         ui.data_mut(|d| d.remove::<f32>(sid));
@@ -1644,6 +1644,7 @@ pub(super) fn rbtn(ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, on: bo
     // a button that cannot be used is never shown as active
     let on = on && enabled;
     let compact = crate::theme::RIBBON_COMPACT.load(std::sync::atomic::Ordering::Relaxed);
+    RIBBON_FIT.with_borrow_mut(|f| if let Some((_, first)) = f.cards.last_mut().filter(|c| c.1.is_empty()) { *first = icon.to_string() });
     // FIXED size for all ribbon buttons; labels are shortened so they do not overlap.
     let size = if compact {
         egui::vec2(28.0, 30.0)
@@ -1745,11 +1746,72 @@ pub(super) fn file_format_icon(p: &egui::Painter, c: egui::Pos2, fmt: &str, colo
     p.galley(egui::pos2(tag.center().x - galley.size().x * 0.5, tag.center().y - galley.size().y * 0.5), galley, Color32::WHITE);
 }
 
+/// The narrowest ribbon button that still shows a readable label.
+const RIBBON_MIN_W: f32 = 44.0;
+
+/// A ribbon card folded into one button: its place on the tab, the width the tab needed before it was folded, and
+/// the icon of its first command.
+#[derive(Clone)]
+struct Fold {
+    card: usize,
+    need: f32,
+    icon: String,
+}
+
+/// What `rgroup` needs from the ribbon that draws it: the folded cards, and (width, first icon) of the cards drawn so far.
+#[derive(Default)]
+struct RibbonFit {
+    folds: Vec<Fold>,
+    cards: Vec<(f32, String)>,
+}
+
+thread_local! {
+    static RIBBON_FIT: std::cell::RefCell<RibbonFit> = std::cell::RefCell::default();
+}
+
+/// The next card to fold: the last one that is not folded yet and is wide enough to save room.
+fn card_to_fold(cards: &[(f32, String)], folds: &[Fold]) -> Option<usize> {
+    (0..cards.len()).rev().find(|i| cards[*i].0 > RIBBON_MIN_W * 2.5 && folds.iter().all(|f| f.card != *i))
+}
+
+/// A folded card: one button with the name of the card, and the whole card in a popup under it.
+fn folded_group(ui: &mut egui::Ui, icon: &str, title: &str, add: impl FnOnce(&mut egui::Ui)) {
+    let r = rbtn(ui, icon, &format!("{title} ⏷"), title, false, true);
+    // open is kept with the pass it was drawn in: after another tab the card starts closed. It is not a popup of the
+    // egui memory, which holds a single one: the menus inside the card open while it stays.
+    let id = egui::Id::unique(("ribbon_fold_open", title));
+    let pass = ui.ctx().cumulative_pass_nr();
+    let mut open = ui.data(|d| d.get_temp::<u64>(id)).is_some_and(|p| p + 3 > pass);
+    if r.clicked() {
+        open = !open;
+    }
+    let spacing = ui.spacing().clone();
+    let w = crate::theme::ribbon_btn_w();
+    crate::theme::set_ribbon_btn_w(62.0);
+    egui::Popup::from_response(&r).id(id.with("popup")).open(open).close_behavior(egui::PopupCloseBehavior::IgnoreClicks).show(|ui| {
+        *ui.spacing_mut() = spacing;
+        ui.horizontal(add);
+    });
+    crate::theme::set_ribbon_btn_w(w);
+    // a command closes it, a menu opened from it does not
+    let done = ui.input(|i| i.pointer.any_click() || i.key_pressed(egui::Key::Escape)) && !egui::Popup::is_any_open(ui.ctx());
+    if open && (r.clicked() || !done) {
+        ui.data_mut(|d| d.insert_temp(id, pass));
+    } else {
+        ui.data_mut(|d| d.remove::<u64>(id));
+    }
+}
+
 /// ribbon group = raised card (no border, no separator); the title below the buttons only in Full mode.
 /// The gap between the cards separates the groups.
 pub(super) fn rgroup(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
     let title = crate::i18n::tr(title);
     let compact = crate::theme::RIBBON_COMPACT.load(std::sync::atomic::Ordering::Relaxed);
+    let fold = RIBBON_FIT.with_borrow_mut(|f| {
+        f.cards.push((0.0, String::new()));
+        f.folds.iter().find(|x| x.card + 1 == f.cards.len()).map(|x| x.icon.clone())
+    });
+    let folded = fold.is_some();
     let fill = card_fill(ui.visuals());
     // every card is as tall as the tallest one (its natural height, measured in the previous pass), so all the cards
     // end on the same line and the ribbon has no strip under the short ones: (pass, tallest so far, tallest last pass)
@@ -1778,7 +1840,10 @@ pub(super) fn rgroup(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui:
                         ui.set_min_height(48.0);
                         ui.set_max_height(54.0);
                     }
-                    add(ui);
+                    match &fold {
+                        Some(icon) => folded_group(ui, icon, title, add),
+                        None => add(ui),
+                    }
                 })
                 .response;
             if !compact {
@@ -1793,7 +1858,9 @@ pub(super) fn rgroup(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui:
         ui.ctx().request_repaint();
     }
     ui.data_mut(|d| d.insert_temp(hid, (pass, cur, prev, avail_h)));
-    if !compact {
+    RIBBON_FIT.with_borrow_mut(|f| if let Some(c) = f.cards.last_mut() { c.0 = card.response.rect.width() });
+    // the button of a folded card already has its name
+    if !compact && !folded {
         let r = card.response.rect;
         ui.painter().text(egui::pos2(r.center().x, r.max.y - 3.0 - 1.0 - 6.5), egui::Align2::CENTER_CENTER, title, egui::FontId::proportional(10.5), ui.visuals().weak_text_color());
     }
@@ -1810,6 +1877,15 @@ mod ribbon_style_tests {
             if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
         };
         0.2126 * f(c.r()) + 0.7152 * f(c.g()) + 0.0722 * f(c.b())
+    }
+
+    #[test]
+    fn cards_fold_from_the_right_and_small_ones_stay() {
+        let cards: Vec<(f32, String)> = [300.0, 250.0, 60.0].map(|w| (w, String::new())).to_vec();
+        let fold = |card| Fold { card, need: 0.0, icon: String::new() };
+        assert_eq!(card_to_fold(&cards, &[]), Some(1));
+        assert_eq!(card_to_fold(&cards, &[fold(1)]), Some(0));
+        assert_eq!(card_to_fold(&cards, &[fold(1), fold(0)]), None);
     }
 
     #[test]
