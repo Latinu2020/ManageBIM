@@ -100,7 +100,7 @@ Open the **[latest stable release](https://github.com/Latinu2020/ManageBIM/relea
 - **Visual styles**: Realistic, Shaded, Concept, Wireframe and Hidden line; sun shadows by date, time and location.
 - **Point clouds**: one item per scan, LAS split by classification with intensity, returns and GPS time; colour by elevation; measurements snap to scan points; large scans stream in with a controlled memory use; the cut through a scan is drawn in 2D as contour points.
 - **Very large models**: a model that does not fit in memory opens simplified while it is read - every element, name and property is kept; a Navisworks selection can be sent on its own.
-- **Command palette** (Ctrl+K), dockable and floating panels, five themes, interface in **English or Romanian**.
+- **Command palette** (Ctrl+K), dockable and floating panels, six themes, interface in **English or Romanian**.
 - **Undo / Redo** for the view and for model changes (properties, colours, materials).
 </details>
 
@@ -214,7 +214,7 @@ Open the **[latest stable release](https://github.com/Latinu2020/ManageBIM/relea
 <td width="50%"><img src="docs/images/concept-style.png" alt="Concept style"><br><sub><b>Concept</b> visual style.</sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/images/light-theme.png" alt="Light theme"><br><sub><b>Themes</b> — Studio, Dark, Light, Tokyo Night, Nord.</sub></td>
+<td width="50%"><img src="docs/images/light-theme.png" alt="Light theme"><br><sub><b>Themes</b> — Studio, Dark, Light, Tokyo Night, Nord, High Contrast.</sub></td>
 <td width="50%"><img src="docs/images/start-page.png" alt="Start page"><br><sub><b>Start page</b> with recent projects, demo and manual.</sub></td>
 </tr>
 <tr>
@@ -251,22 +251,15 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 
 ## What's new
 
-**0.36.0-rc2** (December 2026, release candidate)
+**0.36.0** (December 2026)
 
 | Area | Changes |
 |---|---|
-| **Interface** | The work modes of rc1 are removed: the ribbon with all its tabs, the horizontal toolbar, *Tree* and *Properties* keep their place, with the cleaner look |
-| **Tree palette** | Its tabs sit on one row |
-| **Linux / FreeBSD** | File dialogs without the zbus library (RUSTSEC-2026-0724) |
-
-**0.36.0-rc1** (December 2026, release candidate)
-
-| Area | Changes |
-|---|---|
-| **Work modes** | A rail on the left: Explore, Coordination, Drawings, Review; each shows the ribbon tabs of its task and keeps its panels. *All* is the full interface |
-| **New look** | Rounded panels with space between them, larger text, better contrast, on all six themes |
+| **New look** | Rounded panels with space between them, larger text, better contrast, on all six themes; the ribbon, the toolbar, *Tree* and *Properties* keep their place |
+| **Ribbon** | The labels stay in a small window and at 125 % / 150 % display scale: the groups without room fold into one button |
 | **State of the project** | *Properties* shows it when nothing is selected; the *Dashboard* starts with the critical clashes |
 | **Web viewer** | Usable on a phone, in a small window and with the keyboard |
+| **Linux / FreeBSD** | File dialogs without the zbus library (RUSTSEC-2026-0724) |
 
 **0.35.0** (December 2026)
 
@@ -346,7 +339,7 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 | **Privacy** | Private mode without recent files; one `.bimc` cache file, no sidecar files next to your models |
 </details>
 
-The installer is not code-signed yet. To go back to 0.33.3 see [Going back](docs/ROLLBACK.md): projects, caches and settings stay.
+The installer is not code-signed yet. To go back to 0.35.0 see [Going back](docs/ROLLBACK.md): projects, caches and settings stay.
 
 Complete history: [Changelog](CHANGELOG.md) · Planned work: [Roadmap](ROADMAP.md) · Interface guidelines: [Design](docs/DESIGN.md)
 

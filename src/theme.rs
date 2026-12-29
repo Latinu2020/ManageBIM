@@ -1505,6 +1505,14 @@ pub fn ph(s: &str) -> &str {
         "🗺" => P::MAP_TRIFOLD,
         "🟩" => P::CUBE_TRANSPARENT,
         "🛡" => P::SHIELD_CHECK,
+        // not in the bundled fonts: without a system font that has them the button had no icon
+        "╱" => P::LINE_SEGMENT,
+        "▭" => P::RECTANGLE,
+        "∠" => P::ANGLE,
+        "✎" => P::NOTE_PENCIL,
+        "✥" => P::ARROWS_OUT_CARDINAL,
+        "⇥" => P::ALIGN_LEFT,
+        "◐" => P::CIRCLE_HALF,
         _ => s,
     }
 }

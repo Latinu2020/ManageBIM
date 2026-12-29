@@ -3,9 +3,38 @@
 What is planned next. What is already done is in the [changelog](CHANGELOG.md); the features are described in the [README](README.md).
 Priorities change with user feedback: bug reports and requests are welcome in [GitHub Issues](https://github.com/Latinu2020/ManageBIM/issues).
 
-## First: before the stable 0.35.0
+## First: the stable 0.36.0
 
-Nothing else comes before this list. The stable 0.35.0 follows the owner's tests of rc11 (2026-12-26); a box still empty was not confirmed one by one, so it stays here to be checked. The list was first written for 0.31.0: the checks were cleared again for 0.35.0.
+Nothing else comes before this list (asked 2026-12-28): first the checks of the owner on 0.36.0-rc2, then the stable version, then the presentation video.
+
+**Checks on the installed application** (0.36.0-rc2, on Windows, before the stable version; the owner's tests passed, 2026-12-29 - the BIM, Render, Share and Script tabs work but were not tested in detail):
+- [x] Installed over 0.35.0: the settings, the recent files and the arrangement of the panels are kept.
+- [x] The *Open*, *Append* and *Save as* windows (new library for the file dialogs).
+- [x] A very large model: it moves as smoothly as in 0.35.0, with nothing selected (the state of the project is shown).
+- [x] The 3D view next to the cards at 125 % and 150 % display scale; split view and Model focus.
+- [x] Found there: the ribbon lost its labels when a tab did not fit (150 %, or a smaller window at 125 %). Fixed 2026-12-29: the labels stay, and the groups that do not fit fold into one button that opens them. Buttons without an icon where no system font had it (Line, Rectangle, Angle, Annotate, Move, Align, High Contrast) have one now.
+- [x] The web viewer on a real phone.
+- [x] The pictures of the README and of the site made again (2026-12-29); the setup wizard, the point cloud and the small cut-outs of the 3D view are the old ones.
+
+**Presentation video for YouTube** (asked 2026-12-28, with the stable 0.36.0):
+- [ ] A general presentation of about 3 minutes, in English, 1920x1080, with presentation sound; recorded on the stable version, after the checks above, so that the interface and the version number are the final ones.
+- [ ] Contents (the six topics were chosen by the owner, 2026-12-28); each one is shown as an action done in the application, not as a list:
+  1. Opening, 10 s - the finished federated model.
+  2. **Supported formats**, 20 s - *Open* and *Append* of IFC, RVT, NWD, DWG, STEP and a point cloud into one project.
+  3. **2D view from 3D**, 25 s - section box, *Pick face*, *2D Preview*, then *Cut on Sheet* / *Cut to PDF*.
+  4. **Clash Detective**, 30 s - run a test, open a clash, change its status, the suggestion in the Dashboard, the report.
+  5. **Revit Live Link**, 20 s - *SwitchBack* from the clash to the element in Revit, the change, the model updated in ManageBIM (recorded on the owner's computer).
+  6. **Site issues**, 20 s - the page for site opened in the web viewer, a note with a photo, then *Share > Site updates* brings it back into the project.
+  7. **4D**, 15 s - the building rises stage by stage in the *TimeLiner*, after the schedule of the example project.
+  8. **Workflow and Script**, 30 s - nodes connected (Find, Filter, Set property, Report), *Preview*, *Run*; then the console, one example script and its result in the model.
+  9. End, 10 s - free and open source, the download address.
+- [ ] Sound: music whose licence allows YouTube, its source written down; a spoken English text over it (decided 2026-12-28). The text is written first and approved by the owner; the source of the voice is still to be chosen.
+- [ ] Real captures only, on example models that may be shown in public; the title, the description and the chapters for YouTube, and the link in the README. The owner uploads it.
+- [ ] Later, short separate videos (30-60 s): the AI connection, photorealistic render, model checks (IDS, health score), point clouds.
+
+## Before the stable 0.35.0 (published)
+
+The stable 0.35.0 follows the owner's tests of rc11 (2026-12-26); a box still empty was not confirmed one by one, so it stays here to be checked. The list was first written for 0.31.0: the checks were cleared again for 0.35.0.
 
 **Bugs found in the reviews of 0.31.0-rc4 and rc5** (fixed, kept for history).
 
@@ -51,11 +80,11 @@ Nothing else comes before this list. The stable 0.35.0 follows the owner's tests
 - [x] CI is green on every job and `tools\release.ps1` passes from a clean checkout (2026-12-22, 0.35.0-rc3, all checks except the reference models).
 - [x] `CHANGELOG.md`, `README.md`, `docs\BUILDING.md` and `ROADMAP.md` match the released version; no dead links. (Checked 2026-12-22 on 0.35.0-rc5: local links and anchors in every `.md`, and the 17 external links answer.) Check the versions again at the stable tag.
 - [x] Clippy baseline 0 and rustfmt clean; every ignored test has its reason written next to it (checked 2026-12-10).
-- [x] The way back is written for 0.35.0 (docs/ROLLBACK.md, 2026-12-22): how to go back to 0.33.3 and where the old installers are.
+- [x] The way back is written for 0.35.0 (2026-12-22); docs/ROLLBACK.md is now about 0.36.0 and going back to 0.35.0.
 
-## Current release - 0.35.0
+## Current release - 0.36.0
 
-Revit files with their real geometry, a queue for many files, one page for the site, egui 0.38.1 and the interface in Romanian (see the changelog). Before it: design & polish: OS-following theme, density, frequency-sorted palette, shortcut sheet, task layouts, accessibility, user tabs → IFC PropertySets and a DWG/DXF layer filter; the complete single-file installer carries OpenCascade, the PBR library, OIDN, Mesa and all three add-in installers (unsigned build - code signing needs a certificate). Before it: 0.30.25 / 0.30.26 (application bar, direct `.rvt` reading, editable levels and grids, 19 workflow nodes, LandXML, background loading) and 0.30.24:
+A cleaner look with the structure of the window unchanged, a ribbon that keeps its labels in a small window, the state of the project in *Properties* and at the top of the *Dashboard*, a web viewer for phones (see the changelog). Before it (0.35.0): Revit files with their real geometry, a queue for many files, one page for the site, egui 0.38.1 and the interface in Romanian (see the changelog). Before it: design & polish: OS-following theme, density, frequency-sorted palette, shortcut sheet, task layouts, accessibility, user tabs → IFC PropertySets and a DWG/DXF layer filter; the complete single-file installer carries OpenCascade, the PBR library, OIDN, Mesa and all three add-in installers (unsigned build - code signing needs a certificate). Before it: 0.30.25 / 0.30.26 (application bar, direct `.rvt` reading, editable levels and grids, 19 workflow nodes, LandXML, background loading) and 0.30.24:
 
 Models far from the origin (a stray-element warning, *File coordinates*, and 64-bit readers and writers), comments and the status of every issue at once from Revit, and the project's own rules in the model health score with a history chart and a comparison between two projects. Before it: OpenCascade in its own process (a damaged STEP / DWG solid cannot close the application) and in every build, the material, mass and attributes of STEP parts and the XDATA of DWG objects, Sets → IFC, and an IFC export and IDS checker verified against the standards. Before it: workflows (a node editor with lists from the model and a Selection node) and a path trace Cancel that stops at once. Before it: assistant-guided review (with an AI assistant, or offline with the rules of the application), model health, the issue round trip with Revit
 and Navisworks, a dynamic Dashboard, Revit Levels and Walk path, point clouds as a contour in the 2D section, and a web viewer with the issues and
@@ -71,20 +100,13 @@ The owner wants the interface friendlier and faster to use with each new version
 - [x] **Properties without a selection** - the state of the project (open clashes, issues, health, model check), each line opens its panel.
 - [x] **Dashboard with a headline** - what blocks the project and one button to start, above the indicators.
 
-**Checks on the installed application** (0.36.0-rc2, on Windows, before the stable version):
-- [ ] Installed over 0.35.0: the settings, the recent files and the arrangement of the panels are kept.
-- [ ] The *Open*, *Append* and *Save as* windows (new library for the file dialogs).
-- [ ] A very large model: it moves as smoothly as in 0.35.0, with nothing selected (the state of the project is shown).
-- [ ] The 3D view next to the cards at 125 % and 150 % display scale; split view and Model focus.
-- [ ] The web viewer on a real phone.
-- [ ] The pictures of the README made again.
-
 **Next versions - productivity** (proposals, in the suggested order):
 - [ ] **Fast clash triage** - one key sets the status and goes to the next open clash, with a "3 of 48" counter (Page Up / Down already moves between them).
 - [ ] **My commands** - a short bar with the commands the user pins; the most used ones are proposed (the palette already counts them).
 - [ ] **What changed since last time** - on opening a project: new clashes, modified models, answered issues, and a button to the place where the work stopped.
 - [ ] **The next step** - after a load or a test, one discreet suggestion (run the tests, group the results, publish); it can be turned off.
 - [ ] **Undo in the message** - after hiding, a status change or a delete, the message has an Undo button.
+- [ ] **Site updates, both ways** (asked 2026-12-29; a mockup first, approved by the owner) - the page for site is written again by itself when something changes in ManageBIM; notes not sent yet stay after a new page is opened; the answers from the office show under the notes from site, as one conversation; the window opens on what is new, with one *Import all*. Later: the page served by ManageBIM on the local network, with a QR code, so that the notes arrive at once (only on request, with a code in the address).
 - [ ] **One visual system** - the same buttons, sizes and corners everywhere; `docs/DESIGN.md` brought up to date.
 
 ## Next
