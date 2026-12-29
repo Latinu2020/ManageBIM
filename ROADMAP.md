@@ -5,7 +5,7 @@ Priorities change with user feedback: bug reports and requests are welcome in [G
 
 ## First: the stable 0.36.0
 
-Nothing else comes before this list (asked 2026-12-28): first the checks of the owner on 0.36.0-rc2, then the stable version, then the presentation video.
+Published 2026-12-29, after the checks of the owner on 0.36.0-rc2; the files of the release and their checksums were verified. Left from this list: the upload of the presentation video.
 
 **Checks on the installed application** (0.36.0-rc2, on Windows, before the stable version; the owner's tests passed, 2026-12-29 - the BIM, Render, Share and Script tabs work but were not tested in detail):
 - [x] Installed over 0.35.0: the settings, the recent files and the arrangement of the panels are kept.
@@ -17,20 +17,31 @@ Nothing else comes before this list (asked 2026-12-28): first the checks of the 
 - [x] The pictures of the README and of the site made again (2026-12-29); the setup wizard, the point cloud and the small cut-outs of the 3D view are the old ones.
 
 **Presentation video for YouTube** (asked 2026-12-28, with the stable 0.36.0):
-- [ ] A general presentation of about 3 minutes, in English, 1920x1080, with presentation sound; recorded on the stable version, after the checks above, so that the interface and the version number are the final ones.
-- [ ] Contents (the six topics were chosen by the owner, 2026-12-28); each one is shown as an action done in the application, not as a list:
+- [x] A general presentation of 3 minutes, in English, 1920x1080, with voice and music; recorded on the stable 0.36.0 (the Revit scene on 0.36.0-rc2) and approved by the owner (2026-12-29).
+- [x] Contents (the six topics were chosen by the owner, 2026-12-28); each one is shown as an action done in the application, not as a list:
   1. Opening, 10 s - the finished federated model.
-  2. **Supported formats**, 20 s - *Open* and *Append* of IFC, RVT, NWD, DWG, STEP and a point cloud into one project.
+  2. **Supported formats**, 20 s - IFC, RVT, DWG and a point cloud opened, several IFC files in one project; NWD and STEP are only named.
   3. **2D view from 3D**, 25 s - section box, *Pick face*, *2D Preview*, then *Cut on Sheet* / *Cut to PDF*.
   4. **Clash Detective**, 30 s - run a test, open a clash, change its status, the suggestion in the Dashboard, the report.
-  5. **Revit Live Link**, 20 s - *SwitchBack* from the clash to the element in Revit, the change, the model updated in ManageBIM (recorded on the owner's computer).
+  5. **Revit Live Link**, 20 s - an element selected in ManageBIM is selected and shown in Revit at once, side by side (the recording of the owner, 2026-12-29).
   6. **Site issues**, 20 s - the page for site opened in the web viewer, a note with a photo, then *Share > Site updates* brings it back into the project.
   7. **4D**, 15 s - the building rises stage by stage in the *TimeLiner*, after the schedule of the example project.
-  8. **Workflow and Script**, 30 s - nodes connected (Find, Filter, Set property, Report), *Preview*, *Run*; then the console, one example script and its result in the model.
+  8. **Workflow and Script**, 30 s - nodes connected (Find, Filter, Report, Select, Create issue), *Preview*, *Run*; then one short script and its result in the model.
   9. End, 10 s - free and open source, the download address.
-- [ ] Sound: music whose licence allows YouTube, its source written down; a spoken English text over it (decided 2026-12-28). The text is written first and approved by the owner; the source of the voice is still to be chosen.
-- [ ] Real captures only, on example models that may be shown in public; the title, the description and the chapters for YouTube, and the link in the README. The owner uploads it.
+- [x] Sound: music made for this video (no licence of others); a spoken English text over it (decided 2026-12-28). The text was approved by the owner (2026-12-29); the voice is Kokoro-82M (Apache 2.0), speaker *am_michael* (chosen by the owner).
+- [x] Real captures only; the title, the description and the chapters for YouTube are written.
+- [ ] Before it is public: the right to show the example models (the Revit house, the IFC / DWG files, Snowdon Towers). Then the owner uploads it and the link goes in the README.
 - [ ] Later, short separate videos (30-60 s): the AI connection, photorealistic render, model checks (IDS, health score), point clouds.
+
+## Proposed for 0.37
+
+A mockup on real captures first, approved by the owner, then the code:
+- [ ] **Fast clash triage** and **Site updates, both ways** (described under *Next versions - productivity*), with **Site notes, the next step**.
+
+Found while the video was recorded (2026-12-29), to check and repair:
+- [ ] *Script Library*: the *Parameters* sections of the built-in scripts share one identifier (egui reports it in a debug build), so they probably open and close together.
+- [ ] Linux: a STEP file does not open (OpenCascade is only in the Windows setup) and no message was seen on the start page.
+- [ ] `building.dwg` (example of the owner): two huge circles around the plan; to compare with AutoCAD first, it may be an arc read wrong.
 
 ## Before the stable 0.35.0 (published)
 
