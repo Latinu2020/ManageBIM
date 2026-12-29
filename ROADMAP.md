@@ -38,7 +38,7 @@ Published 2026-12-29, after the checks of the owner on 0.36.0-rc2; the files of 
 A mockup on real captures first, approved by the owner, then the code:
 - [ ] **Fast clash triage** and **Site updates, both ways** (described under *Next versions - productivity*), with **Site notes, the next step**.
 
-Found while the video was recorded and by the owner, repaired 2026-12-29 on `main`, after 0.36.0 (the version was not changed):
+Found while the video was recorded and by the owner, repaired 2026-12-29 in 0.36.0 (the version was not changed, asked by the owner):
 - [x] The *Open* / *Append* / *Save* windows had no owner window, so Windows could leave them behind the others. To check on Windows.
 - [x] `building.dwg`: the arcs of polylines were drawn as the rest of their circle (two huge circles around the plan).
 - [x] *Script Library*: the *Parameters* sections of the built-in scripts shared one identifier.

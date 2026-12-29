@@ -217,6 +217,27 @@ jobs:
           name: setup
           path: dist/*.exe
 
+  release-files:
+    # A run started by hand: the five files of a release in one download, to test them or to replace published ones.
+    if: github.event_name == 'workflow_dispatch'
+    needs: [windows, linux, freebsd, setup, quality, occt]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: files
+          merge-multiple: true
+      - name: SHA-256 checksum of the installer (the in-app updater installs nothing without one)
+        run: |
+          cd files
+          for f in *.exe; do sha256sum "$f" > "$f.sha256"; done
+          ls -l; cat ./*.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: files/*
+
   release-draft:
     # Creates a DRAFT release immediately when the tag is pushed. Assets will be added by
     # release-final when each platform completes. The release page is visible early.

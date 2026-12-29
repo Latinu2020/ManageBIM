@@ -3,13 +3,6 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
-## Unreleased (after 0.36.0)
-
-- **Open, Append and Save windows stay in front**: they belong to the main window now. Before, Windows could leave them behind the other windows.
-- **DWG / DXF: the arcs of polylines** were drawn as the rest of their circle - small arcs became huge circles around the drawing. The curved edges of hatches are arcs too, not straight lines. The caches of drawings are made again when they are opened.
-- **Error messages** stay 12 seconds instead of 6, and a STEP, IGES, BREP or FreeCAD file opened on Linux or FreeBSD says clearly that it needs Windows.
-- **Script Library**: the *Parameters* of each script open on their own.
-
 ## 0.36.0 - 2026-12-29
 
 Stable release: the new look, easier to read, with the structure you know - the ribbon, the horizontal toolbar, the *Tree* and *Properties* palettes. The main changes since 0.35.0:
@@ -22,9 +15,13 @@ Stable release: the new look, easier to read, with the structure you know - the 
 - **Web viewer** usable on a phone, in a small window and with the keyboard; the model stays in view while a note or a photo is added.
 - **File dialogs on Linux and FreeBSD** no longer use the zbus library (RUSTSEC-2026-0724).
 - **Romanian**: one word for clashes, *coliziuni*, in the whole interface.
+- **Open, Append and Save windows stay in front**: they belong to the main window now. Before, Windows could leave them behind the other windows.
+- **DWG / DXF: the arcs of polylines** were drawn as the rest of their circle - small arcs became huge circles around the drawing. The curved edges of hatches are arcs too, not straight lines. The caches of drawings are made again once.
+- **Error messages** stay 12 seconds instead of 6, and a STEP, IGES, BREP or FreeCAD file opened on Linux or FreeBSD says clearly that it needs Windows.
+- **Script Library**: the *Parameters* of each script open on their own.
 - **Licence**: still MIT; the name of the author is in `LICENSE`.
 
-The work modes of 0.36.0-rc1 are not part of it. Projects, caches and settings are the ones of 0.35.0.
+The work modes of 0.36.0-rc1 are not part of it. Projects and settings are the ones of 0.35.0, and so are the caches, except those of DWG / DXF drawings.
 
 ## 0.36.0-rc2 - 2026-12-27
 
