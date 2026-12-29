@@ -263,20 +263,17 @@ impl<'a> Ctx<'a> {
                 let h = (r * r - chord * chord / 4.0).max(0.0).sqrt();
                 let (nx, ny) = (-dy / chord, dx / chord);
                 let sgn = if p.2 > 0.0 { 1.0 } else { -1.0 };
-                // the centre is on the side the arc bulges away from
+                // the centre is to the left of p -> q for a counter-clockwise arc under a half circle
                 let sgn_c = if theta.abs() > std::f64::consts::PI {
                     -sgn
                 } else {
                     sgn
                 };
-                let c = (mid.0 - sgn_c * nx * h, mid.1 - sgn_c * ny * h);
-                let (a0, a1) = ((p.1 - c.1).atan2(p.0 - c.0), (q.1 - c.1).atan2(q.0 - c.0));
-                if p.2 > 0.0 {
-                    self.arc(xf, c, r, a0, a1, layer, rgb);
-                } else {
-                    // clockwise: the same arc from q to p counter-clockwise
-                    self.arc(xf, c, r, a1, a0, layer, rgb);
-                }
+                let c = (mid.0 + sgn_c * nx * h, mid.1 + sgn_c * ny * h);
+                // clockwise: the same arc from q to p counter-clockwise
+                let s = if p.2 > 0.0 { p } else { q };
+                let a0 = (s.1 - c.1).atan2(s.0 - c.0);
+                self.arc(xf, c, r, a0, a0 + theta.abs(), layer, rgb);
             }
         }
     }
@@ -508,9 +505,10 @@ impl<'a> Ctx<'a> {
                                 }
                             }
                             BoundaryEdge::Polyline(p) => {
-                                let v: Vec<(f64, f64)> =
-                                    p.vertices.iter().map(|v| (v.x, v.y)).collect();
-                                self.poly(xf, &v, p.is_closed, layer, rgb)
+                                // z holds the bulge
+                                let v: Vec<(f64, f64, f64)> =
+                                    p.vertices.iter().map(|v| (v.x, v.y, v.z)).collect();
+                                self.bulged(xf, &v, p.is_closed, layer, rgb)
                             }
                             BoundaryEdge::Spline(s) => {
                                 let v: Vec<(f64, f64)> = if s.fit_points.len() >= 2 {

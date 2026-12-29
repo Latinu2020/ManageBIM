@@ -128,6 +128,30 @@ fn lines_circles_arcs_and_bulges() {
     );
 }
 
+/// A bulge is the tangent of a quarter of the angle: the arc has that angle, not the rest of the circle.
+#[test]
+fn a_bulged_segment_is_the_arc_of_its_own_angle() {
+    for deg in [1.0f64, 30.0, 90.0, 179.0, 181.0, 270.0, 303.0] {
+        for sign in [1.0, -1.0] {
+            let mut doc = CadDocument::with_version(DxfVersion::AC1032);
+            let mut p = LwPolyline::new();
+            p.add_point(Vector2::new(0.0, 0.0));
+            p.add_point(Vector2::new(2.0, 0.0));
+            p.vertices[0].bulge = sign * (deg.to_radians() / 4.0).tan();
+            doc.add_entity(EntityType::LwPolyline(p)).unwrap();
+            let segs = real(&dwg(&doc, "bulge.dwg"));
+            let len: f64 = segs.iter().map(|s| (s[2] - s[0]).hypot(s[3] - s[1])).sum();
+            let half = deg.to_radians() / 2.0;
+            let want = 2.0 * half / half.sin();
+            assert!((len / want - 1.0).abs() < 0.01, "{sign} x {deg} degrees: length {len}, expected {want}");
+            // the farthest point from the chord is at bulge x half the chord; a positive bulge goes below it
+            let far = segs.iter().flat_map(|s| [s[1], s[3]]).fold(0.0f64, |m, y| if y.abs() > m.abs() { y } else { m });
+            let sagitta = -sign * (half / 2.0).tan();
+            assert!((far - sagitta).abs() < 0.01 * sagitta.abs().max(0.1), "{sign} x {deg} degrees: {far}, expected {sagitta}");
+        }
+    }
+}
+
 #[test]
 fn blocks_are_placed_rotated_scaled_and_repeated() {
     let mut doc = CadDocument::with_version(DxfVersion::AC1032);

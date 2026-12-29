@@ -38,10 +38,11 @@ Published 2026-12-29, after the checks of the owner on 0.36.0-rc2; the files of 
 A mockup on real captures first, approved by the owner, then the code:
 - [ ] **Fast clash triage** and **Site updates, both ways** (described under *Next versions - productivity*), with **Site notes, the next step**.
 
-Found while the video was recorded (2026-12-29), to check and repair:
-- [ ] *Script Library*: the *Parameters* sections of the built-in scripts share one identifier (egui reports it in a debug build), so they probably open and close together.
-- [ ] Linux: a STEP file does not open (OpenCascade is only in the Windows setup) and no message was seen on the start page.
-- [ ] `building.dwg` (example of the owner): two huge circles around the plan; to compare with AutoCAD first, it may be an arc read wrong.
+Found while the video was recorded and by the owner, repaired 2026-12-29 in 0.36.0 (the version was not changed, asked by the owner):
+- [x] The *Open* / *Append* / *Save* windows had no owner window, so Windows could leave them behind the others. To check on Windows.
+- [x] `building.dwg`: the arcs of polylines were drawn as the rest of their circle (two huge circles around the plan).
+- [x] *Script Library*: the *Parameters* sections of the built-in scripts shared one identifier.
+- [x] Linux: the message for a STEP file repeated the name, was not clear and disappeared after 6 seconds. The files still open only on Windows.
 
 ## Before the stable 0.35.0 (published)
 

@@ -3168,6 +3168,7 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("Open crash log", "Deschide jurnalul de erori"),
     // messages in the corner and in the notification list (tr_msg)
     ("No local data folder (LOCALAPPDATA / HOME is not set).", "Nu există folder local de date (LOCALAPPDATA / HOME nu este setat)."),
+    ("{}: STEP, IGES, BREP and FreeCAD files can be opened only on Windows.", "{}: fișierele STEP, IGES, BREP și FreeCAD se pot deschide doar pe Windows."),
     ("Cannot create {}: {e}", "Nu pot crea {}: {e}"),
     ("Cannot write {}: {e}", "Nu pot scrie {}: {e}"),
     ("Demo project: Block A (architecture + structure, MEP, 4D schedule). Try Clash Detective, TimeLiner, Model Checker and the command palette (Ctrl+K).", "Proiect demo: Blocul A (arhitectură + structură, instalații, grafic 4D). Încearcă Coliziuni, TimeLiner, Verificare model și paleta de comenzi (Ctrl+K)."),

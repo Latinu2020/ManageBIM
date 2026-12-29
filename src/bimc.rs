@@ -43,11 +43,12 @@ pub const READER_VERSION: u32 = 1;
 ///   drawing is placed on its plane without reading the file a second time; an older cache has no such info).
 /// - IFC, IFCZIP, IFCXML, RVT: v3 after 0.35.0-rc8 (openings as deep as their wall are cut; Revit doors, windows,
 ///   furniture... have the geometry saved by Revit, the older caches hold their bounding boxes).
+/// - DWG, DXF: v3 after 0.36.0 (the arcs of polylines were drawn as the rest of their circle).
 pub fn reader_version(src: &str) -> u32 {
     let ext = std::path::Path::new(src).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     match ext.as_str() {
         "ifc" | "ifczip" | "ifcxml" | "rvt" => 3,
-        "dwg" | "dxf" => 2,
+        "dwg" | "dxf" => 3,
         _ => READER_VERSION,
     }
 }
@@ -1906,11 +1907,8 @@ mod reader_version_tests {
 
     #[test]
     fn only_the_formats_whose_reader_changed_get_a_bump() {
-        for f in ["model.ifc", "model.IFC", "project.ifczip", "building.rvt"] {
+        for f in ["model.ifc", "model.IFC", "project.ifczip", "building.rvt", "plan.dwg", "plan.DXF"] {
             assert_eq!(reader_version(f), 3, "{f}");
-        }
-        for f in ["plan.dwg", "plan.DXF"] {
-            assert_eq!(reader_version(f), 2, "{f}");
         }
         // NWD / NWC conversions take up to an hour; they must NOT rebuild after the IFC bump
         for f in ["coord.nwd", "model.nwc", "clash.nwf", "scan.e57", "cache.bimc", "export.glb"] {
