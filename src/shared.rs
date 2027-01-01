@@ -29,7 +29,7 @@ pub struct SharedIssue {
     pub selected: Vec<String>,
 }
 
-/// The sync state (only in the current session).
+/// The sync state; `known` is saved in the project, the rest is only for the current session.
 #[derive(Default)]
 pub struct SharedState {
     /// guid -> (modified in the folder, the hash of the local viewpoint at the last sync)
@@ -263,7 +263,9 @@ impl App {
         for i in 0..self.viewpoints.len() {
             let v = &self.viewpoints[i];
             let h = hash_vp(v);
-            if self.shared.known.get(&v.issue.guid).is_some_and(|k| k.1 == h) {
+            let f = dirp.join(format!("{}.json", safe_guid(&v.issue.guid)));
+            // sent before, and still there (the folder may have been emptied since the project was saved)
+            if self.shared.known.get(&v.issue.guid).is_some_and(|k| k.1 == h) && (self.shared.mtimes.contains_key(f.to_string_lossy().as_ref()) || f.exists()) {
                 continue;
             }
             let mut c = v.clone();

@@ -50,9 +50,6 @@ impl AcisMeshes {
     pub fn translated_count(&self) -> usize {
         self.meshes.len()
     }
-    pub fn failed_count(&self) -> usize {
-        self.failed.values().sum()
-    }
     /// "reason (n), reason (n)"
     pub fn failure_summary(&self) -> String {
         self.failed.iter().map(|(k, v)| format!("{k} ({v})")).collect::<Vec<_>>().join(", ")

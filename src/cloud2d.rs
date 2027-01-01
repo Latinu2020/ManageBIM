@@ -184,11 +184,6 @@ impl Lcg {
     }
 }
 
-/// Straight lines through the cells, (x0, y0, x1, y1), longest evidence first.
-pub fn fit_lines(pts: &[[f64; 2]], o: &Opts) -> Vec<[f64; 4]> {
-    fit_lines_mask(pts, o).0
-}
-
 /// The lines and, for every cell, whether it belongs to one of them (the rest can still be a curve).
 fn fit_lines_mask(pts: &[[f64; 2]], o: &Opts) -> (Vec<[f64; 4]>, Vec<bool>) {
     let mut in_line: Vec<bool> = vec![false; pts.len()];

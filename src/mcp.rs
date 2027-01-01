@@ -628,7 +628,7 @@ pub fn tools() -> Vec<Value> {
 
 /// The tools that change something (blocked when "Allow changes" is off)
 pub fn is_edit(tool: &str) -> bool {
-    matches!(tool, "set_property" | "run_script" | "open_model" | "run_clash_test" | "update_clash_results" | "export_clash_bcf" | "set_performance" | "load_price_catalog" | "export_cost" | "create_issue")
+    matches!(tool, "set_property" | "run_script" | "open_model" | "run_clash_test" | "update_clash_results" | "export_clash_bcf" | "set_performance" | "load_price_catalog" | "export_cost" | "create_issue" | "set_visibility" | "render_settings")
 }
 
 // ---------------------------------------------------------------- the stdio bridge
@@ -728,6 +728,16 @@ pub fn cfg_vscode(port: u16, token: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// "Allow changes" off: every tool not marked read-only is refused, except the ones that only move the view.
+    #[test]
+    fn a_tool_that_changes_something_is_an_edit() {
+        for t in tools() {
+            let (name, read_only) = (t["name"].as_str().unwrap(), t["annotations"]["readOnlyHint"] == true);
+            let view = matches!(name, "select_elements" | "zoom_to" | "focus_clash");
+            assert_eq!(is_edit(name), !read_only && !view, "{name}");
+        }
+    }
 
     #[test]
     fn only_pages_of_this_computer_may_call() {

@@ -1274,6 +1274,17 @@ pub fn write(raw: &RawModel, path: &str) -> Result<usize, String> {
     write_stamped(raw, path, stamp)
 }
 
+/// Writes through a temporary file whose name is unique: two windows, or two colleagues on a shared folder, may make
+/// the same cache at the same time. Not `write_atomic`: a cache is made again when it is lost, so it needs no flush.
+fn replace_file(path: &str, data: &[u8]) -> std::io::Result<()> {
+    let tmp = format!("{path}.{}.tmp", crate::shared::new_guid());
+    let r = std::fs::write(&tmp, data).and_then(|_| std::fs::rename(&tmp, path));
+    if r.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    r
+}
+
 /// Writes the cache and keeps `stamp` (the source's size and date before it was read): a source changed while the
 /// model was loading then does not match the cache, so the next open reads the new file instead of the old cache.
 pub fn write_stamped(raw: &RawModel, path: &str, stamp: Option<(u64, u64)>) -> Result<usize, String> {
@@ -1298,9 +1309,7 @@ pub fn write_stamped(raw: &RawModel, path: &str, stamp: Option<(u64, u64)>) -> R
         blocks.push((XT_STAMP, b));
     }
     let full = xt_append(bytes.clone(), &blocks);
-    let tmp = format!("{path}.tmp");
-    std::fs::write(&tmp, &full).map_err(|e| format!("Cannot write {path}: {e}"))?;
-    std::fs::rename(&tmp, path).map_err(|e| format!("Cannot write {path}: {e}"))?;
+    replace_file(path, &full).map_err(|e| format!("Cannot write {path}: {e}"))?;
     Ok(bytes.len())
 }
 
@@ -1382,9 +1391,7 @@ pub fn write_lines(l: &crate::model::RawLines, cache: &str) -> Result<(), String
     // yet (standalone use / older callers), fall back to the old sidecar, which read_lines also finds.
     if !std::path::Path::new(cache).is_file() {
         let path = format!("{cache}.lines");
-        let tmp = format!("{path}.tmp");
-        std::fs::write(&tmp, &b).map_err(|e| e.to_string())?;
-        return std::fs::rename(&tmp, &path).map_err(|e| e.to_string());
+        return replace_file(&path, &b).map_err(|e| e.to_string());
     }
     xt_put(cache, XT_LINES, b)
 }
@@ -1528,9 +1535,7 @@ fn xt_append(mut d: Vec<u8>, blocks: &[(u8, Vec<u8>)]) -> Vec<u8> {
 /// Replaces the MBXT trailer of a .bimc with `blocks` (keeping the model bytes unchanged).
 fn xt_write(path: &str, blocks: &[(u8, Vec<u8>)]) -> Result<(), String> {
     let d = xt_append(std::fs::read(path).map_err(|e| e.to_string())?, blocks);
-    let tmp = format!("{path}.tmp");
-    std::fs::write(&tmp, &d).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+    replace_file(path, &d).map_err(|e| e.to_string())
 }
 
 /// Puts one block into the trailer, replacing any previous block of the same kind.
@@ -1665,21 +1670,6 @@ pub fn cache_status(src: &str) -> CacheStatus {
 pub fn fresh_cache(src: &str) -> Option<String> {
     let st = cache_status(src);
     st.fresh.then_some(st.path)
-}
-
-/// Deletes the cache, its stamp and the drawing lines next to a source, so the next load rebuilds them. Returns
-/// whether anything was deleted.
-pub fn remove_cache(src: &str) -> Result<bool, String> {
-    let c = cache_path(src);
-    let mut any = false;
-    for p in [c.clone(), format!("{c}.meta"), format!("{c}.lines")] {
-        match std::fs::remove_file(&p) {
-            Ok(()) => any = true,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("Cannot delete {p}: {e}")),
-        }
-    }
-    Ok(any)
 }
 
 /// Rebuild an exportable model from a loaded one (world coordinates).

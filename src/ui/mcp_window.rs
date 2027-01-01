@@ -255,7 +255,7 @@ impl App {
                         egui::Grid::new("mcp_tools").num_columns(2).spacing([12.0, 4.0]).striped(true).show(ui, |ui| {
                             for t in crate::mcp::tools() {
                                 let name = t["name"].as_str().unwrap_or("");
-                                let edit = crate::mcp::is_edit(name) || matches!(name, "select_elements" | "set_visibility" | "zoom_to");
+                                let edit = crate::mcp::is_edit(name) || matches!(name, "select_elements" | "zoom_to");
                                 let ic = if edit { P::PENCIL_SIMPLE } else { P::EYE };
                                 let blocked = crate::mcp::is_edit(name) && !self.settings.mcp.allow_edit;
                                 let title = t["title"].as_str().unwrap_or(name);

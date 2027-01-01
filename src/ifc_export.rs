@@ -124,11 +124,6 @@ pub struct ExportStats {
     pub instances: usize,
 }
 
-/// Writes the IFC file. `items`: (model, element) to export; `origin`: the real coordinates of the scene origin.
-pub fn write_ifc(items: &[(&Model, &Element)], origin: DVec3, project: &str, now: &str) -> (String, ExportStats) {
-    write_ifc_mvd(items, origin, project, now, crate::ifc_mvd::Mvd::Reference)
-}
-
 /// Writes the IFC file according to a Model View Definition.
 pub fn write_ifc_mvd(items: &[(&Model, &Element)], origin: DVec3, project: &str, now: &str, mvd: crate::ifc_mvd::Mvd) -> (String, ExportStats) {
     write_ifc_full(items, origin, project, now, mvd, &[], &[])

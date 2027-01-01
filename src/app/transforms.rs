@@ -83,28 +83,6 @@ impl App {
         }
     }
 
-    /// Per-element scale along axes (SketchUp style) - non-destructive, around the AABB center.
-    pub fn scale_selected(&mut self, s: [f32; 3]) {
-        let mut slots = BTreeSet::new();
-        for id in self.selected.clone() {
-            let e = self.elem_scale.entry(id).or_insert([1.0; 3]);
-            e[0] = (e[0] * s[0]).max(0.02);
-            e[1] = (e[1] * s[1]).max(0.02);
-            e[2] = (e[2] * s[2]).max(0.02);
-            slots.insert(id.m as usize);
-        }
-        for sl in slots { self.apply_transform(sl); }
-    }
-
-    /// Scale reset for the given elements.
-    pub fn reset_scale(&mut self, ids: &[ElemId]) {
-        let mut slots = BTreeSet::new();
-        for id in ids {
-            if self.elem_scale.remove(id).is_some() { slots.insert(id.m as usize); }
-        }
-        for sl in slots { self.apply_transform(sl); }
-    }
-
     pub fn reset_items(&mut self, ids: &[ElemId]) {
         let mut slots = BTreeSet::new();
         for id in ids {
@@ -669,12 +647,16 @@ impl App {
             Purpose::ImportPriceCatalog => match crate::cost::PriceCatalog::load(&path) {
                 Ok(c) => {
                     let (n, name) = (c.items.len(), c.name.clone());
+                    let warn = c.warning();
                     self.cost.catalog = Some(c);
                     self.qto_update();
                     if let Some(r) = &self.qto_result {
                         self.cost.column = crate::cost::default_column(r);
                     }
                     self.toast(format!("Price catalog loaded: {name} ({n} items)"));
+                    if !warn.is_empty() {
+                        self.error(warn);
+                    }
                     self.open_panel(Panel::Quantities);
                 }
                 Err(e) => self.error(e),

@@ -357,7 +357,7 @@ mod tests {
     #[test]
     fn templates_run() {
         let input = crate::scripting::Input {
-            elements: vec![(0, vec![("Category".into(), "IfcWall".into())]), (1, vec![("Category".into(), "IfcDoor".into())])],
+            elements: vec![(0, vec![("Category".into(), "IfcWall".into())]), (1, vec![("Category".into(), "IfcDoor".into())])].into(),
             selected: vec![],
         };
         for (name, _, s) in Scenario::templates() {
@@ -384,7 +384,7 @@ mod tests {
     /// select_ids with numbers typed by the user (i64 in Rhai) does select.
     #[test]
     fn select_ids_literals() {
-        let input = crate::scripting::Input { elements: vec![(0, vec![]), (1, vec![]), (2, vec![])], selected: vec![] };
+        let input = crate::scripting::Input { elements: vec![(0, vec![]), (1, vec![]), (2, vec![])].into(), selected: vec![] };
         let s = Scenario { name: "x".into(), steps: vec![Step { kind: StepKind::SelectIds, values: vec!["0, 2".into()] }] };
         let out = crate::scripting::run(&s.to_rhai(), &input).expect("run");
         assert!(matches!(out.actions.first(), Some(crate::scripting::Action::SelectIds(v)) if v == &vec![0, 2]), "{:?}", out.actions);
@@ -394,7 +394,7 @@ mod tests {
     #[test]
     fn find_empty_selects_all() {
         let input = crate::scripting::Input {
-            elements: vec![(0, vec![("FireRating".into(), "EI30".into())]), (1, vec![]), (2, vec![("FireRating".into(), " ".into())])],
+            elements: vec![(0, vec![("FireRating".into(), "EI30".into())]), (1, vec![]), (2, vec![("FireRating".into(), " ".into())])].into(),
             selected: vec![],
         };
         let s = Scenario { name: "x".into(), steps: vec![Step::new(StepKind::FindEmpty)] };

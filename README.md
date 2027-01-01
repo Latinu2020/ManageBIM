@@ -6,7 +6,7 @@
 
 ### Federated BIM review, coordination and presentation
 
-Open IFC, Revit, Navisworks (NWD / NWC, without Navisworks), AutoCAD / Plant 3D, STEP, point clouds and open city formats together; run clash detection and model checks; produce 2D drawings, reports and path-traced renders — and stay in sync with Revit and Navisworks.
+Open IFC, Revit, Navisworks (NWD / NWC, without Navisworks), AutoCAD / Plant 3D, STEP, point clouds and open city formats together; run clash detection and model checks; produce 2D drawings, reports and path-traced renders, and stay in sync with Revit and Navisworks.
 
 [![Download](https://img.shields.io/badge/Download-latest%20stable-2563eb?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Latinu2020/ManageBIM/releases/latest)
 &nbsp;
@@ -31,13 +31,13 @@ Open IFC, Revit, Navisworks (NWD / NWC, without Navisworks), AutoCAD / Plant 3D,
 
 ## Overview
 
-ManageBIM is a native desktop application for reviewing and coordinating federated building models. It follows the workflow of Navisworks — Selection Tree, Find Items, Clash Detective, TimeLiner, viewpoints — and adds drawing production, open-standard data exchange and physically based rendering, in a single program that installs without administrator rights.
+ManageBIM is a native desktop application for reviewing and coordinating federated building models. It follows the workflow of Navisworks (Selection Tree, Find Items, Clash Detective, TimeLiner, viewpoints) and adds drawing production, open-standard data exchange and physically based rendering, in a single program that installs without administrator rights.
 
 | | |
 |---|---|
-| **Fast and light** | Native Rust and OpenGL. Large federated models open in seconds; adaptive level of detail keeps navigation fluid. |
+| **Native and fast** | Rust and OpenGL. A 34 million triangle model opens from its cache in about 25 s; adaptive level of detail hides small objects while you navigate. |
 | **Connected to your tools** | Add-ins for Revit, Navisworks and AutoCAD / Plant 3D send models, bring issues back, sync the selection live and load ManageBIM models as references. |
-| **Coordination, not only viewing** | Clash detection with rules and severity, clearance zones, automatic provisions for void, model checking against buildingSMART IDS. |
+| **Coordination** | Clash detection with rules and severity, clearance zones, automatic provisions for void, model checking against buildingSMART IDS. |
 | **Drawings and presentation** | 2D views with visible and hidden lines (PDF / DWG), sheets with title blocks, GPU path tracing with scanned PBR materials. |
 | **Open standards** | IFC 2x3 / IFC4 (MVD), BCF 2.1 / 3.0, IDS 1.0, bSDD, CityJSON, 3D Tiles, USD, 3MF, E57 / LAS / LAZ / RCS / RCP, glTF, MaterialX. |
 | **Free and open source** | MIT licence. No account and no subscription. |
@@ -81,7 +81,7 @@ Open the **[latest stable release](https://github.com/Latinu2020/ManageBIM/relea
 - For a silent installation run the installer with `/S`; add `/NoAddins` to install the application only.
 - Installing over an older version replaces the application and the add-ins and keeps your settings.
 
-**Do I need Revit, Navisworks or Plant 3D?** No. ManageBIM is a standalone application: IFC, DWG / DXF, STEP / IGES, glTF, OBJ, FBX, Navisworks NWD / NWC (recent versions), point clouds (E57, LAS / LAZ) and `.bimc` open without any Autodesk program, and clash detection, the Clash Map, the Dashboard reports, 2D drawings, renders, 4D and model checks all work on their own. Only NWF and older NWD / NWC files need an installed Navisworks to be opened — or export IFC from Revit — and the add-ins naturally need their host program. The installer offers each add-in only when that program is found.
+**Do I need Revit, Navisworks or Plant 3D?** No. ManageBIM is a standalone application: IFC, DWG / DXF, STEP / IGES, glTF, OBJ, FBX, Navisworks NWD / NWC (recent versions), point clouds (E57, LAS / LAZ) and `.bimc` open without any Autodesk program, and clash detection, the Clash Map, the Dashboard reports, 2D drawings, renders, 4D and model checks all work on their own. Only NWF and older NWD / NWC files need an installed Navisworks, or an IFC exported from Revit instead. The add-ins need their host program. The installer offers each add-in only when that program is found.
 
 **Linux / FreeBSD notes** — the Autodesk add-ins and the native STEP / IGES reader are Windows-only; everything else is identical.
 
@@ -245,7 +245,7 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 - Off by default; listens on `127.0.0.1` only and requires a bearer token.
 - Ready-to-copy client configurations in the AI connection window; a stdio bridge is included for clients that need it.
 - A read-only mode blocks every tool that changes the model.
-- Assistants can run the model checks, read performance figures and the render status, price quantities against a catalogue (5D) and capture the live 3D view, so a whole review can be automated and verified.
+- Assistants can run the model checks, read performance figures and the render status, and price quantities against a catalogue (5D).
 
 ---
 
@@ -288,7 +288,7 @@ ManageBIM includes a local [Model Context Protocol](https://modelcontextprotocol
 |---|---|
 | **Coordination** | Meeting minutes as a Word file and a handover check |
 | **Site** | *Send notes* on a PC too; a redone *Site updates* window |
-| **3D view** | Small, discreet level marks |
+| **3D view** | Small level marks that never cover one another |
 | **Point clouds** | E57 scans open with much less memory |
 | **Installer** | A new look; your files in the chosen folder are kept |
 
@@ -365,20 +365,20 @@ cargo build --release
 cargo test            # the fast way: no --release, a few minutes
 ```
 
-The repository is self-contained. The OpenCascade runtime (STEP / IGES / BREP) and the Autodesk add-ins are optional: without them the application builds and runs, and those formats report that the runtime is missing. The Windows installer, the add-ins, the Linux AppImage and the FreeBSD package, cross-compilation and the release checks are described in the **[developer guide](docs/BUILDING.md)**. Every push is built and tested on Windows, Linux and FreeBSD with [GitHub Actions](.github/workflows/ci.yml), together with static analysis and licence checks; [publishing a release](docs/BUILDING.md#publishing-a-release) is one command.
+The repository is self-contained. The OpenCascade runtime (STEP / IGES / BREP) and the Autodesk add-ins are optional: without them the application builds and runs, and those formats report that the runtime is missing. The Windows installer, the add-ins, the Linux AppImage and the FreeBSD package, cross-compilation and the release checks are described in the **[developer guide](docs/BUILDING.md)**. Every push is built and tested on Windows, Linux and FreeBSD with [GitHub Actions](.github/workflows/ci.yml), together with static analysis and licence checks. The release steps are in [Publishing a release](docs/BUILDING.md#publishing-a-release).
 
-Further documentation: [BIMC file format](BIMC_FORMAT.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Third-party components](THIRD_PARTY.md) · [Going back to 0.33.3](docs/ROLLBACK.md)
+Further documentation: [BIMC file format](BIMC_FORMAT.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Third-party components](THIRD_PARTY.md) · [Going back to 0.35.0](docs/ROLLBACK.md)
 
 ---
 
 ## Project status and support
 
-ManageBIM is under active development; releases follow [the changelog](CHANGELOG.md). Bug reports and feature requests are welcome in [GitHub Issues](https://github.com/Latinu2020/ManageBIM/issues) — please include the ManageBIM version (**Help › About**), the operating system and, for crashes, the report from **Help › Diagnostics** or **Help › Open crash log** (both stay on your computer). Security problems are reported privately, see [SECURITY.md](SECURITY.md); to work on the code, start with [CONTRIBUTING.md](CONTRIBUTING.md).
+ManageBIM is under active development; releases follow [the changelog](CHANGELOG.md). Bug reports and feature requests are welcome in [GitHub Issues](https://github.com/Latinu2020/ManageBIM/issues); please include the ManageBIM version (**Help › About**), the operating system and, for crashes, the report from **Help › Diagnostics** or **Help › Open crash log** (both stay on your computer). Security problems are reported privately, see [SECURITY.md](SECURITY.md); to work on the code, start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
 ## License
 
-ManageBIM is released under the [MIT License](LICENSE). Third-party components keep their own licences — Open CASCADE (LGPL-2.1, dynamically linked), Intel Open Image Denoise (Apache-2.0), Mesa (MIT), ufbx (MIT), Inter (SIL OFL 1.1), Phosphor icons (MIT) and Rust crates under MIT / Apache-2.0; see [THIRD_PARTY.md](THIRD_PARTY.md).
+ManageBIM is released under the [MIT License](LICENSE). Third-party components keep their own licences: Open CASCADE (LGPL-2.1, dynamically linked), Intel Open Image Denoise (Apache-2.0), Mesa (MIT), ufbx (MIT), Inter (SIL OFL 1.1), Phosphor icons (MIT) and Rust crates under MIT / Apache-2.0; see [THIRD_PARTY.md](THIRD_PARTY.md).
 
 <sub>Autodesk, Revit, Navisworks, AutoCAD and Plant 3D are trademarks of Autodesk, Inc. ManageBIM is an independent project and is not affiliated with or endorsed by Autodesk.</sub>

@@ -316,30 +316,6 @@ impl App {
         self.reload(slot, path, false);
     }
 
-    /// Reads the source again on purpose and writes a new, stamped cache (Models > Rebuild cache).
-    pub fn rebuild_cache(&mut self, slot: usize) {
-        let Some(m) = self.models.get(slot).cloned().flatten() else {
-            return;
-        };
-        if m.path.to_lowercase().ends_with(".bimc") {
-            self.toast("This model is a cache file itself - there is nothing to rebuild.");
-            return;
-        }
-        if self.loads.iter().any(|j| j.slot == slot) {
-            self.toast("This model is loading - rebuild its cache when the load is done.");
-            return;
-        }
-        match crate::bimc::remove_cache(&m.path) {
-            Ok(true) => self.log.push(format!("Cache deleted: {} - reading {}", crate::file_name(&crate::bimc::cache_path(&m.path)), crate::file_name(&m.path))),
-            Ok(false) => {}
-            Err(e) => {
-                self.toast(format!("Could not delete the cache: {e}"));
-                return;
-            }
-        }
-        self.reload(slot, m.path.clone(), true);
-    }
-
     fn reload(&mut self, slot: usize, path: String, force_cache: bool) {
         // already loading -> do not start a second time
         if self.loads.iter().any(|j| j.slot == slot) {
@@ -405,7 +381,7 @@ impl App {
         *pos = Some(len);
         drop(pos);
         let Ok(bytes) = std::fs::read(&path) else { return };
-        let text = String::from_utf8_lossy(&bytes[from as usize..bytes.len().min(len as usize)]).to_string();
+        let text = String::from_utf8_lossy(bytes.get(from as usize..bytes.len().min(len as usize)).unwrap_or_default()).to_string(); // cleared meanwhile: nothing
         for msg in addin_errors(&text) {
             self.error(msg);
         }
@@ -445,9 +421,9 @@ impl App {
     /// After reloading: moves the selection, hidden items, colours, offsets, sets
     /// and clash results from the old model to the new one, matching elements by GUID.
     /// The issues (viewpoints with elements) whose elements changed between the old and the new version of a model:
-    /// the element is matched by GUID, its geometry (to the millimetre) and its properties are compared. An Open or
-    /// In Progress issue becomes Resolved, with a comment that says what changed - the audit trail of the round trip
-    /// (a fix made in Revit / Navisworks and sent again closes the issue in ManageBIM). Returns the number of issues
+    /// the element is matched by GUID, its geometry (to the millimetre) and its properties are compared. When the
+    /// geometry changed or the element is gone, an Open or In Progress issue becomes Resolved, with a comment that says
+    /// what changed - the audit trail of the round trip (a fix made in Revit / Navisworks and sent again closes the issue in ManageBIM). Returns the number of issues
     /// closed. Must run BEFORE the ids are remapped: the viewpoints still point into the old version.
     pub fn auto_resolve_issues(&mut self, slot: usize, old: &Model, new: &Model) -> usize {
         if !self.settings.issues_auto_resolve {
@@ -462,18 +438,24 @@ impl App {
                 continue;
             }
             let mut what: Vec<String> = Vec::new();
+            // a property alone (a mark, a comment) does not say that the problem is solved: noted, not resolved
+            let mut fixed = false;
             for id in v.selected.iter().filter(|i| i.m == s) {
                 let Some(oe) = old.elements.get(id.e as usize) else { continue };
                 if oe.guid.is_empty() {
                     continue;
                 }
                 match by_guid.get(oe.guid.as_str()) {
-                    None => what.push(format!("{} is no longer in the model", oe.name)),
+                    None => {
+                        fixed = true;
+                        what.push(format!("{} is no longer in the model", oe.name));
+                    }
                     Some(&ni) => {
                         let ne = &new.elements[ni];
                         let (og, op) = old.element_fingerprint(oe);
                         let (ng, np) = new.element_fingerprint(ne);
                         if og != ng {
+                            fixed = true;
                             let d = (ne.aabb.center() - oe.aabb.center()).length();
                             what.push(if d >= 0.001 { format!("{} moved {:.0} mm", ne.name, d * 1000.0) } else { format!("{} geometry was modified", ne.name) });
                         } else if op != np {
@@ -486,10 +468,13 @@ impl App {
                 continue;
             }
             let extra = if what.len() > 3 { format!(" and {} more", what.len() - 3) } else { String::new() };
-            let text = format!("Resolved automatically: in the new version of {} {}{extra}.", new.name, what.iter().take(3).cloned().collect::<Vec<_>>().join("; "));
-            v.issue.status = "Resolved".into();
+            let lead = if fixed { "Resolved automatically: in" } else { "To check: in" };
+            let text = format!("{lead} the new version of {} {}{extra}.", new.name, what.iter().take(3).cloned().collect::<Vec<_>>().join("; "));
+            if fixed {
+                v.issue.status = "Resolved".into();
+                closed += 1;
+            }
             v.comments.push(crate::markup::VpComment { id: String::new(), photo: String::new(), author: "ManageBIM".into(), date: now.clone(), text });
-            closed += 1;
         }
         if closed > 0 {
             self.toast(format!("{closed} issue(s) resolved: the elements changed in the new version of {}", new.name));
@@ -573,6 +558,12 @@ impl App {
         self.hist_pos = 0;
         self.hist_sig = 0;
         self.bimd_path = None;
+        // the next project must not write (or delete) issues in the shared folder of this one
+        self.shared_dir = None;
+        self.shared = Default::default();
+        self.elem_scale.clear();
+        self.applied_updates.clear();
+        self.publishing_updates.clear();
         self.missing.clear();
         self.picked_models.clear();
         self.pick_anchor = None;
@@ -952,6 +943,7 @@ impl App {
             show_grids: self.show_grids,
             show_levels: self.level.show_lines,
             shared_dir: self.shared_dir.clone(),
+            shared_known: if self.shared_dir.is_some() { self.shared.known.iter().map(|(g, k)| (g.clone(), *k)).collect() } else { Default::default() },
             site_notes_done: self.site_notes_done.clone(),
             site_kept: self.site_kept.clone(),
             last_meeting: self.last_meeting.clone(),
@@ -1023,9 +1015,12 @@ impl App {
             path.push_str(".bimr");
         }
         let pf = self.project_file();
-        match serde_json::to_string_pretty(&pf).map_err(|e| e.to_string()).and_then(|s| crate::formats::write_atomic(std::path::Path::new(&path), s.as_bytes(), true).map_err(|e| e.to_string())) {
+        keep_backup(&path);
+        match serde_json::to_string_pretty(&pf).map_err(|e| e.to_string()).and_then(|s| crate::formats::write_atomic(std::path::Path::new(&path), s.as_bytes(), false).map_err(|e| e.to_string())) {
             Ok(()) => {
                 self.toast(format!("Project saved: {}", crate::file_name(&path)));
+                let saved = self.applied_updates.clone();
+                self.forget_updates(&saved);
                 self.settings.add_recent(&path);
                 keep_published(&pf.models);
                 self.remember_stamp(&path);
@@ -1052,9 +1047,10 @@ impl App {
         let pf: ProjectFile = match read(std::path::Path::new(path)) {
             Ok(p) => p,
             Err(e) => {
-                // corrupt file (e.g. a crash during an older save): the .bak copy of the previous save
-                let bak = crate::formats::backup_path(std::path::Path::new(path));
-                match read(&bak) {
+                // corrupt file (e.g. a crash during an older save): the copy of the previous save, or the .bak that
+                // older versions left beside the file
+                let old = crate::formats::backup_path(std::path::Path::new(path));
+                match bimd_backup(path).ok_or_else(String::new).and_then(|b| read(&b)).or_else(|_| read(&old)) {
                     Ok(p) => {
                         self.error(format!("The project file is damaged ({e}) - the previous save (.bak) was opened instead. Save to replace the damaged file."));
                         p
@@ -1153,7 +1149,7 @@ impl App {
         self.use_user_grids = pf.use_user_grids;
         self.grid_bubble = pf.grid_bubble;
         self.grid_ext = pf.grid_ext;
-        self.shared = Default::default();
+        self.shared = crate::shared::SharedState { known: pf.shared_known.into_iter().collect(), ..Default::default() };
         if !pf.materials.is_empty() {
             self.materials = pf.materials;
             // the materials from your library stay available in older projects too
@@ -1299,6 +1295,7 @@ impl App {
             return Err(why);
         }
         let pf_json = serde_json::to_string(&self.project_file()).map_err(|e| e.to_string())?;
+        self.publishing_updates = self.applied_updates.clone();
         let msg = Self::publish_bimd_with_progress(path, &|_, _| {}, pf_json, self.models.clone(), self.base_models.clone(), self.origin_f64())?;
         self.bimd_published(path);
         Ok(msg)
@@ -1370,6 +1367,8 @@ impl App {
         let path = with_ext(path, "bimd");
         self.settings.add_recent(&path);
         self.remember_stamp(&path);
+        let saved = std::mem::take(&mut self.publishing_updates);
+        self.forget_updates(&saved);
         self.bimd_path = Some(path);
     }
 
@@ -1688,6 +1687,7 @@ OS: {} {}
                 return false;
             }
         };
+        self.publishing_updates = self.applied_updates.clone();
         let origin = self.origin_f64();
         let (tx, rx) = std::sync::mpsc::channel();
         let path = path.to_string();
@@ -1884,7 +1884,8 @@ OS: {} {}
             }
             let stem: String = std::path::Path::new(&m.path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| format!("model{slot}")).chars().map(|c| if "\\/:*?\"<>|".contains(c) { '_' } else { c }).collect();
             // a drawing keeps its lines and texts only in its own file: the original DWG / DXF goes in, like a cloud
-            let is_drawing = m.lines.is_some() && std::fs::metadata(&m.path).is_ok();
+            // (without that file the publish stops: a .bimd without its lines would look complete)
+            let is_drawing = m.lines.is_some();
             let (name, data) = if m.cloud.is_some() || is_drawing {
                 // point cloud / drawing: the original file (E57 / LAS, DWG / DXF)
                 let ext = std::path::Path::new(&m.path).extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_else(|| "e57".into());

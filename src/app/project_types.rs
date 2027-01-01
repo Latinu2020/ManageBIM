@@ -328,6 +328,9 @@ pub struct ProjectFile {
     pub show_levels: bool,
     #[serde(default)]
     pub shared_dir: Option<String>,
+    /// the last sync with that folder (`SharedState::known`): what changed here while it was not reachable is kept
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub shared_known: std::collections::BTreeMap<String, (u64, u64)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub site_notes_done: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

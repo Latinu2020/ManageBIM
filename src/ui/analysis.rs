@@ -317,6 +317,9 @@ impl App {
                         p.matched,
                         p.unmatched
                     )).strong());
+                    if p.unit_mismatch > 0 {
+                        ui.label(RichText::new(crate::trf!("{} group(s) have a price for another unit than the quantity: not in the total. Choose the quantity of that unit.", p.unit_mismatch)).color(crate::theme::status_warn()));
+                    }
                     egui::ScrollArea::both().id_salt("cost_table").max_height(220.0).auto_shrink([false, true]).show(ui, |ui| {
                         egui::Grid::new("cost_grid").striped(true).min_col_width(60.0).show(ui, |ui| {
                             for h in ["Group", "Code", "Description", "Quantity", "Unit price", "Amount", "Budget", "Variance"] {

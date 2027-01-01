@@ -223,10 +223,6 @@ impl Schema {
             _ => Base::Unknown,
         }
     }
-
-    pub fn proper_name(&self, upper: &str) -> String {
-        self.proper.get(&upper.to_uppercase()).cloned().unwrap_or_else(|| upper.to_string())
-    }
 }
 
 static IFC2X3: OnceLock<Schema> = OnceLock::new();

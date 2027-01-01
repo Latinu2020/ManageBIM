@@ -3,6 +3,21 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## Unreleased
+
+Repairs from an audit of the code. The first four concern work that could be lost without a message.
+
+- **Shared issues are no longer deleted by a new project**: it removed the team's issues in the previous project's shared folder. What you change or delete while the folder is not reachable is now kept after you save and reopen the project.
+- **Clash approvals stay on the right clash** when several elements have the same name and no GUID; the comment and the assignee stay with them.
+- **A `.bimd` is not saved without the lines of a drawing**: when its DWG / DXF is no longer on the disk, the save stops with an error.
+- **Answers from the Revit / Navisworks add-ins are kept until you save**: if you close the project without saving, you get them again the next time you open it.
+- **5D cost checks the units**: a price per m² is no longer multiplied by a volume. The group is marked and left out of the totals, with its budget. "1.250 lei" is read as 1250 when the other prices in the file have decimal commas; if that is unclear, you get a warning.
+- **Issues are resolved automatically only when their elements are moved, reshaped or removed.** When only properties change, the issue gets a comment and stays open.
+- **No `.bak` or `.mbplane` file beside your files**: the copy of the previous `.bimr` is in the application's folder, like the one of the `.bimd`, and *Cut to DWG* no longer writes a `.mbplane`. Old ones are still read.
+- **AI connection**: with *Allow changes* off, it can no longer hide, show or isolate elements, or change the render settings.
+- **Scripts** read one copy of the model's elements; before, each run made nine.
+- **Cache files** are written safely when two windows, or two colleagues on a shared folder, open the same model at the same time.
+
 ## 0.36.0 - 2026-12-29
 
 Stable release: the new look, easier to read, with the structure you know - the ribbon, the horizontal toolbar, the *Tree* and *Properties* palettes. The main changes since 0.35.0:

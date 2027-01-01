@@ -125,8 +125,6 @@ pub fn unit() -> Unit {
 pub fn set_precision(p: u8) { PREC.store(p.clamp(0, 6), std::sync::atomic::Ordering::Relaxed); }
 pub fn precision() -> u8 { PREC.load(std::sync::atomic::Ordering::Relaxed) }
 
-/// compatibility with the old settings (units_mm)
-pub fn set_units_mm(mm: bool) { set_unit(if mm { Unit::Mm } else { Unit::M }); }
 pub fn units_mm() -> bool { unit() == Unit::Mm }
 
 /// Feet and inches with the inches rounded to 1/16 (e.g. 10' 4 1/2", -2' 0 3/16").
@@ -169,8 +167,6 @@ pub fn fmt_area(m2: f64) -> String {
         format!("{:.*} m²", precision().min(3) as usize, m2)
     }
 }
-
-pub fn unit_label() -> &'static str { unit().label() }
 
 #[cfg(test)]
 mod unit_tests {

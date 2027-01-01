@@ -1517,14 +1517,6 @@ pub fn ph(s: &str) -> &str {
     }
 }
 
-/// "🌲 Selection Tree" -> Phosphor icon + text
-pub fn ph_label(s: &str) -> String {
-    match s.split_once(' ') {
-        Some((ic, rest)) if !ic.chars().next().map(|c| c.is_alphanumeric()).unwrap_or(true) => format!("{} {rest}", ph(ic)),
-        _ => s.to_string(),
-    }
-}
-
 #[cfg(test)]
 mod ink_tests {
     use super::*;

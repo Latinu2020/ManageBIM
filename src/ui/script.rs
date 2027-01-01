@@ -111,7 +111,7 @@ impl App {
                 idx += 1;
             }
         }
-        crate::scripting::Input { elements, selected }
+        crate::scripting::Input { elements: elements.into(), selected }
     }
 
     /// global index -> ElemId (the same traversal as in script_input)

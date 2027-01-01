@@ -221,109 +221,6 @@ impl App {
         Some((a, value))
     }
 
-    /// Computes the actual SECTION: the intersection of the triangles with the plane,
-    /// strictly limited to the box. Returns the 3D segments on the plane (the same ones
-    /// the DWG export writes), so we can draw them in the viewport.
-    pub fn section_cut_lines(&self, axis: usize, value: f32) -> Vec<(Vec3, Vec3)> {
-        if !self.section.enabled || self.section.mode != crate::app::SectionMode::Box {
-            return Vec::new();
-        }
-        let (bmin, bmax) = (self.section.bmin, self.section.bmax);
-        let mut out = Vec::new();
-        for (_, m) in self.loaded_models() {
-            for e in &m.elements {
-                if e.tri_count == 0 {
-                    continue;
-                }
-                if (0..3).any(|d| e.aabb.min[d] > bmax[d] || e.aabb.max[d] < bmin[d]) {
-                    continue;
-                }
-                for t in e.tri_start..e.tri_start + e.tri_count {
-                    let i = t as usize * 3;
-                    let (Some(a), Some(b), Some(c)) = (m.pos.get(i).copied(), m.pos.get(i + 1).copied(), m.pos.get(i + 2).copied()) else { continue };
-                    let d = [a[axis] - value, b[axis] - value, c[axis] - value];
-                    let mut pts: Vec<Vec3> = Vec::with_capacity(2);
-                    for (p, q, dp, dq) in [(a, b, d[0], d[1]), (b, c, d[1], d[2]), (c, a, d[2], d[0])] {
-                        if (dp < 0.0) != (dq < 0.0) {
-                            let k = dp / (dp - dq);
-                            pts.push(p + (q - p) * k);
-                        }
-                    }
-                    if pts.len() == 2 && (pts[0] - pts[1]).length_squared() > 1e-8
-                        && (0..3).all(|ax| pts.iter().all(|p| p[ax] >= bmin[ax] - 1e-3 && p[ax] <= bmax[ax] + 1e-3)) {
-                            out.push((pts[0], pts[1]));
-                        }
-                    if out.len() >= 60000 {
-                        return out;
-                    }
-                }
-            }
-        }
-        out
-    }
-
-    /// The geometry edges lying BEHIND the cut plane, between the plane and
-    /// the opposite wall of the box, projected ONTO the plane. Drawn dotted in 3D
-    /// and written on the BEHIND layer (HIDDEN linetype) in DWG.
-    /// `sign`: +1 if „behind" means a larger coordinate on the cut axis.
-    pub fn section_behind_edges(&self, axis: usize, value: f32, sign: f32) -> Vec<(Vec3, Vec3)> {
-        if !self.section.enabled || self.section.mode != crate::app::SectionMode::Box {
-            return Vec::new();
-        }
-        let (bmin, bmax) = (self.section.bmin, self.section.bmax);
-        let mut out: Vec<(Vec3, Vec3)> = Vec::new();
-        let mut seen: std::collections::HashSet<[i32; 6]> = std::collections::HashSet::new();
-        for (_, m) in self.loaded_models() {
-            for e in &m.elements {
-                if e.tri_count == 0 {
-                    continue;
-                }
-                if (0..3).any(|d| e.aabb.min[d] > bmax[d] || e.aabb.max[d] < bmin[d]) {
-                    continue;
-                }
-                for t in e.tri_start..e.tri_start + e.tri_count {
-                    let i = t as usize * 3;
-                    let (Some(a), Some(b), Some(c)) = (m.pos.get(i).copied(), m.pos.get(i + 1).copied(), m.pos.get(i + 2).copied()) else { continue };
-                    for (p, q) in [(a, b), (b, c), (c, a)] {
-                        let dp = sign * (p[axis] - value);
-                        let dq = sign * (q[axis] - value);
-                        if dp <= 1e-4 && dq <= 1e-4 {
-                            continue;
-                        }
-                        // the rear part of the edge (if it crosses the plane, we clip it at the plane)
-                        let (pp0, qq0) = if dp > 1e-4 && dq > 1e-4 {
-                            (p, q)
-                        } else if dp > 1e-4 {
-                            let t = dp / (dp - dq);
-                            (p, p + (q - p) * t)
-                        } else {
-                            let t = dp / (dp - dq);
-                            (q + (p - q) * t, q)
-                        };
-                        let (mut pp, mut qq) = (pp0, qq0);
-                        pp[axis] = value;
-                        qq[axis] = value;
-                        // STRICT: both ends must be inside the box (all 3 axes)
-                        if (0..3).any(|d| pp[d] < bmin[d] - 1e-3 || pp[d] > bmax[d] + 1e-3 || qq[d] < bmin[d] - 1e-3 || qq[d] > bmax[d] + 1e-3) {
-                            continue;
-                        }
-                        let key = [
-                            (pp.x * 1000.0).round() as i32, (pp.y * 1000.0).round() as i32, (pp.z * 1000.0).round() as i32,
-                            (qq.x * 1000.0).round() as i32, (qq.y * 1000.0).round() as i32, (qq.z * 1000.0).round() as i32,
-                        ];
-                        if seen.insert(key) {
-                            out.push((pp, qq));
-                        }
-                        if out.len() >= 40000 {
-                            return out;
-                        }
-                    }
-                }
-            }
-        }
-        out
-    }
-
     /// The cut of the current section (plan / level) as 2D lines in DWG (built-in writer) or DXF:
     /// one layer per element type (Walls, Doors, IfcColumn...), real coordinates in metres.
     /// Builds EXACTLY the 2D drawing of the cut: segments (layer, x1,y1,x2,y2) + texts.
@@ -1230,8 +1127,6 @@ impl App {
             if let Some(p) = content.rfind("0\nENDSEC\n0\nEOF") {
                 content.insert_str(p, &text);
             }
-            // sidecar for DWG (fallback for drawings exported by older versions)
-            let _ = std::fs::write(format!("{path}.mbplane"), line);
         }
         if let Err(e) = std::fs::write(&dxf_path, content) {
             return self.error(format!("Cannot write {dxf_path}: {e}"));

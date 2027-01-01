@@ -329,13 +329,23 @@ impl App {
         }).collect();
         let test = &mut self.clash.tests[t];
         let had_previous = !test.results.is_empty();
-        let mut old: HashMap<(String, String), ClashResult> = test.results.drain(..).map(|r| ((r.ga.clone(), r.gb.clone()), r)).collect();
-        let mut next = old.values().filter_map(|r| r.name.strip_prefix("Clash").and_then(|n| n.parse::<u32>().ok())).max().unwrap_or(0) + 1;
+        // several results can have the same key: elements without a GUID and with the same name, or the same pair twice
+        let mut old: HashMap<(String, String), Vec<ClashResult>> = HashMap::new();
+        for r in test.results.drain(..) {
+            old.entry((r.ga.clone(), r.gb.clone())).or_default().push(r);
+        }
+        // the one nearest to the point of the new clash
+        fn take(old: &mut HashMap<(String, String), Vec<ClashResult>>, key: &(String, String), p: Vec3) -> Option<ClashResult> {
+            let v = old.get_mut(key)?;
+            let i = (0..v.len()).min_by(|&i, &j| p.distance_squared(v[i].point.into()).total_cmp(&p.distance_squared(v[j].point.into())))?;
+            Some(v.remove(i))
+        }
+        let mut next = old.values().flatten().filter_map(|r| r.name.strip_prefix("Clash").and_then(|n| n.parse::<u32>().ok())).max().unwrap_or(0) + 1;
         let mut out = Vec::new();
         let (mut n_new, mut n_act) = (0, 0);
         for (f, ga, gb) in new_items {
             let key = (ga.clone(), gb.clone());
-            let prev = old.remove(&key).or_else(|| old.remove(&(gb.clone(), ga.clone())));
+            let prev = take(&mut old, &key, f.point).or_else(|| take(&mut old, &(gb.clone(), ga.clone()), f.point));
             let r = match prev {
                 Some(mut p) => {
                     p.status = match p.status {
@@ -365,8 +375,8 @@ impl App {
         }
         // the old results now excluded by rules disappear; the rest become Resolved
         old.retain(|k, _| !stale.contains(k));
-        let n_res = old.len();
-        let mut res_old: Vec<ClashResult> = old.into_values().collect();
+        let mut res_old: Vec<ClashResult> = old.into_values().flatten().collect();
+        let n_res = res_old.len();
         res_old.sort_by(|x, y| x.name.cmp(&y.name));
         for mut r in res_old {
             r.status = ClashStatus::Resolved;
@@ -514,10 +524,6 @@ impl App {
             }
         }
         ClashStatus::Resolved
-    }
-
-    pub fn elem_label(&self, id: ElemId) -> String {
-        self.elem(id).map(|(_, e)| e.name.clone()).unwrap_or_else(|| "(missing)".into())
     }
 
     pub fn clash_report_html(&self, t: usize) -> String {

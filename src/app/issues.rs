@@ -380,10 +380,29 @@ impl App {
     ///   UPD <tab> issue guid <tab> status <tab> author <tab> date (ISO) <tab> source <tab> text (\n encoded)
     /// The file is consumed (renamed, read, deleted); each update sets the status of the issue and adds the comment
     /// (a comment already there is not added twice). The updates of issues that are not in this project wait in
-    /// issue-updates.waiting until their project is opened.
+    /// issue-updates.waiting until their project is opened, and the ones applied here until it is saved.
     pub(super) fn scan_issue_updates(&mut self) {
         if let Some(dir) = crate::formats::data_root().map(|d| d.join("ManageBIM").join("Return")) {
             self.scan_issue_updates_in(&dir);
+        }
+    }
+
+    /// The project that holds these updates is on the disk: they no longer wait in the Return folder.
+    pub(super) fn forget_updates(&mut self, saved: &[String]) {
+        if let Some(dir) = crate::formats::data_root().map(|d| d.join("ManageBIM").join("Return")) {
+            self.forget_updates_in(&dir, saved);
+        }
+    }
+
+    fn forget_updates_in(&mut self, dir: &std::path::Path, saved: &[String]) {
+        if saved.is_empty() {
+            return;
+        }
+        let waiting = dir.join("issue-updates.waiting");
+        let Ok(old) = std::fs::read_to_string(&waiting) else { return };
+        let rest: String = old.lines().filter(|l| !saved.iter().any(|s| s == l)).flat_map(|l| [l, "\n"]).collect();
+        if crate::formats::write_atomic(&waiting, rest.as_bytes(), false).is_ok() {
+            self.applied_updates.retain(|l| !saved.contains(l));
         }
     }
 
@@ -399,15 +418,19 @@ impl App {
         let (mut mine, mut rest) = (String::new(), String::new());
         for l in old.lines().chain(new.lines()) {
             if let Some(u) = parse_issue_updates(l).first() {
-                let to = if self.viewpoints.iter().any(|v| v.issue.guid == u.guid) { &mut mine } else { &mut rest };
-                to.push_str(l);
-                to.push('\n');
+                if self.viewpoints.iter().any(|v| v.issue.guid == u.guid) && !self.applied_updates.iter().any(|a| a == l) {
+                    mine.push_str(l);
+                    mine.push('\n');
+                }
+                rest.push_str(l);
+                rest.push('\n');
             }
         }
         if rest != old && crate::formats::write_atomic(&waiting, rest.as_bytes(), false).is_err() {
             return; // nothing is deleted: tried again at the next check
         }
         let _ = std::fs::remove_file(&taken);
+        self.applied_updates.extend(mine.lines().map(String::from));
         let updates = parse_issue_updates(&mine);
         let applied: Vec<IssueUpdate> = updates.iter().filter(|u| self.apply_issue_update(u)).cloned().collect();
         let n = applied.len();
@@ -670,6 +693,19 @@ mod tests {
         app.scan_issue_updates_in(&d);
         assert_eq!(app.viewpoints[0].issue.status, "Resolved");
         assert!(app.viewpoints[0].comments.iter().any(|c| c.text == "done"));
+        // closed without saving: the answer comes again; a status changed here meanwhile is not put back
+        let mut again = App::new(vec![]);
+        again.save_viewpoint();
+        again.viewpoints[0].issue.guid = "g1".into();
+        again.scan_issue_updates_in(&d);
+        assert_eq!(again.viewpoints[0].issue.status, "Resolved");
+        app.viewpoints[0].issue.status = "Open".into();
+        app.scan_issue_updates_in(&d);
+        assert_eq!(app.viewpoints[0].issue.status, "Open");
+        // saved: it waits no longer
+        let saved = app.applied_updates.clone();
+        app.forget_updates_in(&d, &saved);
+        assert!(app.applied_updates.is_empty());
         let left = std::fs::read_to_string(d.join("issue-updates.waiting")).unwrap();
         assert!(!left.contains("\tg1\t") && left.contains("\tg2\t") && left.contains("\tg3\t"), "{left}");
         let _ = std::fs::remove_dir_all(&d);
