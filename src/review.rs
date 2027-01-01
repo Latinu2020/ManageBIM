@@ -96,7 +96,7 @@ pub struct Review {
 
 /// The tools a proposal may run: the ones that change something, plus the view tools (selection, visibility, zoom).
 pub fn allowed_action(tool: &str) -> bool {
-    crate::mcp::is_edit(tool) || matches!(tool, "set_visibility" | "select_elements" | "zoom_to" | "focus_clash")
+    crate::mcp::is_edit(tool) || matches!(tool, "select_elements" | "zoom_to" | "focus_clash")
 }
 
 impl Review {

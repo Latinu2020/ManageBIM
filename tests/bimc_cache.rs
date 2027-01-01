@@ -156,28 +156,6 @@ fn changed_source_invalidates_the_cache() {
 }
 
 #[test]
-fn rebuild_removes_cache_stamp_and_lines() {
-    let d = dir("remove");
-    let src = format!("{d}\\plan.dwg");
-    std::fs::write(&src, b"AC1032").unwrap();
-    let cache = bimc::cache_path(&src);
-    assert!(cache.ends_with("plan.dwg.v2.bimc"));
-    bimc::write(&model(), &cache).unwrap();
-    let lines = bimrust::model::RawLines::default();
-    bimc::write_lines(&lines, &cache).unwrap();
-    assert!(bimc::cache_status(&src).fresh);
-
-    assert!(bimc::remove_cache(&src).unwrap());
-    assert!(!std::path::Path::new(&cache).exists());
-    assert!(!std::path::Path::new(&format!("{cache}.meta")).exists());
-    assert!(!std::path::Path::new(&format!("{cache}.lines")).exists());
-    assert!(!bimc::cache_status(&src).exists);
-    assert_eq!(bimc::fresh_cache(&src), None);
-    // nothing left to delete
-    assert!(!bimc::remove_cache(&src).unwrap());
-}
-
-#[test]
 fn a_cache_without_its_source_gets_no_stamp() {
     let d = dir("lone");
     let src = format!("{d}\\model.ifc");

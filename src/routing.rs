@@ -60,29 +60,6 @@ pub fn preferred_side(type_a: &str, type_b: &str) -> (u8, &'static str) {
     else { (0, "both similar — review") }
 }
 
-/// A simple orthogonal (90° elbow) alternative route in 2D, in the style of
-/// Plant 3D: from the clash point, step sideways around the obstacle, then
-/// forward past it, then back toward the original direction. Returns the
-/// waypoints (X/Y) of the detour, or an empty vector if no route is needed.
-///
-/// `obstacle` is the AABB of the element we must avoid; `dir` is the intended
-/// route direction (unit X/Y); `clearance` is the margin around the obstacle.
-pub fn orthogonal_detour(from: Vec3, dir: (f32, f32), obstacle: &Aabb, clearance: f32, extent: f32) -> Vec<(f32, f32)> {
-    if !obstacle.is_valid() { return Vec::new(); }
-    let c = obstacle.center();
-    let half = obstacle.size() * 0.5;
-    // pick the side (left / right of `dir`) with more free room
-    let normal = (-dir.1, dir.0);
-    let to_obs = Vec3::new(c.x - from.x, c.y - from.y, 0.0);
-    let side = if to_obs.x * normal.0 + to_obs.y * normal.1 >= 0.0 { 1.0 } else { -1.0 };
-    let off = half.x.max(half.y) + clearance;
-    let back = extent;
-    let p1 = (from.x + normal.0 * off * side, from.y + normal.1 * off * side);
-    let p2 = (p1.0 + dir.0 * back, p1.1 + dir.1 * back);
-    let p3 = (p2.0 - normal.0 * off * side, p2.1 - normal.1 * off * side);
-    vec![(from.x, from.y), p1, p2, p3]
-}
-
 /// A 2D route: waypoints + optional penetration rectangle (x, y, w, h).
 pub type Route = (Vec<(f32, f32)>, Option<(f32, f32, f32, f32)>);
 

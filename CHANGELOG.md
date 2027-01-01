@@ -3,6 +3,20 @@
 The version is shown in **View › Help › About** and in the properties of `ManageBIM-Setup-<version>.exe`.
 For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo.toml`) and add a section here.
 
+## Unreleased
+
+Repairs from an audit of the code: data that could be lost without a message.
+
+- **Shared issues**: a new project no longer deletes the issues of the team from the shared folder of the project before it. What you changed or deleted while the folder was not reachable is kept after the project is saved and opened again.
+- **Clash tests**: *Approved*, the comment and the person stay on the right clash when several elements have the same name and no GUID.
+- **Save as `.bimd`** stops when the DWG / DXF of a drawing is no longer on the disk; before, the drawing lost its lines.
+- **5D cost**: a price for another unit than the quantity (a price per m², a volume) gives no amount and is marked. "1.250 lei" is read as 1250 when the other prices of the file have decimal commas; when the file does not tell, you are warned.
+- **Issues and new versions of a model**: an issue is resolved by itself only when its elements were moved, reshaped or removed. When only properties changed, a comment is added and the issue stays open.
+- **Answers from the Revit / Navisworks add-ins** wait until the project is saved: closed without saving, they come again.
+- **Nothing is left beside your files**: the copy of the previous `.bimr` is kept in the folder of the application, like the one of the `.bimd`, and *Cut to DWG* no longer writes a `.mbplane` file. Old copies are still read.
+- **AI connection**: with *Allow changes* off, hiding elements and changing the render settings are refused too.
+- **Scripts** start faster on large models. Two windows can write the same cache at the same time.
+
 ## 0.36.0 - 2026-12-29
 
 Stable release: the new look, easier to read, with the structure you know - the ribbon, the horizontal toolbar, the *Tree* and *Properties* palettes. The main changes since 0.35.0:

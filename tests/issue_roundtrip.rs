@@ -107,10 +107,10 @@ fn issues_whose_elements_changed_are_resolved_with_a_comment() {
         .iter()
         .map(|v| v.issue.status.as_str())
         .collect();
-    // untouched element: stays Open; moved: Resolved; property changed (was In Progress): Resolved;
+    // untouched element: stays Open; moved: Resolved; only a property changed: stays In Progress;
     // already Closed: untouched; two elements, one of them moved: Resolved
-    assert_eq!(st, ["Open", "Resolved", "Resolved", "Closed", "Resolved"]);
-    assert_eq!(n, 3);
+    assert_eq!(st, ["Open", "Resolved", "In Progress", "Closed", "Resolved"]);
+    assert_eq!(n, 2);
     let c = &app.viewpoints[1]
         .comments
         .last()

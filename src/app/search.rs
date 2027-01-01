@@ -75,20 +75,6 @@ impl App {
         v
     }
 
-    pub fn prop_names(&self) -> Vec<String> {
-        let mut s = BTreeSet::new();
-        for (_, m) in self.loaded_models() {
-            for e in m.elements.iter().take(20000) {
-                for p in &e.props {
-                    if &*p.group != "Element" {
-                        s.insert(p.name.to_string());
-                    }
-                }
-            }
-        }
-        s.into_iter().collect()
-    }
-
     // ------------------------------------------------------------------ search
     /// Rules are AND-ed; a rule flagged `or` starts a new block, blocks are OR-ed.
     pub fn matches(&self, id: ElemId, rules: &[SearchRule]) -> bool {

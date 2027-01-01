@@ -403,7 +403,7 @@ impl App {
                         })
                         .response
                         .on_hover_text(crate::i18n::tr("BCF 3.0 places comments inside the Topic (newer BIMcollab / Solibri)."));
-                        if ui.checkbox(&mut self.settings.issues_auto_resolve, crate::i18n::tr("Resolve issues when their elements change in a new version")).on_hover_text(crate::i18n::tr("When a model is refreshed or sent again from Revit / Navisworks, an Open or In Progress issue whose elements were moved, modified or removed becomes Resolved, with a comment that says what changed.")).changed() {
+                        if ui.checkbox(&mut self.settings.issues_auto_resolve, crate::i18n::tr("Resolve issues when their elements change in a new version")).on_hover_text(crate::i18n::tr("When a model is refreshed or sent again from Revit / Navisworks, an Open or In Progress issue whose elements were moved, reshaped or removed becomes Resolved, with a comment that says what changed. When only properties changed, the comment is added and the issue stays open.")).changed() {
                             self.settings.save();
                         }
                         ui.label(RichText::new(crate::i18n::tr("The cut options (view, hatch, dimensions, levels, title block) are in the Annotation tab; the IFC class mapping in BIM › Map classes.")).small().weak());

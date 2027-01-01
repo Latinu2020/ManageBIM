@@ -137,12 +137,13 @@ fn demo_project_end_to_end() {
     let raw = bimrust::load_any(&s(&o("export.ifc")), &|_, _| {}, None).expect("exported IFC reopens");
     assert!(raw.elements.len() * 10 >= n_elems * 9, "exported IFC keeps the elements ({} of {n_elems})", raw.elements.len());
 
-    // ---- 7. save + reopen project (with .bak on the second save)
+    // ---- 7. save + reopen project (with a copy of the first one on the second save)
     let proj = o("demo.bimr");
     app.save_project(&s(&proj));
     app.save_project(&s(&proj));
     file_ok(&proj, 500);
-    file_ok(&bimrust::formats::backup_path(&proj), 500);
+    file_ok(&bimrust::app::bimd_backup(&s(&proj)).unwrap(), 500);
+    assert!(!bimrust::formats::backup_path(&proj).exists(), "nothing is left beside the project");
     let mut b = App::new(vec![]);
     b.load_project(&s(&proj));
     wait(&mut b);

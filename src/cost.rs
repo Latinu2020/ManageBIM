@@ -23,6 +23,9 @@ pub struct PriceCatalog {
     #[serde(default)]
     pub currency: String,
     pub items: Vec<PriceItem>,
+    /// numbers of the file that can be read in two ways ("1.250" = 1250 or 1.25), read as decimals
+    #[serde(skip)]
+    pub doubtful: Vec<String>,
 }
 
 /// The state kept in the project: the catalog itself (it is small) and the quantity column used.
@@ -39,18 +42,64 @@ fn norm(s: &str) -> String {
     s.trim().to_lowercase()
 }
 
-/// A number from text: decimal comma or point, thousands separators, currency around it.
-fn num(s: &str) -> Option<f64> {
-    let t: String = s
+/// What a unit measures, for the units in use ("m³", "mc" -> "m3"); None when it is not known.
+fn unit_kind(u: &str) -> Option<&'static str> {
+    let u = norm(u).replace('³', "3").replace('²', "2").replace(['.', ' ', '^'], "");
+    Some(match u.as_str() {
+        "m3" | "mc" | "cbm" | "cum" => "m3",
+        "m2" | "mp" | "sqm" => "m2",
+        "m" | "ml" | "lm" => "m",
+        "buc" | "bucata" | "bucată" | "bucati" | "bucăți" | "pcs" | "pc" | "ea" | "each" | "nr" => "pcs",
+        "kg" => "kg",
+        "t" | "to" | "tona" | "tonă" | "tone" => "t",
+        _ => return None,
+    })
+}
+
+/// The digits and separators of a number, without the currency around it.
+fn digits(s: &str) -> String {
+    s
         .chars()
         .skip_while(|c| !c.is_ascii_digit() && *c != '-' && *c != '+' && *c != '.' && *c != ',')
         .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == ',' || *c == '-' || *c == '+')
-        .collect();
+        .collect()
+}
+
+/// "1.250" / "1,250": one separator with three digits after it - thousands or decimals.
+fn two_readings(s: &str) -> bool {
+    let t = digits(s);
+    t.trim_start_matches(['-', '+']).split_once(['.', ',']).is_some_and(|(a, b)| (1..=3).contains(&a.len()) && !a.starts_with('0') && b.len() == 3 && b.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// The decimal mark the other numbers of the file show; None when they do not show it, or do not agree.
+fn decimal_mark<'a>(cells: impl Iterator<Item = &'a str>) -> Option<char> {
+    let mut found = None;
+    for c in cells.filter(|c| !two_readings(c)) {
+        let t = digits(c);
+        let Some(i) = t.rfind(['.', ',']) else { continue };
+        let last = if t[i..].starts_with('.') { '.' } else { ',' };
+        // repeated ("1.250.000"): it separates the thousands
+        let mark = if t.matches(last).count() == 1 { last } else if last == '.' { ',' } else { '.' };
+        if found.is_some_and(|f| f != mark) {
+            return None;
+        }
+        found = Some(mark);
+    }
+    found
+}
+
+/// A number from text: decimal comma or point, thousands separators, currency around it. `mark` = the decimal mark
+/// of the file, for the numbers that can be read in two ways.
+fn num(s: &str, mark: Option<char>) -> Option<f64> {
+    let t = digits(s);
     if t.is_empty() {
         return None;
     }
     let (dot, comma) = (t.rfind('.'), t.rfind(','));
     let t = match (dot, comma) {
+        // one kind of separator, for the thousands: 1.250.000, or 1.250 in a file with decimal commas
+        (Some(_), None) if t.matches('.').count() > 1 || (mark == Some(',') && two_readings(s)) => t.replace('.', ""),
+        (None, Some(_)) if t.matches(',').count() > 1 || (mark == Some('.') && two_readings(s)) => t.replace(',', ""),
         // 1.234,56 -> 1234.56
         (Some(d), Some(c)) if c > d => t.replace('.', "").replace(',', "."),
         // 1,234.56 -> 1234.56
@@ -163,12 +212,15 @@ impl PriceCatalog {
                 .map(|s| s.trim().to_string())
                 .unwrap_or_default()
         };
+        let cells = || data.iter().flat_map(|r| [Some(i_price), i_budget].into_iter().flatten().filter_map(|i| r.get(i).map(String::as_str)));
+        let mark = decimal_mark(cells());
+        let doubtful: Vec<String> = if mark.is_none() { cells().filter(|c| two_readings(c)).map(|c| c.trim().to_string()).collect() } else { Vec::new() };
         let mut items = Vec::new();
         for r in data {
             if r.iter().all(|c| c.trim().is_empty()) {
                 continue;
             }
-            let Some(price) = num(r.get(i_price).map(String::as_str).unwrap_or("")) else {
+            let Some(price) = num(r.get(i_price).map(String::as_str).unwrap_or(""), mark) else {
                 continue;
             };
             let code = cell(r, Some(i_code));
@@ -183,7 +235,7 @@ impl PriceCatalog {
                 price,
                 budget: i_budget
                     .and_then(|i| r.get(i))
-                    .and_then(|s| num(s))
+                    .and_then(|s| num(s, mark))
                     .unwrap_or(0.0),
             });
         }
@@ -194,6 +246,7 @@ impl PriceCatalog {
             name: String::new(),
             currency: String::new(),
             items,
+            doubtful,
         })
     }
 
@@ -202,6 +255,15 @@ impl PriceCatalog {
         let mut c = PriceCatalog::from_rows(&rows)?;
         c.name = crate::file_name(path);
         Ok(c)
+    }
+
+    /// What to check after the import (empty = nothing).
+    pub fn warning(&self) -> String {
+        if self.doubtful.is_empty() {
+            return String::new();
+        }
+        let few = self.doubtful.iter().take(5).cloned().collect::<Vec<_>>().join(", ");
+        crate::trf!("Check the prices: {} number(s) can be read in two ways and were read as decimals, not as thousands ({}). Write them without a thousands separator, or with two decimals.", self.doubtful.len(), few)
     }
 
     /// The best price item for a group: exact code, exact description, then containment.
@@ -309,6 +371,8 @@ pub struct PricedRow {
     /// budget - amount (negative = over budget)
     pub variance: Option<f64>,
     pub matched: bool,
+    /// the price is for another unit than the quantity (a price per m2, a volume): no amount
+    pub unit_mismatch: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -323,6 +387,7 @@ pub struct PricedQto {
     pub matched: usize,
     pub unmatched: usize,
     pub missing_quantity: usize,
+    pub unit_mismatch: usize,
 }
 
 /// The quantity column to use by default: volume, then plan area, length, surface, count,
@@ -348,6 +413,13 @@ pub fn default_column(q: &QtoResult) -> usize {
 
 pub fn price(q: &QtoResult, cat: &PriceCatalog, column: usize) -> PricedQto {
     let column = column.min(q.setup.columns.len().saturating_sub(1));
+    let have = match q.setup.columns.get(column) {
+        Some(QtyColumn::Volume) => "m3",
+        Some(QtyColumn::Surface | QtyColumn::PlanArea) => "m2",
+        Some(QtyColumn::Length | QtyColumn::Height) => "m",
+        Some(QtyColumn::Count) => "pcs",
+        _ => q.units.get(column).map(String::as_str).unwrap_or_default(),
+    };
     let mut out = PricedQto {
         catalog: cat.name.clone(),
         currency: cat.currency.clone(),
@@ -357,7 +429,7 @@ pub fn price(q: &QtoResult, cat: &PriceCatalog, column: usize) -> PricedQto {
     for r in &q.rows {
         let quantity = r.values.get(column).copied().flatten();
         let item = cat.find(&r.keys);
-        let (code, description, unit, price, budget) = match item.and_then(|i| cat.items.get(i)) {
+        let (code, description, mut unit, price, budget) = match item.and_then(|i| cat.items.get(i)) {
             Some(it) => (
                 it.code.clone(),
                 it.description.clone(),
@@ -373,12 +445,17 @@ pub fn price(q: &QtoResult, cat: &PriceCatalog, column: usize) -> PricedQto {
                 None,
             ),
         };
+        let unit_mismatch = item.is_some() && matches!((unit_kind(have), unit_kind(&unit)), (Some(a), Some(b)) if a != b);
+        if unit_mismatch {
+            unit = format!("{have} (price / {unit})");
+            out.unit_mismatch += 1;
+        }
         let amount = match (quantity, price) {
-            (Some(q), Some(p)) => Some(q * p),
+            (Some(q), Some(p)) if !unit_mismatch => Some(q * p),
             _ => None,
         };
         let variance = budget
-            .filter(|b| *b != 0.0)
+            .filter(|b| *b != 0.0 && !unit_mismatch)
             .map(|b| b - amount.unwrap_or(0.0));
         out.rows.push(PricedRow {
             keys: r.keys.clone(),
@@ -391,6 +468,7 @@ pub fn price(q: &QtoResult, cat: &PriceCatalog, column: usize) -> PricedQto {
             budget: budget.filter(|b| *b != 0.0),
             variance,
             matched: item.is_some(),
+            unit_mismatch,
         });
         if item.is_some() {
             out.matched += 1;
@@ -529,9 +607,37 @@ mod tests {
 
     #[test]
     fn numbers_with_currency_and_thousands() {
-        assert_eq!(num("€ 1.234,56"), Some(1234.56));
-        assert_eq!(num("1,234.56 EUR"), Some(1234.56));
-        assert_eq!(num("12,5"), Some(12.5));
-        assert_eq!(num(""), None);
+        assert_eq!(num("€ 1.234,56", None), Some(1234.56));
+        assert_eq!(num("1,234.56 EUR", None), Some(1234.56));
+        assert_eq!(num("12,5", None), Some(12.5));
+        assert_eq!(num("", None), None);
+        assert_eq!(num("1.250.000", None), Some(1_250_000.0));
+    }
+
+    #[test]
+    fn a_thousands_point_is_understood_from_the_other_prices() {
+        let prices = |t: &str| {
+            let c = PriceCatalog::from_rows(&rows(t)).unwrap();
+            (c.items.iter().map(|i| i.price).collect::<Vec<_>>(), c.doubtful.len())
+        };
+        assert_eq!(prices("Cod;Pret\nA;1.250 lei\nB;320,75\n"), (vec![1250.0, 320.75], 0));
+        assert_eq!(prices("Code;Price\nA;\"1,250\"\nB;320.75\n"), (vec![1250.0, 320.75], 0));
+        assert_eq!(prices("Code;Price\nA;1.125\nB;3.5\n"), (vec![1.125, 3.5], 0));
+        // nothing in the file tells: read as before, and the user is told
+        assert_eq!(prices("Cod;Pret\nA;1.250\nB;300\n"), (vec![1.25, 300.0], 1));
+        assert_eq!(prices("Cod;Pret\nA;0.125\n"), (vec![0.125], 0));
+    }
+
+    #[test]
+    fn a_price_for_another_unit_gives_no_amount() {
+        let mut q = QtoResult { setup: Default::default(), rows: Vec::new(), totals: Vec::new(), missing: Vec::new(), count: 1, units: vec![String::new(); 4] };
+        for k in ["W", "S", "X"] {
+            q.rows.push(crate::qto::QtoRow { keys: vec![k.into()], ids: Vec::new(), item_values: Vec::new(), values: vec![Some(1.0), Some(10.0), Some(5.0), Some(2.0)], missing: vec![0; 4] });
+        }
+        let c = PriceCatalog::from_rows(&rows("Cod;UM;Pret;Buget\nW;mp;50;900\nS;m³;20;\nX;set;3;\n")).unwrap();
+        let p = price(&q, &c, default_column(&q)); // the volume
+        assert_eq!(p.rows.iter().map(|r| r.amount).collect::<Vec<_>>(), [None, Some(200.0), Some(30.0)]);
+        assert!(p.rows[0].unit_mismatch && p.rows[0].variance.is_none() && p.unit_mismatch == 1);
+        assert_eq!(p.amount_total, 230.0);
     }
 }

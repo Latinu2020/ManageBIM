@@ -904,6 +904,10 @@ pub struct App {
     pub health_compare: Option<(String, Vec<crate::health::SnapRow>)>,
     /// the issue updates applied at the last read from an add-in (the Viewpoints panel lists them)
     pub recent_issue_updates: Vec<IssueUpdate>,
+    /// the lines of the add-ins already applied here but not saved yet: they stay in Return until the project is saved
+    pub applied_updates: Vec<String>,
+    /// the ones that are in the .bimd being written
+    pub publishing_updates: Vec<String>,
     pub dash_view: Option<(crate::dashboard::Filter, crate::dashboard::Summary)>,
     pub dash_opts: Option<crate::dashboard::FilterOptions>,
     pub tex_failed: HashSet<String>,
@@ -1333,6 +1337,8 @@ impl App {
             health_cache: None,
             health_compare: None,
             recent_issue_updates: Vec::new(),
+            applied_updates: Vec::new(),
+            publishing_updates: Vec::new(),
             dash_view: None,
             dash_opts: None,
             tex_failed: HashSet::new(),
@@ -1628,6 +1634,17 @@ pub fn bimd_backup(path: &str) -> Option<std::path::PathBuf> {
     crate::formats::data_root().map(|d| d.join("ManageBIM").join("Backups").join(format!("{}.{:016x}.bak", crate::file_name(path), h.finish())))
 }
 
+/// Copies a project that is about to be written over into the application's folder (`bimd_backup`).
+fn keep_backup(path: &str) {
+    let Some(b) = bimd_backup(path).filter(|_| std::path::Path::new(path).is_file()) else { return };
+    let _ = b.parent().map_or(Ok(()), std::fs::create_dir_all);
+    if std::fs::copy(path, &b).is_ok() {
+        // the age of a copy counts from now (`prune_backups`)
+        let _ = std::fs::File::options().write(true).open(&b).and_then(|f| f.set_modified(std::time::SystemTime::now()));
+        b.parent().into_iter().for_each(prune_backups);
+    }
+}
+
 /// Deletes the copies older than 30 days, so that they do not fill the disk.
 pub fn prune_backups(dir: &std::path::Path) {
     for f in std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "bak")) {
@@ -1664,12 +1681,6 @@ pub fn replace_keeping_backup(new: &std::path::Path, path: &std::path::Path, bac
 // ------------------------------------------------------------------ reference for Revit / AutoCAD (.mbref)
 impl App {
 
-    // ------------------------------------------------------------ DWG / DXF 2D overlay over the model
-
-    // ------------------------------------------------------------ View Undo / Redo
-
-    // ------------------------------------------------------------ display style, demo project
-
     /// The demo project (Block A: architecture + structure, MEP, 4D schedule): the files are in the
     /// application, are written to %LOCALAPPDATA%\ManageBIM\Demo and are opened like a regular project.
     pub fn open_demo(&mut self) {
@@ -1701,10 +1712,6 @@ impl App {
         self.manual_page = 0;
         self.toast("Demo project: Block A (architecture + structure, MEP, 4D schedule). Try Clash Detective, TimeLiner, Model Checker and the command palette (Ctrl+K).");
     }
-    // ------------------------------------------------------------ As-built: model against the point cloud
-
-    // ------------------------------------------------------------ Live Link: synchronized selection
-
 }
 
 /// %LOCALAPPDATA%\ManageBIM\Outbox (references, issues for the add-ins)
@@ -1725,12 +1732,6 @@ impl ClashMatrix {
     }
 }
 
-impl App {
-
-    // ------------------------------------------------------------ Model Checker (rules + IDS)
-
-}
-
 /// The model name without extension (for the matrix / reports).
 pub fn model_label(name: &str) -> String {
     std::path::Path::new(name).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| name.to_string())
@@ -1747,14 +1748,6 @@ pub fn thousands_app(n: usize) -> String {
         out.push(c);
     }
     out
-}
-
-// ====================================================================== parameters added by the user
-
-impl App {
-
-    // ------------------------------------------------------------------ property import / export
-
 }
 
 /// the normalized key for matching (no leading/trailing spaces, lowercase GUIDs)

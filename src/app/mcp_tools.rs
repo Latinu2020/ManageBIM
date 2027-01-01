@@ -356,13 +356,14 @@ impl App {
                 let path = args.get("path").and_then(|v| v.as_str()).ok_or("path is required")?;
                 let c = crate::cost::PriceCatalog::load(path)?;
                 let (n, name) = (c.items.len(), c.name.clone());
+                let warn = c.warning();
                 self.cost.catalog = Some(c);
                 self.qto_update();
                 if let Some(r) = &self.qto_result {
                     self.cost.column = crate::cost::default_column(r);
                 }
                 self.toast(format!("Price catalog loaded: {name} ({n} items)"));
-                Ok(json!({ "catalog": name, "items": n, "column": self.cost.column }))
+                Ok(json!({ "catalog": name, "items": n, "column": self.cost.column, "warning": warn }))
             }
             "get_cost" => {
                 if self.cost.catalog.is_none() {
@@ -385,6 +386,7 @@ impl App {
                     "matched": p.matched,
                     "unmatched": p.unmatched,
                     "missing_quantity": p.missing_quantity,
+                    "unit_mismatch": p.unit_mismatch,
                     "rows": p.rows.iter().take(limit).map(|r| json!({
                         "group": r.keys.join(" / "),
                         "code": r.code,
@@ -396,6 +398,7 @@ impl App {
                         "budget": r.budget.map(r2),
                         "variance": r.variance.map(r2),
                         "matched": r.matched,
+                        "unit_mismatch": r.unit_mismatch,
                     })).collect::<Vec<_>>(),
                     "truncated": p.rows.len() > limit,
                 }))

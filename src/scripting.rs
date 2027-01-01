@@ -34,11 +34,15 @@ pub enum Action {
     ExportCsv(Vec<i32>, String, String),
 }
 
+/// The index of an element and its properties.
+pub type Element = (i32, Vec<(String, String)>);
+
 #[derive(Clone, Default)]
 pub struct Input {
     /// (global index, properties). The keys: "Category", "Name", "Level", "GlobalId",
     /// the property name and "group|property" (e.g. "Pset_WallCommon|FireRating").
-    pub elements: Vec<(i32, Vec<(String, String)>)>,
+    /// Shared: every function of the engine reads the same copy. The index of an element is its place in the list.
+    pub elements: Rc<Vec<Element>>,
     /// the global indices selected at this moment
     pub selected: Vec<i32>,
 }
@@ -308,7 +312,7 @@ fn prop_of<'a>(props: &'a [(String, String)], key: &str) -> Option<&'a str> {
 }
 
 fn prop_by_index(elems: &[(i32, Vec<(String, String)>)], idx: i32, key: &str) -> Option<String> {
-    elems.iter().find(|(i, _)| *i == idx).and_then(|(_, props)| prop_of(props, key).map(|s| s.to_string()))
+    elems.get(usize::try_from(idx).ok()?).and_then(|(_, props)| prop_of(props, key).map(|s| s.to_string()))
 }
 
 fn ids_to_indices(ids: &rhai::Array) -> Vec<i32> {
@@ -359,11 +363,11 @@ mod tests {
 
     fn input() -> Input {
         Input {
-            elements: vec![
+            elements: Rc::new(vec![
                 (0, vec![("Category".into(), "Walls".into()), ("FireRating".into(), "EI30".into())]),
                 (1, vec![("Category".into(), "Doors".into()), ("FireRating".into(), "EI30".into())]),
                 (2, vec![("Category".into(), "Doors".into())]),
-            ],
+            ]),
             selected: vec![0],
         }
     }
