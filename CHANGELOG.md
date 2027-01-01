@@ -5,17 +5,18 @@ For every release: bump the version in `Cargo.toml` (and `installers\setup\Cargo
 
 ## Unreleased
 
-Repairs from an audit of the code: data that could be lost without a message.
+Repairs from an audit of the code. The first four concern work that could be lost without a message.
 
-- **Shared issues**: a new project no longer deletes the issues of the team from the shared folder of the project before it. What you changed or deleted while the folder was not reachable is kept after the project is saved and opened again.
-- **Clash tests**: *Approved*, the comment and the person stay on the right clash when several elements have the same name and no GUID.
-- **Save as `.bimd`** stops when the DWG / DXF of a drawing is no longer on the disk; before, the drawing lost its lines.
-- **5D cost**: a price for another unit than the quantity (a price per m², a volume) gives no amount and is marked. "1.250 lei" is read as 1250 when the other prices of the file have decimal commas; when the file does not tell, you are warned.
-- **Issues and new versions of a model**: an issue is resolved by itself only when its elements were moved, reshaped or removed. When only properties changed, a comment is added and the issue stays open.
-- **Answers from the Revit / Navisworks add-ins** wait until the project is saved: closed without saving, they come again.
-- **Nothing is left beside your files**: the copy of the previous `.bimr` is kept in the folder of the application, like the one of the `.bimd`, and *Cut to DWG* no longer writes a `.mbplane` file. Old copies are still read.
-- **AI connection**: with *Allow changes* off, hiding elements and changing the render settings are refused too.
-- **Scripts** start faster on large models. Two windows can write the same cache at the same time.
+- **Shared issues are no longer deleted by a new project**: it removed the team's issues in the previous project's shared folder. What you change or delete while the folder is not reachable is now kept after you save and reopen the project.
+- **Clash approvals stay on the right clash** when several elements have the same name and no GUID; the comment and the assignee stay with them.
+- **A `.bimd` is not saved without the lines of a drawing**: when its DWG / DXF is no longer on the disk, the save stops with an error.
+- **Answers from the Revit / Navisworks add-ins are kept until you save**: if you close the project without saving, you get them again the next time you open it.
+- **5D cost checks the units**: a price per m² is no longer multiplied by a volume. The group is marked and left out of the totals, with its budget. "1.250 lei" is read as 1250 when the other prices in the file have decimal commas; if that is unclear, you get a warning.
+- **Issues are resolved automatically only when their elements are moved, reshaped or removed.** When only properties change, the issue gets a comment and stays open.
+- **No `.bak` or `.mbplane` file beside your files**: the copy of the previous `.bimr` is in the application's folder, like the one of the `.bimd`, and *Cut to DWG* no longer writes a `.mbplane`. Old ones are still read.
+- **AI connection**: with *Allow changes* off, it can no longer hide, show or isolate elements, or change the render settings.
+- **Scripts** read one copy of the model's elements; before, each run made nine.
+- **Cache files** are written safely when two windows, or two colleagues on a shared folder, open the same model at the same time.
 
 ## 0.36.0 - 2026-12-29
 

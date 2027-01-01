@@ -479,7 +479,7 @@ pub fn price(q: &QtoResult, cat: &PriceCatalog, column: usize) -> PricedQto {
             out.missing_quantity += 1;
         }
         out.amount_total += amount.unwrap_or(0.0);
-        out.budget_total += budget.filter(|b| *b != 0.0).unwrap_or(0.0);
+        out.budget_total += budget.filter(|b| *b != 0.0 && !unit_mismatch).unwrap_or(0.0);
     }
     out.variance_total = out.budget_total - out.amount_total;
     out
@@ -638,6 +638,7 @@ mod tests {
         let p = price(&q, &c, default_column(&q)); // the volume
         assert_eq!(p.rows.iter().map(|r| r.amount).collect::<Vec<_>>(), [None, Some(200.0), Some(30.0)]);
         assert!(p.rows[0].unit_mismatch && p.rows[0].variance.is_none() && p.unit_mismatch == 1);
-        assert_eq!(p.amount_total, 230.0);
+        // its budget stays out too: the variance compares the same groups
+        assert_eq!((p.amount_total, p.budget_total, p.variance_total), (230.0, 0.0, -230.0));
     }
 }
